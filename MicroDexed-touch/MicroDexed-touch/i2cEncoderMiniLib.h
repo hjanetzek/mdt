@@ -1,3 +1,5 @@
+
+
 //
 //    FILE: i2cEncoderMiniLib.h
 // VERSION: 0.1..
@@ -164,3 +166,4 @@ class i2cEncoderMiniLib {
 };
 
 #endif
+
