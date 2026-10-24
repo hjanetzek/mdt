@@ -133,11 +133,13 @@ def main():
     ap.add_argument("--only", help="regex on the page name")
     ap.add_argument("--wait", type=float, default=1.5)
     ap.add_argument("--list", action="store_true", help="only list the pages")
+    ap.add_argument("--all", action="store_true", help="include pages that may change data")
     a = ap.parse_args()
 
     pages = menu()
-    walk = [p for p in pages if not UNSAFE.search(p[2]) and (not a.only or re.search(a.only, p[2], re.I))]
-    skipped = [p[2] for p in pages if UNSAFE.search(p[2])]
+    unsafe = (lambda name: False) if a.all else UNSAFE.search
+    walk = [p for p in pages if not unsafe(p[2]) and (not a.only or re.search(a.only, p[2], re.I))]
+    skipped = [p[2] for p in pages if unsafe(p[2])]
     print("%d pages, %d skipped as unsafe: %s" % (len(walk), len(skipped), ", ".join(skipped)))
     if a.list:
         for p in walk:
