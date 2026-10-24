@@ -1,0 +1,185 @@
+diff --git a/include/circle/sound/dmasoundbuffers.h b/include/circle/sound/dmasoundbuffers.h
+index 83f4daf4..f2453cc8 100644
+--- a/include/circle/sound/dmasoundbuffers.h
++++ b/include/circle/sound/dmasoundbuffers.h
+@@ -100,10 +100,16 @@ private:
+ 	volatile TState m_State;
+ 
+ 	unsigned m_nDMAChannel;
+-	u32 *m_pDMABuffer[2];
+-	TDMAControlBlock *m_pControlBlock[2];
++	// The DMA engine prefetches the start of the next control block's source
++	// when it begins the current one. With only two buffers, the buffer
++	// refilled in the completion IRQ is the prefetched one, so its first
++	// burst would be stale. A ring of three avoids that.
++	static const unsigned Buffers = 3;
+ 
+-	unsigned m_nNextBuffer;		// 0 or 1
++	u32 *m_pDMABuffer[Buffers];
++	TDMAControlBlock *m_pControlBlock[Buffers];
++
++	unsigned m_nNextBuffer;		// 0 .. Buffers-1
+ 
+ 	CSpinLock m_SpinLock;
+ };
+diff --git a/lib/sound/dmasoundbuffers.cpp b/lib/sound/dmasoundbuffers.cpp
+index a91d851f..98570ebe 100644
+--- a/lib/sound/dmasoundbuffers.cpp
++++ b/lib/sound/dmasoundbuffers.cpp
+@@ -42,8 +42,8 @@ CDMASoundBuffers::CDMASoundBuffers (boolean	      bDirectionOut,
+ 	m_bIRQConnected {FALSE},
+ 	m_State {StateCreated},
+ 	m_nDMAChannel {DMA_CHANNEL_MAX+1},
+-	m_pDMABuffer {nullptr, nullptr},
+-	m_pControlBlock {nullptr, nullptr}
++	m_pDMABuffer {},
++	m_pControlBlock {}
+ {
+ }
+ 
+@@ -78,10 +78,11 @@ CDMASoundBuffers::~CDMASoundBuffers (void)
+ 		m_nDMAChannel = DMA_CHANNEL_MAX+1;
+ 	}
+ 
+-	delete m_pControlBlock[0];
+-	delete m_pControlBlock[1];
+-	delete [] m_pDMABuffer[0];
+-	delete [] m_pDMABuffer[1];
++	for (unsigned i = 0; i < Buffers; i++)
++	{
++		delete m_pControlBlock[i];
++		delete [] m_pDMABuffer[i];
++	}
+ }
+ 
+ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
+@@ -97,24 +98,25 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
+ 			return FALSE;
+ 		}
+ 
+-		// setup and concatenate DMA buffers and control blocks
+-		if (   !SetupDMAControlBlock (0)
+-		    || !SetupDMAControlBlock (1))
++		// setup and concatenate DMA buffers and control blocks to a ring
++		for (unsigned i = 0; i < Buffers; i++)
+ 		{
+-			m_State = StateFailed;
++			if (!SetupDMAControlBlock (i))
++			{
++				m_State = StateFailed;
+ 
+-			return FALSE;
++				return FALSE;
++			}
+ 		}
+ 
+-		m_pControlBlock[0]->nNextControlBlockAddress =
+-			BUS_ADDRESS ((uintptr) m_pControlBlock[1]);
+-		m_pControlBlock[1]->nNextControlBlockAddress =
+-			BUS_ADDRESS ((uintptr) m_pControlBlock[0]);
++		for (unsigned i = 0; i < Buffers; i++)
++		{
++			m_pControlBlock[i]->nNextControlBlockAddress =
++				BUS_ADDRESS ((uintptr) m_pControlBlock[(i + 1) % Buffers]);
+ 
+-		CleanAndInvalidateDataCacheRange ((uintptr) m_pControlBlock[0],
+-						  sizeof (TDMAControlBlock));
+-		CleanAndInvalidateDataCacheRange ((uintptr) m_pControlBlock[1],
+-						  sizeof (TDMAControlBlock));
++			CleanAndInvalidateDataCacheRange ((uintptr) m_pControlBlock[i],
++							  sizeof (TDMAControlBlock));
++		}
+ 
+ 		// enable and reset DMA channel
+ 		PeripheralEntry ();
+@@ -150,10 +152,17 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
+ 	// fill buffer 0
+ 	m_nNextBuffer = 0;
+ 
+-	if (   m_bDirectionOut
+-	    && !GetNextChunk (TRUE))
++	// All buffers are pre-filled, so the completion IRQ always refills the
++	// buffer, which has just been transferred (see dmasoundbuffers.h).
++	if (m_bDirectionOut)
+ 	{
+-		return FALSE;
++		for (unsigned i = 0; i < Buffers; i++)
++		{
++			if (!GetNextChunk (TRUE))
++			{
++				return FALSE;
++			}
++		}
+ 	}
+ 
+ 	m_State = StateRunning;
+@@ -222,18 +231,14 @@ void CDMASoundBuffers::ZeroBuffers(void)
+ 
+ 	m_SpinLock.Acquire();
+ 
+-	if (m_pDMABuffer[0] != nullptr)
++	for (unsigned i = 0; i < Buffers; i++)
+ 	{
+-		memset(m_pDMABuffer[0], 0, m_nChunkSize * sizeof(u32));
+-		CleanAndInvalidateDataCacheRange((uintptr) m_pDMABuffer[0],
+-						 m_nChunkSize * sizeof(u32));
+-	}
+-
+-	if (m_pDMABuffer[1] != nullptr)
+-	{
+-		memset(m_pDMABuffer[1], 0, m_nChunkSize * sizeof(u32));
+-		CleanAndInvalidateDataCacheRange((uintptr) m_pDMABuffer[1],
+-						 m_nChunkSize * sizeof(u32));
++		if (m_pDMABuffer[i] != nullptr)
++		{
++			memset(m_pDMABuffer[i], 0, m_nChunkSize * sizeof(u32));
++			CleanAndInvalidateDataCacheRange((uintptr) m_pDMABuffer[i],
++							 m_nChunkSize * sizeof(u32));
++		}
+ 	}
+ 
+ 	m_SpinLock.Release();
+@@ -241,7 +246,7 @@ void CDMASoundBuffers::ZeroBuffers(void)
+ 
+ boolean CDMASoundBuffers::GetNextChunk (boolean bFirstCall)
+ {
+-	assert (m_nNextBuffer <= 1);
++	assert (m_nNextBuffer < Buffers);
+ 	assert (m_pDMABuffer[m_nNextBuffer] != 0);
+ 
+ 	unsigned nChunkSize;
+@@ -270,14 +275,14 @@ boolean CDMASoundBuffers::GetNextChunk (boolean bFirstCall)
+ 	CleanAndInvalidateDataCacheRange ((uintptr) m_pDMABuffer[m_nNextBuffer], nTransferLength);
+ 	CleanAndInvalidateDataCacheRange ((uintptr) m_pControlBlock[m_nNextBuffer], sizeof (TDMAControlBlock));
+ 
+-	m_nNextBuffer ^= 1;
++	m_nNextBuffer = (m_nNextBuffer + 1) % Buffers;
+ 
+ 	return TRUE;
+ }
+ 
+ boolean CDMASoundBuffers::PutChunk (void)
+ {
+-	assert (m_nNextBuffer <= 1);
++	assert (m_nNextBuffer < Buffers);
+ 	assert (m_pDMABuffer[m_nNextBuffer] != 0);
+ 
+ 	// TODO: must not write DMA buffer from handler (read-only)
+@@ -287,7 +292,7 @@ boolean CDMASoundBuffers::PutChunk (void)
+ 	assert (m_pHandler != 0);
+ 	(*m_pHandler) (TRUE, m_pDMABuffer[m_nNextBuffer], m_nChunkSize, m_pParam);
+ 
+-	m_nNextBuffer ^= 1;
++	m_nNextBuffer = (m_nNextBuffer + 1) % Buffers;
+ 
+ 	return TRUE;
+ }
+@@ -372,7 +377,7 @@ void CDMASoundBuffers::InterruptStub (void *pParam)
+ 
+ boolean CDMASoundBuffers::SetupDMAControlBlock (unsigned nID)
+ {
+-	assert (nID <= 1);
++	assert (nID < Buffers);
+ 
+ 	assert (m_nChunkSize > 0);
+ 	m_pDMABuffer[nID] = new (HEAP_DMA30) u32[m_nChunkSize];

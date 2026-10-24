@@ -1,0 +1,453 @@
+diff --git a/analyze_fft1024.cpp b/analyze_fft1024.cpp
+index f9d43f7..9d121ab 100644
+--- a/analyze_fft1024.cpp
++++ b/analyze_fft1024.cpp
+@@ -31,7 +31,7 @@
+ 
+ 
+ // 140312 - PAH - slightly faster copy
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ static void copy_to_fft_buffer(void *destination, const void *source)
+ {
+ 	const uint16_t *src = (const uint16_t *)source;
+@@ -64,7 +64,7 @@ void AudioAnalyzeFFT1024::update(void)
+ 	block = receiveReadOnly();
+ 	if (!block) return;
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	switch (state) {
+ 	case 0:
+ 		blocklist[0] = block;
+diff --git a/analyze_fft256.cpp b/analyze_fft256.cpp
+index 817be19..992f813 100644
+--- a/analyze_fft256.cpp
++++ b/analyze_fft256.cpp
+@@ -62,7 +62,7 @@ void AudioAnalyzeFFT256::update(void)
+ 
+ 	block = receiveReadOnly();
+ 	if (!block) return;
+-#if AUDIO_BLOCK_SAMPLES == 128 && defined (__ARM_ARCH_7EM__)
++#if AUDIO_BLOCK_SAMPLES == 128 && (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	if (!prevblock) {
+ 		prevblock = block;
+ 		return;
+diff --git a/analyze_rms.cpp b/analyze_rms.cpp
+index 4a607aa..2698e9d 100644
+--- a/analyze_rms.cpp
++++ b/analyze_rms.cpp
+@@ -36,7 +36,7 @@ void AudioAnalyzeRMS::update(void)
+ 		count++;
+ 		return;
+ 	}
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	uint32_t *p = (uint32_t *)(block->data);
+ 	uint32_t *end = p + AUDIO_BLOCK_SAMPLES/2;
+ 	int64_t sum = accum;
+diff --git a/analyze_tonedetect.cpp b/analyze_tonedetect.cpp
+index 1977831..e7dc0ca 100644
+--- a/analyze_tonedetect.cpp
++++ b/analyze_tonedetect.cpp
+@@ -28,7 +28,7 @@
+ #include "analyze_tonedetect.h"
+ #include "utility/dspinst.h"
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 
+ static inline int32_t multiply_32x32_rshift30(int32_t a, int32_t b) __attribute__((always_inline));
+ static inline int32_t multiply_32x32_rshift30(int32_t a, int32_t b)
+diff --git a/effect_freeverb.cpp b/effect_freeverb.cpp
+index 6c37ecf..f1bec68 100644
+--- a/effect_freeverb.cpp
++++ b/effect_freeverb.cpp
+@@ -129,7 +129,7 @@ static const audio_block_t zeroblock = {
+ 
+ void AudioEffectFreeverb::update()
+ {
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	const audio_block_t *block;
+ 	audio_block_t *outblock;
+ 	int i;
+@@ -307,7 +307,7 @@ AudioEffectFreeverbStereo::AudioEffectFreeverbStereo() : AudioStream(1, inputQue
+ 
+ void AudioEffectFreeverbStereo::update()
+ {
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	const audio_block_t *block;
+ 	audio_block_t *outblockL;
+ 	audio_block_t *outblockR;
+diff --git a/effect_midside.cpp b/effect_midside.cpp
+index 2057493..c2128fd 100644
+--- a/effect_midside.cpp
++++ b/effect_midside.cpp
+@@ -36,7 +36,7 @@ void AudioEffectMidSide::update(void)
+ 		if (blockb) release(blockb); // of the blocks is NULL then it's trouble anyway
+ 		return;
+ 	}
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	uint32_t a12, a34, b12, b34;
+ 	uint32_t *pa = (uint32_t *)(blocka->data);
+ 	uint32_t *pb = (uint32_t *)(blockb->data);
+diff --git a/effect_multiply.cpp b/effect_multiply.cpp
+index d3527b5..3fb25b2 100644
+--- a/effect_multiply.cpp
++++ b/effect_multiply.cpp
+@@ -29,7 +29,7 @@
+ 
+ void AudioEffectMultiply::update(void)
+ {
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	audio_block_t *blocka, *blockb;
+ 	uint32_t *pa, *pb, *end;
+ 	uint32_t a12, a34; //, a56, a78;
+diff --git a/filter_biquad.cpp b/filter_biquad.cpp
+index 11d26c5..78533f6 100644
+--- a/filter_biquad.cpp
++++ b/filter_biquad.cpp
+@@ -28,7 +28,7 @@
+ #include "filter_biquad.h"
+ #include "utility/dspinst.h"
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 
+ void AudioFilterBiquad::update(void)
+ {
+diff --git a/filter_variable.cpp b/filter_variable.cpp
+index d0a2df8..f5fa240 100644
+--- a/filter_variable.cpp
++++ b/filter_variable.cpp
+@@ -46,7 +46,7 @@
+ // no audible difference.
+ //#define IMPROVE_EXPONENTIAL_ACCURACY
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 
+ void AudioFilterStateVariable::update_fixed(const int16_t *in,
+ 	int16_t *lp, int16_t *bp, int16_t *hp)
+diff --git a/mixer.cpp b/mixer.cpp
+index 7b56667..f7aff22 100644
+--- a/mixer.cpp
++++ b/mixer.cpp
+@@ -28,7 +28,7 @@
+ #include "mixer.h"
+ #include "utility/dspinst.h"
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ #define MULTI_UNITYGAIN 65536
+ 
+ static void applyGain(int16_t *data, int32_t mult)
+diff --git a/mixer.h b/mixer.h
+index c305ec1..9f9bf29 100644
+--- a/mixer.h
++++ b/mixer.h
+@@ -32,7 +32,7 @@
+ 
+ class AudioMixer4 : public AudioStream
+ {
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ public:
+ 	AudioMixer4(void) : AudioStream(4, inputQueueArray) {
+ 		for (int i=0; i<4; i++) multiplier[i] = 65536;
+diff --git a/synth_pwm.cpp b/synth_pwm.cpp
+index f1bb4ce..cbd2ea9 100644
+--- a/synth_pwm.cpp
++++ b/synth_pwm.cpp
+@@ -29,7 +29,7 @@
+ #include "utility/dspinst.h"
+ 
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 
+ void AudioSynthWaveformPWM::update(void)
+ {
+diff --git a/synth_sine.cpp b/synth_sine.cpp
+index 8890074..0b12df6 100644
+--- a/synth_sine.cpp
++++ b/synth_sine.cpp
+@@ -52,7 +52,7 @@ void AudioSynthWaveformSine::update(void)
+ 				scale = (ph >> 8) & 0xFFFF;
+ 				val2 *= scale;
+ 				val1 *= 0x10000 - scale;
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 				block->data[i] = multiply_32x32_rshift32(val1 + val2, magnitude);
+ #elif defined(KINETISL)
+ 				block->data[i] = (((val1 + val2) >> 16) * magnitude) >> 16;
+@@ -72,7 +72,7 @@ void AudioSynthWaveformSine::update(void)
+ 
+ 
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ // High accuracy 11th order Taylor Series Approximation
+ // input is 0 to 0xFFFFFFFF, representing 0 to 360 degree phase
+ // output is 32 bit signed integer, top 25 bits should be very good
+@@ -107,7 +107,7 @@ static int32_t taylor(uint32_t ph)
+ 
+ void AudioSynthWaveformSineHires::update(void)
+ {
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 	audio_block_t *msw, *lsw;
+ 	uint32_t i, ph, inc;
+ 	int32_t val;
+@@ -141,7 +141,7 @@ void AudioSynthWaveformSineHires::update(void)
+ 
+ 
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 
+ void AudioSynthWaveformSineModulated::update(void)
+ {
+diff --git a/synth_whitenoise.cpp b/synth_whitenoise.cpp
+index bed6c88..ed25531 100644
+--- a/synth_whitenoise.cpp
++++ b/synth_whitenoise.cpp
+@@ -45,7 +45,7 @@ void AudioSynthNoiseWhite::update(void)
+ 	end = p + AUDIO_BLOCK_SAMPLES/2;
+ 	lo = seed;
+ 	do {
+-#if defined(__ARM_ARCH_7EM__)
++#if (defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP))
+ 		uint32_t val1, val2;
+ 		
+ 		hi = multiply_16bx16t(16807, lo); // 16807 * (lo >> 16)
+diff --git a/utility/dspinst.h b/utility/dspinst.h
+index 9cb940a..e37219b 100644
+--- a/utility/dspinst.h
++++ b/utility/dspinst.h
+@@ -37,7 +37,7 @@ static inline int32_t signed_saturate_rshift(int32_t val, int bits, int rshift)
+ 	int32_t out;
+ 	asm volatile("ssat %0, %1, %2, asr %3" : "=r" (out) : "I" (bits), "r" (val), "I" (rshift));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	int32_t out, max;
+ 	out = val >> rshift;
+ 	max = 1 << (bits - 1);
+@@ -75,7 +75,7 @@ static inline int32_t signed_multiply_32x16b(int32_t a, uint32_t b)
+ 	int32_t out;
+ 	asm volatile("smulwb %0, %1, %2" : "=r" (out) : "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return ((int64_t)a * (int16_t)(b & 0xFFFF)) >> 16;
+ #endif
+ }
+@@ -88,7 +88,7 @@ static inline int32_t signed_multiply_32x16t(int32_t a, uint32_t b)
+ 	int32_t out;
+ 	asm volatile("smulwt %0, %1, %2" : "=r" (out) : "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return ((int64_t)a * (int16_t)(b >> 16)) >> 16;
+ #endif
+ }
+@@ -101,7 +101,7 @@ static inline int32_t multiply_32x32_rshift32(int32_t a, int32_t b)
+ 	int32_t out;
+ 	asm volatile("smmul %0, %1, %2" : "=r" (out) : "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return ((int64_t)a * (int64_t)b) >> 32;
+ #endif
+ }
+@@ -114,7 +114,7 @@ static inline int32_t multiply_32x32_rshift32_rounded(int32_t a, int32_t b)
+ 	int32_t out;
+ 	asm volatile("smmulr %0, %1, %2" : "=r" (out) : "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return (((int64_t)a * (int64_t)b) + 0x80000000) >> 32;
+ #endif
+ }
+@@ -127,7 +127,7 @@ static inline int32_t multiply_accumulate_32x32_rshift32_rounded(int32_t sum, in
+ 	int32_t out;
+ 	asm volatile("smmlar %0, %2, %3, %1" : "=r" (out) : "r" (sum), "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return sum + ((((int64_t)a * (int64_t)b) + 0x80000000) >> 32);
+ #endif
+ }
+@@ -140,7 +140,7 @@ static inline int32_t multiply_subtract_32x32_rshift32_rounded(int32_t sum, int3
+ 	int32_t out;
+ 	asm volatile("smmlsr %0, %2, %3, %1" : "=r" (out) : "r" (sum), "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return sum - ((((int64_t)a * (int64_t)b) + 0x80000000) >> 32);
+ #endif
+ }
+@@ -154,7 +154,7 @@ static inline uint32_t pack_16t_16t(int32_t a, int32_t b)
+ 	int32_t out;
+ 	asm volatile("pkhtb %0, %1, %2, asr #16" : "=r" (out) : "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return (a & 0xFFFF0000) | ((uint32_t)b >> 16);
+ #endif
+ }
+@@ -167,7 +167,7 @@ static inline uint32_t pack_16t_16b(int32_t a, int32_t b)
+ 	int32_t out;
+ 	asm volatile("pkhtb %0, %1, %2" : "=r" (out) : "r" (a), "r" (b));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return (a & 0xFFFF0000) | (b & 0x0000FFFF);
+ #endif
+ }
+@@ -180,7 +180,7 @@ static inline uint32_t pack_16b_16b(int32_t a, int32_t b)
+ 	int32_t out;
+ 	asm volatile("pkhbt %0, %1, %2, lsl #16" : "=r" (out) : "r" (b), "r" (a));
+ 	return out;
+-#elif defined(KINETISL)
++#else	// generic C (KINETISL, Circle/AArch64, host builds)
+ 	return (a << 16) | (b & 0x0000FFFF);
+ #endif
+ }
+@@ -351,6 +351,131 @@ static inline int32_t FRACMUL_SHL(int32_t x, int32_t y, int z)
+     return t;
+ }
+ 
++#else	// generic C versions of the Cortex-M4/M7 DSP instructions above
++
++static inline int16_t dspinst_ssat16_(int32_t v)
++{
++	return v > 32767 ? 32767 : (v < -32768 ? -32768 : v);
++}
++
++static inline uint32_t dspinst_pack_(int32_t hi, int32_t lo)
++{
++	return ((uint32_t) (uint16_t) hi << 16) | (uint16_t) lo;
++}
++
++#define DSPINST_HI_(x)	((int32_t) (int16_t) ((uint32_t) (x) >> 16))
++#define DSPINST_LO_(x)	((int32_t) (int16_t) ((uint32_t) (x) & 0xFFFF))
++
++// qadd16
++static inline uint32_t signed_add_16_and_16(uint32_t a, uint32_t b)
++{
++	return dspinst_pack_(dspinst_ssat16_(DSPINST_HI_(a) + DSPINST_HI_(b)),
++			     dspinst_ssat16_(DSPINST_LO_(a) + DSPINST_LO_(b)));
++}
++
++// qsub16
++static inline int32_t signed_subtract_16_and_16(int32_t a, int32_t b)
++{
++	return dspinst_pack_(dspinst_ssat16_(DSPINST_HI_(a) - DSPINST_HI_(b)),
++			     dspinst_ssat16_(DSPINST_LO_(a) - DSPINST_LO_(b)));
++}
++
++// shadd16
++static inline int32_t signed_halving_add_16_and_16(int32_t a, int32_t b)
++{
++	return dspinst_pack_((DSPINST_HI_(a) + DSPINST_HI_(b)) >> 1,
++			     (DSPINST_LO_(a) + DSPINST_LO_(b)) >> 1);
++}
++
++// shsub16
++static inline int32_t signed_halving_subtract_16_and_16(int32_t a, int32_t b)
++{
++	return dspinst_pack_((DSPINST_HI_(a) - DSPINST_HI_(b)) >> 1,
++			     (DSPINST_LO_(a) - DSPINST_LO_(b)) >> 1);
++}
++
++// smlawb
++static inline int32_t signed_multiply_accumulate_32x16b(int32_t sum, int32_t a, uint32_t b)
++{
++	return sum + (int32_t) (((int64_t) a * DSPINST_LO_(b)) >> 16);
++}
++
++// smlawt
++static inline int32_t signed_multiply_accumulate_32x16t(int32_t sum, int32_t a, uint32_t b)
++{
++	return sum + (int32_t) (((int64_t) a * DSPINST_HI_(b)) >> 16);
++}
++
++static inline uint32_t logical_and(uint32_t a, uint32_t b)
++{
++	return a & b;
++}
++
++// smuad
++static inline int32_t multiply_16tx16t_add_16bx16b(uint32_t a, uint32_t b)
++{
++	return DSPINST_HI_(a) * DSPINST_HI_(b) + DSPINST_LO_(a) * DSPINST_LO_(b);
++}
++
++// smuadx
++static inline int32_t multiply_16tx16b_add_16bx16t(uint32_t a, uint32_t b)
++{
++	return DSPINST_HI_(a) * DSPINST_LO_(b) + DSPINST_LO_(a) * DSPINST_HI_(b);
++}
++
++// smlald
++static inline int64_t multiply_accumulate_16tx16t_add_16bx16b(int64_t sum, uint32_t a, uint32_t b)
++{
++	return sum + (int64_t) DSPINST_HI_(a) * DSPINST_HI_(b)
++		   + (int64_t) DSPINST_LO_(a) * DSPINST_LO_(b);
++}
++
++// smlaldx
++static inline int64_t multiply_accumulate_16tx16b_add_16bx16t(int64_t sum, uint32_t a, uint32_t b)
++{
++	return sum + (int64_t) DSPINST_HI_(a) * DSPINST_LO_(b)
++		   + (int64_t) DSPINST_LO_(a) * DSPINST_HI_(b);
++}
++
++// smulbb
++static inline int32_t multiply_16bx16b(uint32_t a, uint32_t b)
++{
++	return DSPINST_LO_(a) * DSPINST_LO_(b);
++}
++
++// smulbt
++static inline int32_t multiply_16bx16t(uint32_t a, uint32_t b)
++{
++	return DSPINST_LO_(a) * DSPINST_HI_(b);
++}
++
++// smultb
++static inline int32_t multiply_16tx16b(uint32_t a, uint32_t b)
++{
++	return DSPINST_HI_(a) * DSPINST_LO_(b);
++}
++
++// smultt
++static inline int32_t multiply_16tx16t(uint32_t a, uint32_t b)
++{
++	return DSPINST_HI_(a) * DSPINST_HI_(b);
++}
++
++// qsub
++static inline int32_t substract_32_saturate(uint32_t a, uint32_t b)
++{
++	int64_t r = (int64_t) (int32_t) a - (int64_t) (int32_t) b;
++	return r > INT32_MAX ? INT32_MAX : (r < INT32_MIN ? INT32_MIN : (int32_t) r);
++}
++
++static inline int32_t FRACMUL_SHL(int32_t x, int32_t y, int z)
++{
++	return (int32_t) (((int64_t) x * y) >> (31 - z));
++}
++
++#undef DSPINST_HI_
++#undef DSPINST_LO_
++
+ #endif
+ 
+ //get Q from PSR
