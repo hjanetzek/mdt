@@ -56,6 +56,7 @@
 #include "ambient/ambient_garden.h"
 
 #include "sequencer/unified_seq_page.h"
+#include "sequencer/unified_sequencer.h"  // useq_open_page()
 #include "sequencer/unified_seq_tools.h"
 #include "sequencer/unified_seq_input.h"
 #include "sequencer/unified_seq_transport.h"
@@ -3918,6 +3919,10 @@ FLASHMEM void processIncomingSerial() {
 
 extern bool livemod_touch_state;
 
+#ifdef MDT_CIRCLE
+extern "C" int circle_take_shortcut(void); // port/app/mdt/mdtinput.cpp
+#endif
+
 FLASHMEM void lcdml_menu_control(void)
 {
 
@@ -4071,6 +4076,17 @@ FLASHMEM void lcdml_menu_control(void)
   }
   if (ra_panel_btn_l) { LCDML.BT_quit(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
   if (ra_panel_btn_r) { LCDML.BT_enter(); encoderDir[ENC_R].ButtonShort(true); ra_panel_btn_r = false; }
+#ifdef MDT_CIRCLE
+  // Circle port: extra buttons of the board (Zynthian V4: S1..S4)
+  switch (circle_take_shortcut())
+  {
+  case 1: LCDML.MENU_goRoot(); break;
+  case 2: LCDML.OTHER_jumpToFunc(UI_func_voice_select); break;
+  case 3: useq_open_page(2); break;  // the sequencer's PATT tab
+  case 4: useq_open_page(0); break;  // the sequencer's SONG tab
+  default: break;
+  }
+#endif
   // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
   // from the joystick isn't throttled by gamepad_speed.
   if (ra_panel_virt_right || ra_panel_virt_left) {
