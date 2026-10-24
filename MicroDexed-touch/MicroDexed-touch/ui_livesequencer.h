@@ -80,7 +80,23 @@ private:
   } selectedTrackSetup;
 
   // instrument order in GUI in track instrument config, free to change
-  static constexpr std::array<LiveSequencer::InternalInstrument, 13> instrumentToInstrumentID = {
+  // static constexpr std::array<LiveSequencer::InternalInstrument, 13> instrumentToInstrumentID = {
+  //   LiveSequencer::INSTR_DRUM,
+  //   LiveSequencer::INSTR_DX1,
+  //   LiveSequencer::INSTR_DX2,
+  //   LiveSequencer::INSTR_DX3,
+  //   LiveSequencer::INSTR_DX4,
+  //   LiveSequencer::INSTR_GRA,
+  //   LiveSequencer::INSTR_EP,
+  //   LiveSequencer::INSTR_MS1,
+  //   LiveSequencer::INSTR_MS2,
+  //   LiveSequencer::INSTR_BRD,
+  //   LiveSequencer::INSTR_MSP1,
+  //   LiveSequencer::INSTR_MSP2,
+  //   LiveSequencer::INSTR_SLC
+  // };
+
+    static constexpr std::array<LiveSequencer::InternalInstrument, 15> instrumentToInstrumentID = {
     LiveSequencer::INSTR_DRUM,
     LiveSequencer::INSTR_DX1,
     LiveSequencer::INSTR_DX2,
@@ -93,8 +109,11 @@ private:
     LiveSequencer::INSTR_BRD,
     LiveSequencer::INSTR_MSP1,
     LiveSequencer::INSTR_MSP2,
-    LiveSequencer::INSTR_SLC
+    LiveSequencer::INSTR_SLC,
+    LiveSequencer::INSTR_TRIO,
+    LiveSequencer::INSTR_ANALOG
   };
+  
 
   uint8_t selectedInstrument = LiveSequencer::INSTR_DRUM;
 

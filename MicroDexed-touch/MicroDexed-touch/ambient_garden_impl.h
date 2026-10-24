@@ -121,9 +121,9 @@ extern uint8_t                     slices_midi_channel;
 extern granular_params_t           granular_params;
 #endif
 
-void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
-void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
-void handleControlChange(byte inChannel, byte inCtrl, byte inValue);
+FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
+FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
+FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue);
 
 // ============================================================================
 // Settings
@@ -1601,7 +1601,7 @@ FLASHMEM static void ag_bright_apply(void)
  *   19..25 MODE, FIFTH, GLIDE, SWING, HATS, B.OCT, BS.OCT
  *
  * The leading 0xFF entries are placeholders for the top-line editors. */
-static const uint8_t AG_EDITOR_PARAM[] PROGMEM = {
+static const uint8_t AG_EDITOR_PARAM[]  = {
     0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     P_PAD, P_BELLS, P_BASS, P_PULSE, P_DENSITY, P_EVOLVE, P_DRIFT,
     P_HITS, P_BRIGHT, P_SWELL, P_ECHO, P_REVERB, P_MOTION, P_ROOT,
@@ -1933,7 +1933,7 @@ FLASHMEM static void ag_positions_init(void)
     ag_pos_ready = true;
 }
 
-static inline void ag_shape(int x, int y, uint8_t size, uint16_t col)
+FLASHMEM static inline void ag_shape(int x, int y, uint8_t size, uint16_t col)
 {
     checkWebRemote();
     if (size <= 1) display.fillRect(x - 1, y - 1, 3, 3, col);
@@ -1942,7 +1942,7 @@ static inline void ag_shape(int x, int y, uint8_t size, uint16_t col)
 
 static const uint8_t AG_LOOP_SIZE[4] = { 1, 2, AG_LOOP_DOT, AG_LOOP_DOT };
 
-static inline uint8_t ag_loop_code(int l, int s)
+FLASHMEM  static inline uint8_t ag_loop_code(int l, int s)
 {
     return (uint8_t)((en_loop_note[l][s] >= 0 ? 2 : 0) |
         ((en_playing && en_loop_pos[l] == s) ? 1 : 0));
@@ -1968,7 +1968,7 @@ FLASHMEM static void ag_paint_loop_dot(int l, int s, uint8_t code)
 
 static const uint8_t AG_SCALE_SIZE[3] = { 2, 3, AG_SCALE_DOT };
 
-static inline uint8_t ag_scale_outer(uint8_t code)
+FLASHMEM static inline uint8_t ag_scale_outer(uint8_t code)
 {
     return (code & 4) ? AG_SCALE_DOT : AG_SCALE_SIZE[code & 3];
 }
@@ -1992,7 +1992,7 @@ FLASHMEM static void ag_paint_scale_dot(int i, uint8_t code)
 
 static const uint8_t AG_PULSE_SIZE[5] = { 1, 1, AG_PULSE_DOT, AG_PULSE_DOT, AG_PULSE_DOT };
 
-static inline uint8_t ag_pulse_code(int d, int s)
+FLASHMEM static inline uint8_t ag_pulse_code(int d, int s)
 {
     const bool hit = (en_drum_pat[d] >> s) & 1u;
     const bool cur = en_playing && en_drum_pos[d] == s;
@@ -2023,7 +2023,7 @@ FLASHMEM static void ag_paint_pulse_dot(int d, int s, uint8_t code)
 
 #define AG_NAME_CHARS 5
 
-static inline uint32_t ag_chord_key(void)
+FLASHMEM static inline uint32_t ag_chord_key(void)
 {
     uint32_t k = (uint32_t)ag_chord_nt;
     for (int i = 0; i < 4; i++)

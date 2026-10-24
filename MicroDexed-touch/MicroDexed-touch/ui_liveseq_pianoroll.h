@@ -39,7 +39,7 @@ public:
     uint8_t quantizeLevel;
     bool hasUndoData = false;
     
-    void clear() {
+  FLASHMEM   void clear() {
       originalNotes.clear();
       hasUndoData = false;
     }

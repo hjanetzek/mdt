@@ -57,7 +57,7 @@ static constexpr uint8_t ENC_REG_I2CADDR = 0x72;
 static constexpr uint8_t ENC_ST_PUSHP = 0x02;
 static constexpr uint8_t ENC_ST_PUSHL = 0x08;
 
-static uint8_t _enc_read_reg(uint8_t addr, uint8_t reg) {
+FLASHMEM static uint8_t _enc_read_reg(uint8_t addr, uint8_t reg) {
   Wire.beginTransmission(addr);
   Wire.write(reg);
   if (Wire.endTransmission(false) != 0) return 0xFF;
@@ -65,7 +65,7 @@ static uint8_t _enc_read_reg(uint8_t addr, uint8_t reg) {
   return Wire.available() ? Wire.read() : 0xFF;
 }
 
-static bool _enc_write_reg(uint8_t addr, uint8_t reg, uint8_t val) {
+FLASHMEM static bool _enc_write_reg(uint8_t addr, uint8_t reg, uint8_t val) {
   Wire.beginTransmission(addr);
   Wire.write(reg);
   Wire.write(val);
@@ -75,12 +75,12 @@ static bool _enc_write_reg(uint8_t addr, uint8_t reg, uint8_t val) {
 // =====================================================================
 //  Low-level bus helpers
 // =====================================================================
-static bool i2c_probe(uint8_t addr) {
+FLASHMEM static bool i2c_probe(uint8_t addr) {
   Wire.beginTransmission(addr);
   return Wire.endTransmission() == 0;
 }
 
-void encoder_rescan_bus(void) {
+FLASHMEM void encoder_rescan_bus(void) {
   encoder_detected_0x20 = i2c_probe(I2C_ENC_DEFAULT) ? 1 : 0;
   encoder_detected_0x24 = i2c_probe(I2C_ENC_L_ADDR)  ? 1 : 0;
   encoder_detected_0x25 = i2c_probe(I2C_ENC_R_ADDR)  ? 1 : 0;
@@ -88,7 +88,7 @@ void encoder_rescan_bus(void) {
 // ----------------------------------------------------------------------
 
 // ---- normal initialisation (only when addresses are correct) ---------
-static void _apply_encoder_config(void) {
+FLASHMEM static void _apply_encoder_config(void) {
   enc1.begin(i2cEncoderMiniLib::WRAP_DISABLE);
   enc2.begin(i2cEncoderMiniLib::WRAP_DISABLE);
   enc1.autoconfigInterrupt();
@@ -105,7 +105,7 @@ static void _apply_encoder_config(void) {
   enc1.onButtonPush = onEncoder1Push;
 }
 
-bool i2c_encoders_setup(void) {
+FLASHMEM bool i2c_encoders_setup(void) {
   encoder_rescan_bus();
 
   if (!encoder_detected_0x20 && encoder_detected_0x24 && encoder_detected_0x25) {
@@ -146,20 +146,20 @@ static constexpr uint8_t  ENC_SETUP_ROW_ADDR0  = 6;
 static constexpr uint16_t ENC_SETUP_ACTION_Y_PX = 92;
 
 // ---- back-touch button helper ---------------------------------------
-static void _enc_setup_draw_back_button(void) {
+FLASHMEM static void _enc_setup_draw_back_button(void) {
   TouchButton::drawButton(GRID.X[0], GRID.Y[5], "GO", back_text,
                           TouchButton::BUTTON_NORMAL);
 }
 
 // Return the address of the currently assignable encoder, or 0 if none.
-static uint8_t _enc_setup_find_source(void) {
+FLASHMEM static uint8_t _enc_setup_find_source(void) {
   if (encoder_detected_0x20) return 0x20;
   if (encoder_detected_0x24 && !encoder_detected_0x25) return 0x24;
   if (encoder_detected_0x25 && !encoder_detected_0x24) return 0x25;
   return 0;
 }
 
-static void _enc_setup_find_targets(uint8_t source, bool& can_24, bool& can_25) {
+FLASHMEM static void _enc_setup_find_targets(uint8_t source, bool& can_24, bool& can_25) {
   can_24 = false;
   can_25 = false;
   if (source == 0) return;
@@ -174,7 +174,7 @@ static void _enc_setup_find_targets(uint8_t source, bool& can_24, bool& can_25) 
 }
 
 // "First pass" = neither target address is taken yet.
-static bool _enc_setup_is_first_pass(void) {
+FLASHMEM static bool _enc_setup_is_first_pass(void) {
   return !encoder_detected_0x24 && !encoder_detected_0x25;
 }
 
@@ -191,14 +191,14 @@ static void _enc_setup_start_assignment(uint8_t target);
 static void _enc_setup_do_reset(uint8_t source);
 static void _enc_setup_begin_button_wait(void);
 
-static void _enc_setup_draw_title(void) {
+FLASHMEM static void _enc_setup_draw_title(void) {
   display.setTextSize(2);
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(ENC_SETUP_TITLE_X_PX, ENC_SETUP_TITLE_Y_PX);
   display.print(F("I2C ENCODER SETUP"));
 }
 
-static void _enc_setup_draw_static(void) {
+FLASHMEM static void _enc_setup_draw_static(void) {
   display.setTextSize(1);
 
   setCursor_textGrid_small(ENC_SETUP_COL_TEXT, ENC_SETUP_ROW_HEADER);
@@ -213,7 +213,7 @@ static void _enc_setup_draw_static(void) {
   display.print(F("ADDRESS 0X25 (ENC #2):"));
 }
 
-static void _enc_setup_draw_status(void) {
+FLASHMEM static void _enc_setup_draw_status(void) {
   display.setTextSize(1);
 
   // Clear the status area first so shorter new values cannot leave
@@ -239,17 +239,17 @@ static void _enc_setup_draw_status(void) {
 
 // Blank the status area entirely. Used on the DONE screen after an
 // address change, where the bus state is not reliable until reboot.
-static void _enc_setup_clear_status(void) {
+FLASHMEM static void _enc_setup_clear_status(void) {
   display.fillRect(ENC_SETUP_COL_STATUS * 6, ENC_SETUP_ROW_ADDR0 * 10,
                    8 * 6, 3 * 10, COLOR_BACKGROUND);
 }
 
-static void _enc_setup_rescan_and_draw_status(void) {
+FLASHMEM static void _enc_setup_rescan_and_draw_status(void) {
   encoder_rescan_bus();
   _enc_setup_draw_status();
 }
 
-static void _enc_setup_clear_action_area(void) {
+FLASHMEM static void _enc_setup_clear_action_area(void) {
   display.fillRect(0, ENC_SETUP_ACTION_Y_PX,
                    DISPLAY_WIDTH, DISPLAY_HEIGHT - ENC_SETUP_ACTION_Y_PX,
                    COLOR_BACKGROUND);
@@ -257,7 +257,7 @@ static void _enc_setup_clear_action_area(void) {
 }
 
 // ---- shared step transitions ----------------------------------------
-static void _enc_setup_do_confirm(void) {
+FLASHMEM static void _enc_setup_do_confirm(void) {
   if (!encoder_detected_0x20) return;
   uint8_t src = _enc_setup_find_source();
   if (src == 0) return;
@@ -268,7 +268,7 @@ static void _enc_setup_do_confirm(void) {
   _enc_setup_draw_select();
 }
 
-static void _enc_setup_begin_button_wait(void) {
+FLASHMEM static void _enc_setup_begin_button_wait(void) {
   enc_setup_phase = ENC_SETUP_BUTTON;
 
   const uint8_t a = enc_setup_source_addr;
@@ -291,13 +291,13 @@ static void _enc_setup_begin_button_wait(void) {
   _enc_setup_draw_button();
 }
 
-static void _enc_setup_start_assignment(uint8_t target) {
+FLASHMEM static void _enc_setup_start_assignment(uint8_t target) {
   enc_setup_target_addr = target;
   enc_setup_is_reset    = false;
   _enc_setup_begin_button_wait();
 }
 
-static void _enc_setup_do_reset(uint8_t source) {
+FLASHMEM static void _enc_setup_do_reset(uint8_t source) {
   if (source != I2C_ENC_L_ADDR && source != I2C_ENC_R_ADDR) return;
 
   enc_setup_source_addr = source;
@@ -307,7 +307,7 @@ static void _enc_setup_do_reset(uint8_t source) {
 }
 
 // Leaves DONE (reset variant) and returns to CONFIRM with fresh state.
-static void _enc_setup_return_to_confirm(void) {
+FLASHMEM static void _enc_setup_return_to_confirm(void) {
   enc_setup_is_reset    = false;
   enc_setup_source_addr = 0;
   enc_setup_target_addr = 0;
@@ -317,7 +317,7 @@ static void _enc_setup_return_to_confirm(void) {
 }
 
 // ----- CONFIRM phase --------------------------------------------------
-static void _enc_setup_draw_confirm(void) {
+FLASHMEM static void _enc_setup_draw_confirm(void) {
   _enc_setup_clear_action_area();
 
   const bool have20 = encoder_detected_0x20;
@@ -445,7 +445,7 @@ static void _enc_setup_draw_confirm(void) {
 }
 
 // ----- BUTTON phase ---------------------------------------------------
-static void _enc_setup_draw_button(void) {
+FLASHMEM static void _enc_setup_draw_button(void) {
   _enc_setup_clear_action_area();
   display.setTextSize(1);
   char buf[48];
@@ -493,7 +493,7 @@ static void _enc_setup_draw_button(void) {
 }
 
 // ----- SELECT phase ---------------------------------------------------
-static void _enc_setup_draw_select_buttons(void) {
+FLASHMEM static void _enc_setup_draw_select_buttons(void) {
   TouchButton::drawButton(GRID.X[0], GRID.Y[4], "I2C-ENC", "#1 0X24",
                           (enc_setup_select_idx == 0) ? TouchButton::BUTTON_ACTIVE
                                                       : TouchButton::BUTTON_NORMAL);
@@ -502,7 +502,7 @@ static void _enc_setup_draw_select_buttons(void) {
                                                       : TouchButton::BUTTON_NORMAL);
 }
 
-static void _enc_setup_draw_select(void) {
+FLASHMEM static void _enc_setup_draw_select(void) {
   _enc_setup_clear_action_area();
 
   bool can24 = false, can25 = false;
@@ -544,7 +544,7 @@ static void _enc_setup_draw_select(void) {
 }
 
 // ----- DONE phase -----------------------------------------------------
-static void _enc_setup_draw_done(void) {
+FLASHMEM static void _enc_setup_draw_done(void) {
   _enc_setup_clear_action_area();
   display.setTextSize(1);
   char buf[48];
@@ -581,7 +581,7 @@ static void _enc_setup_draw_done(void) {
   helptext_r(F("REBOOT TO APPLY"));
 }
 
-static void _enc_setup_draw_action(void) {
+FLASHMEM static void _enc_setup_draw_action(void) {
   switch (enc_setup_phase) {
     case ENC_SETUP_CONFIRM: _enc_setup_draw_confirm(); break;
     case ENC_SETUP_SELECT:  _enc_setup_draw_select();  break;
@@ -594,7 +594,7 @@ static void _enc_setup_draw_action(void) {
 //  Regular mechanical right encoder: only readable inside
 //  LCDML.FUNC_loop(), while the LCDML BT flags are still valid.
 // =====================================================================
-static void _enc_setup_process_encoder(void) {
+FLASHMEM static void _enc_setup_process_encoder(void) {
   const EncoderEvents e = getEncoderEvents(ENC_R);
 
   switch (enc_setup_phase) {
@@ -644,7 +644,7 @@ static void _enc_setup_process_encoder(void) {
 //  the main loop every ~10 ms. This is the reliable loop for reading
 //  the encoder's ESTATUS register.
 // =====================================================================
-static void _enc_setup_process_touch_and_polling(void) {
+FLASHMEM static void _enc_setup_process_touch_and_polling(void) {
 
   // -----------------------------------------------------------------
   // Touch buttons
@@ -738,7 +738,7 @@ static void _enc_setup_process_touch_and_polling(void) {
 // =====================================================================
 //  Touch handler 
 // =====================================================================
-void handle_touchscreen_encoder_address_setup(void) {
+FLASHMEM void handle_touchscreen_encoder_address_setup(void) {
   if (!enc_setup_page_active) return;
   _enc_setup_process_touch_and_polling();
 }
@@ -746,7 +746,7 @@ void handle_touchscreen_encoder_address_setup(void) {
 // =====================================================================
 //  LCDML page
 // =====================================================================
-void UI_func_encoder_address_setup(uint8_t param) {
+FLASHMEM void UI_func_encoder_address_setup(uint8_t param) {
   if (LCDML.FUNC_setup()) {
     registerTouchHandler(handle_touchscreen_encoder_address_setup);
 

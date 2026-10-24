@@ -16,7 +16,7 @@ void Debouncer::interval(uint16_t interval_millis)
     this->interval_millis = interval_millis;
 }
 
-void Debouncer::begin() {
+FLASHMEM void Debouncer::begin() {
 	 state = 0;
     if (readCurrentState()) {
         setStateFlag(DEBOUNCED_STATE | UNSTABLE_STATE);
@@ -29,7 +29,7 @@ void Debouncer::begin() {
 #endif
 }
 
-bool Debouncer::update()
+FLASHMEM bool Debouncer::update()
 {
 
     unsetStateFlag(CHANGED_STATE);
@@ -104,11 +104,11 @@ unsigned long Debouncer::previousDuration() const {
 	return durationOfPreviousState;
 }
 
-unsigned long Debouncer::duration() const {
+FLASHMEM unsigned long Debouncer::duration() const {
 	return (millis() - stateChangeLastTime);
 }
 
-inline void Debouncer::changeState() {
+FLASHMEM inline void Debouncer::changeState() {
 	toggleStateFlag(DEBOUNCED_STATE);
 	setStateFlag(CHANGED_STATE) ;
 	durationOfPreviousState = millis() - stateChangeLastTime;
@@ -139,14 +139,14 @@ Bounce::Bounce()
     : pin(0)
 {}
 
-void Bounce::attach(int pin) {
+FLASHMEM void Bounce::attach(int pin) {
     this->pin = pin;
     
     // SET INITIAL STATE
     begin();
 }
 
-void Bounce::attach(int pin, int mode){
+FLASHMEM void Bounce::attach(int pin, int mode){
     setPinMode(pin, mode);
     this->attach(pin);
 }

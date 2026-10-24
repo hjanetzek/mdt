@@ -21,21 +21,21 @@ LEDRing::LEDRing(uint8_t add) {
 }
 
 
-void LEDRing::LEDRing_PWM_MODE(void) {
+FLASHMEM void LEDRing::LEDRing_PWM_MODE(void) {
   selectBank(ISSI3745_PAGE0);
 }
 
-void LEDRing::LEDRing_Configuration(uint8_t conf) {
+FLASHMEM void LEDRing::LEDRing_Configuration(uint8_t conf) {
   selectBank(ISSI3745_PAGE2);
   writeRegister8(ISSI3745_CONFIGURATION, conf);
 }
 
-void LEDRing::LEDRing_SetScaling(uint8_t led_n, uint8_t scal) {
+FLASHMEM void LEDRing::LEDRing_SetScaling(uint8_t led_n, uint8_t scal) {
   selectBank(ISSI3745_PAGE1);
   writeRegister8(led_n, scal);
 }
 
-void LEDRing::LEDRing_SetScaling(uint8_t scal) {
+FLASHMEM void LEDRing::LEDRing_SetScaling(uint8_t scal) {
   selectBank(ISSI3745_PAGE1);
 
   for (uint8_t i = 1; i < 145; i++) {
@@ -43,17 +43,17 @@ void LEDRing::LEDRing_SetScaling(uint8_t scal) {
   }
 }
 
-void LEDRing::LEDRing_GlobalCurrent(uint8_t curr) {
+FLASHMEM void LEDRing::LEDRing_GlobalCurrent(uint8_t curr) {
   selectBank(ISSI3745_PAGE2);
   writeRegister8(ISSI3745_GLOBALCURRENT, curr);
 }
 
-void LEDRing::LEDRing_PULLUP_DOWN(uint8_t pull) {
+FLASHMEM void LEDRing::LEDRing_PULLUP_DOWN(uint8_t pull) {
   selectBank(ISSI3745_PAGE2);
   writeRegister8(ISSI3745_PULLUPDOWM, pull);
 }
 
-uint8_t LEDRing::LEDRing_Temperature(void) {
+FLASHMEM uint8_t LEDRing::LEDRing_Temperature(void) {
   selectBank(ISSI3745_PAGE2);
   return (readRegister8(ISSI3745_TEMPERATURE));
 }
@@ -88,14 +88,14 @@ void  LEDRing::LEDRing_Set_GREEN(uint8_t led_n, uint8_t color) {
   writeRegister8(issi_led_map[1][led_n], color);
 }
 
-void  LEDRing::LEDRing_Set_BLUE(uint8_t led_n, uint8_t color) {
+FLASHMEM void  LEDRing::LEDRing_Set_BLUE(uint8_t led_n, uint8_t color) {
 
   writeRegister8(issi_led_map[2][led_n], color);
 
 }
 
 
-void  LEDRing::LEDRing_ClearAll(void) {
+FLASHMEM void  LEDRing::LEDRing_ClearAll(void) {
   uint8_t i;
 
   LEDRing_PWM_MODE();
@@ -106,19 +106,19 @@ void  LEDRing::LEDRing_ClearAll(void) {
 
 }
 
-void  LEDRing::selectBank(uint8_t b) {
+FLASHMEM void  LEDRing::selectBank(uint8_t b) {
   writeRegister8(ISSI3745_COMMANDREGISTER_LOCK, ISSI3745_ULOCK_CODE);
   writeRegister8(ISSI3745_COMMANDREGISTER, b);
 }
 
-void LEDRing::writeRegister8(uint8_t reg, uint8_t data) {
+FLASHMEM void LEDRing::writeRegister8(uint8_t reg, uint8_t data) {
   Wire.beginTransmission(_add);
   Wire.write(reg);
   Wire.write(data);
   Wire.endTransmission();
 }
 
-void LEDRing::writeBuff(uint8_t reg, uint8_t *data, uint8_t dim) {
+FLASHMEM void LEDRing::writeBuff(uint8_t reg, uint8_t *data, uint8_t dim) {
   Wire.beginTransmission(_add);
   Wire.write(reg);
   Wire.write(data, dim);
@@ -126,7 +126,7 @@ void LEDRing::writeBuff(uint8_t reg, uint8_t *data, uint8_t dim) {
 
 }
 
-uint8_t LEDRing::readRegister8(uint8_t reg) {
+FLASHMEM uint8_t LEDRing::readRegister8(uint8_t reg) {
   byte rdata = 0xFF;
 
   Wire.beginTransmission(_add);

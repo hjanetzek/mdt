@@ -297,15 +297,18 @@ EN_COLD static void midi(uint32_t st, uint32_t d1, uint32_t d2) { en_midi_out(st
 
 EN_COLD static float mtof(float n) { return 440.0f * tunefac * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
 
-#define SN 1024
-static float sint[SN + 1] EN_RAM2;
-static inline float sine(float ph)
-{
-    float x = (ph - (float)(int)ph) * (float)SN;
-    int i = (int)x;
-    float f = x - (float)i;
-    return sint[i] + (sint[i + 1] - sint[i]) * f;
-}
+// #define SN 1024
+// static float sint[SN + 1] EN_RAM2;
+// static inline float sine(float ph)
+// {
+//     float x = (ph - (float)(int)ph) * (float)SN;
+//     int i = (int)x;
+//     float f = x - (float)i;
+//     return sint[i] + (sint[i + 1] - sint[i]) * f;
+// }
+
+#include "fastmath.h"
+static inline float sine(float ph) { return fm_sin_turns(ph); }
 
 /* ------------------------------------------------- slow random motion --- */
 #define NMOD 9
@@ -933,7 +936,7 @@ EN_COLD static void quiet(void)
 EN_COLD void en_init(void)
 {
     int i;
-    for (i = 0; i <= SN; i++) sint[i] = fm_sinf((float)i * (FM_TWO_PI / (float)SN));
+   // for (i = 0; i <= SN; i++) sint[i] = fm_sinf((float)i * (FM_TWO_PI / (float)SN));
     q_r = q_w = 0;
     for (i = 0; i < NMOD; i++) { mod[i].v = mod[i].tgt = 0.0f; mod[i].left = 0; }
     for (i = 0; i < EN_NPAD; i++) {

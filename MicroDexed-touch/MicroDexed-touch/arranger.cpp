@@ -1,8 +1,8 @@
-// arranger.cpp - Fixed with proper includes
+// arranger.cpp 
 
 #include "arranger.h"
 #include "config.h"
-#include "sequencer.h"  // <-- Add this line - defines sequencer_t and seq
+#include "sequencer.h"
 
 // seq is defined in sequencer.cpp as a global variable
 extern sequencer_t seq;

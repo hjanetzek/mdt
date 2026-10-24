@@ -87,7 +87,7 @@ FLASHMEM void LCDMenuLib2_menu::setParent(LCDMenuLib2_menu &p)
 }
 
 /* ******************************************************************** */
-void LCDMenuLib2_menu::addSibling(LCDMenuLib2_menu &s,LCDMenuLib2_menu &p)
+FLASHMEM void LCDMenuLib2_menu::addSibling(LCDMenuLib2_menu &s,LCDMenuLib2_menu &p)
 /* ******************************************************************** */
 {
     if (sibling)

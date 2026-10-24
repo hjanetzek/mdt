@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <math.h>
 
-mdaEPiano::mdaEPiano(uint8_t nvoices) // mdaEPiano::mdaEPiano(audioMasterCallback audioMaster) : AudioEffectX(audioMaster, NPROGS, NPARAMS)
+FLASHMEM  mdaEPiano::mdaEPiano(uint8_t nvoices) // mdaEPiano::mdaEPiano(audioMasterCallback audioMaster) : AudioEffectX(audioMaster, NPROGS, NPARAMS)
 {
   Fs = AUDIO_SAMPLE_RATE;  iFs = 1.0f / Fs; //just in case...
 

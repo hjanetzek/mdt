@@ -20,7 +20,7 @@ MCP23017::MCP23017(uint8_t address, TwoWire *wire)
 }
 
 
-bool MCP23017::begin(bool pullup)
+FLASHMEM bool MCP23017::begin(bool pullup)
 {
   //  check connected
   if (! isConnected()) return false;
@@ -35,7 +35,7 @@ bool MCP23017::begin(bool pullup)
 }
 
 
-bool MCP23017::isConnected()
+FLASHMEM bool MCP23017::isConnected()
 {
   _wire->beginTransmission(_address);
   if (_wire->endTransmission() != 0)
@@ -48,13 +48,13 @@ bool MCP23017::isConnected()
 }
 
 
-uint8_t MCP23017::getAddress()
+FLASHMEM uint8_t MCP23017::getAddress()
 {
   return _address;
 }
 
 
-void MCP23017::reverse16ByteOrder(bool reverse)
+FLASHMEM void MCP23017::reverse16ByteOrder(bool reverse)
 {
   _reverse16ByteOrder = reverse;
 }
@@ -67,7 +67,7 @@ void MCP23017::reverse16ByteOrder(bool reverse)
 //  pin  = 0..15
 //  mode = INPUT, OUTPUT, INPUT_PULLUP (= same as INPUT)
 //         do NOT use 0 or 1 for mode.
-bool MCP23017::pinMode1(uint8_t pin, uint8_t mode)
+FLASHMEM bool MCP23017::pinMode1(uint8_t pin, uint8_t mode)
 {
   if (pin > 15)
   {
@@ -109,7 +109,7 @@ bool MCP23017::pinMode1(uint8_t pin, uint8_t mode)
 
 //  pin   = 0..15
 //  value = LOW, HIGH
-bool MCP23017::write1(uint8_t pin, uint8_t value)
+FLASHMEM bool MCP23017::write1(uint8_t pin, uint8_t value)
 {
   if (pin > 15)
   {
@@ -161,7 +161,7 @@ bool MCP23017::write1(uint8_t pin, uint8_t value)
 //  port = 0..1
 //  mask = 0x00..0xFF  bit pattern
 //         bit 0 = output mode, bit 1 = input mode
-bool MCP23017::pinMode8(uint8_t port, uint8_t mask)
+FLASHMEM bool MCP23017::pinMode8(uint8_t port, uint8_t mask)
 {
   if (port > 1)
   {
@@ -176,7 +176,7 @@ bool MCP23017::pinMode8(uint8_t port, uint8_t mask)
 
 
 //  port = 0..1
-bool MCP23017::write8(uint8_t port, uint8_t value)
+FLASHMEM bool MCP23017::write8(uint8_t port, uint8_t value)
 {
   if (port > 1)
   {
@@ -190,7 +190,7 @@ bool MCP23017::write8(uint8_t port, uint8_t value)
 }
 
 
-int MCP23017::read8(uint8_t port)
+FLASHMEM int MCP23017::read8(uint8_t port)
 {
   if (port > 1)
   {
@@ -210,7 +210,7 @@ int MCP23017::read8(uint8_t port)
 //  two registers at once
 //  mask = 0x0000..0xFFFF bit pattern
 //         bit 0 = output mode, bit 1 = input mode
-bool MCP23017::pinMode16(uint16_t mask)
+FLASHMEM bool MCP23017::pinMode16(uint16_t mask)
 {
   writeReg16(MCP23x17_DDR_A, mask);
   _error = MCP23017_OK;
@@ -219,7 +219,7 @@ bool MCP23017::pinMode16(uint16_t mask)
 
 
 //  value = 0x0000..0xFFFF   bit pattern
-bool MCP23017::write16(uint16_t value)
+FLASHMEM bool MCP23017::write16(uint16_t value)
 {
   writeReg16(MCP23x17_GPIO_A, value);
   _error = MCP23017_OK;
@@ -228,7 +228,7 @@ bool MCP23017::write16(uint16_t value)
 
 
 //  return = 0x0000..0xFFFF  bit pattern
-uint16_t MCP23017::read16()
+FLASHMEM uint16_t MCP23017::read16()
 {
   _error = MCP23017_OK;
   uint16_t value = readReg16(MCP23x17_GPIO_A);
@@ -240,7 +240,7 @@ uint16_t MCP23017::read16()
 //
 //  MISC
 //
-int MCP23017::lastError()
+FLASHMEM int MCP23017::lastError()
 {
   int e = _error;
   _error = MCP23017_OK;  //  reset error after read.
@@ -248,7 +248,7 @@ int MCP23017::lastError()
 }
 
 
-bool MCP23017::enableControlRegister(uint8_t mask)
+FLASHMEM bool MCP23017::enableControlRegister(uint8_t mask)
 {
   uint8_t reg = readReg(MCP23x17_IOCR);
   reg |= mask;
@@ -256,7 +256,7 @@ bool MCP23017::enableControlRegister(uint8_t mask)
 }
 
 
-bool MCP23017::disableControlRegister(uint8_t mask)
+FLASHMEM bool MCP23017::disableControlRegister(uint8_t mask)
 {
   uint8_t reg = readReg(MCP23x17_IOCR);
   reg &= ~mask;
@@ -269,7 +269,7 @@ bool MCP23017::disableControlRegister(uint8_t mask)
 //  PROTECTED
 //
 
-bool MCP23017::writeReg(uint8_t reg, uint8_t value)
+FLASHMEM bool MCP23017::writeReg(uint8_t reg, uint8_t value)
 {
   _error = MCP23017_OK;
 
@@ -292,7 +292,7 @@ bool MCP23017::writeReg(uint8_t reg, uint8_t value)
 }
 
 
-uint8_t MCP23017::readReg(uint8_t reg)
+FLASHMEM uint8_t MCP23017::readReg(uint8_t reg)
 {
   uint8_t rv = 0;
 
@@ -325,7 +325,7 @@ uint8_t MCP23017::readReg(uint8_t reg)
 
 
 //  writes HIGH byte first, LOW byte last
-bool MCP23017::writeReg16(uint8_t reg, uint16_t value)
+FLASHMEM bool MCP23017::writeReg16(uint8_t reg, uint16_t value)
 {
   _error = MCP23017_OK;
 
@@ -354,7 +354,7 @@ bool MCP23017::writeReg16(uint8_t reg, uint16_t value)
 }
 
 
-uint16_t MCP23017::readReg16(uint8_t reg)
+FLASHMEM uint16_t MCP23017::readReg16(uint8_t reg)
 {
   _error = MCP23017_OK;
 

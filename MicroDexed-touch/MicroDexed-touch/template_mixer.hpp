@@ -56,7 +56,7 @@
 // must be in this file and NOT in cpp file
 #if defined(__ARM_ARCH_7EM__)
 
-static void applyGain(int16_t *data, int32_t mult)
+FLASHMEM static void applyGain(int16_t *data, int32_t mult)
 {
   uint32_t *p = (uint32_t *)data;
   const uint32_t *end = (uint32_t *)(data + AUDIO_BLOCK_SAMPLES);
@@ -79,7 +79,7 @@ static void applyGain(int16_t *data, int32_t mult)
 //     static void applyGainThenAdd(int16_t *data, const int16_t *in, int32_t mult)
 // #endif
 
-static void __attribute__((unused))  applyGainThenAdd(int16_t *data, const int16_t *in, int32_t mult)
+FLASHMEM static void __attribute__((unused))  applyGainThenAdd(int16_t *data, const int16_t *in, int32_t mult)
 {
   uint32_t *dst = (uint32_t *)data;
   const uint32_t *src = (uint32_t *)in;

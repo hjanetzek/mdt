@@ -164,68 +164,91 @@ struct BtnTarget {
   void (*fn)(uint8_t);
 };
 
-// RA_NUM_TARGETS is defined in ui_ra_panel.h — keep in sync if adding entries.
-// Indices 0-7 map to the 8 physical buttons and define the factory default layout:
-//   Left col (top→bottom):  DXD/FM · GRAN · DRUM · SEQ/SNG
-//   Right col (top→bottom): BRDS   · EPNO · MSP  · LIVE/SEQ
-// Do NOT reorder these — sys.json stores indices, so reordering breaks saved configs.
-// NOTE: on a fresh flash with no sys.json the global zero-init gives {0,0,...} (all DXD/FM).
-//       Add a default initialiser to sys_t::ra_btn_target in config.h to fix this.
+// ── Assignable target descriptors ────────────────────────────────────────
+// Order follows the on-screen menu (top-level, then submenu, then item).
+// Anything that is a real LCDML page and can be navigated to lives here.
+//
+// 2024-DEC-19: TARGETS[] reordered to match the new menu hierarchy.
+//   * UI_func_seq_pattern_editor / UI_func_seq_vel_editor removed —
+//     both are dead stubs now; UI_func_mdtracker_pattern_editor replaces them.
+//   * UI_func_analog_synths added (new main-menu item).
+//   * UI_func_ambient_garden added (Extras/Test item, previously unbindable).
+// NO migration is performed for existing sys.json files — the user re-binds
+// their 8 physical buttons via long-press. Factory defaults for a fresh
+// flash are set in config.h's sys_t::ra_btn_target[].
 static const BtnTarget TARGETS[RA_NUM_TARGETS] = {
-  // ── Slots 0-7: factory button layout ────────────────────────────────────
-  { "DEXED",  "VOICE",   UI_func_voice_select          },  //  0  left  row 1
-  { "BRDS", "",     UI_func_braids                },  //  1  right row 1
-  { "GRANR", "SYNTH",     UI_func_granular              },  //  2  left  row 2
-  { "ELEC", "PIANO",     UI_func_epiano                },  //  3  right row 2
-  { "DRUM", "EDITR",     UI_func_drums                 },  //  4  left  row 3
-  { "MULTI",  "SMP",     UI_func_MultiSamplePlay       },  //  5  right row 3
-  { "SEQ",  "SNG",  UI_func_song                  },  //  6  left  row 4
-  { "LIVE", "SEQ",  UI_func_livesequencer         },  //  7  right row 4
-  // ── Mixer / voices ──────────────────────────────────────────────────────
-  { "MAIN", "MIXER",     UI_func_mixer                 },  //  8
-  { "VCE",  "EDT",  UI_func_voice_editor          },  //  9
-  { "VCE",  "GRP",  UI_func_voice_group_config    },  // 10
-  { "ARP",  "",     UI_func_arpeggio              },  // 11
-  // ── Dexed sub-pages ─────────────────────────────────────────────────────
-  { "DEXED",  "SETUP",  UI_func_dexed_setup           },  // 12
-  { "DEXED",  "CONTL",  UI_func_dexed_controllers     },  // 13
-  { "DEXED",  "AUDIO",  UI_func_dexed_audio           },  // 14
-  // ── Effects ─────────────────────────────────────────────────────────────
-  { "MFXS", "",     UI_func_master_effects        },  // 15
-  { "MULTI", "BAND",  UI_func_multiband_dynamics    },  // 16
-  { "SIDE", "CHAIN",     UI_func_sidechain             },  // 17
-  { "FILT", "CUT",  UI_func_filter_cutoff         },  // 18
-  { "FILT", "RES",  UI_func_filter_resonance      },  // 19
-  // ── Sequencer ───────────────────────────────────────────────────────────
-  { "SEQ",  "SET",  UI_func_seq_settings          },  // 20
-  { "PAT",  "EDT",  UI_func_seq_pattern_editor    },  // 21
-  { "MELO", "PAT",  UI_func_melodic_pattern_editor},  // 22
-  { "DRM",  "PAT",  UI_func_drum_pattern_editor   },  // 23
-  { "TRKR", "",     UI_func_mdtracker_pattern_editor},  // 24
-  { "MUTE", "MTX",  UI_func_seq_mute_matrix       },  // 25
-  { "VEL",  "EDT",  UI_func_seq_vel_editor        },  // 26
-  { "PROB", "",     UI_func_seq_probabilities     },  // 27
-  { "CHRD", "ARR",  UI_func_chord_arranger        },  // 28
-  { "LIVE", "GFX",  UI_func_liveseq_graphic       },  // 29
-  // ── Instruments ─────────────────────────────────────────────────────────
-  { "MICRO", "SYNTH",     UI_func_microsynth            },  // 30
-  { "NOISE", "MAKER",     UI_func_noisemaker            },  // 31
-  { "SLCE", "",     UI_func_slice_editor          },  // 32
-  // ── Utilities ───────────────────────────────────────────────────────────
-  { "RCRD", "",     UI_func_recorder              },  // 33
-  { "MIDI", "PLY",  UI_func_midiplayer            },  // 34
-  { "MIDI", "CHN",  UI_func_midi_channels         },  // 35
-  { "CMAP", "",     UI_func_custom_mappings       },  // 36
-  { "CV",   "",     UI_func_cv_page               },  // 37
-  { "SMRT", "FLT",  UI_func_smart_filter          },  // 38
-  { "SINT", "",     UI_func_sound_intensity       },  // 39
-  { "VOL",  "",     UI_func_volume                },  // 40
-  { "FAVS", "",     UI_func_favorites             },  // 41
-  { "FILE", "MGR",  UI_func_file_manager          },  // 42
-  { "LOAD", "PFM",  UI_func_load_performance      },  // 43
-  { "SAVE", "PFM",  UI_func_save_performance      },  // 44
-  { "INFO", "",     UI_func_information           },  // 45
-  { "SYS",  "SET",  UI_func_system_settings       },  // 46
+  // ── Dexed submenu (menu 1) ──────────────────────────────────────────────
+  { "DEXED", "VOICE",  UI_func_voice_select            },  //  0
+  { "VCE",   "EDT",    UI_func_voice_editor            },  //  1
+  { "DEXED", "AUDIO",  UI_func_dexed_audio             },  //  2
+  { "DEXED", "CONTL",  UI_func_dexed_controllers       },  //  3
+  { "DEXED", "SETUP",  UI_func_dexed_setup             },  //  4
+
+  // ── Main menu — instruments ─────────────────────────────────────────────
+  { "ELEC",  "PIANO",  UI_func_epiano                  },  //  5
+  { "MICRO", "SYNTH",  UI_func_microsynth              },  //  6
+  { "BRDS",  "",       UI_func_braids                  },  //  7
+  { "GRANR", "SYNTH",  UI_func_granular                },  //  8
+  { "ANALG", "SYNTH",  UI_func_analog_synths           },  //  9
+  { "MULTI", "SMP",    UI_func_MultiSamplePlay         },  // 10
+  { "DRUM",  "EDITR",  UI_func_drums                   },  // 11
+  { "NOISE", "MAKER",  UI_func_noisemaker              },  // 12
+
+  // ── Master Effects submenu ──────────────────────────────────────────────
+  { "MFXS",  "",       UI_func_master_effects          },  // 13
+  { "SIDE",  "CHAIN",  UI_func_sidechain               },  // 14
+  { "MULTI", "BAND",   UI_func_multiband_dynamics      },  // 15
+
+  // ── Sequencer submenu ───────────────────────────────────────────────────
+  { "SEQ",   "SNG",    UI_func_song                    },  // 16
+  { "TRKR",  "",       UI_func_mdtracker_pattern_editor},  // 17
+  { "LIVE",  "SEQ",    UI_func_livesequencer           },  // 18
+  { "LIVE",  "GFX",    UI_func_liveseq_graphic         },  // 19
+  { "ARP",   "",       UI_func_arpeggio                },  // 20
+  { "MUTE",  "MTX",    UI_func_seq_mute_matrix         },  // 21
+  { "PROB",  "",       UI_func_seq_probabilities       },  // 22
+  { "SMRT",  "FLT",    UI_func_smart_filter            },  // 23
+  { "SEQ",   "SET",    UI_func_seq_settings            },  // 24
+  { "VCE",   "GRP",    UI_func_voice_group_config      },  // 25
+
+  // ── Main menu — utilities ───────────────────────────────────────────────
+  { "MAIN",  "MIXER",  UI_func_mixer                   },  // 26
+  { "SLCE",  "",       UI_func_slice_editor            },  // 27
+  { "RCRD",  "",       UI_func_recorder                },  // 28
+  { "MIDI",  "PLY",    UI_func_midiplayer              },  // 29
+
+  // ── Load / Save submenu ─────────────────────────────────────────────────
+  { "LOAD",  "PFM",    UI_func_load_performance        },  // 30
+  { "SAVE",  "PFM",    UI_func_save_performance        },  // 31
+
+  // ── File manager ────────────────────────────────────────────────────────
+  { "FILE",  "MGR",    UI_func_file_manager            },  // 32
+
+  // ── System submenu ──────────────────────────────────────────────────────
+  { "MIDI",  "CHN",    UI_func_midi_channels           },  // 33
+  { "CMAP",  "",       UI_func_custom_mappings         },  // 34
+  { "FAVS",  "",       UI_func_favorites               },  // 35
+  { "SYS",   "SET",    UI_func_system_settings         },  // 36
+
+  // ── Extras / Test submenu ───────────────────────────────────────────────
+  { "AMBI",  "GRDN",   UI_func_ambient_garden          },  // 37
+  { "CHRD",  "ARR",    UI_func_chord_arranger          },  // 38
+
+  // ── MAM Functions submenu (MAM builds only) ─────────────────────────────
+  { "CV",    "",       UI_func_cv_page                 },  // 39
+
+  // ── Info ────────────────────────────────────────────────────────────────
+  { "INFO",  "",       UI_func_information             },  // 40
+
+  // ── Hidden system pages (reachable but not shown in the menu) ───────────
+  { "VOL",   "",       UI_func_volume                  },  // 41
+  { "DRM",   "PAT",    UI_func_drum_pattern_editor     },  // 42  (legacy pad)
+  { "MELO",  "PAT",    UI_func_melodic_pattern_editor  },  // 43  (legacy pad)
+
+  // ── Standalone extras (no menu entry; reachable via voice-select / mixer) ─
+  { "FILT",  "CUT",    UI_func_filter_cutoff           },  // 44
+  { "FILT",  "RES",    UI_func_filter_resonance        },  // 45
+  { "SINT",  "",       UI_func_sound_intensity         },  // 46
 };
 
 static constexpr uint8_t NUM_BTNS = 8;  // number of physical button slots on the panel
@@ -240,7 +263,7 @@ static inline uint16_t btn_row(uint8_t i) { return BTN_ROWS[i >> 1]; }
 
 // Returns the button slot (0–7) whose assigned target matches the currently active LCDML
 // function, or 255 if the current page has no button. Respects user reassignments.
-static uint8_t active_button_index() {
+FLASHMEM static uint8_t active_button_index() {
   const auto id = LCDML.FUNC_getID();
   for (uint8_t i = 0; i < NUM_BTNS; i++) {
     const uint8_t t = configuration.sys.ra_btn_target[i];
@@ -251,7 +274,7 @@ static uint8_t active_button_index() {
 }
 
 // ── Drawing ───────────────────────────────────────────────────────────────
-static void draw_engine_button(uint8_t idx, bool active) {
+FLASHMEM static void draw_engine_button(uint8_t idx, bool active) {
   const uint16_t x = btn_col(idx);
   const uint16_t y = btn_row(idx);
   const uint16_t bg = (flash_btn == idx) ? COL_ACTIVE
@@ -271,7 +294,7 @@ static void draw_engine_button(uint8_t idx, bool active) {
 
 // L: short press = back/up in menu · long press = sequencer start/stop
 // Colour: GREY3 idle, RED while sequencer is running, cyan while held
-static void gp_draw_l(bool pressed) {
+FLASHMEM static void gp_draw_l(bool pressed) {
   const uint16_t bg = pressed ? COL_PRESSED : (seq.running ? COL_ACTIVE : GREY3);
   checkWebRemote();
   display.fillCircle(BTN_L_CX, BTN_LR_CY, BTN_RL_R, bg);
@@ -283,7 +306,7 @@ static void gp_draw_l(bool pressed) {
 
 // R: enter / confirm selection
 // Colour: GREY3 idle, RED while in seq parameter-edit mode, cyan while held
-static void gp_draw_r(bool pressed) {
+FLASHMEM static void gp_draw_r(bool pressed) {
   const uint16_t bg = pressed ? COL_PRESSED : (seq.edit_state == 1 ? COL_ACTIVE : GREY3);
   checkWebRemote();
   display.fillCircle(BTN_R_CX, BTN_LR_CY, BTN_RL_R, bg);
@@ -294,7 +317,7 @@ static void gp_draw_r(bool pressed) {
 }
 
 // ── Volume slider (bottom of panel) ──────────────────────────────────────
-static void draw_sl_thumb(int16_t x, uint16_t color) {
+FLASHMEM static void draw_sl_thumb(int16_t x, uint16_t color) {
   const uint16_t cy = VOL_SL_Y + (SL_H - SL_THUMB_H) / 2;
   checkWebRemote();
   display.fillRect(x, cy, SL_THUMB_W, SL_THUMB_H, color);
@@ -302,7 +325,7 @@ static void draw_sl_thumb(int16_t x, uint16_t color) {
 
 // Track spans SL_TRACK_X to SL_MAX_X+SL_THUMB_W (= ring right edge) — centred at JOY_CTR_X.
 // clear_w still covers to VOL_V_X to erase any old thumb artefacts at right extreme.
-static void draw_slider() {
+FLASHMEM static void draw_slider() {
   const uint16_t clear_w = VOL_V_X - PANEL_X;                        // 61: clears to bar
   const uint16_t track_w = SL_MAX_X + SL_THUMB_W - SL_TRACK_X;      // 54: centred at 352
   checkWebRemote();
@@ -313,7 +336,7 @@ static void draw_slider() {
   draw_sl_thumb(sl_thumb_x, GREY1);
 }
 
-static void move_sl_thumb(int16_t new_x) {
+FLASHMEM static void move_sl_thumb(int16_t new_x) {
   if (new_x < (int16_t)SL_MIN_X) new_x = (int16_t)SL_MIN_X;
   if (new_x > (int16_t)SL_MAX_X) new_x = (int16_t)SL_MAX_X;
   if (new_x == sl_thumb_x) return;
@@ -322,7 +345,7 @@ static void move_sl_thumb(int16_t new_x) {
   draw_sl_thumb(sl_thumb_x, GREY1);
 }
 
-static uint32_t sl_rate_interval(int16_t offset) {
+FLASHMEM static uint32_t sl_rate_interval(int16_t offset) {
   const int16_t d = abs(offset);
   if (d >= 20)                    return SL_RATE_FAST;
   if (d >= (int16_t)SL_DEAD_ZONE) return SL_RATE_SLOW;
@@ -332,7 +355,7 @@ static uint32_t sl_rate_interval(int16_t offset) {
 // ── Vertical volume bar ───────────────────────────────────────────────────
 // Drawn incrementally — only redraws the strip that changed to avoid flicker.
 // Pass force=true on init to do a full clear+fill regardless.
-static void gp_draw_vol_bar(bool force = false) {
+FLASHMEM static void gp_draw_vol_bar(bool force = false) {
   const uint16_t fill_h = (uint16_t)((uint32_t)VOL_V_H * configuration.sys.vol / VOLUME_MAX);
   if (!force && fill_h == last_vol_fill_h) return;
   checkWebRemote();
@@ -358,7 +381,7 @@ static void gp_draw_vol_bar(bool force = false) {
 // ── Joystick ──────────────────────────────────────────────────────────────
 // Draw the 4 cardinal direction dots at the ring edge.
 // Called inside gp_draw_joystick_full and gp_move_thumb (before drawing the thumb).
-static void gp_draw_dir_dots() {
+FLASHMEM static void gp_draw_dir_dots() {
   const uint16_t d = JOY_DOT_DIST;
   display.fillCircle(JOY_CTR_X, JOY_CTR_Y - d, JOY_DOT_R, GREY3);
   display.fillCircle(JOY_CTR_X, JOY_CTR_Y + d, JOY_DOT_R, GREY3);
@@ -367,7 +390,7 @@ static void gp_draw_dir_dots() {
 }
 
 // Full redraw — only called on panel init (inside ra_panel_draw).
-static void gp_draw_joystick_full() {
+FLASHMEM static void gp_draw_joystick_full() {
   checkWebRemote();
   const uint16_t clear_y = JOY_CTR_Y - JOY_RING_R - 4;
   const uint16_t clear_h = (JOY_RING_R + 4) * 2;
@@ -382,7 +405,7 @@ static void gp_draw_joystick_full() {
 // Incremental thumb move — minimises GPU ops between erase and redraw to kill flicker.
 // Ring is only restored when the old thumb was close enough to overlap it.
 // Only the one dot in the direction of travel is restored when needed.
-static void gp_move_thumb(int16_t new_tx, int16_t new_ty) {
+FLASHMEM static void gp_move_thumb(int16_t new_tx, int16_t new_ty) {
   if (new_tx == joy_tx && new_ty == joy_ty) return;
 
   const int16_t old_dx = joy_tx - (int16_t)JOY_CTR_X;
@@ -412,7 +435,7 @@ static void gp_move_thumb(int16_t new_tx, int16_t new_ty) {
 }
 
 // Returns 0=none, 1=up, 2=down, 3=left, 4=right
-static uint8_t joy_current_dir() {
+FLASHMEM static uint8_t joy_current_dir() {
   const int16_t dx = joy_tx - (int16_t)JOY_CTR_X;
   const int16_t dy = joy_ty - (int16_t)JOY_CTR_Y;
   const int16_t adx = abs(dx);
@@ -482,7 +505,7 @@ FLASHMEM void ra_panel_update_buttons() {
 }
 
 // ── Zone predicates ───────────────────────────────────────────────────────
-static inline bool in_panel(uint16_t x, uint16_t y) {
+FLASHMEM static inline bool in_panel(uint16_t x, uint16_t y) {
   (void)y;
   return x >= PANEL_X && x < PANEL_X + PANEL_W;
 }
@@ -490,21 +513,21 @@ static inline bool in_eng_btn_zone(uint16_t y) { return y < GP_Y0; }
 
 // L and R use rectangular zones spanning from GP_Y0 down to the joystick clear border.
 // R extends all the way to the panel right edge; L takes the left half.
-static inline bool in_btn_l(uint16_t x, uint16_t y) {
+FLASHMEM static inline bool in_btn_l(uint16_t x, uint16_t y) {
   return in_panel(x, y)
     && y >= BTN_ZONE_TOP && y < BTN_ZONE_BOT
     && x < BTN_LR_MID;
 }
-static inline bool in_btn_r(uint16_t x, uint16_t y) {
+FLASHMEM static inline bool in_btn_r(uint16_t x, uint16_t y) {
   return in_panel(x, y)
     && y >= BTN_ZONE_TOP && y < BTN_ZONE_BOT
     && x >= BTN_LR_MID;
 }
 
-static inline bool in_vol_sl(uint16_t x, uint16_t y) {
+FLASHMEM static inline bool in_vol_sl(uint16_t x, uint16_t y) {
   return in_panel(x, y) && y >= VOL_SL_Y && y < VOL_SL_Y + SL_H;
 }
-static inline bool in_joystick(uint16_t x, uint16_t y) {
+FLASHMEM static inline bool in_joystick(uint16_t x, uint16_t y) {
   const int32_t dx = (int16_t)x - JOY_CTR_X;
   const int32_t dy = (int16_t)y - JOY_CTR_Y;
   return (dx * dx + dy * dy) <= (int32_t)JOY_RING_R * JOY_RING_R;
@@ -513,7 +536,7 @@ static inline bool in_joystick(uint16_t x, uint16_t y) {
 bool ra_panel_initialised = false;
 
 // ── Public: touch handler — call every TOUCH_MAX_REFRESH_RATE_MS ─────────
-void ra_panel_handle_touch() {
+FLASHMEM void ra_panel_handle_touch() {
 
   // ── One‑time panel initialisation (draw once, then never again) ──────
   if (!ra_panel_initialised) {

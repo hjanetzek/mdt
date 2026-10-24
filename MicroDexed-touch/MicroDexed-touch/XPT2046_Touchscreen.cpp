@@ -37,12 +37,12 @@ FLASHMEM bool XPT2046_Touchscreen::begin(SPIClass &wspi)
   return true;
 }
 
-TS_Point XPT2046_Touchscreen::getPoint()
+FLASHMEM TS_Point XPT2046_Touchscreen::getPoint()
 {
   return TS_Point(xraw, yraw, zraw);
 }
 
-TS_Point XPT2046_Touchscreen::getPixel()
+FLASHMEM TS_Point XPT2046_Touchscreen::getPixel()
 {
   uint16_t xPixel = (uint16_t)(_cal_dx * (xraw - _cal_vi1) / _cal_dvi + CAL_OFFSET);
   uint16_t yPixel = (uint16_t)(_cal_dy * (yraw - _cal_vj1) / _cal_dvj + CAL_OFFSET);
@@ -56,7 +56,7 @@ void XPT2046_Touchscreen::getCalibrationPoints(uint16_t &x1, uint16_t &y1, uint1
   y2 = DISPLAY_HEIGHT - CAL_OFFSET;
 }
 
-void XPT2046_Touchscreen::setCalibration(TS_Calibration cal)
+FLASHMEM void XPT2046_Touchscreen::setCalibration(TS_Calibration cal)
 {
   _cal_dx = DISPLAY_WIDTH - 2 * CAL_OFFSET;
   _cal_dy = DISPLAY_HEIGHT - 2 * CAL_OFFSET;
@@ -67,7 +67,7 @@ void XPT2046_Touchscreen::setCalibration(TS_Calibration cal)
   _cal_dvj = (int32_t)cal.vj2 - cal.vj1;
 }
 
-bool XPT2046_Touchscreen::touched()
+FLASHMEM bool XPT2046_Touchscreen::touched()
 {
   update();
   bool isTouched = (zraw >= Z_THRESHOLD);
@@ -77,7 +77,7 @@ bool XPT2046_Touchscreen::touched()
 // TODO: perhaps a future version should offer an option for more oversampling,
 //       with the RANSAC algorithm https://en.wikipedia.org/wiki/RANSAC
 
-void XPT2046_Touchscreen::update()
+FLASHMEM void XPT2046_Touchscreen::update()
 {
   if (_pspi) {
     _pspi->beginTransaction(SPI_SETTING);

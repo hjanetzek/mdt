@@ -100,5 +100,9 @@ bool save_sd_seq_fx_cmd_json(uint8_t number);
 bool load_sd_seq_fx_val_json(uint8_t number);
 bool save_sd_seq_fx_val_json(uint8_t number);
 
+bool load_sd_trio_json(uint8_t number);
+bool save_sd_trio_json(uint8_t number);
+bool load_sd_analog_json(uint8_t number);
+bool save_sd_analog_json(uint8_t number);
 
 #endif

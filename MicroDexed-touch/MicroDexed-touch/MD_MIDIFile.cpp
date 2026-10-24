@@ -63,17 +63,17 @@ FLASHMEM void MD_MIDIFile::synchTracks(void)
   _lastTickError = 0;
 }
 
-MD_MIDIFile::MD_MIDIFile(void) 
+FLASHMEM MD_MIDIFile::MD_MIDIFile(void) 
 { 
   initialise();
 }
 
-MD_MIDIFile::~MD_MIDIFile() 
+FLASHMEM MD_MIDIFile::~MD_MIDIFile() 
 { 
   close();
 }
 
-void MD_MIDIFile::begin(SdFat *psd)
+FLASHMEM void MD_MIDIFile::begin(SdFat *psd)
 {
   _sd = psd;
 }

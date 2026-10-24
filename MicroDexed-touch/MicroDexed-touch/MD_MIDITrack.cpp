@@ -37,7 +37,7 @@ FLASHMEM void MD_MFTrack::reset(void)
   _trackId = 255;
 }
 
-MD_MFTrack::MD_MFTrack(void)
+FLASHMEM MD_MFTrack::MD_MFTrack(void)
 {
   reset();
 }
@@ -46,12 +46,12 @@ MD_MFTrack::~MD_MFTrack()
 {
 }
 
-void MD_MFTrack::close(void)
+FLASHMEM void MD_MFTrack::close(void)
 {
   reset();
 }
 
-uint32_t MD_MFTrack::getLength(void)
+FLASHMEM uint32_t MD_MFTrack::getLength(void)
 // size of track in bytes
 {
   return _length;

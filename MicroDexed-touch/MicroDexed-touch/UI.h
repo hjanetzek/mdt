@@ -25,10 +25,10 @@
 #ifndef _UI_H_
 #define _UI_H_
 
- #if defined MUSIKANDMORE
-  #define _LCDML_DISP_cnt 79
+#if defined MUSIKANDMORE
+  #define _LCDML_DISP_cnt 77  
 #else
-  #define _LCDML_DISP_cnt 74
+  #define _LCDML_DISP_cnt 73   
 #endif
 
 #define SCREENSAVER_INTERVAL_MS 40  // 25Hz refresh rate
@@ -85,7 +85,7 @@ void show_no_grid(int pos_y, int pos_x, uint8_t field_size, const char* str);
 uint8_t midiNoteToSampleNote(uint8_t note);
 const char* get_drum_name_from_note(uint8_t note);
 const char* seq_find_shortname(uint8_t sstep);
-void seq_print_single_velocity_step(uint8_t step, int color);
+//void seq_print_single_velocity_step(uint8_t step, int color);
 void print_track_steps_detailed_only_current_playing_note(int xpos, int ypos, uint8_t currentstep);
 void resetScreenTimer();
 void continueWavRecording();
@@ -123,8 +123,8 @@ void UI_func_recorder(uint8_t param);
 void UI_func_file_manager(uint8_t param);
 void UI_func_custom_mappings(uint8_t param);
 void UI_func_microsynth(uint8_t param);
-void UI_func_seq_pattern_editor(uint8_t param);
-void UI_func_seq_vel_editor(uint8_t param);
+// void UI_func_seq_pattern_editor(uint8_t param);
+// void UI_func_seq_vel_editor(uint8_t param);
 void UI_func_seq_settings(uint8_t param);
 void UI_func_drums(uint8_t param);
 void UI_func_voice_group_config(uint8_t param);
@@ -263,6 +263,24 @@ void draw_chord_arranger_keyboard(int x, int y, uint8_t startNote);
 uint16_t getNotePixelX(uint8_t note);
 void setModeColor(uint8_t selected_option);
 void print_small_intbar(uint8_t x, uint8_t y, uint8_t input_value, uint8_t selected_option, boolean show_bar, boolean show_zero);
+
+
+void UI_func_trio(uint8_t param);
+void UI_func_analog(uint8_t param);
+void UI_func_analog_synths(uint8_t param);
+// Seed TRIO/ANALOG with a default preset when the oscillator struct is still
+// all-zero (e.g. before the user opens the Analog Synths page and before
+// any performance has been loaded). Defined in UI.cpp.
+void as_apply_trio_preset(uint8_t idx);
+void as_apply_analog_preset(uint8_t idx);
+void update_analog_synths_activity();
+// Note-on-only activity pulses for the Analog Synths page.
+// Set to 1 by handleNoteOn() in MicroDexed-touch.ino; consumed and cleared
+// by update_analog_synths_activity() in UI.cpp.
+extern volatile uint8_t as_trio_noteon_pulse;
+extern volatile uint8_t as_analog_noteon_pulse;
+extern int8_t as_trio_act;    
+extern int8_t as_analog_act;   
 
 #if defined OLED_DISPLAYS
 FLASHMEM void mam_show_code_on_right_oled(const char* code);

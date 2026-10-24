@@ -73,7 +73,7 @@ static uint8_t saved_favorite_setting = 0;
 // We'll modify the call sites to provide the label.
 
 // However, to keep the code clean, we'll create a version that takes the two label strings.
-static void blink_button_with_labels(uint16_t x, uint16_t y,
+FLASHMEM void blink_button_with_labels(uint16_t x, uint16_t y,
     const char* row1, const char* row2,
     TouchButton::Color original_color) {
     // Blink red twice
@@ -140,7 +140,7 @@ static const char* get_group_state_label(uint8_t group_idx, int8_t state_idx) {
 }
 
 // Helper: find which state of a group is active from button_state_cache
-static int8_t get_active_group_state_from_cache(uint8_t group_idx) {
+FLASHMEM int8_t get_active_group_state_from_cache(uint8_t group_idx) {
     const uint8_t* cats = group_arrays[group_idx];
     uint8_t size = group_sizes[group_idx];
     for (uint8_t i = 0; i < size; i++) {
@@ -151,7 +151,7 @@ static int8_t get_active_group_state_from_cache(uint8_t group_idx) {
 }
 
 // Update group cache from button_state_cache
-static void update_group_state_cache() {
+FLASHMEM void update_group_state_cache() {
     for (uint8_t g = 0; g < 6; g++) {
         group_state_cache[g] = get_active_group_state_from_cache(g);
     }
@@ -160,7 +160,7 @@ static void update_group_state_cache() {
 // ------------------------------------------------------------------
 // Category name helpers – logical order matching new IDs
 // ------------------------------------------------------------------
-static const char* category_names[] = {
+ const static char* category_names[] = {
     "NONE",                                   // 0
     // Instruments (1‑18)
     "PIANO", "E.PIANO", "ORGAN", "STRINGS", "PAD", "LEAD",
@@ -353,7 +353,7 @@ FLASHMEM bool voice_has_category(uint8_t pool, uint8_t bank, uint8_t voice, uint
 }
 
 // Batch version: set categories for a voice (replaces any existing)
-static void set_voice_categories(uint8_t pool, uint8_t bank, uint8_t voice,
+FLASHMEM void set_voice_categories(uint8_t pool, uint8_t bank, uint8_t voice,
     const uint8_t* cats, uint8_t count) {
     BankCategoryData data;
     if (!load_bank_categories(pool, bank, &data)) {

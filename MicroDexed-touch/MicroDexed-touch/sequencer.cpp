@@ -59,6 +59,8 @@ extern microsynth_t microsynth[2];
 extern braids_t braids_osc;
 extern multisample_s msp[NUM_MULTISAMPLES];
 
+extern trio_t   trio_osc;   
+extern analog_t analog_osc;  
 extern void handleStop(void);
 extern void handleStart(void);
 
@@ -70,7 +72,7 @@ sequencer_t seq;
 FLASHMEM void seq_live_recording(void)
 {
   // record to sequencer if sequencer menu is active and recording is active
-  if (seq.note_in > 0 && seq.recording == true && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
+  if (seq.note_in > 0 && seq.recording == true && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
   {
     seq.note_data[seq.active_pattern][seq.step] = seq.note_in;
     if (seq.content_type[seq.active_pattern] == 0 && get_sample_note(activeSample) > 209) // pitched sample
@@ -576,6 +578,12 @@ FLASHMEM void arp_track(uint8_t d)
     else if (seq.instrument[d] > 47 && seq.instrument[d] < 64) {
       handleNoteOn(seq.instrument[d] - 47, transformedNote, velocity, 3);
     }
+        else if (seq.instrument[d] == MDT_INST_TRIO) {
+      handleNoteOn(trio_osc.midi_channel, transformedNote, velocity, 0);
+    }
+    else if (seq.instrument[d] == MDT_INST_ANALOG) {
+      handleNoteOn(analog_osc.midi_channel, transformedNote, velocity, 0);
+    }
     else if (seq.instrument[d] == 5) {
       handleNoteOn(braids_osc.midi_channel, transformedNote, velocity, 4);
     }
@@ -662,6 +670,19 @@ FLASHMEM void process_instrument_track(uint8_t d, int tr)
       handleNoteOn(braids_osc.midi_channel, isNoise ? seq.note_data[seq.current_pattern[d]][seq.step] : transformedNote,
         check_vel_variation(seq.current_pattern[d], seq.vel[seq.current_pattern[d]][seq.step]), 4);
     }
+    else if (seq.instrument[d] == MDT_INST_TRIO) {
+      handleNoteOn(trio_osc.midi_channel,
+                   isNoise ? seq.note_data[seq.current_pattern[d]][seq.step] : transformedNote,
+                   check_vel_variation(seq.current_pattern[d], seq.vel[seq.current_pattern[d]][seq.step]),
+                   0);
+    }
+    else if (seq.instrument[d] == MDT_INST_ANALOG) {
+      handleNoteOn(analog_osc.midi_channel,
+                   isNoise ? seq.note_data[seq.current_pattern[d]][seq.step] : transformedNote,
+                   check_vel_variation(seq.current_pattern[d], seq.vel[seq.current_pattern[d]][seq.step]),
+                   0);
+    }
+
     else if (seq.instrument[d] > 5 && seq.instrument[d] < 16) {
       handleNoteOn(msp[seq.instrument[d] - 6].midi_channel, isNoise ? seq.note_data[seq.current_pattern[d]][seq.step] : transformedNote,
         check_vel_variation(seq.current_pattern[d], seq.vel[seq.current_pattern[d]][seq.step]), 0);
@@ -728,6 +749,14 @@ FLASHMEM void process_chord_track(uint8_t d, int tr)
       }
       else if (seq.instrument[d] == 2) {
         handleNoteOn(configuration.epiano.midi_channel, note, check_vel_variation(seq.current_pattern[d], seq.chord_vel), 0);
+      }
+            else if (seq.instrument[d] == MDT_INST_TRIO) {
+        handleNoteOn(trio_osc.midi_channel, note,
+                     check_vel_variation(seq.current_pattern[d], seq.chord_vel), 0);
+      }
+      else if (seq.instrument[d] == MDT_INST_ANALOG) {
+        handleNoteOn(analog_osc.midi_channel, note,
+                     check_vel_variation(seq.current_pattern[d], seq.chord_vel), 0);
       }
       else if (seq.instrument[d] == 5) {
         handleNoteOn(braids_osc.midi_channel, note, check_vel_variation(seq.current_pattern[d], seq.chord_vel), 4);
@@ -921,6 +950,16 @@ FLASHMEM static inline void sendNoteOff(uint8_t instrument, uint8_t note, uint8_
     if (force || ticks == ticks_max)
       handleNoteOff(braids_osc.midi_channel, note, 0, 4);
   }
+    else if (instrument == MDT_INST_TRIO) // TRIO — Braids-style tick gate
+  {
+    if (force || ticks == ticks_max)
+      handleNoteOff(trio_osc.midi_channel, note, 0, 0);
+  }
+  else if (instrument == MDT_INST_ANALOG) // ANALOG — Braids-style tick gate
+  {
+    if (force || ticks == ticks_max)
+      handleNoteOff(analog_osc.midi_channel, note, 0, 0);
+  }
   else if (instrument > 5 && instrument < 16) // MultiSampler
   {
     // no tick condition in original
@@ -952,7 +991,7 @@ FLASHMEM static inline void sendNoteOff(uint8_t instrument, uint8_t note, uint8_
   }
 }
 
-void sequencer_part2(void)
+FLASHMEM void sequencer_part2(void)
 {
   for (uint8_t d = 0; d < NUM_SEQ_TRACKS; d++)
   {
@@ -1001,7 +1040,7 @@ extern void updateCurrentChord(const uint8_t midiNotes[], uint8_t size);
 extern uint8_t chord_input[];
 #include "ambient_garden.h"
 
-void sequencer(void)
+FLASHMEM void sequencer(void)
 {
  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
   {

@@ -67,9 +67,6 @@ USBHIDParser hid1(usb_host);
 USBDriver* drivers[] = {
   &hub1,
   &joysticks[0],
-  &joysticks[1],
-  &joysticks[2],
-  &joysticks[3],
   &midi_usb_1,
   &midi_usb_2,
   &midi_usb_3,
@@ -80,9 +77,9 @@ USBDriver* drivers[] = {
 bool driver_active[CNT_DEVICES] = { false, false, false, false };
 
 // Lets also look at HID Input devices
-USBHIDInput* hiddrivers[] = { &joysticks[0], &joysticks[1], &joysticks[2], &joysticks[3] };
+USBHIDInput* hiddrivers[] = { &joysticks[0] };
 #define CNT_HIDDEVICES (sizeof(hiddrivers) / sizeof(hiddrivers[0]))
-const char* hid_driver_names[CNT_DEVICES] = { "joystick[0H]", "joystick[1H]", "joystick[2H]", "joystick[3H]" };
+const char* hid_driver_names[CNT_DEVICES] = { "gamepad" };
 bool hid_driver_active[CNT_DEVICES] = { false };
 bool show_changed_only = true;
 uint64_t joystick_full_notify_mask = (uint64_t)-1;
@@ -129,7 +126,7 @@ extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte d
 
 #ifdef MIDI_DEVICE_USB_HOST
 // Helper to send to all USB MIDI devices
-void midiSendToAllUSB(midi::MidiType event) {
+FLASHMEM void midiSendToAllUSB(midi::MidiType event) {
   for (int i = 0; i < MAX_USB_MIDI_DEVICES; i++) {
     if (midi_usb_devices[i]) {
       midi_usb_devices[i]->sendRealTime(event);
@@ -138,7 +135,7 @@ void midiSendToAllUSB(midi::MidiType event) {
 }
 
 // Helper to check all USB MIDI devices
-void checkAllUSBMIDI() {
+FLASHMEM void checkAllUSBMIDI() {
   for (int i = 0; i < MAX_USB_MIDI_DEVICES; i++) {
     if (midi_usb_devices[i]) {
       midi_usb_devices[i]->read();
@@ -163,7 +160,7 @@ FLASHMEM void midiSendRealtime(midi::MidiType event) {
 #endif
 }
 
-void midiNoteOn(uint8_t note, uint8_t velocity, uint8_t channel, uint8_t device) {
+FLASHMEM void midiNoteOn(uint8_t note, uint8_t velocity, uint8_t channel, uint8_t device) {
   switch (device) {
 #ifdef MIDI_DEVICE_USB_HOST
   case 1:
@@ -185,7 +182,7 @@ void midiNoteOn(uint8_t note, uint8_t velocity, uint8_t channel, uint8_t device)
   }
 }
 
-void midiNoteOff(uint8_t note, uint8_t velocity, uint8_t channel, uint8_t device) {
+FLASHMEM void midiNoteOff(uint8_t note, uint8_t velocity, uint8_t channel, uint8_t device) {
   switch (device) {
 #ifdef MIDI_DEVICE_USB_HOST
   case 1:
@@ -207,7 +204,7 @@ void midiNoteOff(uint8_t note, uint8_t velocity, uint8_t channel, uint8_t device
   }
 }
 
-void midiPitchBend(int pitch, uint8_t channel, uint8_t device) {
+FLASHMEM void midiPitchBend(int pitch, uint8_t channel, uint8_t device) {
   switch (device) {
 #ifdef MIDI_DEVICE_USB_HOST
   case 1:
@@ -503,7 +500,7 @@ static FLASHMEM uint8_t getNoteZone(byte inData1) {
 // ============================================================================
 // MAIN handle_generic FUNCTION (refactored with proper guards)
 // ============================================================================
-void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi_device, midi::MidiType event)
+FLASHMEM void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi_device, midi::MidiType event)
 {
     // ====================================================================
     // 1. Live Sequencer - always process first
@@ -825,11 +822,11 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
 
 
 
-int toPitchBend(uint8_t lsb, uint8_t msb) {
+FLASHMEM int toPitchBend(uint8_t lsb, uint8_t msb) {
   return ((int16_t)((msb << 7) | lsb) - 8192);
 }
 
-void handle_generic_by_pitch(byte inChannel, int inPitch, const char* midi_device, midi::MidiType event)
+FLASHMEM void handle_generic_by_pitch(byte inChannel, int inPitch, const char* midi_device, midi::MidiType event)
 {
   // Split 14-bit pitch value into LSB and MSB as per MIDI spec
   int inPitchCentered = inPitch + 8192; // Center the value around 0
@@ -1004,7 +1001,7 @@ FLASHMEM void handleSystemCommon_generic(byte inData1, const char* midi_device, 
 #endif
 }
 
-void handleRealtime_generic(const char* midi_device, midi::MidiType event)
+FLASHMEM void handleRealtime_generic(const char* midi_device, midi::MidiType event)
 {
   //char text[16];
 
@@ -1147,42 +1144,42 @@ void handleRealtime_generic(const char* midi_device, midi::MidiType event)
  *****************************************/
 #ifdef MIDI_DEVICE_DIN
 
-void handleNoteOn_MIDI_DEVICE_DIN(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleNoteOn_MIDI_DEVICE_DIN(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_DIN, midi::NoteOn);
 }
 
-void handleNoteOff_MIDI_DEVICE_DIN(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleNoteOff_MIDI_DEVICE_DIN(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_DIN, midi::NoteOff);
 }
 
-void handleControlChange_MIDI_DEVICE_DIN(byte inChannel, byte inData1, byte inData2)
+FLASHMEM void handleControlChange_MIDI_DEVICE_DIN(byte inChannel, byte inData1, byte inData2)
 {
   handle_generic(inChannel, inData1, inData2, MIDI_BY_DIN, midi::ControlChange);
 }
 
-void handleAfterTouch_MIDI_DEVICE_DIN(byte inChannel, byte inPressure)
+FLASHMEM void handleAfterTouch_MIDI_DEVICE_DIN(byte inChannel, byte inPressure)
 {
   handle_generic(inChannel, inPressure, '\0', MIDI_BY_DIN, midi::AfterTouchChannel);
 }
 
-void handlePitchBend_MIDI_DEVICE_DIN(byte inChannel, int inPitch)
+FLASHMEM void handlePitchBend_MIDI_DEVICE_DIN(byte inChannel, int inPitch)
 {
   handle_generic_by_pitch(inChannel, inPitch, MIDI_BY_DIN, midi::PitchBend);
 }
 
-void handleProgramChange_MIDI_DEVICE_DIN(byte inChannel, byte inProgram)
+FLASHMEM void handleProgramChange_MIDI_DEVICE_DIN(byte inChannel, byte inProgram)
 {
   handle_generic(inChannel, inProgram, '\0', MIDI_BY_DIN, midi::ProgramChange);
 }
 
-void handleAfterTouchPoly_MIDI_DEVICE_DIN(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleAfterTouchPoly_MIDI_DEVICE_DIN(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_DIN, midi::AfterTouchPoly);
 }
 
-void handleSystemExclusive_MIDI_DEVICE_DIN(byte* data, uint len)
+FLASHMEM void handleSystemExclusive_MIDI_DEVICE_DIN(byte* data, uint len)
 {
   handleSystemExclusive_generic(data, len, MIDI_BY_DIN);
 }
@@ -1213,47 +1210,47 @@ void handleSystemExclusive_MIDI_DEVICE_DIN(byte* data, uint len)
   #endif
   } */
 
-void handleTimeCodeQuarterFrame_MIDI_DEVICE_DIN(byte data)
+FLASHMEM void handleTimeCodeQuarterFrame_MIDI_DEVICE_DIN(byte data)
 {
   handleSystemCommon_generic(data, MIDI_BY_DIN, midi::TimeCodeQuarterFrame);
 }
 
-void handleSongSelect_MIDI_DEVICE_DIN(byte inSong)
+FLASHMEM void handleSongSelect_MIDI_DEVICE_DIN(byte inSong)
 {
   handleSystemCommon_generic(inSong, MIDI_BY_DIN, midi::SongSelect);
 }
 
-void handleTuneRequest_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleTuneRequest_MIDI_DEVICE_DIN(void)
 {
   handleSystemCommon_generic('\0', MIDI_BY_DIN, midi::TuneRequest);
 }
 
-void handleClock_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleClock_MIDI_DEVICE_DIN(void)
 {
   handleRealtime_generic(MIDI_BY_DIN, midi::Clock);
 }
 
-void handleStart_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleStart_MIDI_DEVICE_DIN(void)
 {
   handleRealtime_generic(MIDI_BY_DIN, midi::Start);
 }
 
-void handleContinue_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleContinue_MIDI_DEVICE_DIN(void)
 {
   handleRealtime_generic(MIDI_BY_DIN, midi::Continue);
 }
 
-void handleStop_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleStop_MIDI_DEVICE_DIN(void)
 {
   handleRealtime_generic(MIDI_BY_DIN, midi::Stop);
 }
 
-void handleActiveSensing_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleActiveSensing_MIDI_DEVICE_DIN(void)
 {
   handleRealtime_generic(MIDI_BY_DIN, midi::ActiveSensing);
 }
 
-void handleSystemReset_MIDI_DEVICE_DIN(void)
+FLASHMEM void handleSystemReset_MIDI_DEVICE_DIN(void)
 {
   handleRealtime_generic(MIDI_BY_DIN, midi::SystemReset);
 }
@@ -1268,42 +1265,42 @@ void handleSystemReset_MIDI_DEVICE_DIN(void)
      MIDI_DEVICE_USB_HOST
    *****************************************/
 #ifdef MIDI_DEVICE_USB_HOST
-void handleNoteOn_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleNoteOn_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB_HOST, midi::NoteOn);
 }
 
-void handleNoteOff_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleNoteOff_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB_HOST, midi::NoteOff);
 }
 
-void handleControlChange_MIDI_DEVICE_USB_HOST(byte inChannel, byte inData1, byte inData2)
+FLASHMEM void handleControlChange_MIDI_DEVICE_USB_HOST(byte inChannel, byte inData1, byte inData2)
 {
   handle_generic(inChannel, inData1, inData2, MIDI_BY_USB_HOST, midi::ControlChange);
 }
 
-void handleAfterTouch_MIDI_DEVICE_USB_HOST(byte inChannel, byte inPressure)
+FLASHMEM void handleAfterTouch_MIDI_DEVICE_USB_HOST(byte inChannel, byte inPressure)
 {
   handle_generic(inChannel, inPressure, '\0', MIDI_BY_USB_HOST, midi::AfterTouchChannel);
 }
 
-void handlePitchBend_MIDI_DEVICE_USB_HOST(byte inChannel, int inPitch)
+FLASHMEM void handlePitchBend_MIDI_DEVICE_USB_HOST(byte inChannel, int inPitch)
 {
   handle_generic_by_pitch(inChannel, inPitch, MIDI_BY_USB_HOST, midi::PitchBend);
 }
 
-void handleProgramChange_MIDI_DEVICE_USB_HOST(byte inChannel, byte inPrg)
+FLASHMEM void handleProgramChange_MIDI_DEVICE_USB_HOST(byte inChannel, byte inPrg)
 {
   handle_generic(inChannel, inPrg, '\0', MIDI_BY_USB_HOST, midi::ProgramChange);
 }
 
-void handleAfterTouchPoly_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleAfterTouchPoly_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB_HOST, midi::AfterTouchPoly);
 }
 
-void handleSystemExclusive_MIDI_DEVICE_USB_HOST(byte* data, uint len)
+FLASHMEM void handleSystemExclusive_MIDI_DEVICE_USB_HOST(byte* data, uint len)
 {
   handleSystemExclusive_generic(data, len, MIDI_BY_USB_HOST);
 }
@@ -1334,47 +1331,47 @@ void handleSystemExclusive_MIDI_DEVICE_USB_HOST(byte* data, uint len)
   #endif
   } */
 
-void handleTimeCodeQuarterFrame_MIDI_DEVICE_USB_HOST(midi::DataByte data)
+FLASHMEM void handleTimeCodeQuarterFrame_MIDI_DEVICE_USB_HOST(midi::DataByte data)
 {
   handleSystemCommon_generic(data, MIDI_BY_USB_HOST, midi::TimeCodeQuarterFrame);
 }
 
-void handleSongSelect_MIDI_DEVICE_USB_HOST(byte inSong)
+FLASHMEM void handleSongSelect_MIDI_DEVICE_USB_HOST(byte inSong)
 {
   handleSystemCommon_generic(inSong, MIDI_BY_USB_HOST, midi::SongSelect);
 }
 
-void handleTuneRequest_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleTuneRequest_MIDI_DEVICE_USB_HOST(void)
 {
   handleSystemCommon_generic('\0', MIDI_BY_USB_HOST, midi::TuneRequest);
 }
 
-void handleClock_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleClock_MIDI_DEVICE_USB_HOST(void)
 {
   handleRealtime_generic(MIDI_BY_USB_HOST, midi::Clock);
 }
 
-void handleStart_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleStart_MIDI_DEVICE_USB_HOST(void)
 {
   handleRealtime_generic(MIDI_BY_USB_HOST, midi::Start);
 }
 
-void handleContinue_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleContinue_MIDI_DEVICE_USB_HOST(void)
 {
   handleRealtime_generic(MIDI_BY_USB_HOST, midi::Continue);
 }
 
-void handleStop_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleStop_MIDI_DEVICE_USB_HOST(void)
 {
   handleRealtime_generic(MIDI_BY_USB_HOST, midi::Stop);
 }
 
-void handleActiveSensing_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleActiveSensing_MIDI_DEVICE_USB_HOST(void)
 {
   handleRealtime_generic(MIDI_BY_USB_HOST, midi::ActiveSensing);
 }
 
-void handleSystemReset_MIDI_DEVICE_USB_HOST(void)
+FLASHMEM void handleSystemReset_MIDI_DEVICE_USB_HOST(void)
 {
   handleRealtime_generic(MIDI_BY_USB_HOST, midi::SystemReset);
 }
@@ -1389,42 +1386,42 @@ void handleSystemReset_MIDI_DEVICE_USB_HOST(void)
      MIDI_DEVICE_USB
    *****************************************/
 #ifdef MIDI_DEVICE_USB
-void handleNoteOn_MIDI_DEVICE_USB(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleNoteOn_MIDI_DEVICE_USB(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB, midi::NoteOn);
 }
 
-void handleNoteOff_MIDI_DEVICE_USB(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleNoteOff_MIDI_DEVICE_USB(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB, midi::NoteOff);
 }
 
-void handleControlChange_MIDI_DEVICE_USB(byte inChannel, byte inData1, byte inData2)
+FLASHMEM void handleControlChange_MIDI_DEVICE_USB(byte inChannel, byte inData1, byte inData2)
 {
   handle_generic(inChannel, inData1, inData2, MIDI_BY_USB, midi::ControlChange);
 }
 
-void handleAfterTouch_MIDI_DEVICE_USB(byte inChannel, byte inPressure)
+FLASHMEM void handleAfterTouch_MIDI_DEVICE_USB(byte inChannel, byte inPressure)
 {
   handle_generic(inChannel, inPressure, '\0', MIDI_BY_USB, midi::AfterTouchChannel);
 }
 
-void handlePitchBend_MIDI_DEVICE_USB(byte inChannel, int inPitch)
+FLASHMEM void handlePitchBend_MIDI_DEVICE_USB(byte inChannel, int inPitch)
 {
   handle_generic_by_pitch(inChannel, inPitch, MIDI_BY_USB, midi::PitchBend);
 }
 
-void handleProgramChange_MIDI_DEVICE_USB(byte inChannel, byte inProgram)
+FLASHMEM void handleProgramChange_MIDI_DEVICE_USB(byte inChannel, byte inProgram)
 {
   handle_generic(inChannel, inProgram, '\0', MIDI_BY_USB, midi::ProgramChange);
 }
 
-void handleAfterTouchPoly_MIDI_DEVICE_USB(byte inChannel, byte inNoteNumber, byte inVelocity)
+FLASHMEM void handleAfterTouchPoly_MIDI_DEVICE_USB(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB, midi::AfterTouchPoly);
 }
 
-void handleSystemExclusive_MIDI_DEVICE_USB(byte* data, uint len)
+FLASHMEM void handleSystemExclusive_MIDI_DEVICE_USB(byte* data, uint len)
 {
   handleSystemExclusive_generic(data, len, MIDI_BY_USB);
 }
@@ -1455,47 +1452,47 @@ void handleSystemExclusive_MIDI_DEVICE_USB(byte* data, uint len)
   #endif
   } */
 
-void handleTimeCodeQuarterFrame_MIDI_DEVICE_USB(midi::DataByte data)
+FLASHMEM void handleTimeCodeQuarterFrame_MIDI_DEVICE_USB(midi::DataByte data)
 {
   handleSystemCommon_generic(data, MIDI_BY_USB, midi::TimeCodeQuarterFrame);
 }
 
-void handleSongSelect_MIDI_DEVICE_USB(byte inSong)
+FLASHMEM void handleSongSelect_MIDI_DEVICE_USB(byte inSong)
 {
   handleSystemCommon_generic(inSong, MIDI_BY_USB, midi::SongSelect);
 }
 
-void handleTuneRequest_MIDI_DEVICE_USB(void)
+FLASHMEM void handleTuneRequest_MIDI_DEVICE_USB(void)
 {
   handleSystemCommon_generic('\0', MIDI_BY_USB, midi::TuneRequest);
 }
 
-void handleClock_MIDI_DEVICE_USB(void)
+FLASHMEM void handleClock_MIDI_DEVICE_USB(void)
 {
   handleRealtime_generic(MIDI_BY_USB, midi::Clock);
 }
 
-void handleStart_MIDI_DEVICE_USB(void)
+FLASHMEM void handleStart_MIDI_DEVICE_USB(void)
 {
   handleRealtime_generic(MIDI_BY_USB, midi::Start);
 }
 
-void handleContinue_MIDI_DEVICE_USB(void)
+FLASHMEM void handleContinue_MIDI_DEVICE_USB(void)
 {
   handleRealtime_generic(MIDI_BY_USB, midi::Continue);
 }
 
-void handleStop_MIDI_DEVICE_USB(void)
+FLASHMEM void handleStop_MIDI_DEVICE_USB(void)
 {
   handleRealtime_generic(MIDI_BY_USB, midi::Stop);
 }
 
-void handleActiveSensing_MIDI_DEVICE_USB(void)
+FLASHMEM void handleActiveSensing_MIDI_DEVICE_USB(void)
 {
   handleRealtime_generic(MIDI_BY_USB, midi::ActiveSensing);
 }
 
-void handleSystemReset_MIDI_DEVICE_USB(void)
+FLASHMEM void handleSystemReset_MIDI_DEVICE_USB(void)
 {
   handleRealtime_generic(MIDI_BY_USB, midi::SystemReset);
 }
@@ -1548,12 +1545,12 @@ FLASHMEM void MD_sendControlChange(uint8_t channel, uint8_t cc, uint8_t value)
 #ifdef USB_KEYPAD
 uint8_t USB_KEY = 0;
 
-void OnPress(int key)
+FLASHMEM void OnPress(int key)
 {
   USB_KEY = key;
 }
 
-void OnHIDExtrasRelease(uint32_t top, uint16_t key)
+FLASHMEM void OnHIDExtrasRelease(uint32_t top, uint16_t key)
 {
 #ifdef KEYBOARD_INTERFACE
   if (top == 0xc0000)
@@ -1569,7 +1566,7 @@ void OnHIDExtrasRelease(uint32_t top, uint16_t key)
   // #endif
 }
 
-void OnRawPress(uint8_t keycode)
+FLASHMEM void OnRawPress(uint8_t keycode)
 {
 #ifdef KEYBOARD_INTERFACE
   if (keyboard_leds != keyboard_last_leds)
@@ -1607,7 +1604,7 @@ void OnRawPress(uint8_t keycode)
   // #endif
 }
 
-void OnRawRelease(uint8_t keycode)
+FLASHMEM void OnRawRelease(uint8_t keycode)
 {
 
   USB_KEY = 0;

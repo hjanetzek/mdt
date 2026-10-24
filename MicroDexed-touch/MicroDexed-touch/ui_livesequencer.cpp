@@ -243,7 +243,8 @@ toolsPages[TOOLS_PATTERN].push_back(patternEditorButton);
   toolsPages[TOOLS_SEQ].push_back(selectedTrackSetup.label);
 
   // track instrument
-  ValueButtonRange<uint8_t>* currentTrackInstrument = new ValueButtonRange<uint8_t>(&currentValue, GRID.X[3], GRID.Y[3], selectedInstrument, 0, 15, 1, data.trackSettings[data.activeTrack].instrument,
+ValueButtonRange<uint8_t>* currentTrackInstrument = new ValueButtonRange<uint8_t>(&currentValue, GRID.X[3], GRID.Y[3], 
+selectedInstrument, 0, LiveSequencer::INSTR_MAX - 1, 1, data.trackSettings[data.activeTrack].instrument,
     [this](auto* b, auto* v) { // drawHandler
       char name[10];
       char sub[10];

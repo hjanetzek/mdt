@@ -1,5 +1,7 @@
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if defined(ESP_DISPLAY) || (!defined(OLED_DISPLAYS) && defined (MUSIKANDMORE)) || (!defined (MUSIKANDMORE) && defined( ONBOARD_BUTTON_INTERFACE)) || (defined (MUSIKANDMORE) && !defined (RA_DISPLAY) ) 
+;
+#elif (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))  || !defined( ONBOARD_BUTTON_INTERFACE)  
 
 #include "xiao_midi.h"
 #include <Arduino.h>
@@ -281,8 +283,6 @@ FLASHMEM void handleBtError(const uint8_t* p, uint8_t len) {
   bt_status_generation++;
 }
 
-
-
 // ==========================================================================
 //  Setup / Loop
 // ==========================================================================
@@ -356,5 +356,6 @@ FLASHMEM void xiao_midi_loop(void) {
     }
   }
 }
-
+#else
+;
 #endif

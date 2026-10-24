@@ -72,7 +72,7 @@ uint8_t ledRingR_colors[24][3];
 
 #include <string.h>   // for memcmp, memcpy
 
-void draw_ring_simulator() {
+FLASHMEM void draw_ring_simulator() {
   // Static arrays to remember the last drawn state
   static uint8_t lastColorsL[24][3] = { 0 };
   static uint8_t lastColorsR[24][3] = { 0 };
@@ -136,7 +136,6 @@ extern uint8_t tapCount;
 extern uint32_t lastTapTime;
 #endif
 
-
 #if defined LED_RINGS || defined LED_DEBUG
 
 FLASHMEM void get_led_color(uint8_t ring, uint8_t scheme, float pos, uint8_t& r, uint8_t& g, uint8_t& b) {
@@ -197,7 +196,6 @@ FLASHMEM void setLEDRing(uint8_t ring, uint8_t led, uint8_t r, uint8_t g, uint8_
 }
 
 #endif //LED RING WRAPPER/DEBUG END
-
 
 #if defined LED_RINGS || defined LED_DEBUG
 
@@ -418,7 +416,7 @@ FLASHMEM void print_mute_matrix() {
 }
 
 #if defined MINI_ENCODER
-void updateOLEDsTapTempo() {
+FLASHMEM void updateOLEDsTapTempo() {
   SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
 
   // ---- Only right OLED ----
@@ -449,7 +447,7 @@ void updateOLEDsTapTempo() {
 }
 #endif
 
-void clearRightOLED() {
+FLASHMEM void clearRightOLED() {
   SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
 
   mcp.write1(OLED_CS_L, HIGH);
@@ -563,7 +561,7 @@ static FLASHMEM void oled_draw_screensaver_bar()
 // once per second, regardless of which menu page is currently active.
 // Skips entirely while the screensaver is disabled or active, and while
 // the tap-tempo overlay owns the OLEDs.
-void OLED_update_screensaver_bar(void)
+FLASHMEM void OLED_update_screensaver_bar(void)
 {
   // Same guard as OLED_status(): while tap-tempo is on, the OLEDs are
   // managed elsewhere and we must not interfere.
@@ -876,7 +874,7 @@ FLASHMEM void OLED_update(void)
 }
 
 
-void OLED_update_left_panel(void)
+FLASHMEM void OLED_update_left_panel(void)
 {
 #if defined MINI_ENCODER
   if (tapTempoActive) return;
@@ -1069,12 +1067,12 @@ struct OLS_Band {
 static OLS_Band ols_bands[2][OLS_MAX_BANDS];
 
 static uint32_t ols_rng = 0xA5A5A5A5u;
-static inline uint8_t ols_rand8() {
+FLASHMEM static inline uint8_t ols_rand8() {
     ols_rng = ols_rng * 1664525u + 1013904223u;
     return (uint8_t)(ols_rng >> 24);
 }
 
-static void ols_band_respawn(OLS_Band& b, bool firstTime)
+FLASHMEM static void ols_band_respawn(OLS_Band& b, bool firstTime)
 {
     b.pos        = (float)(ols_rand8() % 24);
     b.speed      = ((ols_rand8() & 1) ? +1.0f : -1.0f)
@@ -1092,7 +1090,7 @@ static void ols_band_respawn(OLS_Band& b, bool firstTime)
 // Asteroid / explosion helpers
 // ==========================================================================
 
-static void ols_asteroid_spawn()
+FLASHMEM static void ols_asteroid_spawn()
 {
     for (uint8_t i = 0; i < OLS_MAX_ASTEROIDS; i++) {
         if (ols_asteroids[i].active) continue;
@@ -1213,7 +1211,7 @@ static void ols_asteroid_spawn()
     // No free slot - silently skip
 }
 
-static void ols_explosion_spawn(float x, float y)
+FLASHMEM static void ols_explosion_spawn(float x, float y)
 {
     for (uint8_t i = 0; i < OLS_MAX_EXPLOSIONS; i++) {
         if (ols_explosions[i].active) continue;
@@ -1225,7 +1223,7 @@ static void ols_explosion_spawn(float x, float y)
     }
 }
 
-static void ols_asteroids_update()
+FLASHMEM static void ols_asteroids_update()
 {
     for (uint8_t i = 0; i < OLS_MAX_ASTEROIDS; i++) {
         if (!ols_asteroids[i].active) continue;
@@ -1276,7 +1274,7 @@ static void ols_asteroids_update()
 // Scoring: larger asteroids are preferred, close X is preferred, and
 // well-aligned Y is heavily preferred.
 // ---------------------------------------------------------------------------
-static int8_t ols_choose_target(int8_t facing_dir)
+FLASHMEM static int8_t ols_choose_target(int8_t facing_dir)
 {
     int8_t best = -1;
     float  best_score = -1e9f;
@@ -1316,7 +1314,7 @@ static int8_t ols_choose_target(int8_t facing_dir)
 // Uses the same Y tolerance as the real collision code so the ship doesn't
 // fire at asteroids the beam would narrowly miss.
 // ---------------------------------------------------------------------------
-static bool ols_shot_would_hit(int ship_y, int8_t facing_dir)
+FLASHMEM static bool ols_shot_would_hit(int ship_y, int8_t facing_dir)
 {
     for (uint8_t i = 0; i < OLS_MAX_ASTEROIDS; i++) {
         if (!ols_asteroids[i].active) continue;
@@ -1337,7 +1335,7 @@ static bool ols_shot_would_hit(int ship_y, int8_t facing_dir)
 }
 
 // Check every active laser against every asteroid
-static void ols_check_laser_asteroid_hits()
+FLASHMEM static void ols_check_laser_asteroid_hits()
 {
     for (uint8_t si = 0; si < OLS_MAX_SHOTS; si++) {
         if (!ols_shots[si].active) continue;
@@ -1372,7 +1370,7 @@ static void ols_check_laser_asteroid_hits()
     }
 }
 
-static void ols_explosions_update()
+FLASHMEM static void ols_explosions_update()
 {
     for (uint8_t i = 0; i < OLS_MAX_EXPLOSIONS; i++) {
         if (!ols_explosions[i].active) continue;
@@ -1389,7 +1387,7 @@ static void ols_explosions_update()
 // ---------------------------------------------------------------------------
 #if defined OLED_DISPLAYS
 
-static void ols_asteroid_draw_one(uint8_t oled)
+FLASHMEM static void ols_asteroid_draw_one(uint8_t oled)
 {
     const int x_off = oled * 128;
 
@@ -1430,7 +1428,7 @@ static void ols_asteroid_draw_one(uint8_t oled)
     }
 }
 
-static void ols_explosion_draw_one(uint8_t oled)
+FLASHMEM static void ols_explosion_draw_one(uint8_t oled)
 {
     const int x_off = oled * 128;
 
@@ -1537,7 +1535,7 @@ FLASHMEM void oled_ring_screensaver_start(void)
 // Defender ship
 // ---------------------------------------------------------------------------
 #if defined OLED_DISPLAYS
-static void draw_defender_ship(int cx, int cy, int dir)
+FLASHMEM static void draw_defender_ship(int cx, int cy, int dir)
 {
     // Body
     for (int x = -7; x <= 5; x++) {

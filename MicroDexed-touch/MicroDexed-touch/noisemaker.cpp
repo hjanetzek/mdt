@@ -1571,7 +1571,7 @@ inline float u8_to_ms(uint8_t value, float min_ms, float max_ms) {
 //Synth
 
 // ---------- Fast helpers ----------
-inline float fast_tanhf(float x) { return tanhf(x); } // or a polynomial approx if needed
+FLASHMEM inline float fast_tanhf(float x) { return tanhf(x); } // or a polynomial approx if needed
 
 struct OnePoleSmooth {
   float z = 0.0f, alpha = 1.0f; // alpha ~ 1 - exp(-1/(tau*fs))
@@ -1661,7 +1661,7 @@ struct ADSR {
   float attack_inc, decay_rate, release_rate;
   float sustain_level;
 
-  void init(float attack_ms, float decay_ms, float sustain, float release_ms) {
+   void init(float attack_ms, float decay_ms, float sustain, float release_ms) {
     // Attack is linear and is a common approach.
     attack_inc = 1.0f / (attack_ms * 0.001f * SAMPLE_RATE);
 
@@ -1674,7 +1674,7 @@ struct ADSR {
     value = 0.0f;
   }
 
-  float process() {
+   float process() {
     switch (stage) {
     case ATTACK:
       value += attack_inc;

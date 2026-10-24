@@ -12,30 +12,28 @@
 // Simone Caron
 //
 
-
-
 #include "LEDRingSmall.h"
 #include <Wire.h>
 
-LEDRingSmall::LEDRingSmall(uint8_t add) {
+FLASHMEM LEDRingSmall::LEDRingSmall(uint8_t add) {
   _add = add;
 }
 
-void LEDRingSmall::LEDRingSmall_PWM_MODE(void) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_PWM_MODE(void) {
   selectBank(ISSI3746_PAGE0);
 }
 
-void LEDRingSmall::LEDRingSmall_Configuration(uint8_t conf) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_Configuration(uint8_t conf) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_CONFIGURATION, conf);
 }
 
-void LEDRingSmall::LEDRingSmall_SetScaling(uint8_t led_n, uint8_t scal) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_SetScaling(uint8_t led_n, uint8_t scal) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(led_n, scal);
 }
 
-void LEDRingSmall::LEDRingSmall_SetScaling(uint8_t scal) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_SetScaling(uint8_t scal) {
   selectBank(ISSI3746_PAGE1);
 
   for (uint8_t i = 1; i < 73; i++) {
@@ -43,67 +41,67 @@ void LEDRingSmall::LEDRingSmall_SetScaling(uint8_t scal) {
   }
 }
 
-void LEDRingSmall::LEDRingSmall_GlobalCurrent(uint8_t curr) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_GlobalCurrent(uint8_t curr) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_GLOBALCURRENT, curr);
 }
 
-void LEDRingSmall::LEDRingSmall_PULLUP_DOWN(uint8_t pull) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_PULLUP_DOWN(uint8_t pull) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_PULLUPDOWM, pull);
 }
 
 
-uint8_t LEDRingSmall::LEDRingSmall_Temperature(void) {
+FLASHMEM uint8_t LEDRingSmall::LEDRingSmall_Temperature(void) {
   selectBank(ISSI3746_PAGE1);
   return(readRegister8(ISSI3746_TEMPERATURE));
 }
 
-void LEDRingSmall::LEDRingSmall_SpreadSpectrum(uint8_t spread) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_SpreadSpectrum(uint8_t spread) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_SPREADSPECTRUM, spread);
 }
 
-void LEDRingSmall::LEDRingSmall_Reset(void) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_Reset(void) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_RESET_REG, 0xAE);
 }
 
-void LEDRingSmall::LEDRingSmall_PWMFrequencyEnable(uint8_t PWMenable) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_PWMFrequencyEnable(uint8_t PWMenable) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_PWM_FREQUENCY_ENABLE, PWMenable);
 }
 
-void LEDRingSmall::LEDRingSmall_PWMFrequencySetting(uint8_t pwmfreq) {
+FLASHMEM void LEDRingSmall::LEDRingSmall_PWMFrequencySetting(uint8_t pwmfreq) {
   selectBank(ISSI3746_PAGE1);
   writeRegister8(ISSI3746_PWM_FREQUENCY_SET, pwmfreq);
 }
 
 
-void  LEDRingSmall::LEDRingSmall_Set_RGB(uint8_t led_n, uint32_t color) {
+FLASHMEM void  LEDRingSmall::LEDRingSmall_Set_RGB(uint8_t led_n, uint32_t color) {
 
   writeRegister8(issi_led_map[0][led_n], ((color >> 16) & 0xFF));
   writeRegister8(issi_led_map[1][led_n], ((color >> 8) & 0xFF));
   writeRegister8(issi_led_map[2][led_n], (color & 0xFF));
 }
 
-void  LEDRingSmall::LEDRingSmall_Set_RED(uint8_t led_n, uint8_t color) {
+FLASHMEM void  LEDRingSmall::LEDRingSmall_Set_RED(uint8_t led_n, uint8_t color) {
 
   writeRegister8(issi_led_map[0][led_n], color);
 }
 
-void  LEDRingSmall::LEDRingSmall_Set_GREEN(uint8_t led_n, uint8_t color) {
+FLASHMEM void  LEDRingSmall::LEDRingSmall_Set_GREEN(uint8_t led_n, uint8_t color) {
 
   writeRegister8(issi_led_map[1][led_n], color);
 
 }
 
-void  LEDRingSmall::LEDRingSmall_Set_BLUE(uint8_t led_n, uint8_t color) {
+FLASHMEM void  LEDRingSmall::LEDRingSmall_Set_BLUE(uint8_t led_n, uint8_t color) {
 
   writeRegister8(issi_led_map[2][led_n], color);
 }
 
-void  LEDRingSmall::LEDRingSmall_ClearAll(void) {
+FLASHMEM void  LEDRingSmall::LEDRingSmall_ClearAll(void) {
   uint8_t i;
   LEDRingSmall_PWM_MODE();
   
@@ -114,26 +112,26 @@ void  LEDRingSmall::LEDRingSmall_ClearAll(void) {
 }
   
 
-void  LEDRingSmall::selectBank(uint8_t b) {
+FLASHMEM void  LEDRingSmall::selectBank(uint8_t b) {
   writeRegister8(ISSI3746_COMMANDREGISTER_LOCK, ISSI3746_ULOCK_CODE);
   writeRegister8(ISSI3746_COMMANDREGISTER, b);
 }
 
-void LEDRingSmall::writeRegister8(uint8_t reg, uint8_t data) {
+FLASHMEM void LEDRingSmall::writeRegister8(uint8_t reg, uint8_t data) {
   Wire.beginTransmission(_add);
   Wire.write(reg);
   Wire.write(data);
   Wire.endTransmission();
 }
 
-void LEDRingSmall::writeBuff(uint8_t reg, uint8_t *data, uint8_t dim) {
+FLASHMEM void LEDRingSmall::writeBuff(uint8_t reg, uint8_t *data, uint8_t dim) {
   Wire.beginTransmission(_add);
   Wire.write(reg);
   Wire.write(data, dim);
   Wire.endTransmission();
 }
 
-uint8_t LEDRingSmall::readRegister8(uint8_t reg) {
+FLASHMEM uint8_t LEDRingSmall::readRegister8(uint8_t reg) {
    byte rdata = 0xFF;
 
   Wire.beginTransmission(_add);

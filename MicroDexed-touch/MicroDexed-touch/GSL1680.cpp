@@ -170,7 +170,7 @@ void GSL1680::sleep()
 
 }
 
-void GSL1680::datasend(uint8_t REG, uint8_t DATA[], uint16_t NB)
+FLASHMEM void GSL1680::datasend(uint8_t REG, uint8_t DATA[], uint16_t NB)
 {
 
     Wire.beginTransmission(I2CADDR);
@@ -192,7 +192,7 @@ void GSL1680::datasend(uint8_t REG, uint8_t DATA[], uint16_t NB)
 
 }
 
-uint8_t GSL1680::dataread()
+FLASHMEM uint8_t GSL1680::dataread()
 {
     uint8_t TOUCHRECDATA[60] = { 0 };
 
@@ -245,7 +245,7 @@ uint32_t GSL1680::readFingerY(int NB)
 }
 
 
-uint8_t GSL1680::touched() {
+FLASHMEM uint8_t GSL1680::touched() {
 
     //if (digitalRead(TFT_TOUCH_IRQ) == HIGH) {
     lastTouchCount = dataread();

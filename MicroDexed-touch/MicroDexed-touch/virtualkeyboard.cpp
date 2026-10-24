@@ -40,6 +40,8 @@ extern microsynth_t microsynth[NUM_MICROSYNTH];
 extern braids_t braids_osc;
 extern uint8_t microsynth_selected_instance;
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
+extern trio_t   trio_osc;
+extern analog_t analog_osc;
 extern int numTouchPoints;
 extern void set_sample_pitch(uint8_t sample, float playbackspeed);
 extern float get_sample_p_offset(uint8_t sample);
@@ -261,7 +263,7 @@ FLASHMEM void drawVirtualKeyboard(uint8_t drawFlags)
   display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
   display.setTextSize(1);
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) &&
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) &&
     seq.cycle_touch_element == 1 && seq.step_recording) {
     virtual_keyboard_print_velocity_bar();
   }
@@ -354,12 +356,12 @@ FLASHMEM void touch_button_inst_up()
   if (ts.virtual_keyboard_instrument == VK_DRUMS && ts.virtual_keyboard_octave > 6) {
     ts.virtual_keyboard_octave = 6;
   }
-  if (ts.virtual_keyboard_instrument > 14) {
-    ts.virtual_keyboard_instrument = 14;
+  if (ts.virtual_keyboard_instrument > VK_CV1) {   // <-- was `> 14`
+    ts.virtual_keyboard_instrument = VK_CV1;       // <-- was `= 14`
   }
-
   drawVirtualKeyboard(VK_DRAW_INSTRUMENT_NAME);
 }
+
 FLASHMEM void touch_button_inst_down()
 {
   if (ts.virtual_keyboard_instrument > 1) {
@@ -447,6 +449,12 @@ FLASHMEM void virtual_keyboard_print_current_instrument(bool drawName)
   case VK_EPIANO:
     ts.virtual_keyboard_midi_channel = configuration.epiano.midi_channel;
     break;
+    case VK_TRIO:
+  ts.virtual_keyboard_midi_channel = trio_osc.midi_channel;
+  break;
+case VK_ANALOG:
+  ts.virtual_keyboard_midi_channel = analog_osc.midi_channel;
+  break;
   case VK_DRUMS:
     ts.virtual_keyboard_midi_channel = drum_midi_channel;
     break;
@@ -495,16 +503,22 @@ FLASHMEM void virtual_keyboard_print_current_instrument(bool drawName)
     case VK_EPIANO:
       display.print(F("EPIANO "));
       break;
+      case VK_TRIO:
+  display.print(F("TRIO   "));
+  break;
+case VK_ANALOG:
+  display.print(F("ANALOG "));
+  break;
     case VK_DRUMS:
       display.print(F("DRUMS  "));
       break;
     case VK_BRAIDS:
       display.print(F("BRAIDS "));
       break;
-    default: // >9
-      show_no_grid(16 * CHAR_height_small, 18 * CHAR_width_small, 7,
-        get_drum_name_from_note(ts.virtual_keyboard_instrument - 8 + 210));
-      break;
+   default: // > 11 -> PS_1, PS_2, PS_3
+  show_no_grid(16 * CHAR_height_small, 18 * CHAR_width_small, 7,
+    get_drum_name_from_note(ts.virtual_keyboard_instrument - 10 + 210));
+  break;
     }
   }
 }
@@ -569,22 +583,20 @@ FLASHMEM void handleTouchVirtualKeyboard()
 
         // -------- EXACT instrument logic from original code --------
         if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1) {
-          set_sample_pitch(ts.virtual_keyboard_instrument - 8,
-            (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 8));
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.cycle_touch_element == 1) ||
-            (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor) && seq.cycle_touch_element == 1)) {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 8, ts.virtual_keyboard_velocity);
+          set_sample_pitch(ts.virtual_keyboard_instrument - 10,
+            (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
+          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1)) {
+            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, ts.virtual_keyboard_velocity);
           }
           else {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 8, 100);
+            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, 100);
           }
         }
         else if (ts.virtual_keyboard_instrument == VK_CV1) {
           handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note + 12, 120);
         }
         else {
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.cycle_touch_element == 1) ||
-            (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor) && seq.cycle_touch_element == 1)) {
+          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1) ) {
             handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, ts.virtual_keyboard_velocity);
           }
           else {
@@ -662,22 +674,20 @@ FLASHMEM void handleTouchVirtualKeyboard()
 
         // -------- SAME instrument logic --------
         if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1) {
-          set_sample_pitch(ts.virtual_keyboard_instrument - 8,
-            (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 8));
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.cycle_touch_element == 1) ||
-            (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor) && seq.cycle_touch_element == 1)) {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 8, ts.virtual_keyboard_velocity);
+          set_sample_pitch(ts.virtual_keyboard_instrument - 10,
+            (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
+          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1)) {
+            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, ts.virtual_keyboard_velocity);
           }
           else {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 8, 100);
+            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, 100);
           }
         }
         else if (ts.virtual_keyboard_instrument == VK_CV1) {
           handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note + 12, 120);
         }
         else {
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.cycle_touch_element == 1) ||
-            (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor) && seq.cycle_touch_element == 1)) {
+          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1) ) {
             handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, ts.virtual_keyboard_velocity);
           }
           else {
@@ -770,8 +780,7 @@ FLASHMEM void virtual_keyboard_smart_preselect_mode()
 {
   //tying to auto select mode 
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) )
   {
     if (seq.content_type[seq.active_pattern] == 0)
     {
@@ -804,9 +813,9 @@ FLASHMEM void virtual_keyboard_smart_preselect_mode()
     ts.virtual_keyboard_instrument = microsynth_selected_instance + 5;
   }
   else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_cv_page))
-  {
-    ts.current_virtual_keyboard_display_mode = 0;
-    ts.virtual_keyboard_instrument = 14;
-  }
+{
+  ts.current_virtual_keyboard_display_mode = 0;
+  ts.virtual_keyboard_instrument = VK_CV1;       // <-- was `= 14`
+}
 
 }

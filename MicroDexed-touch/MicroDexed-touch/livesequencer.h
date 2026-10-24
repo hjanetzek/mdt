@@ -49,6 +49,24 @@ void notifyLayerButtonsChanged();
   };
 
   // !!! never change existing numbers, used as IDs in saved performances !!!
+  // enum InternalInstrument {
+  //   INSTR_DRUM = 0,
+  //   INSTR_DX1 = 1,
+  //   INSTR_DX2 = 2,
+  //   INSTR_EP = 3,
+  //   INSTR_MS1 = 4,
+  //   INSTR_MS2 = 5,
+  //   INSTR_BRD = 6,
+  //   INSTR_MSP1 = 7,
+  //   INSTR_MSP2 = 8,
+  //   INSTR_SLC = 9,
+  //   // The gap here is because in the other sequencer, all instruments are managed as the same thing, even the external 16+16+16=48 MIDI Channels (+ a safety gap)
+  //   INSTR_DX3 = 70,
+  //   INSTR_DX4 = 71,
+  //   INSTR_GRA = 72,
+  //   INSTR_MAX = 13
+  // };
+
   enum InternalInstrument {
     INSTR_DRUM = 0,
     INSTR_DX1 = 1,
@@ -60,12 +78,17 @@ void notifyLayerButtonsChanged();
     INSTR_MSP1 = 7,
     INSTR_MSP2 = 8,
     INSTR_SLC = 9,
-    // The gap here is because in the other sequencer, all instruments are managed as the same thing, even the external 16+16+16=48 MIDI Channels (+ a safety gap)
+    INSTR_TRIO = 10,
+    INSTR_ANALOG = 11,
+    // The gap here is because in the other sequencer, all instruments are
+    // managed as the same thing, even the external 16+16+16=48 MIDI Channels
+    // (+ a safety gap)
     INSTR_DX3 = 70,
     INSTR_DX4 = 71,
     INSTR_GRA = 72,
-    INSTR_MAX = 13
-  };
+    INSTR_MAX = 15        // was 13
+};
+
 
   struct MidiEvent {
     EventSource source;

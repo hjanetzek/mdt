@@ -514,7 +514,7 @@ FLASHMEM void RA8875::_setSysClock(uint8_t pll1, uint8_t pll2, uint8_t pixclk)
 	 0b00000000 = no error
 */
 /**************************************************************************/
-uint8_t RA8875::errorCode(void)
+FLASHMEM uint8_t RA8875::errorCode(void)
 {
 	return _errorCode;
 }
@@ -715,7 +715,7 @@ FLASHMEM void RA8875::getActiveWindow(int16_t& XL, int16_t& XR, int16_t& YT, int
 		absolute: if true will return the phisical width
 */
 /**************************************************************************/
-uint16_t RA8875::width(bool absolute) const
+FLASHMEM uint16_t RA8875::width(bool absolute) const
 {
 	if (absolute) return RA8875_WIDTH;
 	return _width;
@@ -728,7 +728,7 @@ uint16_t RA8875::width(bool absolute) const
 		absolute: if true will return the phisical height
 */
 /**************************************************************************/
-uint16_t RA8875::height(bool absolute) const
+FLASHMEM uint16_t RA8875::height(bool absolute) const
 {
 	if (absolute) return RA8875_HEIGHT;
 	return _height;
@@ -834,7 +834,7 @@ FLASHMEM void RA8875::setRotation(uint8_t rotation)//0.69b32 - less code
 	  Get rotation setting
 */
 /**************************************************************************/
-uint8_t RA8875::getRotation()
+FLASHMEM uint8_t RA8875::getRotation()
 {
 	return _rotation;
 }
@@ -844,7 +844,7 @@ uint8_t RA8875::getRotation()
 	  true if rotation 1 or 3
 */
 /**************************************************************************/
-boolean RA8875::isPortrait(void)
+FLASHMEM boolean RA8875::isPortrait(void)
 {
 	return _portrait;
 }
@@ -1044,13 +1044,13 @@ FLASHMEM void RA8875::_textPosition(int16_t x, int16_t y, bool update)
 // 	if (_portrait && _use_default) swapvals(x, y);
 // }
 
-int16_t RA8875::getCursorX(void)
+FLASHMEM int16_t RA8875::getCursorX(void)
 {
 	if (_portrait && _use_default) return _cursorY / 2;
 	return _cursorX / 2;
 }
 
-int16_t RA8875::getCursorY(void)
+FLASHMEM int16_t RA8875::getCursorY(void)
 {
 	if (_portrait && _use_default) return _cursorX / 2;
 	return _cursorY / 2;
@@ -1259,7 +1259,7 @@ FLASHMEM void RA8875::_charWrite(const char c) {
 		It return font index or -1 if not found.
 */
 /**************************************************************************/
-int RA8875::_getCharCode(uint8_t ch)
+FLASHMEM int RA8875::_getCharCode(uint8_t ch)
 {
 	int i;
 	for (i = 0;i < _currentFont->length;i++) {//search for char code
@@ -1655,7 +1655,7 @@ FLASHMEM void RA8875::DMA_enable(void)
 		BTE_Move(SourceX, SourceY, Width, Height, DestX, DestY, 0, 0, false, RA8875_BTEROP_SOURCE, false, true) = copy on the current layer using the reverse direction option for overlapping areas
 */
 
-void  RA8875::BTE_move(int16_t SourceX, int16_t SourceY, int16_t Width, int16_t Height, int16_t DestX, int16_t DestY, uint8_t SourceLayer, uint8_t DestLayer, bool Transparent, uint8_t ROP, bool Monochrome, bool ReverseDir)
+FLASHMEM void  RA8875::BTE_move(int16_t SourceX, int16_t SourceY, int16_t Width, int16_t Height, int16_t DestX, int16_t DestY, uint8_t SourceLayer, uint8_t DestLayer, bool Transparent, uint8_t ROP, bool Monochrome, bool ReverseDir)
 {
 
 	if (SourceLayer == 0) SourceLayer = _currentLayer;
@@ -1904,7 +1904,7 @@ FLASHMEM void RA8875::layerTransparency(uint8_t layer1, uint8_t layer2)
 
 */
 /**************************************************************************/
-uint8_t RA8875::getCurrentLayer(void)
+FLASHMEM uint8_t RA8875::getCurrentLayer(void)
 {
 	if (!_useMultiLayers) return 255;
 	return _currentLayer;
@@ -2134,7 +2134,7 @@ void RA8875::drawPixels(uint16_t p[], uint16_t count, int16_t x, int16_t y)
 	  y: vertical pos
 */
 /**************************************************************************/
-uint16_t RA8875::getPixel(int16_t x, int16_t y)
+FLASHMEM uint16_t RA8875::getPixel(int16_t x, int16_t y)
 {
 	uint16_t color;
 	setXY(x, y);
@@ -2210,7 +2210,7 @@ void RA8875::drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color) {
 	drawLine(x, y, x + w - 1, y, color);
 }
 
-void RA8875::drawRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
+FLASHMEM void RA8875::drawRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
 {
 	if (console && remote_active)
 	{
@@ -2266,7 +2266,7 @@ void RA8875::drawRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color
 	  color: RGB565 color
 */
 /**************************************************************************/
-void RA8875::fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) {
+FLASHMEM void RA8875::fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) {
 	if (console && remote_active) {
 		static uint8_t sysexFillRect[13] = { 0 };
 		fillSysexData(sysexFillRect, 4, x, y, w, h);
@@ -2354,7 +2354,7 @@ void RA8875::fillWindow(uint16_t color)
 	  color: 16bit color (default=BLACK)
 */
 /**************************************************************************/
-void RA8875::clearScreen(uint16_t color)//0.69b24
+FLASHMEM void RA8875::clearScreen(uint16_t color)//0.69b24
 {
 
 	setActiveWindow();
@@ -2371,7 +2371,7 @@ void RA8875::clearScreen(uint16_t color)//0.69b24
 	  color: RGB565 color
 */
 /**************************************************************************/
-void RA8875::drawCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
+FLASHMEM void RA8875::drawCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
 {
 	_center_helper(x0, y0);
 	if (r < 1) return;
@@ -2384,7 +2384,7 @@ void RA8875::drawCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
 
 
 
-void RA8875::fillCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
+FLASHMEM void RA8875::fillCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
 {
 
 	if (remote_active)
@@ -2418,7 +2418,7 @@ void RA8875::fillCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
 	_circle_helper(x0, y0, r, color, true);
 }
 
-float RA8875::_check_area(int16_t Ax, int16_t Ay, int16_t Bx, int16_t By, int16_t Cx, int16_t Cy) {
+FLASHMEM float RA8875::_check_area(int16_t Ax, int16_t Ay, int16_t Bx, int16_t By, int16_t Cx, int16_t Cy) {
 	float area = abs(Ax * (By - Cy) + Bx * (Cy - Ay) + Cx * (Ay - By));     // Calc area
 	float mag1 = sqrt((Bx - Ax) * (Bx - Ax) + (By - Ay) * (By - Ay));       // Calc side lengths
 	float mag2 = sqrt((Cx - Ax) * (Cx - Ax) + (Cy - Ay) * (Cy - Ay));
@@ -2438,7 +2438,7 @@ float RA8875::_check_area(int16_t Ax, int16_t Ay, int16_t Bx, int16_t By, int16_
 	  [private]
 */
 /**************************************************************************/
-void RA8875::_circle_helper(int16_t x0, int16_t y0, int16_t r, uint16_t color, bool filled)//0.69b32 fixed an undocumented hardware limit
+FLASHMEM void RA8875::_circle_helper(int16_t x0, int16_t y0, int16_t r, uint16_t color, bool filled)//0.69b32 fixed an undocumented hardware limit
 {
 	if (_portrait) swapvals(x0, y0);//0.69b21
 
@@ -2474,7 +2474,7 @@ void RA8875::_circle_helper(int16_t x0, int16_t y0, int16_t r, uint16_t color, b
 }
 
 
-void RA8875::_rect_helper(int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color, bool filled) {
+FLASHMEM void RA8875::_rect_helper(int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color, bool filled) {
 	if (_portrait) { swapvals(x1, y1); swapvals(x2, y2); }
 
 	// x1,y1,x2,y2 are already physical (scaled by caller)
@@ -2505,7 +2505,7 @@ void RA8875::_rect_helper(int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16
 		[private]
 */
 /**************************************************************************/
-void RA8875::_updateActiveWindow(bool full)
+FLASHMEM void RA8875::_updateActiveWindow(bool full)
 {
 	if (full) {
 		// X
@@ -2539,7 +2539,7 @@ void RA8875::_updateActiveWindow(bool full)
 		[private]
 */
 /**************************************************************************/
-void RA8875::_line_addressing(int16_t x0, int16_t y0, int16_t x1, int16_t y1)
+FLASHMEM void RA8875::_line_addressing(int16_t x0, int16_t y0, int16_t x1, int16_t y1)
 {
 	//X0
 	_writeRegister(RA8875_DLHSR0, x0 & 0xFF);
@@ -2609,7 +2609,7 @@ void RA8875::brightness(uint8_t val)
 		on: true(backlight on), false(backlight off)
 */
 /**************************************************************************/
-void RA8875::backlight(boolean on) //0.69b31 (fixed an issue with adafruit backlight)
+FLASHMEM void RA8875::backlight(boolean on) //0.69b31 (fixed an issue with adafruit backlight)
 {
 	if (_displaySize == Adafruit_800x480) GPIOX(on);
 	if (on == true) {
@@ -2631,7 +2631,7 @@ void RA8875::backlight(boolean on) //0.69b31 (fixed an issue with adafruit backl
 		[private]
 */
 /**************************************************************************/
-void RA8875::PWMsetup(uint8_t pw, boolean on, uint8_t clock)
+FLASHMEM FLASHMEM void RA8875::PWMsetup(uint8_t pw, boolean on, uint8_t clock)
 {
 	uint8_t reg;
 	uint8_t set;
@@ -2652,12 +2652,12 @@ void RA8875::PWMsetup(uint8_t pw, boolean on, uint8_t clock)
 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 */
 
-void RA8875::setInternalInt(enum RA8875intlist b)
+FLASHMEM void RA8875::setInternalInt(enum RA8875intlist b)
 {
 	_enabledInterrups |= (1 << b);//set
 }
 
-void RA8875::clearInternalInt(enum RA8875intlist b)
+FLASHMEM void RA8875::clearInternalInt(enum RA8875intlist b)
 {
 	_enabledInterrups &= ~(1 << b);//clear
 }
@@ -2674,7 +2674,7 @@ void RA8875::clearInternalInt(enum RA8875intlist b)
 		4: Keyscan INT
 */
 /**************************************************************************/
-bool RA8875::_checkInterrupt(uint8_t _bit, bool _clear)
+FLASHMEM bool RA8875::_checkInterrupt(uint8_t _bit, bool _clear)
 {
 	if (_bit > 4) _bit = 4;
 	uint8_t temp = _readRegister(RA8875_INTC2);
@@ -2701,7 +2701,7 @@ bool RA8875::_checkInterrupt(uint8_t _bit, bool _clear)
 	The sleep on/off sequence it's quite tricky on RA8875 when in SPI mode!
 */
 /**************************************************************************/
-void RA8875::sleep(boolean sleep)
+FLASHMEM void RA8875::sleep(boolean sleep)
 {
 	if (_sleep != sleep) {//only if it's needed
 		_sleep = sleep;
@@ -2775,7 +2775,7 @@ void RA8875::sleep(boolean sleep)
 		val: the data
 */
 /**************************************************************************/
-void RA8875::_writeRegister(const uint8_t reg, uint8_t val)
+FLASHMEM void RA8875::_writeRegister(const uint8_t reg, uint8_t val)
 {
 	writeCommand(reg);
 	_writeData(val);
@@ -2788,7 +2788,7 @@ void RA8875::_writeRegister(const uint8_t reg, uint8_t val)
 		reg: the register
 */
 /**************************************************************************/
-uint8_t RA8875::_readRegister(const uint8_t reg)
+FLASHMEM uint8_t RA8875::_readRegister(const uint8_t reg)
 {
 	writeCommand(reg);
 	return _readData(false);
@@ -2801,7 +2801,7 @@ uint8_t RA8875::_readRegister(const uint8_t reg)
 		d: the data
 */
 /**************************************************************************/
-void RA8875::_writeData(uint8_t data)
+FLASHMEM void RA8875::_writeData(uint8_t data)
 {
 	_startSend();
 	_pspi->transfer(RA8875_DATAWRITE);
@@ -2816,7 +2816,7 @@ void RA8875::_writeData(uint8_t data)
 		d: the data (16 bit)
 */
 /**************************************************************************/
-void  RA8875::writeData16(uint16_t data)
+FLASHMEM void  RA8875::writeData16(uint16_t data)
 {
 	_startSend();
 	_pspi->transfer(RA8875_DATAWRITE);
@@ -2831,7 +2831,7 @@ void  RA8875::writeData16(uint16_t data)
 
 */
 /**************************************************************************/
-uint8_t RA8875::_readData(bool stat)
+FLASHMEM uint8_t RA8875::_readData(bool stat)
 {
 	//Serial.printf("RA8875::_readData _SPIMaxSpeed: %d\n", _SPIMaxSpeed);
 	if (_inited) _SPITransactionSpeed = _SPIMaxReadSpeed;
@@ -2867,7 +2867,7 @@ void RA8875::writeCommand(const uint8_t d)
 	_endSend();
 }
 
-void RA8875::_fontWrite(const uint8_t* buffer, uint16_t len)
+FLASHMEM void RA8875::_fontWrite(const uint8_t* buffer, uint16_t len)
 {
 
 	if (_use_default) {
@@ -2881,7 +2881,7 @@ void RA8875::_fontWrite(const uint8_t* buffer, uint16_t len)
 
 
 
-void RA8875::setTextSize(uint8_t s_x, uint8_t s_y) {
+FLASHMEM void RA8875::setTextSize(uint8_t s_x, uint8_t s_y) {
 
 	if (s_x == 1)
 	{
@@ -2916,7 +2916,7 @@ uint32_t RA8875::fetchbit(const uint8_t* p, uint32_t index)
 	return 0;
 }
 
-uint32_t RA8875::fetchbits_unsigned(const uint8_t* p, uint32_t index, uint32_t required)
+FLASHMEM uint32_t RA8875::fetchbits_unsigned(const uint8_t* p, uint32_t index, uint32_t required)
 {
 	uint32_t val = 0;
 	do {
@@ -2938,7 +2938,7 @@ uint32_t RA8875::fetchbits_unsigned(const uint8_t* p, uint32_t index, uint32_t r
 	return val;
 }
 
-uint32_t RA8875::fetchbits_signed(const uint8_t* p, uint32_t index, uint32_t required)
+FLASHMEM uint32_t RA8875::fetchbits_signed(const uint8_t* p, uint32_t index, uint32_t required)
 {
 	uint32_t val = fetchbits_unsigned(p, index, required);
 	if (val & (1 << (required - 1))) {
@@ -2957,7 +2957,7 @@ uint32_t RA8875::fetchbits_signed(const uint8_t* p, uint32_t index, uint32_t req
 // 	return (b >> s) & fontbppmask;
 // }
 
-void RA8875::write16BitColor(uint16_t color, bool last_pixel) {
+FLASHMEM void RA8875::write16BitColor(uint16_t color, bool last_pixel) {
 
 	writeData16(color);
 

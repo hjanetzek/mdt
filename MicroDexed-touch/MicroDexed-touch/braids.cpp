@@ -15,7 +15,6 @@ extern AudioMixer<NUM_BRAIDS> braids_mixer;
 extern AudioMixer<4>* braids_mixer_filter[NUM_BRAIDS];
 extern AudioMixer<2> braids_mixer_reverb;
 extern AudioEffectEnvelope* braids_envelope[NUM_BRAIDS];
-// extern AudioFilterStateVariable* braids_filter[NUM_BRAIDS];
 extern AudioFilterBiquad* braids_filter[NUM_BRAIDS];
 extern AudioEffectStereoPanorama braids_stereo_panorama;
 extern AudioEffectFlange braids_flanger_r;

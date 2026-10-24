@@ -812,161 +812,161 @@ FLASHMEM void update_latch_button()
   }
 }
 
-FLASHMEM void update_step_rec_buttons()
-{
-  if (seq.cycle_touch_element == 1)
-  {
-    update_latch_button();
+// FLASHMEM void update_step_rec_buttons()
+// {
+//   if (seq.cycle_touch_element == 1)
+//   {
+//     update_latch_button();
 
-    draw_button_on_grid(45, 6, "EMPTY", "STEP", 1);
+//     draw_button_on_grid(45, 6, "EMPTY", "STEP", 1);
 
-    if (seq.auto_advance_step == 1)
-      draw_button_on_grid(45, 11, "AUTO", "ADV.", 1); // print step recorder icon
-    else if (seq.auto_advance_step == 2)
-      draw_button_on_grid(45, 11, "A.ADV.", ">STOP", 1); // print step recorder icon
-    else
-      draw_button_on_grid(45, 11, "KEEP", "STEP", 1); // print step recorder icon
-  }
-  if (seq.step_recording)
-  {
-    draw_button_on_grid(36, 1, "RECORD", "ACTIVE", 2); // print step recorder icon
-  }
-  else
-  {
-    draw_button_on_grid(36, 1, "STEP", "RECORD", 1); // print step recorder icon
-  }
-}
+//     if (seq.auto_advance_step == 1)
+//       draw_button_on_grid(45, 11, "AUTO", "ADV.", 1); // print step recorder icon
+//     else if (seq.auto_advance_step == 2)
+//       draw_button_on_grid(45, 11, "A.ADV.", ">STOP", 1); // print step recorder icon
+//     else
+//       draw_button_on_grid(45, 11, "KEEP", "STEP", 1); // print step recorder icon
+//   }
+//   if (seq.step_recording)
+//   {
+//     draw_button_on_grid(36, 1, "RECORD", "ACTIVE", 2); // print step recorder icon
+//   }
+//   else
+//   {
+//     draw_button_on_grid(36, 1, "STEP", "RECORD", 1); // print step recorder icon
+//   }
+// }
 
-FLASHMEM void handle_touchscreen_pattern_editor()
-{
-  if (numTouchPoints > 0)
-  {
-    if (seq.cycle_touch_element == 1)
-    {
-      if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor)) ||
-        (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor)))
-      {
-        if (ts.p.y > 7 * CHAR_height_small && ts.p.y < 12 * CHAR_height_small + 20 && ts.p.x < 230)
-        {
-          ts.virtual_keyboard_velocity = ts.p.x - 70;
-          if (ts.p.x - 70 < 1)
-            ts.virtual_keyboard_velocity = 0;
-          else
-            if (ts.virtual_keyboard_velocity > 127)
-              ts.virtual_keyboard_velocity = 127;
-          virtual_keyboard_print_velocity_bar();
-        }
-      }
-      if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor)) ||
-        (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor)))
-      {
-        if (check_button_on_grid(45, 10) && seq.step_recording)
-        {
-          seq.auto_advance_step++;
-          if (seq.auto_advance_step > 2)
-            seq.auto_advance_step = 0;
-          update_step_rec_buttons();
-        }
-      }
-    }
-    if (check_button_on_grid(36, 1) && seq.running == false)
-    {
-      seq.note_in = 0;
-      seq.step_recording = !seq.step_recording;
-      update_step_rec_buttons();
-      virtual_keyboard_print_velocity_bar();
-    }
-    else if (check_button_on_grid(45, 1))
-    {
-      border3_large();
-      border3_large_clear();
-      if (seq.cycle_touch_element == 1)
-      {
-        seq.cycle_touch_element = 0;
-        draw_button_on_grid(45, 1, "", "", 99); // print keyboard icon
-        checkWebRemote();
-        display.fillRect(0, CHAR_height_small * 12 + 1, DISPLAY_WIDTH, 1, COLOR_BACKGROUND);
-        checkWebRemote();
-        display.fillRect(215, 48, 97, 42, COLOR_BACKGROUND);
-        display.console = false;
-        seq_pattern_editor_update_dynamic_elements();
-      }
-      else
-      {
-        seq.cycle_touch_element = 1;
-        draw_button_on_grid(45, 1, back_text, "TO SEQ", 0);
-        checkWebRemote();
-        display.fillRect(216, CHAR_height_small * 6, 95, CHAR_height_small * 6 + 1, COLOR_BACKGROUND);
-        checkWebRemote();
-        display.fillRect(0, CHAR_height_small * 10 + 1, 195, CHAR_height_small * 2 + 1, COLOR_BACKGROUND);
-        checkWebRemote();
-        display.fillRect(0, CHAR_height_small * 10 + 1, 2, CHAR_height_small * 12 + 1, COLOR_BACKGROUND);
-        display.console = false;
-        update_step_rec_buttons();
-        virtual_keyboard_print_velocity_bar();
-        drawVirtualKeyboard();
-      }
-    }
-    else if (check_button_on_grid(45, 6) && seq.cycle_touch_element == 1)//rest button
-    {
-      sub_step_recording(true, 1);
-    }
-    else if (check_button_on_grid(36, 6) && seq.cycle_touch_element == 1)//latch button
-    {
-      sub_step_recording(true, 2);
-    }
+// FLASHMEM void handle_touchscreen_pattern_editor()
+// {
+//   if (numTouchPoints > 0)
+//   {
+//     if (seq.cycle_touch_element == 1)
+//     {
+//       if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor)) ||
+//         (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor)))
+//       {
+//         if (ts.p.y > 7 * CHAR_height_small && ts.p.y < 12 * CHAR_height_small + 20 && ts.p.x < 230)
+//         {
+//           ts.virtual_keyboard_velocity = ts.p.x - 70;
+//           if (ts.p.x - 70 < 1)
+//             ts.virtual_keyboard_velocity = 0;
+//           else
+//             if (ts.virtual_keyboard_velocity > 127)
+//               ts.virtual_keyboard_velocity = 127;
+//           virtual_keyboard_print_velocity_bar();
+//         }
+//       }
+//       if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor)) ||
+//         (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor)))
+//       {
+//         if (check_button_on_grid(45, 10) && seq.step_recording)
+//         {
+//           seq.auto_advance_step++;
+//           if (seq.auto_advance_step > 2)
+//             seq.auto_advance_step = 0;
+//           update_step_rec_buttons();
+//         }
+//       }
+//     }
+//     if (check_button_on_grid(36, 1) && seq.running == false)
+//     {
+//       seq.note_in = 0;
+//       seq.step_recording = !seq.step_recording;
+//       update_step_rec_buttons();
+//       virtual_keyboard_print_velocity_bar();
+//     }
+//     else if (check_button_on_grid(45, 1))
+//     {
+//       border3_large();
+//       border3_large_clear();
+//       if (seq.cycle_touch_element == 1)
+//       {
+//         seq.cycle_touch_element = 0;
+//         draw_button_on_grid(45, 1, "", "", 99); // print keyboard icon
+//         checkWebRemote();
+//         display.fillRect(0, CHAR_height_small * 12 + 1, DISPLAY_WIDTH, 1, COLOR_BACKGROUND);
+//         checkWebRemote();
+//         display.fillRect(215, 48, 97, 42, COLOR_BACKGROUND);
+//         display.console = false;
+//         seq_pattern_editor_update_dynamic_elements();
+//       }
+//       else
+//       {
+//         seq.cycle_touch_element = 1;
+//         draw_button_on_grid(45, 1, back_text, "TO SEQ", 0);
+//         checkWebRemote();
+//         display.fillRect(216, CHAR_height_small * 6, 95, CHAR_height_small * 6 + 1, COLOR_BACKGROUND);
+//         checkWebRemote();
+//         display.fillRect(0, CHAR_height_small * 10 + 1, 195, CHAR_height_small * 2 + 1, COLOR_BACKGROUND);
+//         checkWebRemote();
+//         display.fillRect(0, CHAR_height_small * 10 + 1, 2, CHAR_height_small * 12 + 1, COLOR_BACKGROUND);
+//         display.console = false;
+//         update_step_rec_buttons();
+//         virtual_keyboard_print_velocity_bar();
+//         drawVirtualKeyboard();
+//       }
+//     }
+//     else if (check_button_on_grid(45, 6) && seq.cycle_touch_element == 1)//rest button
+//     {
+//       sub_step_recording(true, 1);
+//     }
+//     else if (check_button_on_grid(36, 6) && seq.cycle_touch_element == 1)//latch button
+//     {
+//       sub_step_recording(true, 2);
+//     }
 
-    if (seq.cycle_touch_element != 1)
-    {
-      if (check_button_on_grid(36, 16)) // toggle seq. playmode song/pattern only
-      {
-        seq.play_mode = !seq.play_mode;
+//     if (seq.cycle_touch_element != 1)
+//     {
+//       if (check_button_on_grid(36, 16)) // toggle seq. playmode song/pattern only
+//       {
+//         seq.play_mode = !seq.play_mode;
 
-        if (seq.play_mode == false) // is in full song more
-        {
-          draw_button_on_grid(36, 16, "PLAYNG", "SONG", 0);
-          seq.hunt_pattern = false;
-          draw_button_on_grid(45, 22, "HUNT", "PATT", 0);
-        }
-        else // play only current pattern
-          draw_button_on_grid(36, 16, "LOOP", "PATT", 2);
-      }
-      else if (check_button_on_grid(45, 22)) // hunt pattern
-      {
-        seq.hunt_pattern = !seq.hunt_pattern;
+//         if (seq.play_mode == false) // is in full song more
+//         {
+//           draw_button_on_grid(36, 16, "PLAYNG", "SONG", 0);
+//           seq.hunt_pattern = false;
+//           draw_button_on_grid(45, 22, "HUNT", "PATT", 0);
+//         }
+//         else // play only current pattern
+//           draw_button_on_grid(36, 16, "LOOP", "PATT", 2);
+//       }
+//       else if (check_button_on_grid(45, 22)) // hunt pattern
+//       {
+//         seq.hunt_pattern = !seq.hunt_pattern;
 
-        if (seq.hunt_pattern == false)
-          draw_button_on_grid(45, 22, "HUNT", "PATT", 0);
-        else // play only current pattern
-          draw_button_on_grid(45, 22, "HUNT", "PATT", 2);
-      }
-      else if (check_button_on_grid(36, 22) && seq.cycle_touch_element != 1) // jump song editor
-      {
-        LCDML.OTHER_jumpToFunc(UI_func_song);
-      }
-      else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.cycle_touch_element != 1)
-        if (check_button_on_grid(45, 16)) // jump pattern editor functions
-        {
-          if (seq.content_type[seq.active_pattern] == 0)
-          {
-            activeSample = NUM_DRUMSET_CONFIG;
-          }
-          else
-          {
-            temp_int = 111;
-          }
-          draw_button_on_grid(45, 16, "JUMP", "TOOLS", 2);
-          seq.menu = 0;
-          seq.active_function = 0;
-          pattern_editor_menu_0();
-        }
-    }
-  }
+//         if (seq.hunt_pattern == false)
+//           draw_button_on_grid(45, 22, "HUNT", "PATT", 0);
+//         else // play only current pattern
+//           draw_button_on_grid(45, 22, "HUNT", "PATT", 2);
+//       }
+//       else if (check_button_on_grid(36, 22) && seq.cycle_touch_element != 1) // jump song editor
+//       {
+//         LCDML.OTHER_jumpToFunc(UI_func_song);
+//       }
+//       else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.cycle_touch_element != 1)
+//         if (check_button_on_grid(45, 16)) // jump pattern editor functions
+//         {
+//           if (seq.content_type[seq.active_pattern] == 0)
+//           {
+//             activeSample = NUM_DRUMSET_CONFIG;
+//           }
+//           else
+//           {
+//             temp_int = 111;
+//           }
+//           draw_button_on_grid(45, 16, "JUMP", "TOOLS", 2);
+//           seq.menu = 0;
+//           seq.active_function = 0;
+//           pattern_editor_menu_0();
+//         }
+//     }
+//   }
 
-  if (seq.cycle_touch_element == 1) {
-    handleTouchVirtualKeyboard();
-  }
-}
+//   if (seq.cycle_touch_element == 1) {
+//     handleTouchVirtualKeyboard();
+//   }
+// }
 
 FLASHMEM void handle_touchscreen_microsynth()
 {
@@ -2207,7 +2207,7 @@ FLASHMEM void handle_touchscreen_menu()
         }
         else if (TouchButton::isPressed(GRID.X[2], GRID.Y[3]))
         {
-          LCDML.OTHER_jumpToFunc(UI_func_seq_pattern_editor);
+          LCDML.OTHER_jumpToFunc(UI_func_mdtracker_pattern_editor);
         }
         else if (TouchButton::isPressed(GRID.X[3], GRID.Y[3]))
         {
@@ -2520,7 +2520,7 @@ FLASHMEM void handle_page_with_touch_back_button()
   }
 }
 
-uint8_t perf_load_options = 255;
+uint16_t perf_load_options = 0x3FF;        
 
 FLASHMEM void draw_all_performance_load_buttons()
 {
@@ -2534,64 +2534,100 @@ FLASHMEM void draw_all_performance_load_buttons()
   TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA", bitRead(perf_load_options, perf_liveseq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
 }
 
-FLASHMEM void handle_load_performance()
+FLASHMEM void handle_load_performance(void)
 {
-  if (TouchButton::isPressed(GRID.X[4], GRID.Y[4]))
-  {
-    perf_load_options = 0;
-    TouchButton::drawButton(GRID.X[4], GRID.Y[4], "NONE", "", TouchButton::BUTTON_RED);
-    draw_all_performance_load_buttons();
-    delay(300);
-    TouchButton::drawButton(GRID.X[4], GRID.Y[4], "NONE", "", TouchButton::BUTTON_NORMAL);
+  // ---------------- Row Y[2]: instance parts ----------------
+  if (TouchButton::isPressed(GRID.X[0], GRID.Y[2])) {
+    perf_load_options ^= (1u << perf_dexed);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED", "",
+      bitRead(perf_load_options, perf_dexed) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
   }
-  else if (TouchButton::isPressed(GRID.X[5], GRID.Y[4]))
-  {
-    perf_load_options = 255;
+  if (TouchButton::isPressed(GRID.X[1], GRID.Y[2])) {
+    perf_load_options ^= (1u << perf_msynth);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[2], "MSYNTH", "",
+      bitRead(perf_load_options, perf_msynth) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
+  }
+  if (TouchButton::isPressed(GRID.X[2], GRID.Y[2])) {
+    perf_load_options ^= (1u << perf_epiano);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[2], "EPIANO", "",
+      bitRead(perf_load_options, perf_epiano) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
+  }
+  if (TouchButton::isPressed(GRID.X[3], GRID.Y[2])) {
+    perf_load_options ^= (1u << perf_braids);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[2], "BRAIDS", "",
+      bitRead(perf_load_options, perf_braids) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
+  }
+  if (TouchButton::isPressed(GRID.X[4], GRID.Y[2])) {
+    perf_load_options ^= (1u << perf_samples);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.", "SAMPLES",
+      bitRead(perf_load_options, perf_samples) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
+  }
 
-    TouchButton::drawButton(GRID.X[5], GRID.Y[4], "ALL", "", TouchButton::BUTTON_RED);
-    draw_all_performance_load_buttons();
-    delay(300);
-    TouchButton::drawButton(GRID.X[5], GRID.Y[4], "ALL", "", TouchButton::BUTTON_NORMAL);
+  // ---------------- Row Y[3]: data parts ----------------
+  if (TouchButton::isPressed(GRID.X[0], GRID.Y[3])) {
+    perf_load_options ^= (1u << perf_effects);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT", "SET.",
+      bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
   }
-  if (TouchButton::isPressed(GRID.X[0], GRID.Y[2]))
-  {
-    bitWrite(perf_load_options, perf_dexed, !bitRead(perf_load_options, perf_dexed));
-    TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED", "", bitRead(perf_load_options, perf_dexed) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+  if (TouchButton::isPressed(GRID.X[1], GRID.Y[3])) {
+    perf_load_options ^= (1u << perf_seq);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ", "DATA",
+      bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
   }
-  if (TouchButton::isPressed(GRID.X[1], GRID.Y[2]))
-  {
-    bitWrite(perf_load_options, perf_msynth, !bitRead(perf_load_options, perf_msynth));
-    TouchButton::drawButton(GRID.X[1], GRID.Y[2], "MSYNTH", "", bitRead(perf_load_options, perf_msynth) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+  if (TouchButton::isPressed(GRID.X[2], GRID.Y[3])) {
+    perf_load_options ^= (1u << perf_liveseq);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",
+      bitRead(perf_load_options, perf_liveseq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
   }
-  if (TouchButton::isPressed(GRID.X[2], GRID.Y[2]))
-  {
-    bitWrite(perf_load_options, perf_epiano, !bitRead(perf_load_options, perf_epiano));
-    TouchButton::drawButton(GRID.X[2], GRID.Y[2], "EPIANO", "", bitRead(perf_load_options, perf_epiano) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+  if (TouchButton::isPressed(GRID.X[3], GRID.Y[3])) {                                                          // NEW
+    perf_load_options ^= (1u << perf_trio);                                                                  // NEW
+    TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO", "",                                                 // NEW
+      bitRead(perf_load_options, perf_trio) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);       // NEW
+    return;                                                                                                   // NEW
+  }                                                                                                           // NEW
+  if (TouchButton::isPressed(GRID.X[4], GRID.Y[3])) {                                                          // NEW
+    perf_load_options ^= (1u << perf_analog);                                                                 // NEW
+    TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG", "",                                               // NEW
+      bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);     // NEW
+    return;                                                                                                   // NEW
+  }                                                                                                           // NEW
+
+  // ---------------- Row Y[4]: utility ----------------
+  if (TouchButton::isPressed(GRID.X[4], GRID.Y[4])) {                        // NONE
+    perf_load_options = 0;
+    TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED",   "",        TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[2], "MSYNTH",  "",        TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[2], "EPIANO",  "",        TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[2], "BRAIDS",  "",        TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.",   "SAMPLES", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT",  "SET.",    TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ",     "DATA",    TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",    TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_NORMAL);   // NEW
+    TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_NORMAL);   // NEW
+    return;
   }
-  if (TouchButton::isPressed(GRID.X[3], GRID.Y[2]))
-  {
-    bitWrite(perf_load_options, perf_braids, !bitRead(perf_load_options, perf_braids));
-    TouchButton::drawButton(GRID.X[3], GRID.Y[2], "BRAIDS", "", bitRead(perf_load_options, perf_braids) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-  }
-  if (TouchButton::isPressed(GRID.X[4], GRID.Y[2]))
-  {
-    bitWrite(perf_load_options, perf_samples, !bitRead(perf_load_options, perf_samples));
-    TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.", "SAMPLES", bitRead(perf_load_options, perf_samples) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-  }
-  if (TouchButton::isPressed(GRID.X[0], GRID.Y[3]))
-  {
-    bitWrite(perf_load_options, perf_effects, !bitRead(perf_load_options, perf_effects));
-    TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT", "SET.", bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-  }
-  if (TouchButton::isPressed(GRID.X[1], GRID.Y[3]))
-  {
-    bitWrite(perf_load_options, perf_seq, !bitRead(perf_load_options, perf_seq));
-    TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ.", "DATA", bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-  }
-  if (TouchButton::isPressed(GRID.X[2], GRID.Y[3]))
-  {
-    bitWrite(perf_load_options, perf_liveseq, !bitRead(perf_load_options, perf_liveseq));
-    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA", bitRead(perf_load_options, perf_liveseq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+  if (TouchButton::isPressed(GRID.X[5], GRID.Y[4])) {                        // ALL
+    perf_load_options = 0x3FF;                                               // was 0xFF
+    TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED",   "",        TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[2], "MSYNTH",  "",        TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[2], "EPIANO",  "",        TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[2], "BRAIDS",  "",        TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.",   "SAMPLES", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT",  "SET.",    TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ",     "DATA",    TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",    TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_ACTIVE);   // NEW
+    TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_ACTIVE);   // NEW
+    return;
   }
 }
 

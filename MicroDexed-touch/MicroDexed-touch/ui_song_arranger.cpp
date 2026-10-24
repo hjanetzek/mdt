@@ -126,7 +126,7 @@ FLASHMEM void init_song_arranger() {
 // Forward declaration
 void draw_song_arranger_button_states(void);
 
-void apply_song_arranger_part_change(uint8_t part_index) {
+FLASHMEM void apply_song_arranger_part_change(uint8_t part_index) {
     if (part_index >= 10) return;
     song_arranger_part_t& part = seq.song_arranger_parts[part_index];
     if (!part.active || part.start_step >= SONG_LENGTH) return;

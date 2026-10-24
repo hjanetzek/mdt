@@ -79,7 +79,7 @@
 extern bool esp_draw;
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))  || !defined( ONBOARD_BUTTON_INTERFACE) 
 
 // -------- Serial port to the XIAO (identical to ESP_DISPLAY) --------
 #define XIAO_MIDI_SERIAL   Serial4
@@ -177,6 +177,8 @@ extern bool esp_draw;
 #define NUM_DEXED 2
 #endif
 
+#define MIDI_CHANNEL_OFF 17
+
 #define DEFAULT_DEXED_MIDI_CHANNEL_INST0 1
 #define DEFAULT_DEXED_MIDI_CHANNEL_INST1 2
 #define DEFAULT_DEXED_MIDI_CHANNEL_INST2 3
@@ -226,6 +228,17 @@ extern bool esp_draw;
 #define MSP_VISIBLE_ZONES 8       // Number of zones visible on screen
 #define DEFAULT_MSP_MIDI_CHANNEL_INST0 11
 #define DEFAULT_MSP_MIDI_CHANNEL_INST1 12
+
+// Sequencer instrument slots for TRIO and ANALOG.
+// These fill the previously-reserved-but-unused multisample slots
+// (see comment in sequencer.h: "6-15 MultiSample").
+//   6 = MSP1, 7 = MSP2  -> preserved as-is
+//   8 = TRIO, 9 = ANALOG -> new
+//   10-15             -> ghost slots, clamped by UI
+// NOTE: values are hardcoded (not derived from NUM_MULTISAMPLES) so that
+// saved performances remain stable if NUM_MULTISAMPLES ever changes.
+#define MDT_INST_TRIO   8
+#define MDT_INST_ANALOG 9
 
 #define VIRT_KEYB_YPOS 166
 
@@ -866,7 +879,7 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define EP_MIDI_CHANNEL_MAX 16
 #define EP_MIDI_CHANNEL_DEFAULT DEFAULT_EP_MIDI_CHANNEL
 
-#define MIDI_CHANNEL_OFF 17
+
 
 // Number of samples in each delay line
 #define BRAIDS_FLANGE_DELAY_LENGTH (6 * AUDIO_BLOCK_SAMPLES)
@@ -1216,20 +1229,22 @@ typedef struct custom_midi_map_s
 enum virtual_keyboard_instruments
 {
   VK_LIVESEQUENCER = 0,
-  VK_DEXED0,
-  VK_DEXED1,
-  VK_DEXED2,
-  VK_DEXED3,
-  VK_MICROSYNTH0,
-  VK_MICROSYNTH1,
-  VK_EPIANO,
-  VK_DRUMS,
-  VK_BRAIDS,
-  VK_GRANULAR,
-  VK_PS_1,
-  VK_PS_2,
-  VK_PS_3,
-  VK_CV1,
+  VK_DEXED0,      //  1
+  VK_DEXED1,      //  2
+  VK_DEXED2,      //  3
+  VK_DEXED3,      //  4
+  VK_MICROSYNTH0, //  5
+  VK_MICROSYNTH1, //  6
+  VK_EPIANO,      //  7
+  VK_TRIO,        //  8 
+  VK_ANALOG,      //  9  
+  VK_DRUMS,       // 10  (was 8)
+  VK_BRAIDS,      // 11  (was 9)
+  VK_GRANULAR,    // 12  (was 10)
+  VK_PS_1,        // 13  (was 11)
+  VK_PS_2,        // 14  (was 12)
+  VK_PS_3,        // 15  (was 13)
+  VK_CV1,         // 16  (was 14)
 };
 
 enum master_mixer_ports
@@ -1251,6 +1266,8 @@ enum master_mixer_ports
   MASTER_MIX_CH_GRANULAR,
 #endif
   MASTER_MIX_CH_AMB,  
+   MASTER_MIX_CH_TRIO,          
+    MASTER_MIX_CH_ANALOG,         
   MASTER_MIX_CH_MAX,
 };
 
@@ -1269,6 +1286,9 @@ enum reverb_mixer_ports
 #ifdef GRANULAR
   REVERB_MIX_CH_GRANULAR,
 #endif  
+ REVERB_MIX_CH_AMB,
+ REVERB_MIX_CH_TRIO,         
+    REVERB_MIX_CH_ANALOG,       
   REVERB_MIX_CH_MAX,
 };
 
@@ -1340,7 +1360,9 @@ enum perf_load_opt
   perf_samples,
   perf_effects,
   perf_seq,
-  perf_liveseq
+  perf_liveseq,
+  perf_trio,     
+  perf_analog,     
 };
 
 typedef struct {
@@ -1376,4 +1398,49 @@ extern uint8_t category_edit_mode;
 extern uint8_t selected_categories[MAX_CATEGORIES];
 extern uint8_t selected_category_count;
 
+#define TRIO_DELAY_SLOT   30
+#define ANALOG_DELAY_SLOT 31
 
+#define NUM_TRIO   8
+#define NUM_ANALOG 8
+#define DEFAULT_TRIO_MIDI_CHANNEL   MIDI_CHANNEL_OFF
+#define DEFAULT_ANALOG_MIDI_CHANNEL MIDI_CHANNEL_OFF
+
+#define TRIO_CONTROL_RATE_MS   30
+#define ANALOG_CONTROL_RATE_MS 30
+
+typedef struct trio_s {
+    uint8_t sound_intensity;         // 0..100
+    uint8_t wave;                    // P_E0: 0..15
+    int8_t  int2, int3;              // P_E1, P_E2: -24..24
+    uint8_t dtn;                     // P_E3: 0..50
+    uint8_t mode;                    // P_E4: 0..3
+    uint8_t cut, res, pw;            // P_E5, P_E6, P_E7: 0..127
+    uint8_t env_attack, env_decay, env_sustain, env_release;
+        uint8_t env_to_cut;   // 0..127: how far the envelope opens the filter
+    uint8_t env_to_pw;    // 0..127: how far the envelope moves the pulse width
+
+    uint8_t rev_send, delay_send_1, delay_send_2;
+    uint8_t pan;                     // PANORAMA_MIN..MAX
+    uint8_t midi_channel;
+    int8_t  transpose;
+    uint8_t note_buffer[NUM_TRIO];
+    uint8_t sidechain_send;
+    char    name[FILENAME_MAX_LEN];
+} trio_t;
+
+typedef struct analog_s {
+    uint8_t sound_intensity;
+    uint8_t wave, dtn, mix, nois;    // P_E0..P_E3
+    uint8_t cut, res, drv, ktr;      // P_E4..P_E7
+    uint8_t env_attack, env_decay, env_sustain, env_release;
+    uint8_t env_to_cut;              // envelope → filter cutoff
+    uint8_t env_to_pw;               // envelope → pulse width (wave 4 / PWM)
+    uint8_t rev_send, delay_send_1, delay_send_2;
+    uint8_t pan;
+    uint8_t midi_channel;
+    int8_t  transpose;
+    uint8_t note_buffer[NUM_ANALOG];
+    uint8_t sidechain_send;
+    char    name[FILENAME_MAX_LEN];
+} analog_t;

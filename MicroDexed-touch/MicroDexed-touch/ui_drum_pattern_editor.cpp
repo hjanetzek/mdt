@@ -760,8 +760,6 @@ FLASHMEM void handleMainTouch(int16_t x, int16_t y) {
         return;
     }
 
-
-
     // Grid cells
     // else if (x >= GRID_START_X && x < GRID_START_X + STEPS_PER_BAR * CELL_W &&
     //     y >= GRID_START_Y && y < GRID_START_Y + NUM_DRUM_SLOTS * CELL_H) {
@@ -770,7 +768,6 @@ FLASHMEM void handleMainTouch(int16_t x, int16_t y) {
     //     if (slot < NUM_DRUM_SLOTS && step < STEPS_PER_BAR) toggleNoteEvent(slot, step);
     //     return;
     // }
-
 
     else if (x >= GRID_START_X && x < GRID_START_X + STEPS_PER_BAR * CELL_W &&
         y >= GRID_START_Y - 2 && y < GRID_START_Y + NUM_DRUM_SLOTS * CELL_H + 4) {

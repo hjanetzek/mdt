@@ -40,7 +40,6 @@ FLASHMEM GridSongEditorUI::GridSongEditorUI(LiveSequencer& sequencer, LiveSequen
 }
 #endif
 
-
 FLASHMEM void GridSongEditorUI::setCallbacks(const Callbacks& cb) {
   callbacks = cb;
 }

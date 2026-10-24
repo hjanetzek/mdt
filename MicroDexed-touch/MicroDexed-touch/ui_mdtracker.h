@@ -116,6 +116,22 @@ void UI_func_mdtracker_pattern_editor(uint8_t param);
 // MDTracker page is active. Kept in ui_mdtracker.cpp.
 extern bool mdtracker_step_recording_active(void);
 
+// ---------------------------------------------------------------------------
+// External redraw triggers (used by APC integration and any other subsystem
+// that writes into seq.note_data / seq.vel without going through MDTracker's
+// own UI handlers).
+//
+// mdtracker_force_full_redraw()  – schedule a full redraw of the whole page
+//                                  on the next loop iteration.
+// mdtracker_invalidate_step(s)   – schedule a single-row redraw. Cheaper;
+//                                  safe to call from a high-rate fader.
+// ---------------------------------------------------------------------------
+
+void mdtracker_force_full_redraw(void);
+void mdtracker_invalidate_step(uint8_t step);
+void mdtracker_invalidate_cursor_row(void);
+void mdtracker_invalidate_velocity_step(uint8_t step);
+
 // Is the command available for the given pattern content type?
 //   0 = drum        -> no ARP, no Dexed voice commands
 //   1 = instrument  -> no ARP commands
@@ -142,3 +158,5 @@ inline uint8_t mdt_cmd_allowed_index(uint8_t content_type, uint8_t cmd) {
     if (mdt_cmd_allowed_for_type(content_type, c)) n++;
   return n;
 }
+
+

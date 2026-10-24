@@ -165,7 +165,7 @@ Adafruit_GrayOLED::~Adafruit_GrayOLED(void) {
    needed.
     @param c The single byte command
 */
-void Adafruit_GrayOLED::oled_command(uint8_t c) {
+FLASHMEM void Adafruit_GrayOLED::oled_command(uint8_t c) {
   if (i2c_dev) {                // I2C
     uint8_t buf[2] = {0x00, c}; // Co = 0, D/C = 0
     i2c_dev->write(buf, 2);
@@ -221,7 +221,7 @@ bool Adafruit_GrayOLED::oled_commandList(const uint8_t *c, uint8_t n) {
             proceeding.
     @note   MUST call this function before any drawing or updates!
 */
-bool Adafruit_GrayOLED::_init(uint8_t addr, bool reset) {
+FLASHMEM bool Adafruit_GrayOLED::_init(uint8_t addr, bool reset) {
 
   // attempt to malloc the bitmap framebuffer
   if ((!buffer) &&

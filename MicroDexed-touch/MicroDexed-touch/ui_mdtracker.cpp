@@ -28,6 +28,15 @@
 #include <stdio.h>
 #include <math.h>
 
+#if defined APC
+#include "apc.h"
+extern uint8_t APC_MODE;   // 0=OFF, 1=PATTERN_EDITOR, 2=SONG, 3=MUTE_MATRIX, 4=MIXER
+#endif
+
+#if defined APC
+#include "config.h"    // enum APC_MODE { APC_OFF, APC_PATTERN_EDITOR, ... }
+#endif
+
 #if defined ESP_DISPLAY
 #include "esp32.h"
 extern espdisplay display;
@@ -90,6 +99,18 @@ extern float get_sample_p_offset(uint8_t sample);
 extern void  set_sample_pitch(uint8_t sample, float playbackspeed);
 
 extern multisample_t msp[NUM_MULTISAMPLES];
+
+static bool    mdt_status_force_full = true;
+
+static bool    mdt_step_recording = false;
+
+// 2024-DEC-19: bitmask of rows an external subsystem (APC, remote, etc.)
+// has written to. Consumed by UI_func_mdtracker_pattern_editor's loop.
+// Must be declared before mdtracker_force_full_redraw() / mdtracker_invalidate_step()
+// (both defined further down) and before UI_func_mdtracker_pattern_editor().
+
+static uint16_t mdt_external_dirty_rows = 0;
+static uint16_t mdt_external_dirty_vel_rows = 0;  
 
 #if NUM_DRUMS > 0
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
@@ -241,10 +262,6 @@ static uint8_t mdt_prev_cursor_row = 0xFF;
 static uint8_t mdt_prev_cursor_col = 0xFF;
 static bool    mdt_prev_edit_state = false;
 
-static bool    mdt_status_force_full = true;
-
-static bool    mdt_step_recording = false;
-
 static uint8_t mdt_pitch_buffer = 72;
 static uint8_t mdt_buf_note = 60;
 static uint8_t mdt_buf_vel = 100;
@@ -326,6 +343,26 @@ static uint8_t mdt_dr_uniq_class[16];
 static uint8_t mdt_dr_row_h = 0;
 static uint8_t mdt_dr_yt = 0;
 static uint8_t mdt_dr_yb = 0;
+
+//
+// The APC sends a settling burst of CCs after the user releases a fader.
+// Painting every one churns the display while nothing is changing for the
+// user. Instead we gate the paint:
+//
+//   settled  – paint immediately once the incoming stream has been quiet
+//              for MDT_VEL_SETTLE_MS. This is what makes the *final* value
+//              appear promptly after the hand leaves the fader.
+//   throttled – if the stream is still churning (e.g. slow drag, or a
+//              particularly jittery settle), paint at most once every
+//              MDT_VEL_REPAINT_MS so the user still sees something while
+//              the fader is moving.
+//
+// seq.vel[] itself is updated immediately for every CC — this gate only
+// affects how often the *display* is refreshed.
+static elapsedMillis mdt_vel_paint_timer  = 0;
+static elapsedMillis mdt_vel_last_edit_ms = 0;
+static constexpr uint16_t MDT_VEL_SETTLE_MS  = 50;  // quiet threshold
+static constexpr uint16_t MDT_VEL_REPAINT_MS = 100;  // safety throttle
 
 // ===========================================================================
 //  VOICE / BANK / POOL OVERRIDE STATE
@@ -560,6 +597,52 @@ static void _mdt_step_rec_store(uint8_t kind);
 static void _mdt_vk_redraw_top(void);
 static void _mdt_draw_vk_adv_strip(void);
 static void _mdt_draw_vk_velocity_bar(void);
+
+// ---------------------------------------------------------------------------
+// External redraw triggers
+// ---------------------------------------------------------------------------
+FLASHMEM void mdtracker_force_full_redraw(void)
+{
+  mdt_full_redraw = true;
+  mdt_light_redraw = false;
+  mdt_preview_dirty = true;
+  mdt_status_force_full = true;
+  mdt_external_dirty_rows = 0;
+  mdt_external_dirty_vel_rows = 0;   // <-- NEW
+}
+
+FLASHMEM void mdtracker_invalidate_step(uint8_t step)
+{
+  if (step < MDT_ROWS)
+    mdt_external_dirty_rows |= (uint16_t)(1u << step);
+  mdt_preview_dirty = true;
+  // 2024-DEC-19: Do NOT set mdt_status_force_full = true here.
+  // _mdt_draw_status() runs every loop iteration and its per-field cache
+  // (_mdt_st_set) already repaints only fields whose text/colour changed.
+  // Forcing a full status clear on every step write was the source of the
+  // "bottom two info lines fully repaint" glitch on the APC path.
+}
+
+FLASHMEM void mdtracker_invalidate_velocity_step(uint8_t step)
+{
+  if (step < MDT_ROWS) {
+    if (!(mdt_external_dirty_rows & (uint16_t)(1u << step)))
+      mdt_external_dirty_vel_rows |= (uint16_t)(1u << step);
+  }
+  mdt_preview_dirty    = true;
+  mdt_vel_last_edit_ms = 0;   // every incoming CC resets the settle timer
+}
+
+FLASHMEM void mdtracker_invalidate_cursor_row(void)
+{
+  // 2024-DEC-19: For changes that only affect the row the cursor is on
+  // (e.g. selecting a different drum sample — the "INSERT? <name>"
+  // preview cell in the INFO column).
+  // The status bar is not touched here: _mdt_draw_status() runs every
+  // loop iteration and its per-field cache (MDT_ST_B in particular)
+  // redraws only the SEL field when the sample name changed.
+  mdtracker_invalidate_step(mdt_cursor_row);
+}
 
 // ===========================================================================
 //  UTIL
@@ -2573,6 +2656,7 @@ static FLASHMEM void _mdt_form_tap(uint8_t row)
   else                       _mdt_form_select(row);
 }
 
+
 static FLASHMEM void _mdt_menu_execute(void)
 {
   if (mdt_menu_state == MDT_MENU_MAIN) {
@@ -3913,9 +3997,6 @@ static FLASHMEM void _mdt_st_set(uint8_t id, const char* text, uint16_t color)
 
   const bool voice_owns_b = (id == MDT_ST_B) && mdt_st_b_voice_drawn;
 
-  // Skip only if the text renderer wrote last AND the text/colour are
-  // unchanged. If a voice command drew field B, f.last is stale and the
-  // text renderer must always repaint.
   if (f.valid && !voice_owns_b &&
       f.color == color &&
       strncmp(f.last, text, sizeof(f.last)) == 0) return;
@@ -3927,21 +4008,49 @@ static FLASHMEM void _mdt_st_set(uint8_t id, const char* text, uint16_t color)
   f.color = color;
   f.valid = true;
 
-  checkWebRemote();
-  display.fillRect(f.x, f.y, f.w, 8, COLOR_BACKGROUND);
-  display.console = false;
-  if (f.last[0] == '\0') return;
+  // 2024-DEC-19: replace fillRect()+print() with a single padded-text
+  // overwrite. Each character cell (including trailing spaces) is drawn
+  // with the new fg/bg colours in one pass, so the field never appears
+  // empty between a "clear" and a "paint" phase.
+  const uint8_t maxc = (uint8_t)(f.w / 6);
+  char buf[32];
+  const size_t textlen = strlen(f.last);
 
-  char buf[24];
-  const uint8_t maxc = f.w / 6;
-  strncpy(buf, f.last, sizeof(buf) - 1);
-  buf[sizeof(buf) - 1] = '\0';
-  if (strlen(buf) > maxc) buf[maxc] = '\0';
+  if (f.last[0] == '\0') {
+    // Nothing to print — fill the whole field with spaces so old text
+    // is erased in a single draw.
+    memset(buf, ' ', maxc);
+    buf[maxc] = '\0';
+    display.setTextSize(1);
+    display.setTextColor(COLOR_BACKGROUND, COLOR_BACKGROUND);
+    display.setCursor(f.x, f.y);
+    display.print(buf);
+    return;
+  }
 
-  const uint16_t x = f.right ? (uint16_t)(f.x + f.w - strlen(buf) * 6) : f.x;
+  if (textlen >= maxc) {
+    // Text fills the field (or needs truncation)
+    memcpy(buf, f.last, maxc);
+    buf[maxc] = '\0';
+  }
+  else if (f.right) {
+    // Right-aligned field: pad LEFT with spaces, text stays at the right
+    // edge because leading cells are blanks rendered in bg colour.
+    const uint8_t pad = (uint8_t)(maxc - textlen);
+    memset(buf, ' ', pad);
+    memcpy(buf + pad, f.last, textlen);
+    buf[maxc] = '\0';
+  }
+  else {
+    // Left-aligned field: pad RIGHT with spaces.
+    memcpy(buf, f.last, textlen);
+    memset(buf + textlen, ' ', maxc - textlen);
+    buf[maxc] = '\0';
+  }
+
   display.setTextSize(1);
   display.setTextColor(color, COLOR_BACKGROUND);
-  display.setCursor(x, f.y);
+  display.setCursor(f.x, f.y);
   display.print(buf);
 }
 
@@ -4331,6 +4440,8 @@ static FLASHMEM const char* _mdt_st_help_text(uint8_t cursor_col, bool edit_stat
   return "R:VALUE P:OK L:COL";
 }
 
+
+
 static FLASHMEM void _mdt_draw_status(uint8_t cursor_row,
   uint8_t cursor_col,
   bool edit_state)
@@ -4365,9 +4476,15 @@ static FLASHMEM void _mdt_draw_status(uint8_t cursor_row,
   _mdt_st_set(MDT_ST_KEY, mdt_st_key_txt, mdt_st_key_col);
 
   if (seq.running) {
-    snprintf(a, sizeof(a), "%s %02u/%02u %d BPM", seq.recording ? "REC" : "PLAY",
+    // 2024-DEC-19: show HUNT instead of PLAY when the hunt mode is active.
+    const char* mode_str =
+      seq.recording ? "REC" :
+      seq.hunt_pattern ? "HUNT" : "PLAY";
+    snprintf(a, sizeof(a), "%s %02u/%02u %d BPM", mode_str,
       (unsigned)((seq.step < len ? seq.step : 0) + 1), (unsigned)len, seq.bpm);
-    _mdt_st_set(MDT_ST_TRN, a, seq.recording ? RED : GREEN);
+    _mdt_st_set(MDT_ST_TRN, a,
+      seq.recording ? RED :
+      seq.hunt_pattern ? COLOR_ARP : GREEN);
   }
   else {
     snprintf(a, sizeof(a), "STOP %d BPM", seq.bpm);
@@ -4669,9 +4786,15 @@ static FLASHMEM void _mdt_draw_touch_buttons(void)
     mdt_step_recording ? "ON" : "REC",
     mdt_step_recording ? TouchButton::BUTTON_RED
     : TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(MDT_PLAY_BTN_X, MDT_PLAY_BTN_Y, "PLAY",
+    // 2024-DEC-19: reflect the current play mode in the top label.
+  //   PLAY  SONG   – song mode, hunt off
+  //   HUNT  SONG   – song mode, hunt on
+  //   PLAY  LOOP   – loop mode
+  const bool hunt_active = (!seq.play_mode && seq.hunt_pattern);
+  TouchButton::drawButton(MDT_PLAY_BTN_X, MDT_PLAY_BTN_Y,
+    hunt_active ? "HUNT" : "PLAY",
     seq.play_mode ? "LOOP" : "SONG",
-    TouchButton::BUTTON_NORMAL);
+    hunt_active ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
 }
 
 static FLASHMEM void _mdt_draw_vk_adv_strip(void)
@@ -4734,7 +4857,7 @@ static FLASHMEM void _mdt_draw_vk_step_buttons(void)
 // ===========================================================================
 //  PLAYHEAD UPDATE
 // ===========================================================================
-static void _mdt_update_playhead(void)
+static FLASHMEM void   _mdt_update_playhead(void)
 {
   checkWebRemote();
   uint8_t cur = seq.step;
@@ -4766,7 +4889,7 @@ static void _mdt_update_playhead(void)
 // ===========================================================================
 //  TOUCH HANDLER
 // ===========================================================================
-static void _mdt_touch_handler(void)
+static FLASHMEM void  _mdt_touch_handler(void)
 {
   if (mdt_is_vk_mode() && mdt_menu_state == MDT_MENU_OFF) {
     handleTouchVirtualKeyboard();
@@ -4922,10 +5045,21 @@ static void _mdt_touch_handler(void)
       if (!seq.running) _mdt_set_step_recording(!mdt_step_recording);
       return;
     }
-    if (TouchButton::isPressed(MDT_PLAY_BTN_X, MDT_PLAY_BTN_Y)) {
-      seq.play_mode = !seq.play_mode;
-      if (!seq.play_mode) seq.hunt_pattern = false;
-      _mdt_draw_touch_buttons(); return;
+           if (TouchButton::isPressed(MDT_PLAY_BTN_X, MDT_PLAY_BTN_Y)) {
+      if (seq.play_mode) {
+        seq.play_mode    = false;
+        seq.hunt_pattern = false;
+      }
+      else if (!seq.hunt_pattern) {
+        seq.hunt_pattern = true;
+      }
+      else {
+        seq.play_mode    = true;
+        seq.hunt_pattern = false;
+      }
+      _mdt_draw_touch_buttons();
+      _mdt_draw_status(mdt_cursor_row, mdt_cursor_col, mdt_edit_state);
+      return;
     }
 
     if (ts.p.y < MDT_HDR_H &&
@@ -5015,7 +5149,7 @@ static FLASHMEM void _mdt_full_redraw_body(void)
   _mdt_update_oled_help();
 }
 
-static void _mdt_light_redraw_body(void)
+static FLASHMEM void _mdt_light_redraw_body(void)
 {
   checkWebRemote();
   mdt_view_changed = false;
@@ -5213,6 +5347,17 @@ static FLASHMEM bool _mdt_scroll_to_pattern(int8_t delta)
 FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
 {
   if (LCDML.FUNC_setup()) {
+    #if defined APC
+    // 2024-DEC-19: replicate the old seq_pattern_editor APC entry:
+    //  * switch APC to pattern-editor mode so pad presses route here
+    //  * clear grid, then draw pattern content + volume + selection overlays
+    //  * set bottom row buttons (VOLUME/PAN/SEND/DEVICE/…)
+    APC_MODE = APC_PATTERN_EDITOR;
+    if (apc_scroll_message == false)
+      apc_clear_grid();
+    apc_print_right_buttons();
+    apc_set_bottom_button((int8_t)APC_EDIT_VOLUME);
+#endif
     registerTouchHandler(_mdt_touch_handler);
     LCDML.FUNC_setLoopInterval(MDT_LOOP_INTERVAL_MS);
     virtual_keyboard_smart_preselect_mode();
@@ -5267,13 +5412,48 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
     mdt_full_redraw = false;
     mdt_light_redraw = false;
     mdt_preview_dirty = false;
+
+    #if defined APC
+    // 2024-DEC-19: paint the 8x8 grid content after the LCD body is ready.
+    apc_redraw_pattern_all();
+    apc_print_volume_pads();
+    print_apc_source_selection_pads();
+#endif
+
   }
 
   if (LCDML.FUNC_loop()) {
     const EncoderEvents eR = getEncoderEvents(ENC_R);
     const EncoderEvents eL = getEncoderEvents(ENC_L);
 
+
     _mdt_periodic();
+
+    if (mdt_menu_state == MDT_MENU_OFF) {
+      // Full-row invalidation (notes, INS, CMD, PAR, INFO columns all may change)
+      if (mdt_external_dirty_rows) {
+        for (uint8_t s = 0; s < MDT_ROWS; s++) {
+          if (mdt_external_dirty_rows & (uint16_t)(1u << s))
+            _mdt_draw_row(s, mdt_cursor_row, mdt_cursor_col, mdt_edit_state);
+        }
+        mdt_external_dirty_rows = 0;
+      }
+      // Velocity-only invalidation (only the VEL cell can change)
+           // Velocity-only invalidation (only the VEL cell can change)
+      if (mdt_external_dirty_vel_rows) {
+        const bool settled   = mdt_vel_last_edit_ms >= MDT_VEL_SETTLE_MS;
+        const bool throttled = mdt_vel_paint_timer   >= MDT_VEL_REPAINT_MS;
+        if (settled || throttled) {
+          for (uint8_t s = 0; s < MDT_ROWS; s++) {
+            if (mdt_external_dirty_vel_rows & (uint16_t)(1u << s))
+              _mdt_draw_one_cell(s, MDT_COL_VEL,
+                mdt_cursor_row, mdt_cursor_col, mdt_edit_state);
+          }
+          mdt_external_dirty_vel_rows = 0;
+          mdt_vel_paint_timer = 0;
+        }
+      }
+    }
 
     if (mdt_menu_state != MDT_MENU_OFF) {
       if (eR.turned)       _mdt_menu_adjust((int8_t)eR.dir);
@@ -5583,6 +5763,15 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
   }
 
   if (LCDML.FUNC_close()) {
+    #if defined APC
+    // 2024-DEC-19: leave the APC cleanly. Old code left APC_MODE stale,
+    // which caused pattern-editor commands to keep firing on non-APC
+    // pages after the user navigated away. Reset to a known state.
+    APC_MODE = APC_OFF;
+    apc_clear_grid();
+    apc_clear_right_buttons();
+    apc_clear_bottom_buttons();
+#endif
     _mdt_preview_release_all();
     unregisterTouchHandler();
     seq.cycle_touch_element = 0;
@@ -5648,7 +5837,7 @@ FLASHMEM void mdtracker_init_fx_arrays(void)
   }
 }
 
-uint8_t seq_effective_instrument(uint8_t track, uint8_t pattern, uint8_t step)
+FLASHMEM uint8_t seq_effective_instrument(uint8_t track, uint8_t pattern, uint8_t step)
 {
   if (pattern < NUM_SEQ_PATTERN && step < 16) {
     const uint8_t ovr = seq.fx_inst[pattern][step];
@@ -5783,7 +5972,7 @@ static FLASHMEM void mdt_apply_fx_to_instrument(uint8_t inst, uint8_t cmd, uint8
   }
 }
 
-void seq_apply_step_fx(uint8_t track, uint8_t pattern, uint8_t step)
+FLASHMEM void seq_apply_step_fx(uint8_t track, uint8_t pattern, uint8_t step)
 {
   if (pattern >= NUM_SEQ_PATTERN || step >= 16) return;
 

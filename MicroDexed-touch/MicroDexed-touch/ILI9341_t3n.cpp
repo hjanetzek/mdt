@@ -536,7 +536,7 @@ void ILI9341_t3n::writeRect1BPP(int16_t x, int16_t y, int16_t w, int16_t h,
 // writeRectNBPP - 	write N(1, 2, 4, 8) bit per pixel paletted bitmap
 //					bitmap data in array at pixels
 
-void ILI9341_t3n::writeRectNBPP(int16_t x, int16_t y, int16_t w, int16_t h,
+FLASHMEM void ILI9341_t3n::writeRectNBPP(int16_t x, int16_t y, int16_t w, int16_t h,
   uint8_t bits_per_pixel, const uint8_t* pixels,
   const uint16_t* palette)
 {

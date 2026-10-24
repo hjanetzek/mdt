@@ -66,6 +66,14 @@ void apc(uint8_t a, uint8_t b, uint8_t c);
 void apc_clear_grid();
 void apc_clear_right_buttons();
 
+// 2024-DEC-19: MDTracker pattern grid helpers.
+// Redraw the APC 8x8 note + velocity cells for one step / all steps.
+// Called from apc.cpp internally and from ui_mdtracker.cpp on page entry.
+void apc_redraw_pattern_step(uint8_t step);
+void apc_redraw_pattern_all();
+extern uint8_t apc_scroll_message;
+
+
 /* In pattern mode, use Shift with the arrow buttons to switch control to 
 Attack, Hold/Decay, Sustain, Release for the drum sample with the corresponding fader.
 Switch between Hold/Decay by repeating Shift+down-arrow.

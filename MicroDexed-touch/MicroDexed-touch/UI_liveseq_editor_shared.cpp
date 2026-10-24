@@ -16,7 +16,7 @@ extern ILI9341_t3n display;
 
 extern uint16_t ColorHSV(uint16_t hue, uint8_t sat, uint8_t val);
 
-uint16_t velocityToColor(uint8_t vel) {
+FLASHMEM uint16_t velocityToColor(uint8_t vel) {
     if (vel == 0) return 0;
     uint8_t brightness = 60 + (vel * 194) / 127;   // from drum editor
     return ColorHSV(80, 255, brightness);

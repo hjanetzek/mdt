@@ -114,7 +114,7 @@ void AudioExtMem8::linkOut(void)
  * Find space for given number of samples. This MUST be called before the
  * newly-created AudioExtMem8 object is linked into the allocation list.
  */
-uint32_t AudioExtMem8::findSpace(AudioEffectDelayMemoryType8_t memory_type, uint32_t samples)
+FLASHMEM uint32_t AudioExtMem8::findSpace(AudioEffectDelayMemoryType8_t memory_type, uint32_t samples)
 {
 	uint32_t result = 0;
 	bool gotOne = false;
@@ -157,7 +157,7 @@ uint32_t AudioExtMem8::findSpace(AudioEffectDelayMemoryType8_t memory_type, uint
 /**
  * Find maximum contiguous space in a memory.
  */
-uint32_t AudioExtMem8::findMaxSpace(AudioEffectDelayMemoryType8_t memory_type)
+FLASHMEM uint32_t AudioExtMem8::findMaxSpace(AudioEffectDelayMemoryType8_t memory_type)
 {
 	uint32_t result = 0;
 	uint32_t samples = 0;
@@ -194,7 +194,7 @@ uint32_t AudioExtMem8::findMaxSpace(AudioEffectDelayMemoryType8_t memory_type)
 }
 
 
-void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint32_t samples)
+FLASHMEM void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint32_t samples)
 {
 	//uint32_t memsize, avail;
 	uint32_t avail;

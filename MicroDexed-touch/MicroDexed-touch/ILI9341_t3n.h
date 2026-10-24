@@ -186,7 +186,7 @@ public:
   //  Currently writeRect1BPP, writeRect2BPP, writeRect4BPP use this to do all
   //  of the work.
   //
-  void writeRectNBPP(int16_t x, int16_t y, int16_t w, int16_t h,
+  FLASHMEM void writeRectNBPP(int16_t x, int16_t y, int16_t w, int16_t h,
     uint8_t bits_per_pixel, const uint8_t* pixels,
     const uint16_t* palette);
 

@@ -15,6 +15,9 @@
 extern granular_params_t granular_params;
 #endif
 
+extern trio_t   trio_osc;
+extern analog_t analog_osc;
+
 extern sequencer_t seq;
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
@@ -1596,6 +1599,16 @@ FLASHMEM void LiveSequencer::updateTrackChannels(bool initial) {
         data.tracks[i].screen = UI_func_slice_editor;
         break;
 
+      case INSTR_TRIO:
+        data.tracks[i].channel = static_cast<midi::Channel>(trio_osc.midi_channel);
+        data.tracks[i].screen = UI_func_analog_synths;
+        break;
+
+      case INSTR_ANALOG:
+        data.tracks[i].channel = static_cast<midi::Channel>(analog_osc.midi_channel);
+        data.tracks[i].screen = UI_func_analog_synths;
+        break;
+
       case INSTR_MSP1:
       case INSTR_MSP2:
         data.tracks[i].channel = msp[instrument - INSTR_MSP1].midi_channel;
@@ -1680,6 +1693,14 @@ FLASHMEM void LiveSequencer::getInstrumentName(uint8_t device,
       sprintf(sub, "DX%i", instrument - INSTR_DX3 + 3);
       break;
 
+    case INSTR_TRIO:
+      sprintf(sub, "TRI");
+      break;
+
+    case INSTR_ANALOG:
+      sprintf(sub, "ANA");
+      break;
+      
     case INSTR_GRA:
       sprintf(sub, "GRA");
       break;

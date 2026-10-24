@@ -1,7 +1,10 @@
 #ifndef _XIAO_MIDI_H_
 #define _XIAO_MIDI_H_
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+
+#if defined(ESP_DISPLAY) || (!defined(OLED_DISPLAYS) && defined (MUSIKANDMORE)) || (!defined (MUSIKANDMORE) && defined( ONBOARD_BUTTON_INTERFACE)) || (defined (MUSIKANDMORE) && !defined RA_DISPLAY) 
+;
+#elif (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))  || !defined( ONBOARD_BUTTON_INTERFACE)  
 
 #include "config.h"
 
@@ -52,6 +55,8 @@ typedef void (*xiao_bt_list_cb)(uint8_t index, uint8_t total,
 void xiao_midi_set_list_callback(xiao_bt_list_cb cb);
 void xiao_midi_request_list(uint8_t from, uint8_t count);
 
+#else
+;
 #endif // _XIAO_MIDI_H_
 
 #endif

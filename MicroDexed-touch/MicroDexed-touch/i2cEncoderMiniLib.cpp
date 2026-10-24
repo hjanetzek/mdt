@@ -23,27 +23,27 @@ i2cEncoderMiniLib::i2cEncoderMiniLib(uint8_t add) {
 }
 
 /** Used for initialize the I2C Encoder Mini **/
-void i2cEncoderMiniLib::begin(uint8_t conf) {
+FLASHMEM void i2cEncoderMiniLib::begin(uint8_t conf) {
 
   writeEncoder(REG_GCONF, (uint8_t) conf);
   _gconf = conf;
 }
 
 /** Used for reset the I2C Encoder Mini **/
-void i2cEncoderMiniLib::reset(void) {
+FLASHMEM void i2cEncoderMiniLib::reset(void) {
   writeEncoder(REG_GCONF, (uint8_t) 0x80);
   delay(10);
 }
 
 /** Call che attached callaback if it is defined. It's a prive function only **/
-void i2cEncoderMiniLib::eventCaller(Callback *event) {
+FLASHMEM void i2cEncoderMiniLib::eventCaller(Callback *event) {
   if (*event != NULL)
     (*event)(this);
 }
 
 /** Return true if the status of the econder changed, otherwise return false.
   It's also call the callback, if attached **/
-bool i2cEncoderMiniLib::updateStatus(void) {
+FLASHMEM bool i2cEncoderMiniLib::updateStatus(void) {
 
   _stat = readEncoderByte(REG_ESTATUS);
   if (_stat == 0) {
@@ -85,12 +85,12 @@ bool i2cEncoderMiniLib::updateStatus(void) {
 /*********************************** Read functions *************************************/
 
 /** Return the INT pin configuration**/
-uint8_t i2cEncoderMiniLib::readInterruptConfig(void) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readInterruptConfig(void) {
   return (readEncoderByte(REG_INTCONF));
 }
 
 /** Check if a particular status match, return true is match otherwise false. Before require updateStatus() **/
-bool i2cEncoderMiniLib::readStatus(Int_Status s) {
+FLASHMEM bool i2cEncoderMiniLib::readStatus(Int_Status s) {
   if ((_stat & s) != 0) {
     return true;
   }
@@ -98,58 +98,58 @@ bool i2cEncoderMiniLib::readStatus(Int_Status s) {
 }
 
 /** Return the status of the encoder **/
-uint8_t i2cEncoderMiniLib::readStatus(void) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readStatus(void) {
   return _stat;
 }
 
 /** Return the 32 bit value of the encoder counter  **/
-int32_t i2cEncoderMiniLib::readCounterLong(void) {
+FLASHMEM int32_t i2cEncoderMiniLib::readCounterLong(void) {
   return ((int32_t) readEncoderLong(REG_CVALB4));
 }
 
 /** Return the 16 bit value of the encoder counter  **/
-int16_t i2cEncoderMiniLib::readCounterInt(void) {
+FLASHMEM int16_t i2cEncoderMiniLib::readCounterInt(void) {
   return ((int16_t) readEncoderInt(REG_CVALB2));
 }
 
 /** Return the 8 bit value of the encoder counter  **/
-int8_t i2cEncoderMiniLib::readCounterByte(void) {
+FLASHMEM int8_t i2cEncoderMiniLib::readCounterByte(void) {
   return ((int8_t) readEncoderByte(REG_CVALB1));
 }
 
 /** Return the Maximum threshold of the counter **/
-int32_t i2cEncoderMiniLib::readMax(void) {
+FLASHMEM int32_t i2cEncoderMiniLib::readMax(void) {
   return ((int32_t) readEncoderLong(REG_CMAXB4));
 }
 
 /** Return the Minimum threshold of the counter **/
-int32_t i2cEncoderMiniLib::readMin(void) {
+FLASHMEM int32_t i2cEncoderMiniLib::readMin(void) {
   return ((int32_t) readEncoderLong(REG_CMINB4));
 }
 
 /** Return the Steps increment **/
-int32_t i2cEncoderMiniLib::readStep(void) {
+FLASHMEM int32_t i2cEncoderMiniLib::readStep(void) {
   return (readEncoderInt(REG_ISTEPB4));
 }
 
 
 /** Read Double push period register **/
-uint8_t i2cEncoderMiniLib::readDoublePushPeriod(void) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readDoublePushPeriod(void) {
   return (readEncoderByte(REG_DPPERIOD));
 }
 
 /** Read the ID code **/
-uint8_t i2cEncoderMiniLib::readIDCode(void) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readIDCode(void) {
   return (readEncoderByte(REG_IDCODE));
 }
 
 /** Read the Version code **/
-uint8_t i2cEncoderMiniLib::readVersion(void) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readVersion(void) {
   return (readEncoderByte(REG_VERSION));
 }
 
 /** Read the EEPROM memory**/
-uint8_t i2cEncoderMiniLib::readEEPROM(uint8_t add) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readEEPROM(uint8_t add) {
 
   return (readEncoderByte(add));
 }
@@ -157,12 +157,12 @@ uint8_t i2cEncoderMiniLib::readEEPROM(uint8_t add) {
 /*********************************** Write functions *************************************/
 
 /** Write the interrupt configuration **/
-void i2cEncoderMiniLib::writeInterruptConfig(uint8_t interrupt) {
+FLASHMEM void i2cEncoderMiniLib::writeInterruptConfig(uint8_t interrupt) {
   writeEncoder(REG_INTCONF, (uint8_t) interrupt);
 }
 
 /** Check if there is some attached callback and enable the corresponding interrupt **/
-void i2cEncoderMiniLib::autoconfigInterrupt(void) {
+FLASHMEM void i2cEncoderMiniLib::autoconfigInterrupt(void) {
   uint8_t reg=0;
 
   if (onButtonRelease != NULL)
@@ -203,32 +203,32 @@ void i2cEncoderMiniLib::autoconfigInterrupt(void) {
 }
 
 /** Write the counter value **/
-void i2cEncoderMiniLib::writeCounter(int32_t value) {
+FLASHMEM void i2cEncoderMiniLib::writeCounter(int32_t value) {
   writeEncoder(REG_CVALB4, value);
 }
 
 /** Write the maximum threshold value **/
-void i2cEncoderMiniLib::writeMax(int32_t max) {
+FLASHMEM void i2cEncoderMiniLib::writeMax(int32_t max) {
   writeEncoder(REG_CMAXB4, max);
 }
 
 /** Write the minimum threshold value **/
-void i2cEncoderMiniLib::writeMin(int32_t min) {
+FLASHMEM void i2cEncoderMiniLib::writeMin(int32_t min) {
   writeEncoder(REG_CMINB4, min);
 }
 
 /** Write the Step increment value **/
-void i2cEncoderMiniLib::writeStep(int32_t step) {
+FLASHMEM void i2cEncoderMiniLib::writeStep(int32_t step) {
   writeEncoder(REG_ISTEPB4, step);
 }
 
 /** Write Double push period register **/
-void i2cEncoderMiniLib::writeDoublePushPeriod(uint8_t dperiod) {
+FLASHMEM void i2cEncoderMiniLib::writeDoublePushPeriod(uint8_t dperiod) {
   writeEncoder(REG_DPPERIOD, dperiod);
 }
 
 /** Change MiniEncoder I2C address **/
-void i2cEncoderMiniLib::ChangeI2CAddress(uint8_t add) {
+FLASHMEM void i2cEncoderMiniLib::ChangeI2CAddress(uint8_t add) {
   writeEncoder(REG_I2CADDRESS, add);
   writeEncoder(REG_I2CADDRESS, add);
   writeEncoder(REG_I2CADDRESS, add);
@@ -236,7 +236,7 @@ void i2cEncoderMiniLib::ChangeI2CAddress(uint8_t add) {
 }
 
 /** Write the EEPROM memory**/
-void i2cEncoderMiniLib::writeEEPROM(uint8_t add, uint8_t data) {
+FLASHMEM void i2cEncoderMiniLib::writeEEPROM(uint8_t add, uint8_t data) {
 
   writeEncoder((REG_EEPROMS + add), data);
   delay(5);
@@ -246,7 +246,7 @@ void i2cEncoderMiniLib::writeEEPROM(uint8_t add, uint8_t data) {
 /***************************** Read function to the encoder ********************************/
 
 /** Read 1 byte from the encoder **/
-uint8_t i2cEncoderMiniLib::readEncoderByte(uint8_t reg) {
+FLASHMEM uint8_t i2cEncoderMiniLib::readEncoderByte(uint8_t reg) {
   byte rdata = 0xFF;
 
   Wire.beginTransmission(address);
@@ -260,7 +260,7 @@ uint8_t i2cEncoderMiniLib::readEncoderByte(uint8_t reg) {
 }
 
 /** Read 2 bytes from the encoder **/
-int16_t i2cEncoderMiniLib::readEncoderInt(uint8_t reg) {
+FLASHMEM int16_t i2cEncoderMiniLib::readEncoderInt(uint8_t reg) {
   Wire.beginTransmission(address);
   Wire.write(reg);
   Wire.endTransmission();
@@ -273,7 +273,7 @@ int16_t i2cEncoderMiniLib::readEncoderInt(uint8_t reg) {
 }
 
 /** Read 4 bytes from the encoder **/
-int32_t i2cEncoderMiniLib::readEncoderLong(uint8_t reg) {
+FLASHMEM int32_t i2cEncoderMiniLib::readEncoderLong(uint8_t reg) {
 
   Wire.beginTransmission(address);
   Wire.write(reg);
@@ -290,7 +290,7 @@ int32_t i2cEncoderMiniLib::readEncoderLong(uint8_t reg) {
 
 /***************************** Write function to the encoder ********************************/
 /** Send to the encoder 1 byte **/
-void i2cEncoderMiniLib::writeEncoder(uint8_t reg, uint8_t data) {
+FLASHMEM void i2cEncoderMiniLib::writeEncoder(uint8_t reg, uint8_t data) {
 
   Wire.beginTransmission(address);
   Wire.write(reg);
@@ -299,7 +299,7 @@ void i2cEncoderMiniLib::writeEncoder(uint8_t reg, uint8_t data) {
 }
 
 /** Send to the encoder 4 byte **/
-void i2cEncoderMiniLib::writeEncoder(uint8_t reg, int32_t data) {
+FLASHMEM void i2cEncoderMiniLib::writeEncoder(uint8_t reg, int32_t data) {
   uint8_t temp[4];
   _tem_data.val = data;
   temp[0] = _tem_data.bval[3];

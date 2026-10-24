@@ -533,7 +533,7 @@ Adafruit_SPITFT::Adafruit_SPITFT(uint16_t w, uint16_t h, tftBusWidth busWidth,
             could probably be made private...quite a few class functions
             were generously put in the public section.
 */
-void Adafruit_SPITFT::initSPI(uint32_t freq, uint8_t spiMode) {
+FLASHMEM void Adafruit_SPITFT::initSPI(uint32_t freq, uint8_t spiMode) {
 
   if (!freq)
     freq = DEFAULT_SPI_FREQ; // If no freq specified, use default
