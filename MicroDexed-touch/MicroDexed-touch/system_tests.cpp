@@ -195,12 +195,7 @@ FLASHMEM bool psram_fail_message(volatile uint32_t* location, uint32_t actual, u
   psram_test_dline++;
   setCursor_textGrid_small(2, psram_test_dline);
   display.setTextColor(RED, COLOR_BACKGROUND);
-#ifdef MDT_CIRCLE
   sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)(uintptr_t)location, actual, expected);
-#else
-sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)location, actual, expected);
-#endif
-
   display.print(text1);
   fill_up_with_spaces_psram();
   psram_test_dline++;
@@ -222,12 +217,7 @@ FLASHMEM bool psram_check_fixed_pattern(uint32_t pattern)
   {
     *p = pattern;
   }
-#ifdef MDT_CIRCLE
   arm_dcache_flush_delete((void*)memory_begin, (uintptr_t)memory_end - (uintptr_t)memory_begin);
-#else
-arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
-#endif
-
   for (p = memory_begin; p < memory_end; p++)
   {
     uint32_t actual = *p;
@@ -267,12 +257,7 @@ FLASHMEM bool psram_check_lfsr_pattern(uint32_t seed)
       }
     }
   }
-#ifdef MDT_CIRCLE
   arm_dcache_flush_delete((void*)memory_begin, (uintptr_t)memory_end - (uintptr_t)memory_begin);
-#else
-arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
-#endif
-
   reg = seed;
   for (p = memory_begin; p < memory_end; p++)
   {

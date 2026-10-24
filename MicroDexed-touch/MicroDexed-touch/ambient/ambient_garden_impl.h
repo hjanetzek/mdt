@@ -362,10 +362,6 @@ static elapsedMillis ag_sw_req_age;
     __asm__ volatile("cpsid i" ::: "memory"); } while (0)
 #define AG_IRQ_RESTORE(primask) do { if (!((primask) & 1u)) __asm__ volatile("cpsie i" ::: "memory"); } while (0)
 #endif
-
-//  __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
-//  __asm__ volatile("cpsid i" ::: "memory");
-
 static volatile uint32_t ag_mq_w = 0, ag_mq_r = 0;
 static uint8_t ag_mq_data[AG_MIDI_Q][3];    /* 768 bytes */
 
@@ -411,10 +407,6 @@ extern "C" void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
     // unreachable in normal play.
 
     AG_IRQ_RESTORE(primask);
-
-// if (!(primask & 1u))
-    //    __asm__ volatile("cpsie i" ::: "memory");
-
 }
 
 FLASHMEM static void ag_drain_midi_out(void)
@@ -429,14 +421,10 @@ FLASHMEM static void ag_drain_midi_out(void)
         {
             uint32_t primask;
             AG_IRQ_SAVE_DISABLE(primask);
- // __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
- //    __asm__ volatile("cpsid i" ::: "memory");
 
             const uint32_t r = ag_mq_r;
             if (r == ag_mq_w) {
                 AG_IRQ_RESTORE(primask);
- //if (!(primask & 1u))
-// __asm__ volatile("cpsie i" ::: "memory");
                 break;
             }
             const uint32_t idx = r % AG_MIDI_Q;
@@ -447,8 +435,6 @@ FLASHMEM static void ag_drain_midi_out(void)
             ag_mq_r = r + 1;
 
             AG_IRQ_RESTORE(primask);
-// if (!(primask & 1u))
-// __asm__ volatile("cpsie i" ::: "memory");
         }
 
         const uint32_t status = st & 0xF0u;

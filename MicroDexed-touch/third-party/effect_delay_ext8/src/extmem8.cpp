@@ -256,12 +256,7 @@ FLASHMEM void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint3
 		case AUDIO_MEMORY8_HEAP:
 			mem = malloc(samples * SIZEOF_SAMPLE);
 			if (nullptr != mem)
-#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
-				memory_begin = (uint32_t) mem;
-#else
-memory_begin = (uintptr_t) mem;
-#endif
-
+				memory_begin = (uintptr_t) mem;
 			else
 				memory_begin = NOT_ENOUGH_MEMORY;
 			break;
@@ -271,11 +266,7 @@ memory_begin = (uintptr_t) mem;
 		case AUDIO_MEMORY8_EXTMEM:
 			mem = extmem_malloc(samples * SIZEOF_SAMPLE);
 			if (nullptr != mem)
-#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
-				memory_begin = (uint32_t) mem;
-#else
-memory_begin = (uintptr_t) mem;
-#endif
+				memory_begin = (uintptr_t) mem;
 			else
 				memory_begin = NOT_ENOUGH_MEMORY;
 			break;
