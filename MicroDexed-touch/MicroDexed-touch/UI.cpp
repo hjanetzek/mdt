@@ -4076,6 +4076,15 @@ FLASHMEM void lcdml_menu_control(void)
   }
   if (ra_panel_btn_l) { LCDML.BT_quit(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
   if (ra_panel_btn_r) { LCDML.BT_enter(); encoderDir[ENC_R].ButtonShort(true); ra_panel_btn_r = false; }
+  // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
+  // from the joystick isn't throttled by gamepad_speed.
+  if (ra_panel_virt_right || ra_panel_virt_left) {
+    const bool xy = !global_edit_state &&
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay);
+    if (ra_panel_virt_right) { ra_panel_virt_right = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = -4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = -4; }
+    if (ra_panel_virt_left) { ra_panel_virt_left = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = 4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = 4; }
+  }
+#endif
 #ifdef MDT_CIRCLE
   // Circle port: extra buttons of the board (Zynthian V4: S1..S4)
   switch (circle_take_shortcut())
@@ -4085,15 +4094,6 @@ FLASHMEM void lcdml_menu_control(void)
   case 3: useq_open_page(2); break;  // the sequencer's PATT tab
   case 4: useq_open_page(0); break;  // the sequencer's SONG tab
   default: break;
-  }
-#endif
-  // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
-  // from the joystick isn't throttled by gamepad_speed.
-  if (ra_panel_virt_right || ra_panel_virt_left) {
-    const bool xy = !global_edit_state &&
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay);
-    if (ra_panel_virt_right) { ra_panel_virt_right = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = -4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = -4; }
-    if (ra_panel_virt_left) { ra_panel_virt_left = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = 4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = 4; }
   }
 #endif
 
