@@ -19,9 +19,8 @@
 #include <circle/memory.h>
 #include <circle/sched/scheduler.h>
 #include <circle/net/netsubsystem.h>
-#include <circle/net/socket.h>
 #include <circle/types.h>
-#include "teensyaudiodevice.h"
+#include "audiotestdevice.h"
 #include "netdebug.h"
 #include "zynadac.h"
 
@@ -30,32 +29,6 @@ enum TShutdownMode
 	ShutdownNone,
 	ShutdownHalt,
 	ShutdownReboot
-};
-
-// records output and input frames for the host side analysis
-class CCaptureAudioDevice : public CTeensyAudioDevice
-{
-public:
-	static const unsigned MaxFrames = 4 * 44100;
-
-	CCaptureAudioDevice (CInterruptSystem *pInterrupt)
-	:	CTeensyAudioDevice (pInterrupt), m_nFrames (0), m_nCaptured (0), m_bArmed (FALSE) {}
-
-	void Arm (unsigned nFrames);
-	boolean IsDone (void) const	{ return !m_bArmed; }
-	unsigned GetFrames (void) const	{ return m_nCaptured; }
-	const s32 *GetData (void) const	{ return m_Data; }	// outL outR inL inR per frame
-
-	void SetPulse (s32 nValue)	{ m_nPulse = nValue; }	// on frame 0 of each block, 0: off
-
-private:
-	void BlockRendered (const s32 *pOutput, const s32 *pInput) override;
-
-	s32 m_Data[4 * MaxFrames];
-	unsigned m_nFrames;
-	volatile unsigned m_nCaptured;
-	volatile boolean m_bArmed;
-	volatile s32 m_nPulse = 0;
 };
 
 class CKernel : public CMultiCoreSupport
@@ -72,7 +45,6 @@ public:
 
 private:
 	static boolean CommandHandler (const char *pCommand, CString *pReply, void *pParam);
-	void SendCapture (void);
 
 private:
 	// do not change this order
@@ -91,8 +63,7 @@ private:
 	CCPUThrottle		m_CPUThrottle;
 	CNetDebug		m_NetDebug;
 	CZynADAC		m_ZynADAC;
-	CCaptureAudioDevice	m_AudioDevice;
-	CSocket			*m_pDataSocket;
+	CAudioTestDevice	m_AudioDevice;
 };
 
 #endif

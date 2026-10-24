@@ -3,15 +3,12 @@
 //
 #include "kernel.h"
 #include "crashlog.h"
-#include <circle/net/in.h>
 #include <circle/util.h>
 #include <Audio.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 static const char FromKernel[] = "t23";
-
-static const u16 DataPort = 5001;	// capture data goes to the dev host
 
 // bring-up: log a step and let the syslog task send it before going on
 #define CHECKPOINT(...)	do { CLogger::Get ()->Write (FromKernel, LogNotice, __VA_ARGS__); \
@@ -31,48 +28,6 @@ AudioConnection		c4 (i2s_in, 1, mix_r, 1);
 AudioConnection		c5 (mix_l, 0, i2s_out, 0);
 AudioConnection		c6 (mix_r, 0, i2s_out, 1);
 
-void CCaptureAudioDevice::Arm (unsigned nFrames)
-{
-	if (nFrames > MaxFrames)
-	{
-		nFrames = MaxFrames;
-	}
-
-	m_nFrames = nFrames;
-	m_nCaptured = 0;
-	__atomic_store_n (&m_bArmed, TRUE, __ATOMIC_RELEASE);
-}
-
-// audio core
-void CCaptureAudioDevice::BlockRendered (const s32 *pOutput, const s32 *pInput)
-{
-	if (m_nPulse != 0)
-	{
-		s32 *pOut = const_cast<s32 *> (pOutput);	// test only: still in our ring
-		pOut[0] = pOut[1] = m_nPulse;
-	}
-
-	if (!__atomic_load_n (&m_bArmed, __ATOMIC_ACQUIRE))
-	{
-		return;
-	}
-
-	unsigned n = m_nCaptured;
-	for (unsigned i = 0; i < TEENSY_AUDIO_FRAMES && n < m_nFrames; i++, n++)
-	{
-		m_Data[4*n]   = pOutput[2*i];
-		m_Data[4*n+1] = pOutput[2*i+1];
-		m_Data[4*n+2] = pInput[2*i];
-		m_Data[4*n+3] = pInput[2*i+1];
-	}
-	m_nCaptured = n;
-
-	if (n >= m_nFrames)
-	{
-		__atomic_store_n (&m_bArmed, FALSE, __ATOMIC_RELEASE);
-	}
-}
-
 CKernel::CKernel (void)
 :	CMultiCoreSupport (CMemorySystem::Get ()),
 	m_Screen (m_Options.GetWidth (), m_Options.GetHeight ()),
@@ -81,8 +36,7 @@ CKernel::CKernel (void)
 	m_I2CMaster (1),
 	m_NetDebug (&m_Net),
 	m_ZynADAC (&m_I2CMaster),
-	m_AudioDevice (&m_Interrupt),
-	m_pDataSocket (0)
+	m_AudioDevice (&m_Interrupt, &m_Net)
 {
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -142,7 +96,6 @@ TShutdownMode CKernel::Run (void)
 {
 	m_Logger.Write (FromKernel, LogNotice, "Compile time: " __DATE__ " " __TIME__);
 
-	m_pDataSocket = new CSocket (&m_Net, IPPROTO_UDP);
 	m_NetDebug.RegisterCommandHandler (CommandHandler, this);
 
 	CHECKPOINT ("AudioMemory");
@@ -177,9 +130,9 @@ TShutdownMode CKernel::Run (void)
 		if (nCount % 10 == 0)
 		{
 			m_Logger.Write (FromKernel, LogNotice,
-					"blocks %u, underruns %u, overruns %u, no input %u, cpu %.1f%% (max %.1f%%), mem %u, %u C",
+					"blocks %u, underruns %u, overruns %u, cpu %.1f%% (max %.1f%%), mem %u, %u C",
 					m_AudioDevice.GetBlocks (), m_AudioDevice.GetUnderruns (),
-					m_AudioDevice.GetOverruns (), m_AudioDevice.GetInputMissing (),
+					m_AudioDevice.GetOverruns (),
 					AudioProcessorUsage (), AudioProcessorUsageMax (),
 					(unsigned) AudioMemoryUsageMax (), m_CPUThrottle.GetTemperature ());
 		}
@@ -202,38 +155,6 @@ void CKernel::Run (unsigned nCore)
 	}
 }
 
-void CKernel::SendCapture (void)
-{
-	static const u8 HostIP[] = {DEVKIT_HOST_IP};
-	CIPAddress Host (HostIP);
-
-	const unsigned FramesPerPacket = 88;	// 88 * 16 bytes + header < 1472
-	unsigned nFrames = m_AudioDevice.GetFrames ();
-	const s32 *pData = m_AudioDevice.GetData ();
-
-	u8 Packet[8 + FramesPerPacket * 16];
-	unsigned nSeq = 0;
-	for (unsigned nFrame = 0; nFrame < nFrames; nFrame += FramesPerPacket, nSeq++)
-	{
-		unsigned nCount = nFrames - nFrame;
-		if (nCount > FramesPerPacket)
-		{
-			nCount = FramesPerPacket;
-		}
-
-		u32 Header[2] = {nFrame, nFrames};
-		memcpy (Packet, Header, sizeof Header);
-		memcpy (Packet + 8, pData + 4*nFrame, nCount * 16);
-
-		m_pDataSocket->SendTo (Packet, 8 + nCount * 16, 0, Host, DataPort);
-
-		if (nSeq % 8 == 7)
-		{
-			m_Scheduler.MsSleep (1);	// don't flood the 100 Mbit link
-		}
-	}
-}
-
 boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pParam)
 {
 	CKernel *pThis = static_cast<CKernel *> (pParam);
@@ -246,30 +167,15 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return FALSE;
 	}
 
-	if (strcmp (Cmd, "stats") == 0)
+	if (pThis->m_AudioDevice.HandleCommand (pCommand, pReply))
 	{
-		pReply->Format ("blocks=%u underruns=%u overruns=%u noinput=%u cpu=%.2f cpumax=%.2f mem=%u memmax=%u",
-				pThis->m_AudioDevice.GetBlocks (), pThis->m_AudioDevice.GetUnderruns (),
-				pThis->m_AudioDevice.GetOverruns (), pThis->m_AudioDevice.GetInputMissing (),
-				AudioProcessorUsage (), AudioProcessorUsageMax (),
-				(unsigned) AudioMemoryUsage (), (unsigned) AudioMemoryUsageMax ());
+		return TRUE;
 	}
-	else if (strcmp (Cmd, "reset") == 0)
+
+	if (strcmp (Cmd, "clock") == 0)
 	{
-		pThis->m_AudioDevice.ResetStatistics ();
-		AudioProcessorUsageMaxReset ();
-		*pReply = "ok";
-	}
-	else if (strcmp (Cmd, "capture") == 0 && nArgs >= 2)
-	{
-		pThis->m_AudioDevice.Arm ((unsigned) fArg1);
-		while (!pThis->m_AudioDevice.IsDone ())
-		{
-			pThis->m_Scheduler.MsSleep (10);
-			pThis->m_NetDebug.Alive ();
-		}
-		pThis->SendCapture ();
-		pReply->Format ("ok %u", pThis->m_AudioDevice.GetFrames ());
+		pReply->Format ("arm=%u temp=%u uptime=%u", pThis->m_CPUThrottle.GetClockRate (),
+				pThis->m_CPUThrottle.GetTemperature (), CTimer::Get ()->GetUptime ());
 	}
 	else if (strcmp (Cmd, "freq") == 0 && nArgs >= 3)
 	{
@@ -293,11 +199,6 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		mix_l.gain (1, fArg1);
 		mix_r.gain (1, fArg1);
 		AudioInterrupts ();
-		*pReply = "ok";
-	}
-	else if (strcmp (Cmd, "pulse") == 0 && nArgs >= 2)	// fraction of full scale
-	{
-		pThis->m_AudioDevice.SetPulse ((s32) (fArg1 * 8388607.0f));
 		*pReply = "ok";
 	}
 	else if (strcmp (Cmd, "dacvol") == 0 && nArgs >= 2)	// dB

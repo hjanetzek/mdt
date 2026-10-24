@@ -1,38 +1,50 @@
 //
 // teensyaudiodevice.h
 //
-// Runs the Teensy Audio Library graph on Circle:
-//  - owns the I2S interface (slave mode, the codec provides the clocks)
-//  - the graph is rendered on a dedicated core, AudioCoreRun() never returns
-//  - DMA interrupts (core 0) and the audio core exchange blocks through
-//    lock-free single producer/single consumer rings
+// Runs the Teensy Audio Library graph on Circle. The audio core owns the
+// I2S interface completely:
+//  - PCM/I2S block in slave mode (the codec provides BCK/LRCK), 2 x 32 bit
+//    slots with 24 bit samples
+//  - TX and RX DMA run through rings of control blocks without interrupts
+//  - AudioCoreRun() polls the DMA position, renders a block with
+//    update_all() and writes it into the TX buffer which has just been
+//    transferred; the RX buffer which has just been filled is the input
+//
+// No interrupt latency on core 0 (network, USB) can disturb the audio.
+// Measured: Circle's IRQ driven sound DMA lost blocks when core 0 was
+// blocked for > 3 ms while handling network packets.
 //
 #ifndef _teensyaudiodevice_h
 #define _teensyaudiodevice_h
 
-#include <circle/sound/i2ssoundbasedevice.h>
 #include <circle/interrupt.h>
+#include <circle/dmachannel.h>
+#include <circle/gpiopin.h>
 #include <circle/types.h>
 #include "AudioStream.h"
 
 #define TEENSY_AUDIO_FRAMES	AUDIO_BLOCK_SAMPLES
 #define TEENSY_AUDIO_WORDS	(2 * TEENSY_AUDIO_FRAMES)	// interleaved stereo
 
-class CTeensyAudioDevice : public CI2SSoundBaseDevice
+class CTeensyAudioDevice
 {
 public:
-	CTeensyAudioDevice (CInterruptSystem *pInterrupt, unsigned nSampleRate = 44100);
-	~CTeensyAudioDevice (void);
+	CTeensyAudioDevice (CInterruptSystem *pInterrupt = 0);	// no interrupts used
+	virtual ~CTeensyAudioDevice (void);
 
-	// call on the audio core; renders as soon as there is room in the
-	// output ring
+	// sets up I2S and DMA and starts the transfer (silence until the
+	// audio core runs); call on core 0
+	boolean Start (void);
+
+	// call on the audio core, never returns
 	void AudioCoreRun (void) NORETURN;
 
 	// statistics
-	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }	// DMA found no block
-	unsigned GetOverruns (void) const	{ return m_nOverruns; }		// input ring full
-	unsigned GetInputMissing (void) const	{ return m_nInputMissing; }	// rendered without input
 	unsigned GetBlocks (void) const		{ return m_nBlocks; }
+	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }	// TX block missed
+	unsigned GetOverruns (void) const	{ return m_nOverruns; }		// RX block missed
+	unsigned GetInputMissing (void) const	{ return 0; }			// compatibility
+	unsigned GetMaxRenderTicks (void) const	{ return m_nMaxRenderTicks; }	// cntpct ticks
 	void ResetStatistics (void);
 
 	static CTeensyAudioDevice *Get (void);
@@ -43,30 +55,35 @@ protected:
 	virtual void BlockRendered (const s32 *pOutput, const s32 *pInput) {}
 
 private:
-	unsigned GetChunk (u32 *pBuffer, unsigned nChunkSize) override;
-	void PutChunk (const u32 *pBuffer, unsigned nChunkSize) override;
+	static const unsigned Buffers = 3;	// per direction, see .cpp
+
+	unsigned GetCurrentBlock (unsigned nChannel, const TDMAControlBlock *pCB) const;
+
+	void SetupPCM (void);
+	boolean SetupDMA (unsigned *pChannel, TDMAControlBlock *pCB, s32 (*pBuffer)[TEENSY_AUDIO_WORDS],
+			  boolean bOut);
 
 private:
-	static const unsigned RingSize = 8;		// power of 2
-	static const unsigned OutputAhead = 2;		// blocks rendered ahead of DMA
+	CGPIOPin m_PCMCLKPin;
+	CGPIOPin m_PCMFSPin;
+	CGPIOPin m_PCMDINPin;
+	CGPIOPin m_PCMDOUTPin;
 
-	struct TBlock
-	{
-		s32 Frames[TEENSY_AUDIO_WORDS];
-	};
+	unsigned m_nTXChannel;
+	unsigned m_nRXChannel;
 
-	TBlock m_OutRing[RingSize];
-	volatile unsigned m_nOutHead;			// written by the audio core
-	volatile unsigned m_nOutTail;			// written by the DMA IRQ
+	u8 *m_pDMAMemory;			// control blocks and buffers (HEAP_DMA30)
+	TDMAControlBlock *m_pTXCB;		// [Buffers]
+	TDMAControlBlock *m_pRXCB;
+	s32 (*m_pTXBuffer)[TEENSY_AUDIO_WORDS];	// [Buffers][TEENSY_AUDIO_WORDS]
+	s32 (*m_pRXBuffer)[TEENSY_AUDIO_WORDS];
 
-	TBlock m_InRing[RingSize];
-	volatile unsigned m_nInHead;			// written by the DMA IRQ
-	volatile unsigned m_nInTail;			// written by the audio core
+	volatile boolean m_bStarted;
 
+	volatile unsigned m_nBlocks;
 	volatile unsigned m_nUnderruns;
 	volatile unsigned m_nOverruns;
-	volatile unsigned m_nInputMissing;
-	volatile unsigned m_nBlocks;
+	volatile unsigned m_nMaxRenderTicks;
 
 	static CTeensyAudioDevice *s_pThis;
 };

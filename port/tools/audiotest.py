@@ -97,6 +97,8 @@ def main():
     ap.add_argument("--host", default="192.168.178.91")
     ap.add_argument("--frames", type=int, default=2 * FS)
     ap.add_argument("--save")
+    ap.add_argument("--max-thdn-in", type=float, default=-60.0, help="dB, loopback inputs")
+    ap.add_argument("--max-thdn-out", type=float, default=-80.0, help="dB, digital outputs")
     a = ap.parse_args()
 
     buf, missing, reply = capture(a.host, a.frames)
@@ -116,7 +118,8 @@ def main():
         print("%-6s %8.2f Hz  %6.2f dBFS  THD+N %6.1f dB  dc %+.4f  glitches %d%s"
               % (name, r["freq"], r["peak_dbfs"], r["thdn_db"], r["dc"], r["glitches"],
                  "" if r["first_glitch"] is None else " (first at %d)" % r["first_glitch"]))
-        if r["glitches"]:
+        limit = a.max_thdn_out if name.startswith("out") else a.max_thdn_in
+        if r["glitches"] or r["thdn_db"] > limit:
             ok = False
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1

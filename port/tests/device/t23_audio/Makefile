@@ -9,7 +9,7 @@ HAL = $(PORT)/hal/zynthian_v4
 
 include $(STDLIBHOME)/Config.mk
 
-OBJS	= main.o kernel.o $(DEVKIT)/netdebug.o $(DEVKIT)/crashlog.o $(HAL)/zynadac.o
+OBJS	= main.o kernel.o $(DEVKIT)/netdebug.o $(DEVKIT)/crashlog.o $(DEVKIT)/audiotestdevice.o $(HAL)/zynadac.o
 
 include $(CIRCLEHOME)/Rules.mk
 

@@ -34,7 +34,7 @@ private:
 	CNetSubSystem *m_pNet;
 	CSocket *m_pSocket;
 
-	s32 m_Data[4 * MaxFrames];		// outL outR inL inR per frame
+	s32 *m_pData;				// outL outR inL inR per frame, MaxFrames
 	unsigned m_nFrames;
 	volatile unsigned m_nCaptured;
 	volatile boolean m_bArmed;

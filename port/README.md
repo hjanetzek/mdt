@@ -6,7 +6,7 @@ Plan: `../PORT_PLAN.md`. Target hardware: `hal/zynthian_v4/HARDWARE.md`.
 - Toolchain: `../toolchain/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf/bin` (add to `PATH`)
 - `../circle-stdlib` (same Circle 51.1.1 as `../circle`), configured with
   `./configure -r 4 -p aarch64-none-elf- -o ARM_ALLOW_MULTI_CORE -o SAVE_VFP_REGS_ON_IRQ --kernel-max-size 32`
-  plus `patches/circle-dma-sound-3-buffers.patch` (see below).
+  (unpatched; the audio path does not use Circle's sound classes).
 - `../teensy-audio`: branch `circle` = `patches/teensy-audio-generic-dsp.patch` (uncommitted).
 - Pi EEPROM: `BOOT_ORDER=0xf12` (network, then SD), `DHCP_TIMEOUT=20000`. The original config is in `/root/bootconf.orig.txt` on the Zynthian SD.
 - Host: `sudo tools/netboot/host-setup.sh` (ufw) and `sudo tools/netboot/start.sh` (dnsmasq proxy-DHCP + TFTP, unit `mdt-netboot`). It only answers the Pi's MAC.
@@ -32,12 +32,14 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.
 - `teensyaudio_platform.h`: one cross-core audio lock with non-counting `update`/`irqoff`/`noint` flags. They emulate `__disable_irq()` and `AudioNoInterrupts()` with Teensy semantics.
-- `CTeensyAudioDevice`: I2S slave (the PCM5122 is the clock master, BCK = 64 fs, 24 bit). The graph runs on core 1, and lock-free rings connect it to the DMA IRQs on core 0, two blocks ahead.
+- `CTeensyAudioDevice`: I2S slave (the PCM5122 is the clock master, BCK = 64 fs, 24 bit). **Core 1 owns the I2S DMA**: TX and RX rings of 3 control blocks without interrupts. The audio core polls `CONBLK_AD`, renders with `update_all()` and writes the block straight into the TX buffer that has just been transferred. Nothing runs on core 0, so its IRQ latency cannot disturb the audio. Output latency is about 2 blocks.
 - teensy-audio objects are compiled with `-DTEENSY_AUDIO_GENERIC_DSP`: the full-precision code paths with the C versions of the DSP intrinsics (`utility/dspinst.h`).
 - `include/arm_math.h`: the portable CMSIS-DSP subset that MDT uses.
 
-## Circle DMA sound fix (patches/circle-dma-sound-3-buffers.patch)
-With the stock 2-buffer DMA ring, the first 2 frames (16 bytes) of every TX chunk were stale, i.e. from the previous use of that buffer. That gives a click every chunk, measured at about -14 dB THD+N in the loopback. The DMA engine prefetches the start of the next control block, and with two buffers that is the buffer the completion IRQ is about to refill. The patch pre-fills all buffers and uses a ring of 3. Result: -85 dB THD+N, no glitches. This affects every Circle I2S/PWM sound user and should be reported upstream (rsta2/circle).
+## Circle sound DMA findings (to report upstream, rsta2/circle)
+`patches/circle-dma-sound-3-buffers.patch` documents both issues and fixes them in Circle. It is not applied: our audio path no longer uses Circle's sound DMA.
+1. **Stale first burst**: with the 2-buffer ring, the completion IRQ refills the buffer the DMA engine has already prefetched as the next control block. So the first 2 frames (16 bytes) of every TX chunk come from the previous use of the buffer: a click every chunk, about -14 dB THD+N. Fix: a ring of 3, all pre-filled.
+2. **Lost IRQs desync the buffer index**: `m_nNextBuffer` counts IRQs. Handling a UDP packet sometimes blocks IRQs on core 0 for > 3 ms (max measured interval 6.4 ms), two completions merge, and the index is off by one until the next slip. Glitches then come and go every few tens of seconds. Fix: derive the buffer from `CONBLK_AD`.
 
 ## Test status
 | Test | Result |
@@ -47,8 +49,12 @@ With the stock 2-buffer DMA ring, the first 2 frames (16 bytes) of every TX chun
 | T2.1b crash log | pass: assert on the previous boot was reported with its stack |
 | T2.2 I2C scan | pass: 20 21 48 4a 4d 60 (same as Linux) |
 | T2.3 I2S sine L 1 kHz / R 1.5 kHz, loopback | pass 5/5: in L -6.2 dBFS, THD+N -85 dB; in R -6.1 dBFS, -84 dB; 0 glitches; L/R mapping correct |
-| T2.4 audio core load / stability | 0.4 % CPU (2 sines + 2 mixers), 37k blocks with 0 underruns, 0 overruns |
+| T2.4 audio core load / stability | polling DMA: 21/21 captures at -84.6 dB, 82,872 blocks (8 min, including a 60 s UDP flood) with 0 underruns, 0 overruns; render 21 us/block (2 sines) |
+| T3.2a Dexed over DIN MIDI (t30, `tools/dexedtest.py`) | pass: notes 57/69/81 exact (±0.05 Hz) digital + loopback, 3/3 note on/off received, release to silence, 16 voices = 16 % CPU, render 495 us, 0 xruns (before the polling DMA, rerun pending) |
 
 ## Open issues
+- **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune now, but DIN MIDI (UART FIFO ≈ 5 ms at 31250 baud) and USB may suffer. Measure with a latency tracer before M3.
+- The ARM runs at 600 MHz (Circle does not raise the clock). Use `CCPUThrottle::SetSpeed (CPUSpeedMaximum)` once thermals are checked.
+- Synth_Dexed's init voice has transpose 48 and detune 0 (+2 octaves, flat). The t30 `init` command makes it neutral for the pitch tests.
 - Before the crash log existed, one t23 boot hung right after the I2S `Start()` while cores 2 and 3 were halting. The issue has not recurred since core 2 runs the hang monitor. Watch for it, it may be a Circle multicore halt issue.
 - Loopback latency is 4 blocks + about 50 samples (≈ 12.8 ms) with the current ring depths. To be tuned later.

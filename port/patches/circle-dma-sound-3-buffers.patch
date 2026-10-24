@@ -1,8 +1,41 @@
 diff --git a/include/circle/sound/dmasoundbuffers.h b/include/circle/sound/dmasoundbuffers.h
-index 83f4daf4..f2453cc8 100644
+index 83f4daf4..e289b9d1 100644
 --- a/include/circle/sound/dmasoundbuffers.h
 +++ b/include/circle/sound/dmasoundbuffers.h
-@@ -100,10 +100,16 @@ private:
+@@ -77,6 +77,23 @@ public:
+ 	/// \brief Fill DMA buffers with zeros
+ 	void ZeroBuffers (void);
+ 
++	/// \return number of buffer index corrections (diagnostics)
++	static unsigned GetResyncCount (void);
++
++	struct TDiag		// diagnostics per direction (out, in)
++	{
++		unsigned nIRQs;
++		unsigned nMaxInterval;		// us between IRQs
++		unsigned nMinInterval;
++		unsigned nResyncs;
++		unsigned nUnknownCB;		// CONBLK_AD matched no control block
++		unsigned nLastCounter;		// at the last resync
++		unsigned nLastHardware;
++		unsigned nLastInterval;
++		unsigned nLastUptime;		// ms
++	};
++	static const TDiag *GetDiag (boolean bOut);
++
+ private:
+ 	boolean GetNextChunk (boolean bFirstCall);
+ 	boolean PutChunk (void);
+@@ -86,6 +103,8 @@ private:
+ 
+ 	boolean SetupDMAControlBlock (unsigned nID);
+ 
++	void Resync (void);
++
+ private:
+ 	boolean m_bDirectionOut;
+ 	u32 m_nIOAddress;
+@@ -100,10 +119,20 @@ private:
  	volatile TState m_State;
  
  	unsigned m_nDMAChannel;
@@ -13,31 +46,46 @@ index 83f4daf4..f2453cc8 100644
 +	// refilled in the completion IRQ is the prefetched one, so its first
 +	// burst would be stale. A ring of three avoids that.
 +	static const unsigned Buffers = 3;
- 
--	unsigned m_nNextBuffer;		// 0 or 1
++
++	static volatile unsigned s_nResyncs;
++	static TDiag s_Diag[2];
++	u64 m_nLastIRQ;
++
 +	u32 *m_pDMABuffer[Buffers];
 +	TDMAControlBlock *m_pControlBlock[Buffers];
-+
+ 
+-	unsigned m_nNextBuffer;		// 0 or 1
 +	unsigned m_nNextBuffer;		// 0 .. Buffers-1
  
  	CSpinLock m_SpinLock;
  };
 diff --git a/lib/sound/dmasoundbuffers.cpp b/lib/sound/dmasoundbuffers.cpp
-index a91d851f..98570ebe 100644
+index a91d851f..b8f2d5c3 100644
 --- a/lib/sound/dmasoundbuffers.cpp
 +++ b/lib/sound/dmasoundbuffers.cpp
-@@ -42,8 +42,8 @@ CDMASoundBuffers::CDMASoundBuffers (boolean	      bDirectionOut,
+@@ -28,6 +28,9 @@
+ #include <circle/new.h>
+ #include <assert.h>
+ 
++volatile unsigned CDMASoundBuffers::s_nResyncs = 0;
++CDMASoundBuffers::TDiag CDMASoundBuffers::s_Diag[2] = {{0, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0}, {0, 0, 0xFFFFFFFF, 0, 0, 0, 0, 0}};
++
+ CDMASoundBuffers::CDMASoundBuffers (boolean	      bDirectionOut,
+ 				    u32		      nIOAddress,
+ 				    TDREQ	      DREQ,
+@@ -42,8 +45,9 @@ CDMASoundBuffers::CDMASoundBuffers (boolean	      bDirectionOut,
  	m_bIRQConnected {FALSE},
  	m_State {StateCreated},
  	m_nDMAChannel {DMA_CHANNEL_MAX+1},
 -	m_pDMABuffer {nullptr, nullptr},
 -	m_pControlBlock {nullptr, nullptr}
++	m_nLastIRQ {0},
 +	m_pDMABuffer {},
 +	m_pControlBlock {}
  {
  }
  
-@@ -78,10 +78,11 @@ CDMASoundBuffers::~CDMASoundBuffers (void)
+@@ -78,10 +82,11 @@ CDMASoundBuffers::~CDMASoundBuffers (void)
  		m_nDMAChannel = DMA_CHANNEL_MAX+1;
  	}
  
@@ -53,7 +101,7 @@ index a91d851f..98570ebe 100644
  }
  
  boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
-@@ -97,24 +98,25 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
+@@ -97,24 +102,25 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
  			return FALSE;
  		}
  
@@ -92,7 +140,7 @@ index a91d851f..98570ebe 100644
  
  		// enable and reset DMA channel
  		PeripheralEntry ();
-@@ -150,10 +152,17 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
+@@ -150,10 +156,17 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
  	// fill buffer 0
  	m_nNextBuffer = 0;
  
@@ -113,20 +161,20 @@ index a91d851f..98570ebe 100644
  	}
  
  	m_State = StateRunning;
-@@ -222,18 +231,14 @@ void CDMASoundBuffers::ZeroBuffers(void)
+@@ -222,18 +235,14 @@ void CDMASoundBuffers::ZeroBuffers(void)
  
  	m_SpinLock.Acquire();
  
 -	if (m_pDMABuffer[0] != nullptr)
-+	for (unsigned i = 0; i < Buffers; i++)
- 	{
+-	{
 -		memset(m_pDMABuffer[0], 0, m_nChunkSize * sizeof(u32));
 -		CleanAndInvalidateDataCacheRange((uintptr) m_pDMABuffer[0],
 -						 m_nChunkSize * sizeof(u32));
 -	}
 -
 -	if (m_pDMABuffer[1] != nullptr)
--	{
++	for (unsigned i = 0; i < Buffers; i++)
+ 	{
 -		memset(m_pDMABuffer[1], 0, m_nChunkSize * sizeof(u32));
 -		CleanAndInvalidateDataCacheRange((uintptr) m_pDMABuffer[1],
 -						 m_nChunkSize * sizeof(u32));
@@ -139,7 +187,7 @@ index a91d851f..98570ebe 100644
  	}
  
  	m_SpinLock.Release();
-@@ -241,7 +246,7 @@ void CDMASoundBuffers::ZeroBuffers(void)
+@@ -241,7 +250,7 @@ void CDMASoundBuffers::ZeroBuffers(void)
  
  boolean CDMASoundBuffers::GetNextChunk (boolean bFirstCall)
  {
@@ -148,7 +196,7 @@ index a91d851f..98570ebe 100644
  	assert (m_pDMABuffer[m_nNextBuffer] != 0);
  
  	unsigned nChunkSize;
-@@ -270,14 +275,14 @@ boolean CDMASoundBuffers::GetNextChunk (boolean bFirstCall)
+@@ -270,14 +279,14 @@ boolean CDMASoundBuffers::GetNextChunk (boolean bFirstCall)
  	CleanAndInvalidateDataCacheRange ((uintptr) m_pDMABuffer[m_nNextBuffer], nTransferLength);
  	CleanAndInvalidateDataCacheRange ((uintptr) m_pControlBlock[m_nNextBuffer], sizeof (TDMAControlBlock));
  
@@ -165,7 +213,7 @@ index a91d851f..98570ebe 100644
  	assert (m_pDMABuffer[m_nNextBuffer] != 0);
  
  	// TODO: must not write DMA buffer from handler (read-only)
-@@ -287,7 +292,7 @@ boolean CDMASoundBuffers::PutChunk (void)
+@@ -287,11 +296,68 @@ boolean CDMASoundBuffers::PutChunk (void)
  	assert (m_pHandler != 0);
  	(*m_pHandler) (TRUE, m_pDMABuffer[m_nNextBuffer], m_nChunkSize, m_pParam);
  
@@ -174,7 +222,80 @@ index a91d851f..98570ebe 100644
  
  	return TRUE;
  }
-@@ -372,7 +377,7 @@ void CDMASoundBuffers::InterruptStub (void *pParam)
+ 
++// The buffer to be refilled (TX) or read (RX) is the one before the control
++// block, which the DMA engine is processing now. Counting interrupts is not
++// reliable: if one is missed or doubled, the counter is off by one for good
++// and TX refills the buffer, whose start the engine has already prefetched.
++void CDMASoundBuffers::Resync (void)
++{
++	PeripheralEntry ();
++	u32 nCurrentCB = read32 (ARM_DMACHAN_CONBLK_AD (m_nDMAChannel));
++	PeripheralExit ();
++
++	// diagnostics: IRQ interval
++	u64 nNow = CTimer::GetClockTicks64 ();
++	TDiag &rDiag = s_Diag[m_bDirectionOut ? 0 : 1];
++	unsigned nInterval = 0;
++	if (m_nLastIRQ != 0)
++	{
++		nInterval = (unsigned) (nNow - m_nLastIRQ);
++		if (nInterval > rDiag.nMaxInterval)	rDiag.nMaxInterval = nInterval;
++		if (nInterval < rDiag.nMinInterval)	rDiag.nMinInterval = nInterval;
++	}
++	m_nLastIRQ = nNow;
++	rDiag.nIRQs++;
++
++	for (unsigned i = 0; i < Buffers; i++)
++	{
++		if (BUS_ADDRESS ((uintptr) m_pControlBlock[i]) == nCurrentCB)
++		{
++			unsigned nCompleted = (i + Buffers - 1) % Buffers;
++			if (nCompleted != m_nNextBuffer)
++			{
++				rDiag.nResyncs++;
++				rDiag.nLastCounter = m_nNextBuffer;
++				rDiag.nLastHardware = i;
++				rDiag.nLastInterval = nInterval;
++				rDiag.nLastUptime = (unsigned) (nNow / 1000);
++
++				m_nNextBuffer = nCompleted;
++				s_nResyncs++;
++			}
++
++			return;
++		}
++	}
++
++	rDiag.nUnknownCB++;
++}
++
++unsigned CDMASoundBuffers::GetResyncCount (void)
++{
++	return s_nResyncs;
++}
++
++const CDMASoundBuffers::TDiag *CDMASoundBuffers::GetDiag (boolean bOut)
++{
++	return &s_Diag[bOut ? 0 : 1];
++}
++
+ void CDMASoundBuffers::InterruptHandler (void)
+ {
+ 	assert (m_nDMAChannel <= DMA_CHANNEL_MAX);
+@@ -323,6 +389,11 @@ void CDMASoundBuffers::InterruptHandler (void)
+ 
+ 	m_SpinLock.Acquire ();
+ 
++	if (m_State == StateRunning)
++	{
++		Resync ();
++	}
++
+ 	switch (m_State)
+ 	{
+ 	case StateRunning:
+@@ -372,7 +443,7 @@ void CDMASoundBuffers::InterruptStub (void *pParam)
  
  boolean CDMASoundBuffers::SetupDMAControlBlock (unsigned nID)
  {

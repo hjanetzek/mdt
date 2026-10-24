@@ -16,6 +16,7 @@ CAudioTestDevice::CAudioTestDevice (CInterruptSystem *pInterrupt, CNetSubSystem 
 :	CTeensyAudioDevice (pInterrupt),
 	m_pNet (pNet),
 	m_pSocket (0),
+	m_pData (new s32[4 * MaxFrames]),	// on the heap, CKernel lives on the stack
 	m_nFrames (0),
 	m_nCaptured (0),
 	m_bArmed (FALSE),
@@ -35,9 +36,10 @@ boolean CAudioTestDevice::HandleCommand (const char *pCommand, CString *pReply)
 
 	if (strcmp (Cmd, "stats") == 0)
 	{
-		pReply->Format ("blocks=%u underruns=%u overruns=%u noinput=%u cpu=%.2f cpumax=%.2f mem=%u memmax=%u",
-				GetBlocks (), GetUnderruns (), GetOverruns (), GetInputMissing (),
+		pReply->Format ("blocks=%u underruns=%u overruns=%u cpu=%.2f cpumax=%.2f rendermax=%u mem=%u memmax=%u",
+				GetBlocks (), GetUnderruns (), GetOverruns (),
 				AudioProcessorUsage (), AudioProcessorUsageMax (),
+				(unsigned) (GetMaxRenderTicks () * 1000000ULL / audio_cycle_counter_hz ()),
 				(unsigned) AudioMemoryUsage (), (unsigned) AudioMemoryUsageMax ());
 	}
 	else if (strcmp (Cmd, "reset") == 0)
@@ -98,10 +100,10 @@ void CAudioTestDevice::BlockRendered (const s32 *pOutput, const s32 *pInput)
 	unsigned n = m_nCaptured;
 	for (unsigned i = 0; i < TEENSY_AUDIO_FRAMES && n < m_nFrames; i++, n++)
 	{
-		m_Data[4*n]   = pOutput[2*i];
-		m_Data[4*n+1] = pOutput[2*i+1];
-		m_Data[4*n+2] = pInput[2*i];
-		m_Data[4*n+3] = pInput[2*i+1];
+		m_pData[4*n]   = pOutput[2*i];
+		m_pData[4*n+1] = pOutput[2*i+1];
+		m_pData[4*n+2] = pInput[2*i];
+		m_pData[4*n+3] = pInput[2*i+1];
 	}
 	m_nCaptured = n;
 
@@ -136,7 +138,7 @@ void CAudioTestDevice::SendCapture (void)
 
 		u32 Header[2] = {nFrame, nFrames};
 		memcpy (Packet, Header, sizeof Header);
-		memcpy (Packet + 8, m_Data + 4*nFrame, nCount * 16);
+		memcpy (Packet + 8, m_pData + 4*nFrame, nCount * 16);
 
 		m_pSocket->SendTo (Packet, 8 + nCount * 16, 0, Host, DataPort);
 
