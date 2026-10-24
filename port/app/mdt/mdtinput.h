@@ -30,6 +30,15 @@ public:
 	// next pending shortcut (1..4 for S1..S4), 0 if none; on core 0
 	static int TakeShortcut (void);
 
+	// test automation (control port, core 0): simulated input on the MCP
+	// inputs, played back by the sampling loop
+	//   "enc l|r <steps>"      detents, negative = the other direction
+	//   "push l|r [long]"      encoder push (long: 1.5 s)
+	//   "s <1..4>"             S1..S4
+	// returns FALSE on a syntax error or a full queue
+	//   "goto <id>"            jump to an LCDML menu id (UI.cpp menu table)
+	boolean Inject (const char *pCommand);
+
 private:
 	void Update (void);
 	int FindPin (uint8_t ucPin) const;
@@ -54,6 +63,27 @@ private:
 	};
 	static const unsigned NumPins = 6;
 	TPin m_Pins[NumPins];
+
+	boolean AddFrame (u16 usLowMask, unsigned nPolls);
+
+	// injected input: inputs held low for a number of polls
+	struct TFrame { u16 usLowMask; u16 usPolls; };
+	static const unsigned FrameQueueSize = 1024;	// power of 2
+	TFrame m_Frames[FrameQueueSize];
+	volatile unsigned m_nFrameHead;
+	volatile unsigned m_nFrameTail;
+	unsigned m_nFramePollsLeft;
+
+	// injected encoder turns: quadrature transitions from the current state
+	struct TEncoderInject
+	{
+		volatile int nPending;		// transitions, sign = direction
+		boolean bActive;		// override of A/B in effect
+		unsigned nAB;			// overriding A/B state (bit 1 = A)
+		unsigned nWait;			// polls until the next transition
+	};
+	TEncoderInject m_EncInject[2];		// MDT left, right
+	void UpdateEncoderInject (unsigned nIndex, const CZynMCP23017::TEncoder &Enc, u16 *pState);
 
 	unsigned m_nLowCount[4];	// S1..S4 debouncing (polls)
 	unsigned m_nHighCount[4];

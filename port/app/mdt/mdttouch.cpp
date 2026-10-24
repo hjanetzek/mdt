@@ -4,6 +4,7 @@
 #include "mdttouch.h"
 #include <circle/string.h>
 #include <circle/util.h>
+#include <circle/timer.h>
 #include <stdlib.h>
 
 static const unsigned MinPressure = 200;	// Z1 + 4095 - Z2, below: noise
@@ -24,7 +25,9 @@ CMDTTouch::CMDTTouch (CZynTouch *pTouch, CMDTDisplay *pDisplay)
 	m_nY0 (3900), m_nY1 (200),
 	m_nRawX (0), m_nRawY (0), m_nRawZ (0),
 	m_nPanelX (-1), m_nPanelY (-1),
-	m_nState (0)
+	m_nState (0),
+	m_nInjectedState (0),
+	m_nInjectedUntil (0)
 {
 	s_pThis = this;
 }
@@ -58,8 +61,29 @@ void CMDTTouch::SetCalibration (const char *pString)
 	}
 }
 
+void CMDTTouch::Inject (unsigned x, unsigned y, unsigned nMs)
+{
+	m_nInjectedState = 0;
+	m_nInjectedUntil = CTimer::GetClockTicks64 () + nMs * 1000ULL;
+	__atomic_store_n (&m_nInjectedState, 1u << 31 | (x & 0x7FFF) << 16 | (y & 0xFFFF), __ATOMIC_RELEASE);
+}
+
 void CMDTTouch::Update (void)
 {
+	u32 nInjected = __atomic_load_n (&m_nInjectedState, __ATOMIC_ACQUIRE);
+	if (nInjected)
+	{
+		if (CTimer::GetClockTicks64 () < m_nInjectedUntil)
+		{
+			__atomic_store_n (&m_nState, nInjected, __ATOMIC_RELEASE);
+
+			return;
+		}
+
+		m_nInjectedState = 0;
+		m_nState = 0;
+	}
+
 	unsigned nX, nY, nZ;
 	if (   !m_pTouch->Read (&nX, &nY, &nZ)
 	    || nZ < MinPressure)

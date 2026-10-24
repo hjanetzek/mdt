@@ -35,6 +35,9 @@ public:
 	// sketch coordinates of the current touch, FALSE if not touched
 	boolean Read (int *pX, int *pY) const;
 
+	// test automation: a touch at sketch coordinates for nMs (core 0)
+	void Inject (unsigned x, unsigned y, unsigned nMs);
+
 private:
 	CZynTouch *m_pTouch;
 	CMDTDisplay *m_pDisplay;
@@ -48,6 +51,9 @@ private:
 
 	// current touch for the sketch: packed (touched, x, y)
 	volatile u32 m_nState;
+
+	volatile u32 m_nInjectedState;		// 0: none
+	volatile u64 m_nInjectedUntil;		// CTimer::GetClockTicks64 ()
 
 	static CMDTTouch *s_pThis;
 };

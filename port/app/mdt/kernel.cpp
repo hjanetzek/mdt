@@ -7,6 +7,7 @@
 #include <TeensyTimerTool.h>
 #include <Wire.h>
 #include <circle/util.h>
+#include <stdio.h>
 
 static const char FromKernel[] = "mdt";
 
@@ -198,6 +199,22 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 
 	if (pThis->m_AudioDevice.HandleCommand (pCommand, pReply))	// stats, capture, ...
 	{
+		return TRUE;
+	}
+
+	if (strncmp (pCommand, "inject ", 7) == 0)
+	{
+		unsigned x, y, nMs = 150;
+		if (sscanf (pCommand + 7, "touch %u %u %u", &x, &y, &nMs) >= 2)
+		{
+			pThis->m_Touch.Inject (x, y, nMs);
+			*pReply = "ok";
+		}
+		else
+		{
+			*pReply = pThis->m_Input.Inject (pCommand + 7) ? "ok" : "error";
+		}
+
 		return TRUE;
 	}
 
