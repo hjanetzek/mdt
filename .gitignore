@@ -20,3 +20,4 @@ arduino_midi_library/
 port/app/mdt/build.log
 port/app/mdt/sketch.cpp
 port/app/mdt/sketch.cpp.pp
+port/compile_commands.json
