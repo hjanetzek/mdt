@@ -43,6 +43,15 @@ static inline q15_t arm_math_sat_q15_ (int32_t x)
 	return x > 0x7FFF ? 0x7FFF : (x < -0x8000 ? -0x8000 : (q15_t) x);
 }
 
+// CMSIS core intrinsic: saturate to a signed number of bits (1..32)
+#define __SSAT(x, bits) arm_math_ssat_ ((int32_t) (x), (bits))
+static inline int32_t arm_math_ssat_ (int32_t x, unsigned bits)
+{
+	int32_t max = (int32_t) ((1u << (bits - 1)) - 1);
+	int32_t min = -max - 1;
+	return x > max ? max : (x < min ? min : x);
+}
+
 // conversions
 
 static inline void arm_q15_to_float (const q15_t *pSrc, float32_t *pDst, uint32_t blockSize)
@@ -155,6 +164,19 @@ static inline float32_t arm_sin_f32 (float32_t x)
 	return sinf (x);
 }
 
+// q15/q31: the input range [0, 1) maps to [0, 2 pi)
+static inline q15_t arm_sin_q15 (q15_t x)
+{
+	float y = sinf ((float) x * (float) (2.0 * M_PI / 32768.0));
+	return arm_math_sat_q15_ ((int32_t) lrintf (y * 32768.0f));
+}
+
+static inline q31_t arm_sin_q31 (q31_t x)
+{
+	double y = sin ((double) x * (2.0 * M_PI / 2147483648.0)) * 2147483648.0;
+	return y >= 2147483647.0 ? 0x7FFFFFFF : (q31_t) lrint (y);
+}
+
 static inline float32_t arm_cos_f32 (float32_t x)
 {
 	return cosf (x);
@@ -182,14 +204,14 @@ typedef struct
 {
 	uint32_t numStages;
 	float32_t *pState;
-	const float32_t *pCoeffs;
+	float32_t *pCoeffs;		// not const in Teensy's CMSIS 4 (updated in place)
 } arm_biquad_casd_df1_inst_f32;
 
 static inline void arm_biquad_cascade_df1_init_f32 (arm_biquad_casd_df1_inst_f32 *S, uint8_t numStages,
 						    const float32_t *pCoeffs, float32_t *pState)
 {
 	S->numStages = numStages;
-	S->pCoeffs = pCoeffs;
+	S->pCoeffs = (float32_t *) pCoeffs;
 	memset (pState, 0, 4u * numStages * sizeof (float32_t));
 	S->pState = pState;
 }

@@ -17,12 +17,12 @@ OBJS	= main.o kernel.o midiparser.o \
 
 include $(CIRCLEHOME)/Rules.mk
 
-INCLUDE := -I $(TEENSYAUDIO)/include -I $(PORT)/../teensy-audio \
+INCLUDE := -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore -I $(TEENSYAUDIO)/include -I $(PORT)/../teensy-audio \
 	   -I $(MDT)/third-party/Synth_Dexed/src -I $(MDT)/third-party/Synth_Dexed/examples/Banks \
 	   $(CIRCLE_STDLIB_INCLUDES) -I $(DEVKIT) -I $(HAL) $(INCLUDE)
-LIBS := $(SYNTHDEXED)/libsynthdexed.a $(TEENSYAUDIO)/libteensyaudio.a \
+LIBS := $(SYNTHDEXED)/libsynthdexed.a $(TEENSYAUDIO)/libteensyaudio.a $(PORT)/addon/arduino/libarduino.a \
 	$(CIRCLEHOME)/lib/sound/libsound.a $(CIRCLE_STDLIB_LIBS)
-CPPFLAGS += -std=c++17
+CPPFLAGS += -std=gnu++17
 DEFINE += -DTEENSY_AUDIO_GENERIC_DSP -DTEENSY_AUDIO_CIRCLE
 
 -include $(DEPS)

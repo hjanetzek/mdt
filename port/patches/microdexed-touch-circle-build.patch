@@ -1,0 +1,444 @@
+From f2e97dceb2b47e77705f4a97bd654586f0d3a0ce Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Sat, 24 Oct 2026 23:49:45 +0200
+Subject: [PATCH] Circle port: MicroDexed-touch builds and runs headless
+
+- generic DSP paths (TEENSY_AUDIO_GENERIC_DSP) in template_mixer, effect_gate,
+  plate reverb; Braids' ARM-only dspinst.h forwards to teensy-audio's
+- ILI9341_t3n: Circle branch sends commands to a controller emulation
+- no FlexSPI2 PSRAM clock setup and no PSRAM memory test (MDT_CIRCLE)
+- PRIMASK save/restore in ambient garden via the platform lock
+- 64 bit: pointer casts in granular, system_tests, extmem8
+- Braids update(): read past buffer end (UB, GCC 15 removed the loop)
+- heap zeroing loop skipped on Circle (malloc returns zeroed memory)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ MicroDexed-touch/ILI9341_t3n.cpp              |  7 +++++
+ MicroDexed-touch/ILI9341_t3n.h                | 24 ++++++++++++++++-
+ MicroDexed-touch/MicroDexed-touch.ino         | 10 +++++--
+ MicroDexed-touch/ambient_garden_impl.h        | 27 ++++++++++++-------
+ MicroDexed-touch/effect_gate.cpp              |  4 +--
+ MicroDexed-touch/effect_platervbstereo.cpp    |  2 +-
+ MicroDexed-touch/granular.cpp                 |  2 +-
+ MicroDexed-touch/system_tests.cpp             | 13 ++++++---
+ MicroDexed-touch/template_mixer.hpp           |  4 +--
+ third-party/Synth_Braids/synth_braids.cpp     |  2 +-
+ third-party/Synth_Braids/utility/dspinst.h    |  6 +++++
+ third-party/effect_delay_ext8/src/extmem8.cpp |  4 +--
+ third-party/effect_delay_ext8/src/extmem8.h   |  2 +-
+ 13 files changed, 81 insertions(+), 26 deletions(-)
+
+diff --git a/MicroDexed-touch/ILI9341_t3n.cpp b/MicroDexed-touch/ILI9341_t3n.cpp
+index ad80b700..1963dcd0 100644
+--- a/MicroDexed-touch/ILI9341_t3n.cpp
++++ b/MicroDexed-touch/ILI9341_t3n.cpp
+@@ -662,6 +662,7 @@ FLASHMEM void ILI9341_t3n::begin(uint32_t spi_clock)
+   _SPI_CLOCK_READ = spi_clock_read; // #define ILI9341_SPICLOCK_READ 2000000
+ #endif
+ 
++#ifndef MDT_CIRCLE
+   _pspi = &SPI1;
+   _spi_num = 1; // Which buss is this spi on?
+   _pimxrt_spi = &IMXRT_LPSPI3_S; // Could hack our way to grab this from SPI
+@@ -712,6 +713,10 @@ FLASHMEM void ILI9341_t3n::begin(uint32_t spi_clock)
+     _tcr_dc_not_assert = LPSPI_TCR_PCS(1);
+   }
+   maybeUpdateTCR(_tcr_dc_not_assert | LPSPI_TCR_FRAMESZ(7));
++#else
++  _pspi = &SPI1;
++  _spi_num = 1;
++#endif // MDT_CIRCLE
+ 
+   // toggle RST low to reset
+   if (_rst < 255)
+@@ -1599,6 +1604,7 @@ int16_t ILI9341_t3n::drawString(const char string[], int16_t len, int poX, int p
+ 
+ //////////////////////////////////////////////////////
+ 
++#ifndef MDT_CIRCLE
+ void ILI9341_t3n::waitFifoNotFull(void)
+ {
+   uint32_t tmp __attribute__((unused));
+@@ -1665,6 +1671,7 @@ void ILI9341_t3n::waitTransmitComplete(uint32_t mcr)
+   // BUGBUG:: figure out if needed...
+   waitTransmitComplete();
+ }
++#endif // MDT_CIRCLE
+ 
+ // send sysex bundled.
+ FLASHMEM void ILI9341_t3n::flushSysEx() {
+diff --git a/MicroDexed-touch/ILI9341_t3n.h b/MicroDexed-touch/ILI9341_t3n.h
+index e2feb89a..26684d5f 100644
+--- a/MicroDexed-touch/ILI9341_t3n.h
++++ b/MicroDexed-touch/ILI9341_t3n.h
+@@ -40,6 +40,9 @@
+ #ifdef __cplusplus
+ #include "Arduino.h"
+ #include <DMAChannel.h>
++#ifdef MDT_CIRCLE
++#include "ili9341emu.h"
++#endif
+ #include <SPI.h>
+ #include <stdint.h>
+ 
+@@ -298,7 +301,9 @@ public:
+ 
+ protected:
+   SPIClass* _pspi = nullptr;
++#ifndef MDT_CIRCLE
+   SPIClass::SPI_Hardware_t* _spi_hardware;
++#endif
+ 
+   uint8_t _spi_num;         // Which buss is this spi on?
+   uint32_t _SPI_CLOCK;      // #define ILI9341_SPICLOCK 30000000
+@@ -306,7 +311,9 @@ protected:
+   uint32_t _SPI_CLOCK_READ; // #define ILI9341_SPICLOCK_READ 2000000
+ #endif
+ 
++#ifndef MDT_CIRCLE
+   IMXRT_LPSPI_t* _pimxrt_spi;
++#endif
+ 
+   int16_t _width, _height; // Display w/h as modified by current rotation
+   int16_t cursor_x, cursor_y;
+@@ -355,7 +362,11 @@ protected:
+   //////////////////////////////
+ 
+   // add support to allow only one hardware CS (used for dc)
+-#if defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
++#if defined(MDT_CIRCLE)
++  // Circle port: no CS pin, the controller is emulated (ili9341emu.h)
++  uint32_t _cspinmask;
++  volatile uint32_t* _csport;
++#elif defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
+   uint32_t _cspinmask;
+   volatile uint32_t* _csport;
+   uint32_t _spi_tcr_current;
+@@ -393,6 +404,16 @@ protected:
+   }
+ #endif
+ 
++#if defined(MDT_CIRCLE)
++  void beginSPITransaction(uint32_t clock) __attribute__((always_inline)) {}
++  void endSPITransaction() __attribute__((always_inline)) {}
++  void writecommand_cont(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Command(c); }
++  void writedata8_cont(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data8(c); }
++  void writedata16_cont(uint16_t d) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data16(d); }
++  void writecommand_last(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Command(c); }
++  void writedata8_last(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data8(c); }
++  void writedata16_last(uint16_t d) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data16(d); }
++#else
+   void beginSPITransaction(uint32_t clock) __attribute__((always_inline))
+   {
+     _pspi->beginTransaction(SPISettings(clock, MSBFIRST, SPI_MODE0));
+@@ -421,6 +442,7 @@ protected:
+     }
+     _pspi->endTransaction();
+   }
++#endif // MDT_CIRCLE
+ 
+ #if defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
+ #define TCR_MASK \
+diff --git a/MicroDexed-touch/MicroDexed-touch.ino b/MicroDexed-touch/MicroDexed-touch.ino
+index 95fd9f91..47eafcf7 100644
+--- a/MicroDexed-touch/MicroDexed-touch.ino
++++ b/MicroDexed-touch/MicroDexed-touch.ino
+@@ -1278,6 +1278,9 @@ bool handshakeComplete = false;   // true when both versions received and compat
+ uint8_t psramspeed = 0;
+ 
+ FLASHMEM void update_psram_speed(int speed_mhz) {
++#ifdef MDT_CIRCLE
++  psramspeed = speed_mhz; // no FlexSPI2 PSRAM, it is ordinary RAM
++#else
+   // What clocks exist:
+   static const int flexspio2_clock_speeds[] = { 396, 720, 665, 528 };
+ 
+@@ -1306,6 +1309,7 @@ FLASHMEM void update_psram_speed(int speed_mhz) {
+ 
+   // Turn FlexSPI2 clock back on
+   CCM_CCGR7 |= CCM_CCGR7_FLEXSPI2(CCM_CCGR_ON);
++#endif
+ }
+ 
+ 
+@@ -1321,7 +1325,9 @@ FLASHMEM void setup()
+ 
+ #ifdef PSRAM
+ 
+-#ifndef LARGEPSRAM
++#if defined(MDT_CIRCLE)
++  update_psram_speed(132);
++#elif !defined(LARGEPSRAM)
+   //Reset QSPI clock from 88Mhz to 132 Mhz.
+   CCM_CCGR7 |= CCM_CCGR7_FLEXSPI2(CCM_CCGR_OFF);
+   CCM_CBCMR = (CCM_CBCMR & ~(CCM_CBCMR_FLEXSPI2_PODF_MASK | CCM_CBCMR_FLEXSPI2_CLK_SEL_MASK))
+@@ -1445,7 +1451,7 @@ FLASHMEM void setup()
+   LOG.flush();
+ #endif
+ 
+-#ifdef PSRAM
++#if defined(PSRAM) && !defined(MDT_CIRCLE) // Circle: malloc() always returns zeroed memory
+   // zero all malloccable RAM so crashes are deterministic
+   std::vector<uint8_t*> blocks;
+   int size = 10000;
+diff --git a/MicroDexed-touch/ambient_garden_impl.h b/MicroDexed-touch/ambient_garden_impl.h
+index 13c0d435..f5d40041 100644
+--- a/MicroDexed-touch/ambient_garden_impl.h
++++ b/MicroDexed-touch/ambient_garden_impl.h
+@@ -350,14 +350,25 @@ static elapsedMillis ag_sw_req_age;
+ // so a concurrent purge cannot corrupt a partially-read slot.
+ // ============================================================================
+ #define AG_MIDI_Q 256
++
++// save the interrupt state and disable / restore it (PRIMASK on the Teensy;
++// on Circle __disable_irq() is the cross-core audio lock, see Arduino.h)
++#ifdef MDT_CIRCLE
++#define AG_IRQ_SAVE_DISABLE(primask) do { (primask) = (audio_lock_flags() & AUDIO_LOCK_IRQOFF) ? 1u : 0u; __disable_irq(); } while (0)
++#define AG_IRQ_RESTORE(primask) do { if (!((primask) & 1u)) __enable_irq(); } while (0)
++#else
++#define AG_IRQ_SAVE_DISABLE(primask) do { \
++    __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory"); \
++    __asm__ volatile("cpsid i" ::: "memory"); } while (0)
++#define AG_IRQ_RESTORE(primask) do { if (!((primask) & 1u)) __asm__ volatile("cpsie i" ::: "memory"); } while (0)
++#endif
+ static volatile uint32_t ag_mq_w = 0, ag_mq_r = 0;
+ static uint8_t ag_mq_data[AG_MIDI_Q][3];    /* 768 bytes */
+ 
+ extern "C" void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
+ {
+     uint32_t primask;
+-    __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
+-    __asm__ volatile("cpsid i" ::: "memory");
++    AG_IRQ_SAVE_DISABLE(primask);
+ 
+     const uint32_t w = ag_mq_w;
+     const uint32_t r = ag_mq_r;
+@@ -395,8 +406,7 @@ extern "C" void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
+     // periodic ambient_garden_tick() drain this is effectively
+     // unreachable in normal play.
+ 
+-    if (!(primask & 1u))
+-        __asm__ volatile("cpsie i" ::: "memory");
++    AG_IRQ_RESTORE(primask);
+ }
+ 
+ FLASHMEM static void ag_drain_midi_out(void)
+@@ -410,13 +420,11 @@ FLASHMEM static void ag_drain_midi_out(void)
+         // en_midi_out() cannot corrupt a slot we are about to process.
+         {
+             uint32_t primask;
+-            __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
+-            __asm__ volatile("cpsid i" ::: "memory");
++            AG_IRQ_SAVE_DISABLE(primask);
+ 
+             const uint32_t r = ag_mq_r;
+             if (r == ag_mq_w) {
+-                if (!(primask & 1u))
+-                    __asm__ volatile("cpsie i" ::: "memory");
++                AG_IRQ_RESTORE(primask);
+                 break;
+             }
+             const uint32_t idx = r % AG_MIDI_Q;
+@@ -426,8 +434,7 @@ FLASHMEM static void ag_drain_midi_out(void)
+             __asm__ volatile("" ::: "memory");
+             ag_mq_r = r + 1;
+ 
+-            if (!(primask & 1u))
+-                __asm__ volatile("cpsie i" ::: "memory");
++            AG_IRQ_RESTORE(primask);
+         }
+ 
+         const uint32_t status = st & 0xF0u;
+diff --git a/MicroDexed-touch/effect_gate.cpp b/MicroDexed-touch/effect_gate.cpp
+index e4d6fec4..d06bf135 100644
+--- a/MicroDexed-touch/effect_gate.cpp
++++ b/MicroDexed-touch/effect_gate.cpp
+@@ -21,7 +21,7 @@
+ 
+ #include "utility/dspinst.h"
+ 
+-#if defined(KINETISK) || (__ARM_ARCH_7EM__)
++#if defined(KINETISK) || (__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
+ #define MULTI_UNITYGAIN 65536
+ 
+ static void applyGain(int16_t *data, int32_t mult) {
+@@ -123,7 +123,7 @@ void AudioEffectGate::update(void) {
+     }
+ 
+     if (currentGain != 1.0f) {
+-#if defined(KINETISK) || (__ARM_ARCH_7EM__)
++#if defined(KINETISK) || (__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
+       applyGain(blocka->data, currentGain * 65536.0f);
+ #elif defined(KINETISL)
+       applyGain(blocka->data, currentGain * 256.0f);
+diff --git a/MicroDexed-touch/effect_platervbstereo.cpp b/MicroDexed-touch/effect_platervbstereo.cpp
+index 03f2b4f3..b2f11fa2 100644
+--- a/MicroDexed-touch/effect_platervbstereo.cpp
++++ b/MicroDexed-touch/effect_platervbstereo.cpp
+@@ -305,7 +305,7 @@ void AudioEffectPlateReverb::update()
+ {
+   const audio_block_t *blockL, *blockR;
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
+   audio_block_t *outblockL;
+   audio_block_t *outblockR;
+   int i;
+diff --git a/MicroDexed-touch/granular.cpp b/MicroDexed-touch/granular.cpp
+index 8f72d561..9eeafb49 100644
+--- a/MicroDexed-touch/granular.cpp
++++ b/MicroDexed-touch/granular.cpp
+@@ -23,7 +23,7 @@ FLASHMEM ChromaticGranularVoice::ChromaticGranularVoice() {
+     memset(&currentParams, 0, sizeof(currentParams));
+ 
+     // Initialize organic variation parameters (simplified, no LFO)
+-    uint32_t voiceSeed = (uint32_t)this + micros();
++    uint32_t voiceSeed = (uint32_t)(uintptr_t)this + micros();
+     randState = (uint16_t)voiceSeed;
+     voiceTimeOffset = randState % 10000;
+ 
+diff --git a/MicroDexed-touch/system_tests.cpp b/MicroDexed-touch/system_tests.cpp
+index 561939a7..ca78bb61 100644
+--- a/MicroDexed-touch/system_tests.cpp
++++ b/MicroDexed-touch/system_tests.cpp
+@@ -40,11 +40,18 @@ FLASHMEM void psram_test()
+   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+   if (size == 0)
+     return;
++#ifdef MDT_CIRCLE
++  // no PSRAM chip: "PSRAM" is ordinary RAM, 0x70000000 is not ours to test
++  display.print(" (RAM)");
++  fill_up_with_spaces_psram();
++  return;
++#else
+   const float clocks[4] = { 396.0f, 720.0f, 664.62f, 528.0f };
+   const float frequency = clocks[(CCM_CBCMR >> 8) & 3] / (float)(((CCM_CBCMR >> 29) & 7) + 1);
+   sprintf(text1, " (%03d MHz)", (int)frequency);
+   display.print(text1);
+   fill_up_with_spaces_psram();
++#endif
+   memory_begin = (uint32_t*)(0x70000000);
+   memory_end = (uint32_t*)(0x70000000 + size * 1048576);
+   msec = 0;
+@@ -188,7 +195,7 @@ FLASHMEM bool psram_fail_message(volatile uint32_t* location, uint32_t actual, u
+   psram_test_dline++;
+   setCursor_textGrid_small(2, psram_test_dline);
+   display.setTextColor(RED, COLOR_BACKGROUND);
+-  sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)location, actual, expected);
++  sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)(uintptr_t)location, actual, expected);
+   display.print(text1);
+   fill_up_with_spaces_psram();
+   psram_test_dline++;
+@@ -210,7 +217,7 @@ FLASHMEM bool psram_check_fixed_pattern(uint32_t pattern)
+   {
+     *p = pattern;
+   }
+-  arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
++  arm_dcache_flush_delete((void*)memory_begin, (uintptr_t)memory_end - (uintptr_t)memory_begin);
+   for (p = memory_begin; p < memory_end; p++)
+   {
+     uint32_t actual = *p;
+@@ -250,7 +257,7 @@ FLASHMEM bool psram_check_lfsr_pattern(uint32_t seed)
+       }
+     }
+   }
+-  arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
++  arm_dcache_flush_delete((void*)memory_begin, (uintptr_t)memory_end - (uintptr_t)memory_begin);
+   reg = seed;
+   for (p = memory_begin; p < memory_end; p++)
+   {
+diff --git a/MicroDexed-touch/template_mixer.hpp b/MicroDexed-touch/template_mixer.hpp
+index 18f14910..0cd37f99 100644
+--- a/MicroDexed-touch/template_mixer.hpp
++++ b/MicroDexed-touch/template_mixer.hpp
+@@ -34,7 +34,7 @@
+ 
+ #define AudioMixer4 AudioMixer<4>
+ 
+-#if defined(__ARM_ARCH_7EM__)
++#if defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
+ 
+ #define MULTI_UNITYGAIN 65536
+ #define MULTI_UNITYGAIN_F 65536.0f
+@@ -54,7 +54,7 @@
+ 
+ // because of the template use applyGain and applyGainThenAdd functions
+ // must be in this file and NOT in cpp file
+-#if defined(__ARM_ARCH_7EM__)
++#if defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
+ 
+ static void applyGain(int16_t *data, int32_t mult)
+ {
+diff --git a/third-party/Synth_Braids/synth_braids.cpp b/third-party/Synth_Braids/synth_braids.cpp
+index 2ddea474..99f57fdf 100755
+--- a/third-party/Synth_Braids/synth_braids.cpp
++++ b/third-party/Synth_Braids/synth_braids.cpp
+@@ -16,7 +16,7 @@ void AudioSynthBraids::update(void)
+ 			osc.Render(sync_buffer, buffer, AUDIO_BLOCK_SAMPLES);
+ 			for (i=0; i < AUDIO_BLOCK_SAMPLES; i++) {
+         val1 = buffer[buffer_index];
+-        if(buffer_index+1 > AUDIO_BLOCK_SAMPLES){
++        if(buffer_index+1 >= AUDIO_BLOCK_SAMPLES){ // was >: read buffer[128] (UB, GCC 15 drops the loop)
+           val2 = 0;
+         }else{
+           val2 = buffer[buffer_index+1];
+diff --git a/third-party/Synth_Braids/utility/dspinst.h b/third-party/Synth_Braids/utility/dspinst.h
+index 85615f12..f8d51d3c 100755
+--- a/third-party/Synth_Braids/utility/dspinst.h
++++ b/third-party/Synth_Braids/utility/dspinst.h
+@@ -24,6 +24,11 @@
+  * THE SOFTWARE.
+  */
+ 
++#if defined(TEENSY_AUDIO_GENERIC_DSP)
++// Circle port: this copy is ARMv7E-M only; use the Teensy Audio Library's,
++// which has C versions (found through the include path)
++#include <dspinst.h>
++#else
+ #ifndef dspinst_h_
+ #define dspinst_h_
+ 
+@@ -368,3 +373,4 @@ static inline int32_t FRACMUL_SHL(int32_t x, int32_t y, int z)
+ }
+ 
+ #endif
++#endif // TEENSY_AUDIO_GENERIC_DSP
+diff --git a/third-party/effect_delay_ext8/src/extmem8.cpp b/third-party/effect_delay_ext8/src/extmem8.cpp
+index 336cd586..cfa7e102 100755
+--- a/third-party/effect_delay_ext8/src/extmem8.cpp
++++ b/third-party/effect_delay_ext8/src/extmem8.cpp
+@@ -256,7 +256,7 @@ void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint32_t sampl
+ 		case AUDIO_MEMORY8_HEAP:
+ 			mem = malloc(samples * SIZEOF_SAMPLE);
+ 			if (nullptr != mem)
+-				memory_begin = (uint32_t) mem;
++				memory_begin = (uintptr_t) mem;
+ 			else
+ 				memory_begin = NOT_ENOUGH_MEMORY;
+ 			break;
+@@ -266,7 +266,7 @@ void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint32_t sampl
+ 		case AUDIO_MEMORY8_EXTMEM:
+ 			mem = extmem_malloc(samples * SIZEOF_SAMPLE);
+ 			if (nullptr != mem)
+-				memory_begin = (uint32_t) mem;
++				memory_begin = (uintptr_t) mem;
+ 			else
+ 				memory_begin = NOT_ENOUGH_MEMORY;
+ 			break;
+diff --git a/third-party/effect_delay_ext8/src/extmem8.h b/third-party/effect_delay_ext8/src/extmem8.h
+index 1a4100aa..4d91675a 100755
+--- a/third-party/effect_delay_ext8/src/extmem8.h
++++ b/third-party/effect_delay_ext8/src/extmem8.h
+@@ -77,7 +77,7 @@ private:
+ 	void linkOut(void); // unlink this AudioExtMem8 object from allocation chain
+ 	static uint32_t findSpace(AudioEffectDelayMemoryType8_t memory_type, uint32_t samples); // find a space for a delay buffer
+ 	static uint32_t findMaxSpace(AudioEffectDelayMemoryType8_t memory_type); // find max available space for a delay buffer
+-	uint32_t memory_begin;    // the first address in the memory we're using
++	uintptr_t memory_begin;   // the first address in the memory we're using (Circle port: may hold a 64 bit pointer)
+ 	
+ protected:
+ 	void read(uint32_t address, uint32_t count, int16_t *data);
+-- 
+2.56.0
+

@@ -1,0 +1,7 @@
+7f107ee Delete unused USB_EVERYTHING on Teensy 4 https://forum.pjrc.com/index.php?threads/questions-about-modifying-usb_desc-h-in-teensy4-for-dual-serial-support.72251/#post-368978
+Copied unmodified from https://github.com/PaulStoffregen/cores teensy4/ at the commit above; local changes are marked 'Circle port'.
+Added (Circle port): usb_midi.c (parser kept, transport replaced by packet rings), avr/pgmspace.h (placement attributes empty), usb_midi.h (transport prototypes), elapsedMillis.h, core_id.h (unmodified)
+EventResponder.{h,cpp}: PRIMASK/IPSR/PendSV/systick replaced (Circle port)
+EventResponder.{h,cpp}: PRIMASK/IPSR/PendSV/systick replaced (Circle port)
+usb_names.h: unmodified
+binary.h: unmodified

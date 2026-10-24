@@ -88,6 +88,16 @@ void audio_lock_clear (unsigned nFlag)
 	}
 }
 
+unsigned audio_lock_flags (void)
+{
+	if (__atomic_load_n (&s_nOwner, __ATOMIC_ACQUIRE) != CMultiCoreSupport::ThisCore ())
+	{
+		return 0;
+	}
+
+	return s_nFlags;
+}
+
 uint64_t audio_cycle_counter (void)
 {
 	u64 nCount;

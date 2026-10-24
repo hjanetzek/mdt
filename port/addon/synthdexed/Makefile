@@ -18,9 +18,9 @@ VPATH	= $(SYNTHDEXED)
 
 include $(CIRCLEHOME)/Rules.mk
 
-INCLUDE := -I ../teensyaudio/include -I $(SYNTHDEXED) $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) \
+INCLUDE := -I ../arduino/include -I ../arduino/teensycore -I ../teensyaudio/include -I $(SYNTHDEXED) $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) \
 	   -I $(TEENSYAUDIO)
-CPPFLAGS += -std=c++17
+CPPFLAGS += -std=gnu++17
 DEFINE += -DTEENSY_AUDIO_GENERIC_DSP -DTEENSY_AUDIO_CIRCLE
 
 EXTRACLEAN = libsynthdexed.a

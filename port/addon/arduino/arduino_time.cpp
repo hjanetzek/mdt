@@ -5,6 +5,7 @@
 // cores, the scheduler only exists on core 0.
 //
 #include "Arduino.h"
+#include "EventResponder.h"
 #include <circle/timer.h>
 #include <circle/multicore.h>
 #include <circle/sched/scheduler.h>
@@ -19,7 +20,16 @@ uint32_t micros (void)
 	return (uint32_t) (CTimer::GetClockTicks64 () / (CLOCKHZ / 1000000));
 }
 
-static bool InTask (void)
+uint8_t yield_active_check_flags = 0;
+
+static void (*s_pIdleHandler) (void) = nullptr;
+
+void arduino_set_idle_handler (void (*pHandler) (void))
+{
+	s_pIdleHandler = pHandler;
+}
+
+bool arduino_task_context (void)
 {
 	return    CMultiCoreSupport::ThisCore () == 0
 	       && CurrentExecutionLevel () == TASK_LEVEL
@@ -28,8 +38,13 @@ static bool InTask (void)
 
 void delay (uint32_t ms)
 {
-	if (InTask ())
+	if (arduino_task_context ())
 	{
+		if (s_pIdleHandler)
+		{
+			(*s_pIdleHandler) ();
+		}
+
 		CScheduler::Get ()->MsSleep (ms);
 	}
 	else
@@ -45,8 +60,20 @@ void delayMicroseconds (uint32_t us)
 
 void yield (void)
 {
-	if (InTask ())
+	if (!arduino_task_context ())
 	{
-		CScheduler::Get ()->Yield ();
+		return;
 	}
+
+	if (yield_active_check_flags & YIELD_CHECK_EVENT_RESPONDER)
+	{
+		EventResponder::runFromYield ();
+	}
+
+	if (s_pIdleHandler)
+	{
+		(*s_pIdleHandler) ();
+	}
+
+	CScheduler::Get ()->Yield ();
 }

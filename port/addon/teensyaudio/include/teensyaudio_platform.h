@@ -25,11 +25,13 @@ enum
 {
 	AUDIO_LOCK_UPDATE = 1 << 0,	// held by the audio core during update_all()
 	AUDIO_LOCK_IRQOFF = 1 << 1,	// __disable_irq()
-	AUDIO_LOCK_NOINT  = 1 << 2	// AudioNoInterrupts()
+	AUDIO_LOCK_NOINT  = 1 << 2,	// AudioNoInterrupts()
+	AUDIO_LOCK_ISR    = 1 << 3	// held around timer callbacks ("ISRs")
 };
 
 void audio_lock_set (unsigned flag);
 void audio_lock_clear (unsigned flag);
+unsigned audio_lock_flags (void);	// flags held by the calling core
 
 // free running high resolution counter, used for processor usage statistics
 uint64_t audio_cycle_counter (void);

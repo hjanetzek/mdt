@@ -41,6 +41,24 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 1. **Stale first burst**: with the 2-buffer ring, the completion IRQ refills the buffer the DMA engine has already prefetched as the next control block. So the first 2 frames (16 bytes) of every TX chunk come from the previous use of the buffer: a click every chunk, about -14 dB THD+N. Fix: a ring of 3, all pre-filled.
 2. **Lost IRQs desync the buffer index**: `m_nNextBuffer` counts IRQs. Handling a UDP packet sometimes blocks IRQs on core 0 for > 3 ms (max measured interval 6.4 ms), two completions merge, and the index is off by one until the next slip. Glitches then come and go every few tens of seconds. Fix: derive the buffer from `CONBLK_AD`.
 
+## MicroDexed-touch app (app/mdt, addon/arduino)
+- The sketch is converted with `tools/ino2cpp.py` (prototypes like the
+  Arduino builder) and built with all MDT sources against `addon/arduino`
+  (Teensyduino 4.x API: Print/Stream/String/usb_midi/EventResponder from the
+  Teensy core, Serial → logger, Serial1 → UART0, SD/SdFat → FatFs "SD:",
+  Wire → I2C1, TeensyTimerTool, USBHost_t36 MIDI via packet queues) and the
+  full portable Teensy Audio Library.
+- Cores: 0 Circle + setup()/loop(), 1 audio, 2 hang monitor, 3 timers.
+  Timer callbacks hold the audio lock like ISRs (they cannot preempt an
+  audio update, unlike on the Teensy).
+- MDT relies on zeroed heap memory (it zeroes all RAM at start); here
+  malloc is wrapped (`--wrap=malloc`) to zero every allocation.
+- Display: ILI9341_t3n drives `app/mdt/ili9341emu` (frame buffer), SPI is
+  inert. SD card only with `sdcard=1` in cmdline.txt.
+- GCC 15 vs Teensy's GCC: undefined behaviour gets deleted (Braids read
+  past its buffer; ARM-only dspinst.h without returns). Check new code for
+  `-Wreturn-type` and functions without a final branch.
+
 ## Test status
 | Test | Result |
 |---|---|
@@ -53,6 +71,7 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 | **M2** Dexed over DIN MIDI (t30, `tools/dexedtest.py`) | pass on the polling DMA: notes 57/69/81 exact (±0.05 Hz), loopback THD+N -65 dB (= the Dexed sine itself), 3/3 note on/off received, release to silence, 16 voices = 16 % CPU of core 1, render ≤ 504 us of 2902 us, 0 xruns/underruns |
 | DIN MIDI integrity (`tools/midiflood.py`) | pass: 12,000 CCs (36,000 bytes) at 90 % wire rate during a UDP flood, 0 lost. The host must pace its sending, rtmidi/ALSA drops events when unpaced |
 | MIDI → audio latency (`tools/latencytest.py`) | UART rx → rendered: 0.1–2.7 ms (block quantization). UART rx → ADC loopback: 11.3–13.9 ms. Render → ADC is a deterministic 561 samples = 4 blocks + 49, i.e. 1 block more than the ring design predicts. To be checked with the Scarlett recording the DAC output directly |
+| **M3** MicroDexed-touch headless (`app/mdt`) | boots to `loop()` in ~2 s without SD card; full MDT graph renders at 10 % of core 1; DIN note → -11.4 dBFS output (init voice, no SD); 3 underruns during setup() |
 
 ## Open issues
 - **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune. DIN MIDI passed the flood test. USB MIDI (M3) still needs checking.
