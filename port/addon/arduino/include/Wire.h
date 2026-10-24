@@ -29,6 +29,10 @@ public:
 	void setSCL (uint8_t pin)		{}
 	void setDefaultTimeout (uint32_t timeout) {}
 
+	// Circle: use this (initialized) master instead of creating one, so that
+	// the board code and the sketch share the bus safely (CI2CMaster locks)
+	void setI2CMaster (CI2CMaster *pI2C)	{ m_pI2C = pI2C; }
+
 	void beginTransmission (uint8_t address);
 	void beginTransmission (int address)	{ beginTransmission ((uint8_t) address); }
 	uint8_t endTransmission (uint8_t sendStop = 1);

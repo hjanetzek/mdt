@@ -76,6 +76,7 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 | **M3** MicroDexed-touch headless (`app/mdt`) | boots to `loop()` in ~2 s without SD card; full MDT graph renders at 10 % of core 1; DIN note → -11.4 dBFS output (init voice, no SD); 3 underruns during setup() |
 | ZynScreen display (`hal/zynthian_v4/zynscreen`, `app/mdt/mdtdisplay`) | pass: MDT screens shown correctly (orientation, colours confirmed on the panel), 1.5× nearest scaling, refresh on core 2, full frame ≤ 90 ms; `tools/screenshot.py` fetches the sketch image |
 | MDT with SD card (`sdcard=1`) | pass: card mounted, samples and voices load in ~2 s, UI running; 96 underruns during loading (MDT holds AudioNoInterrupts while reading the card), 0 afterwards |
+| Encoders and S1–S4 (`hal/zynthian_v4/zynmcp`, `app/mdt/mdtinput`) | pass: MCP23017 sampled at 1 kHz on core 3, 0 read errors; encoder 2 → MDT left, encoder 4 → MDT right (A/B crossed for MDT's direction), pushes work; S1–S4 recorded cleanly (main menu, voice select, pattern editor, song) |
 
 ## Open issues
 - **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune. DIN MIDI passed the flood test. USB MIDI (M3) still needs checking.

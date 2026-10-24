@@ -126,4 +126,9 @@ namespace TeensyTimerTool
 // run the timer service on the calling core, never returns
 void arduino_timer_run (void) __attribute__ ((noreturn));
 
+// Circle: call pPoll every nIntervalUs on the timer core, not as an "ISR"
+// (without the audio lock), e.g. to sample input hardware; set before
+// arduino_timer_run() starts
+void arduino_timer_set_poll (void (*pPoll) (void *pParam), void *pParam, unsigned nIntervalUs);
+
 #endif

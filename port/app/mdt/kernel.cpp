@@ -5,6 +5,7 @@
 #include "crashlog.h"
 #include <Arduino.h>
 #include <TeensyTimerTool.h>
+#include <Wire.h>
 #include <circle/util.h>
 
 static const char FromKernel[] = "mdt";
@@ -25,6 +26,8 @@ CKernel::CKernel (void)
 	m_Display (&m_ZynScreen,
 		   strcmp (m_Options.GetAppOptionString ("display", "scale"), "center") != 0),
 	m_pScreenshotSocket (nullptr),
+	m_MCP (&m_I2CMaster),
+	m_Input (&m_MCP),
 	m_pEMMC (nullptr)
 {
 	s_pThis = this;
@@ -82,6 +85,16 @@ boolean CKernel::Initialize (void)
 	if (bOK)
 	{
 		bOK = m_SPI.Initialize ();
+	}
+
+	if (bOK)
+	{
+		Wire.setI2CMaster (&m_I2CMaster);	// one master for the sketch and the board
+
+		if (!m_Input.Initialize ())
+		{
+			m_Logger.Write (FromKernel, LogWarning, "No encoders and switches");
+		}
 	}
 
 	if (bOK)
@@ -167,6 +180,13 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 
+	if (strcmp (pCommand, "inputs") == 0)
+	{
+		pReply->Format ("0x%04X", pThis->m_Input.GetState ());
+
+		return TRUE;
+	}
+
 	if (strcmp (pCommand, "screenshot") == 0)
 	{
 		pThis->SendScreenshot ();
@@ -178,12 +198,13 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	if (strcmp (pCommand, "mdtstats") == 0)
 	{
 		pReply->Format ("blocks=%u underruns=%u cpu=%.1f cpumax=%.1f mem=%u memmax=%u temp=%u"
-				" display_updates=%u display_max_us=%u",
+				" display_updates=%u display_max_us=%u input_errors=%u",
 				pThis->m_AudioDevice.GetBlocks (), pThis->m_AudioDevice.GetUnderruns (),
 				AudioProcessorUsage (), AudioProcessorUsageMax (),
 				AudioMemoryUsage (), AudioMemoryUsageMax (),
 				pThis->m_CPUThrottle.GetTemperature (),
-				pThis->m_Display.GetUpdates (), pThis->m_Display.GetMaxUpdateUs ());
+				pThis->m_Display.GetUpdates (), pThis->m_Display.GetMaxUpdateUs (),
+				pThis->m_Input.GetReadErrors ());
 
 		return TRUE;
 	}

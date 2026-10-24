@@ -1,0 +1,65 @@
+//
+// mdtinput.h
+//
+// The Zynthian V4 encoders and switches as MicroDexed-touch's inputs:
+//  - encoder 2 ("back", lower left)    -> MDT left encoder  (volume / back)
+//  - encoder 4 ("select", lower right) -> MDT right encoder (navigate / select)
+//  - S1..S4 -> shortcuts: main menu, voice select, pattern editor, song
+// The MCP23017 is sampled at 1 kHz on the timer core; pin changes call the
+// sketch's attachInterrupt() handlers there, like ISRs on the Teensy.
+//
+#ifndef _mdtinput_h
+#define _mdtinput_h
+
+#include "zynmcp.h"
+#include <Arduino.h>
+#include <circle/types.h>
+
+class CMDTInput
+{
+public:
+	CMDTInput (CZynMCP23017 *pMCP);
+
+	boolean Initialize (void);	// installs the Arduino pin handler
+
+	static void Poll (void *pParam);	// arduino_timer_set_poll()
+
+	unsigned GetReadErrors (void) const	{ return m_nReadErrors; }
+	u16 GetState (void) const		{ return m_usState; }	// raw MCP inputs
+
+	// next pending shortcut (1..4 for S1..S4), 0 if none; on core 0
+	static int TakeShortcut (void);
+
+private:
+	void Update (void);
+	int FindPin (uint8_t ucPin) const;
+
+	static void PinMode (uint8_t pin, uint8_t mode)	{}
+	static void DigitalWrite (uint8_t pin, uint8_t val) {}
+	static uint8_t DigitalRead (uint8_t pin);
+	static void AttachInterrupt (uint8_t pin, void (*function) (void), int mode);
+
+private:
+	CZynMCP23017 *m_pMCP;
+
+	volatile u16 m_usState;		// MCP inputs, 1 = high (released)
+	boolean m_bValid;
+	unsigned m_nReadErrors;
+
+	struct TPin
+	{
+		uint8_t ucTeensyPin;	// as in MicroDexed-touch config.h
+		unsigned nBit;		// MCP23017 input
+		void (*volatile pHandler) (void);
+	};
+	static const unsigned NumPins = 6;
+	TPin m_Pins[NumPins];
+
+	unsigned m_nLowCount[4];	// S1..S4 debouncing (polls)
+	unsigned m_nHighCount[4];
+
+	static volatile int s_nShortcut;
+	static CMDTInput *s_pThis;
+};
+
+#endif

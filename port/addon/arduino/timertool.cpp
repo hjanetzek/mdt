@@ -33,6 +33,10 @@ static volatile int s_nTableLock = 0;
 static volatile unsigned s_nTimerCore = NoCore;
 static double s_fTicksPerUs = 0.0;
 
+static void (*s_pPoll) (void *pParam) = nullptr;
+static void *s_pPollParam = nullptr;
+static unsigned s_nPollIntervalUs = 1000;
+
 static void Lock (void)
 {
 	while (__atomic_exchange_n (&s_nTableLock, 1, __ATOMIC_ACQUIRE))
@@ -193,6 +197,13 @@ errorCode BaseTimer::doTrigger (double delay_us)
 	return errorCode::OK;
 }
 
+void arduino_timer_set_poll (void (*pPoll) (void *pParam), void *pParam, unsigned nIntervalUs)
+{
+	s_pPollParam = pParam;
+	s_nPollIntervalUs = nIntervalUs;
+	s_pPoll = pPoll;
+}
+
 void arduino_timer_run (void)
 {
 	s_nTimerCore = CMultiCoreSupport::ThisCore ();
@@ -200,9 +211,19 @@ void arduino_timer_run (void)
 
 	LOGNOTE ("Timer service running on core %u", s_nTimerCore);
 
+	uint64_t nNextPoll = audio_cycle_counter ();
+
 	while (true)
 	{
 		uint64_t nNow = audio_cycle_counter ();
+
+		if (   s_pPoll
+		    && (int64_t) (nNow - nNextPoll) >= 0)
+		{
+			nNextPoll = nNow + ToTicks (s_nPollIntervalUs);
+			(*s_pPoll) (s_pPollParam);
+			nNow = audio_cycle_counter ();
+		}
 
 		for (unsigned i = 0; i < MaxTimers; i++)
 		{

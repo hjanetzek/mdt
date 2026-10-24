@@ -5,7 +5,7 @@
 //  0  Circle (network, USB, MIDI UART), the sketch: setup(), loop()
 //  1  audio: I2S DMA and the Teensy Audio graph
 //  2  hang monitor (devkit), display refresh
-//  3  TeensyTimerTool timers (sequencer)
+//  3  TeensyTimerTool timers (sequencer), input sampling (encoders, switches)
 //
 #ifndef _kernel_h
 #define _kernel_h
@@ -32,6 +32,8 @@
 #include "zynadac.h"
 #include "zynscreen.h"
 #include "mdtdisplay.h"
+#include "zynmcp.h"
+#include "mdtinput.h"
 #include <circle/spimaster.h>
 #include <circle/net/socket.h>
 #include <circle/net/in.h>
@@ -83,6 +85,8 @@ private:
 	CZynScreen		m_ZynScreen;
 	CMDTDisplay		m_Display;
 	CSocket			*m_pScreenshotSocket;
+	CZynMCP23017		m_MCP;
+	CMDTInput		m_Input;
 	CEMMCDevice		*m_pEMMC;	// only with "sdcard=1" in cmdline.txt
 
 	static CKernel *s_pThis;

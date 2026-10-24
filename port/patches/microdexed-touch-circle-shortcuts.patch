@@ -1,0 +1,49 @@
+From 3aeb9f3d91169da2ee36c0bfa4b6e8d5cf159b14 Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Sun, 25 Oct 2026 00:21:48 +0200
+Subject: [PATCH] Circle port: board shortcut buttons in lcdml_menu_control()
+
+circle_take_shortcut() (port app): S1 main menu, S2 voice select,
+S3 pattern editor, S4 song.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ MicroDexed-touch/UI.cpp | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/MicroDexed-touch/UI.cpp b/MicroDexed-touch/UI.cpp
+index 8e84f52c..1610dff7 100644
+--- a/MicroDexed-touch/UI.cpp
++++ b/MicroDexed-touch/UI.cpp
+@@ -5349,6 +5349,10 @@ void processIncomingSerial() {
+ 
+ extern bool livemod_touch_state;
+ 
++#ifdef MDT_CIRCLE
++extern "C" int circle_take_shortcut(void); // port/app/mdt/mdtinput.cpp
++#endif
++
+ FLASHMEM void lcdml_menu_control(void)
+ {
+  
+@@ -5501,6 +5505,17 @@ FLASHMEM void lcdml_menu_control(void)
+   }
+   if (ra_panel_btn_l) { LCDML.BT_quit(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
+   if (ra_panel_btn_r) { LCDML.BT_enter(); encoderDir[ENC_R].ButtonShort(true); ra_panel_btn_r = false; }
++#ifdef MDT_CIRCLE
++  // Circle port: extra buttons of the board (Zynthian V4: S1..S4)
++  switch (circle_take_shortcut())
++  {
++  case 1: LCDML.MENU_goRoot(); break;
++  case 2: LCDML.OTHER_jumpToFunc(UI_func_voice_select); break;
++  case 3: LCDML.OTHER_jumpToFunc(UI_func_seq_pattern_editor); break;
++  case 4: LCDML.OTHER_jumpToFunc(UI_func_song); break;
++  default: break;
++  }
++#endif
+   // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
+   // from the joystick isn't throttled by gamepad_speed.
+   if (ra_panel_virt_right || ra_panel_virt_left) {
+-- 
+2.56.0
+
