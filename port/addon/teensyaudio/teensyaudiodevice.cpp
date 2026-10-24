@@ -73,7 +73,8 @@ CTeensyAudioDevice::CTeensyAudioDevice (CInterruptSystem *pInterrupt)
 	m_nBlocks (0),
 	m_nUnderruns (0),
 	m_nOverruns (0),
-	m_nMaxRenderTicks (0)
+	m_nMaxRenderTicks (0),
+	m_nBlockStartTicks (0)
 {
 	assert (s_pThis == 0);
 	s_pThis = this;
@@ -307,6 +308,7 @@ void CTeensyAudioDevice::AudioCoreRun (void)
 		}
 
 		u64 nStart = audio_cycle_counter ();
+		m_nBlockStartTicks = nStart;
 
 		unsigned nSteps = (nTX + Buffers - nLastTX) % Buffers;
 		if (nSteps > 1)

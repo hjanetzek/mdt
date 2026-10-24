@@ -50,10 +50,13 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 | T2.2 I2C scan | pass: 20 21 48 4a 4d 60 (same as Linux) |
 | T2.3 I2S sine L 1 kHz / R 1.5 kHz, loopback | pass 5/5: in L -6.2 dBFS, THD+N -85 dB; in R -6.1 dBFS, -84 dB; 0 glitches; L/R mapping correct |
 | T2.4 audio core load / stability | polling DMA: 21/21 captures at -84.6 dB, 82,872 blocks (8 min, including a 60 s UDP flood) with 0 underruns, 0 overruns; render 21 us/block (2 sines) |
-| T3.2a Dexed over DIN MIDI (t30, `tools/dexedtest.py`) | pass: notes 57/69/81 exact (±0.05 Hz) digital + loopback, 3/3 note on/off received, release to silence, 16 voices = 16 % CPU, render 495 us, 0 xruns (before the polling DMA, rerun pending) |
+| **M2** Dexed over DIN MIDI (t30, `tools/dexedtest.py`) | pass on the polling DMA: notes 57/69/81 exact (±0.05 Hz), loopback THD+N -65 dB (= the Dexed sine itself), 3/3 note on/off received, release to silence, 16 voices = 16 % CPU of core 1, render ≤ 504 us of 2902 us, 0 xruns/underruns |
+| DIN MIDI integrity (`tools/midiflood.py`) | pass: 12,000 CCs (36,000 bytes) at 90 % wire rate during a UDP flood, 0 lost. The host must pace its sending, rtmidi/ALSA drops events when unpaced |
+| MIDI → audio latency (`tools/latencytest.py`) | UART rx → rendered: 0.1–2.7 ms (block quantization). UART rx → ADC loopback: 11.3–13.9 ms. Render → ADC is a deterministic 561 samples = 4 blocks + 49, i.e. 1 block more than the ring design predicts. To be checked with the Scarlett recording the DAC output directly |
 
 ## Open issues
-- **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune now, but DIN MIDI (UART FIFO ≈ 5 ms at 31250 baud) and USB may suffer. Measure with a latency tracer before M3.
+- **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune. DIN MIDI passed the flood test. USB MIDI (M3) still needs checking.
+- **One unexplained block of output latency** (see the latency row). Candidates: the DMA reports the next control block as current earlier than assumed, or the TX path buffers more. Verify with Scarlett, then consider `AUDIO_BLOCK_SAMPLES` 64.
 - The ARM runs at 600 MHz (Circle does not raise the clock). Use `CCPUThrottle::SetSpeed (CPUSpeedMaximum)` once thermals are checked.
 - Synth_Dexed's init voice has transpose 48 and detune 0 (+2 octaves, flat). The t30 `init` command makes it neutral for the pitch tests.
 - Before the crash log existed, one t23 boot hung right after the I2S `Start()` while cores 2 and 3 were halting. The issue has not recurred since core 2 runs the hang monitor. Watch for it, it may be a Circle multicore halt issue.

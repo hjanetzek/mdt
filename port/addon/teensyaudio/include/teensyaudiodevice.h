@@ -54,6 +54,10 @@ protected:
 	// interleaved frames; override for capturing or metering
 	virtual void BlockRendered (const s32 *pOutput, const s32 *pInput) {}
 
+	// audio_cycle_counter() when the DMA switched to the current block,
+	// i.e. when the last sample of the current input block was received
+	u64 GetBlockStartTicks (void) const	{ return m_nBlockStartTicks; }
+
 private:
 	static const unsigned Buffers = 3;	// per direction, see .cpp
 
@@ -84,6 +88,7 @@ private:
 	volatile unsigned m_nUnderruns;
 	volatile unsigned m_nOverruns;
 	volatile unsigned m_nMaxRenderTicks;
+	u64 m_nBlockStartTicks;
 
 	static CTeensyAudioDevice *s_pThis;
 };

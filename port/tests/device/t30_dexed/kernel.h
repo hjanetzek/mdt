@@ -77,6 +77,8 @@ private:
 	unsigned m_nNotesOff;
 	u8 m_LastMessage[3];
 	unsigned m_nBank;
+	volatile boolean m_bLatencyArmed;
+	u64 m_nMIDITicks;			// when the last MIDI bytes were read
 };
 
 #endif

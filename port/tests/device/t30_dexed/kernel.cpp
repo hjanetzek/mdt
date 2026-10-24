@@ -37,7 +37,9 @@ CKernel::CKernel (void)
 	m_nNotesOn (0),
 	m_nNotesOff (0),
 	m_LastMessage {0, 0, 0},
-	m_nBank (0)
+	m_nBank (0),
+	m_bLatencyArmed (FALSE),
+	m_nMIDITicks (0)
 {
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -130,6 +132,7 @@ TShutdownMode CKernel::Run (void)
 		int nRead = m_MIDISerial.Read (Buffer, sizeof Buffer);
 		if (nRead > 0)
 		{
+			m_nMIDITicks = audio_cycle_counter ();
 			m_nMIDIBytes += nRead;
 			m_MIDIParser.Parse (Buffer, nRead);
 		}
@@ -192,6 +195,11 @@ void CKernel::MIDIHandler (u8 ucStatus, u8 ucData1, u8 ucData2, void *pParam)
 		if (ucData2 > 0)
 		{
 			pThis->m_nNotesOn++;
+			if (pThis->m_bLatencyArmed)
+			{
+				pThis->m_bLatencyArmed = FALSE;
+				pThis->m_AudioDevice.SetOnsetReference (pThis->m_nMIDITicks);
+			}
 			AudioNoInterrupts ();
 			dexed.keydown (ucData1, ucData2);
 			AudioInterrupts ();
@@ -273,6 +281,11 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	else if (strcmp (Cmd, "voice") == 0 && nArgs >= 3)
 	{
 		pThis->LoadVoice (nArg1, nArg2);
+		*pReply = "ok";
+	}
+	else if (strcmp (Cmd, "latencyarm") == 0)	// the next note-on is the reference
+	{
+		pThis->m_bLatencyArmed = TRUE;
 		*pReply = "ok";
 	}
 	else if (strcmp (Cmd, "init") == 0)	// neutral test voice: one sine operator
