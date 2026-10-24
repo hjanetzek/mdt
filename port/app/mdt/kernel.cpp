@@ -17,6 +17,7 @@ CKernel::CKernel (void)
 	m_Screen (m_Options.GetWidth (), m_Options.GetHeight ()),
 	m_Timer (&m_Interrupt),
 	m_Logger (m_Options.GetLogLevel (), &m_Timer),
+	m_USBHCI (&m_Interrupt, &m_Timer, TRUE),	// plug and play
 	m_I2CMaster (1),
 	m_NetDebug (&m_Net),
 	m_ZynADAC (&m_I2CMaster),
@@ -27,6 +28,7 @@ CKernel::CKernel (void)
 		   CMDTDisplay::ModeFromString (m_Options.GetAppOptionString ("display", "fit"))),
 	m_ZynTouch (&m_SPI, CZynScreen::ClockHz),
 	m_Touch (&m_ZynTouch, &m_Display),
+	m_USBMIDI (&m_USBHCI),
 	m_pScreenshotSocket (nullptr),
 	m_MCP (&m_I2CMaster),
 	m_Input (&m_MCP),
@@ -69,6 +71,11 @@ boolean CKernel::Initialize (void)
 	if (bOK)
 	{
 		bOK = m_Net.Initialize ();
+	}
+
+	if (bOK)
+	{
+		bOK = m_USBHCI.Initialize ();
 	}
 
 	if (bOK)
@@ -146,6 +153,7 @@ TShutdownMode CKernel::Run (void)
 	while (1)
 	{
 		loop ();
+		m_USBMIDI.Process ();
 		yield ();
 	}
 
@@ -181,6 +189,7 @@ void CKernel::DisplayCorePoll (void *pParam)
 void CKernel::IdleHandler (void)
 {
 	s_pThis->m_NetDebug.Alive ();
+	s_pThis->m_USBMIDI.Process ();
 }
 
 boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pParam)
@@ -217,13 +226,16 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	if (strcmp (pCommand, "mdtstats") == 0)
 	{
 		pReply->Format ("blocks=%u underruns=%u cpu=%.1f cpumax=%.1f mem=%u memmax=%u temp=%u"
-				" display_updates=%u display_max_us=%u input_errors=%u",
+				" display_updates=%u display_max_us=%u input_errors=%u"
+				" usbmidi_devices=%u usbmidi_rx=%u usbmidi_dropped=%u",
 				pThis->m_AudioDevice.GetBlocks (), pThis->m_AudioDevice.GetUnderruns (),
 				AudioProcessorUsage (), AudioProcessorUsageMax (),
 				AudioMemoryUsage (), AudioMemoryUsageMax (),
 				pThis->m_CPUThrottle.GetTemperature (),
 				pThis->m_Display.GetUpdates (), pThis->m_Display.GetMaxUpdateUs (),
-				pThis->m_Input.GetReadErrors ());
+				pThis->m_Input.GetReadErrors (),
+				pThis->m_USBMIDI.GetConnected (), pThis->m_USBMIDI.GetReceived (),
+				pThis->m_USBMIDI.GetDropped ());
 
 		return TRUE;
 	}

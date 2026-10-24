@@ -1,0 +1,60 @@
+//
+// mdtusbmidi.h
+//
+// USB MIDI host for MicroDexed-touch: Circle's USB MIDI devices ("umidiN",
+// plug and play) are assigned to the sketch's USBHost_t36 MIDIDevice
+// objects (midi_usb_1..3) in plug-in order. Received USB MIDI event packets
+// go unchanged into the MIDIDevice's queue (parsed by the Teensy code);
+// Process() sends what the sketch queued. Process() runs on core 0 at task
+// level (after loop() and from yield()/delay()).
+//
+#ifndef _mdtusbmidi_h
+#define _mdtusbmidi_h
+
+#include <circle/usb/usbhcidevice.h>
+#include <circle/usb/usbmidi.h>
+#include <circle/device.h>
+#include <circle/types.h>
+
+class MIDIDeviceBase;
+
+class CMDTUSBMIDI
+{
+public:
+	CMDTUSBMIDI (CUSBHCIDevice *pUSBHCI);
+
+	void Process (void);
+
+	unsigned GetConnected (void) const;
+	unsigned GetReceived (void) const	{ return m_nReceived; }
+	unsigned GetDropped (void) const	{ return m_nDropped; }
+
+private:
+	struct TSlot
+	{
+		CMDTUSBMIDI *pThis;
+		MIDIDeviceBase *pMIDIDevice;	// the sketch's object
+		CUSBMIDIDevice *pUSBDevice;	// 0: not connected
+		unsigned nDeviceNumber;		// "umidiN"
+		CDevice::TRegistrationHandle hRemoved;
+	};
+
+	void ScanDevices (void);
+	void SendQueued (TSlot *pSlot);
+
+	static void PacketHandler (unsigned nCable, u8 *pPacket, unsigned nLength,
+				   unsigned nDevice, void *pParam);
+	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
+
+private:
+	CUSBHCIDevice *m_pUSBHCI;
+
+	static const unsigned MaxSlots = 8;
+	TSlot m_Slots[MaxSlots];
+	unsigned m_nSlots;
+
+	volatile unsigned m_nReceived;
+	volatile unsigned m_nDropped;
+};
+
+#endif
