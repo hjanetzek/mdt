@@ -25,8 +25,7 @@ CKernel::CKernel (void)
 	m_AudioDevice (&m_Interrupt, &m_Net),
 	m_SPI (CZynScreen::ClockHz, 0, 0, 0),
 	m_ZynScreen (&m_SPI),
-	m_Display (&m_ZynScreen,
-		   CMDTDisplay::ModeFromString (m_Options.GetAppOptionString ("display", "fit"))),
+	m_Display (&m_ZynScreen),
 	m_ZynTouch (&m_SPI, CZynScreen::ClockHz),
 	m_Touch (&m_ZynTouch, &m_Display),
 	m_USBMIDI (&m_USBHCI),
@@ -262,6 +261,9 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 
 // the sketch's display image to the dev host, UDP port 5002: packets of
 // { u32 first pixel, u32 total pixels, u32 width, u32 height, u16 RGB565[] }
+// the display image (native resolution) to the dev host, UDP port 5002:
+// packets of { u32 first pixel, u32 total pixels, u32 width, u32 height,
+// u16 RGB565[] }
 void CKernel::SendScreenshot (void)
 {
 	if (!m_pScreenshotSocket)
@@ -270,12 +272,15 @@ void CKernel::SendScreenshot (void)
 	}
 
 	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
-	unsigned nWidth = pEmulator->GetWidth ();
-	unsigned nHeight = pEmulator->GetHeight ();
-	unsigned nTotal = nWidth * nHeight;
+	const unsigned nWidth = CILI9341Emulator::NativeWidth;
+	const unsigned nHeight = CILI9341Emulator::NativeHeight;
+	const unsigned nTotal = nWidth * nHeight;
 
 	u16 *pImage = new u16[nTotal];
-	pEmulator->GetImage (pImage);
+	for (unsigned y = 0; y < nHeight; y++)
+	{
+		memcpy (pImage + y * nWidth, pEmulator->GetNativeRow (y), nWidth * 2);
+	}
 
 	static const u8 HostIP[] = {DEVKIT_HOST_IP};
 	CIPAddress Host (HostIP);

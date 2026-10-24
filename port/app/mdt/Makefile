@@ -12,7 +12,7 @@ VARPLAY = $(PORT)/../teensy-variable-playback/src
 include $(STDLIBHOME)/Config.mk
 
 # the Circle kernel and the port's support code
-OBJS	= main.o kernel.o ili9341emu.o mdtdisplay.o mdtinput.o mdttouch.o mdtusbmidi.o \
+OBJS	= main.o kernel.o ili9341emu.o nativefont.o mdtdisplay.o mdtinput.o mdttouch.o mdtusbmidi.o \
 	  $(PORT)/devkit/netdebug.o $(PORT)/devkit/crashlog.o $(PORT)/devkit/audiotestdevice.o \
 	  $(PORT)/hal/zynthian_v4/zynadac.o $(PORT)/hal/zynthian_v4/zynscreen.o $(PORT)/hal/zynthian_v4/zynmcp.o $(PORT)/hal/zynthian_v4/zyntouch.o
 

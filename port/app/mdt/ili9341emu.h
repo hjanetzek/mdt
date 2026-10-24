@@ -1,14 +1,18 @@
 //
 // ili9341emu.h
 //
-// Emulation of the ILI9341 display controller MicroDexed-touch draws on.
-// ILI9341_t3n sends its commands and data here instead of to LPSPI; the
-// controller's frame memory (240 x 320, RGB565) is kept in RAM, from where
-// the board shows it (or a screenshot is taken).
+// Emulation of the ILI9341 display controller MicroDexed-touch draws on,
+// rendering at the panel's native resolution:
+//  - the sketch draws in its logical 320 x 240 (the controller's address
+//    window, in the sketch's rotation)
+//  - every logical pixel becomes a block of the native canvas (480 x 320,
+//    x * 3/2, y * 4/3), so filled areas tile exactly
+//  - text is drawn natively with real fonts (DrawChar(), called from
+//    ILI9341_t3n::drawChar())
 //
-// Supported: CASET, PASET, RAMWR, RAMWRC (0x3C), MADCTL (MX, MY, MV),
-// INVON/INVOFF, DISPON/DISPOFF, VMCTR2 (brightness); everything else is
-// accepted and ignored.
+// Supported commands: CASET, PASET, RAMWR, RAMWRC (0x3C), MADCTL (MV only:
+// the sketch's coordinates are used as they are), INVON/INVOFF,
+// DISPON/DISPOFF, VMCTR2 (brightness); everything else is ignored.
 //
 #ifndef _ili9341emu_h
 #define _ili9341emu_h
@@ -18,8 +22,8 @@
 class CILI9341Emulator
 {
 public:
-	static const unsigned Columns = 240;	// physical frame memory
-	static const unsigned Rows = 320;
+	static const unsigned NativeWidth = 480;	// the canvas (ZynScreen)
+	static const unsigned NativeHeight = 320;
 
 	CILI9341Emulator (void);
 
@@ -38,17 +42,29 @@ public:
 		}
 	}
 
-	// the image as the sketch sees it (current rotation): width x height
-	// pixels, RGB565, row by row
-	unsigned GetWidth (void) const		{ return m_bMV ? Rows : Columns; }
-	unsigned GetHeight (void) const		{ return m_bMV ? Columns : Rows; }
-	uint16_t GetPixel (unsigned x, unsigned y) const;
-	void GetImage (uint16_t *pBuffer) const;	// GetWidth () * GetHeight ()
+	// a text character in the cell at logical (x, y), 6 * nSizeX by
+	// 8 * nSizeY logical pixels, clipped to the logical rectangle
+	// [nClipX1, nClipX2) x [nClipY1, nClipY2); usBG == usFG: transparent.
+	// FALSE if there is no native glyph (the caller draws it as before).
+	bool DrawChar (int x, int y, unsigned char c, uint16_t usFG, uint16_t usBG,
+		       unsigned nSizeX, unsigned nSizeY,
+		       int nClipX1, int nClipY1, int nClipX2, int nClipY2);
 
-	// incremented with every pixel write, to detect changes
+	// the sketch's logical size (current rotation)
+	unsigned GetWidth (void) const		{ return m_bMV ? 320 : 240; }
+	unsigned GetHeight (void) const		{ return m_bMV ? 240 : 320; }
+
+	// logical to native coordinates (left/top edge of a logical pixel)
+	int NativeX (int x) const		{ return FloorDiv (x * (int) NativeWidth, (int) GetWidth ()); }
+	int NativeY (int y) const		{ return FloorDiv (y * (int) NativeHeight, (int) GetHeight ()); }
+
+	// the native canvas, RGB565
+	const uint16_t *GetNativeRow (unsigned y) const	{ return m_Canvas + y * NativeWidth; }
+
+	// incremented with every change, to detect changes
 	unsigned GetGeneration (void) const	{ return m_nGeneration; }
 
-	// the area changed since the last call (sketch coordinates, inclusive),
+	// the area changed since the last call (logical coordinates, inclusive),
 	// false if nothing changed; may be called from another core
 	bool GetDirtyRect (unsigned *pX0, unsigned *pY0, unsigned *pX1, unsigned *pY1);
 
@@ -73,24 +89,27 @@ private:
 		VMCTR2 = 0xC7
 	};
 
+	static int FloorDiv (int a, int b)	{ return a >= 0 ? a / b : -((-a + b - 1) / b); }
+
 	void WritePixel (uint16_t usColor);
+	void FillNative (int x0, int y0, int x1, int y1, uint16_t usColor);	// exclusive
+	void MarkDirty (int x0, int y0, int x1, int y1);	// logical, inclusive
 	void MarkWindowDirty (void);		// the current address window
 	void MarkAllDirty (void);
-	unsigned MemoryIndex (unsigned nColumn, unsigned nPage) const;
 
 private:
-	uint16_t m_Memory[Columns * Rows];
+	uint16_t m_Canvas[NativeWidth * NativeHeight];
 
 	uint8_t m_ucCommand;
 	unsigned m_nDataBytes;		// of the current command
 	uint8_t m_Data[4];
 
-	// address window (column/page in MCU coordinates) and write pointer
+	// address window (logical) and write pointer
 	unsigned m_nStartColumn, m_nEndColumn;
 	unsigned m_nStartPage, m_nEndPage;
 	unsigned m_nColumn, m_nPage;
 
-	bool m_bMX, m_bMY, m_bMV;
+	bool m_bMV;
 	bool m_bInverted;
 	bool m_bDisplayOn;
 	uint8_t m_ucBrightness;

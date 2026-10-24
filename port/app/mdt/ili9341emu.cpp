@@ -1,9 +1,10 @@
 //
 // ili9341emu.cpp
 //
-// ILI9341 controller emulation, see ili9341emu.h.
+// ILI9341 controller emulation at native resolution, see ili9341emu.h.
 //
 #include "ili9341emu.h"
+#include "nativefont.h"
 #include <string.h>
 
 CILI9341Emulator *CILI9341Emulator::s_pThis = nullptr;
@@ -14,14 +15,12 @@ CILI9341Emulator::CILI9341Emulator (void)
 :	m_ucCommand (0),
 	m_nDataBytes (0),
 	m_nStartColumn (0),
-	m_nEndColumn (Columns - 1),
+	m_nEndColumn (319),
 	m_nStartPage (0),
-	m_nEndPage (Rows - 1),
+	m_nEndPage (239),
 	m_nColumn (0),
 	m_nPage (0),
-	m_bMX (false),
-	m_bMY (false),
-	m_bMV (false),
+	m_bMV (true),			// MicroDexed-touch runs in landscape
 	m_bInverted (false),
 	m_bDisplayOn (false),
 	m_ucBrightness (0xFF),
@@ -31,7 +30,7 @@ CILI9341Emulator::CILI9341Emulator (void)
 	m_bDirty (false),
 	m_nDirtyX0 (0), m_nDirtyY0 (0), m_nDirtyX1 (0), m_nDirtyY1 (0)
 {
-	memset (m_Memory, 0, sizeof m_Memory);
+	memset (m_Canvas, 0, sizeof m_Canvas);
 
 	s_pThis = this;
 }
@@ -107,10 +106,13 @@ void CILI9341Emulator::Data8 (uint8_t ucData)
 		break;
 
 	case MADCTL:
-		m_bMY = !!(ucData & 0x80);
-		m_bMX = !!(ucData & 0x40);
-		m_bMV = !!(ucData & 0x20);
-		MarkAllDirty ();	// the image as seen through the new mapping
+		// MX/MY only mirror the physical panel memory, which is not
+		// modelled: the sketch's coordinates are what it wants to see
+		if (m_bMV != !!(ucData & 0x20))
+		{
+			m_bMV = !!(ucData & 0x20);
+			MarkAllDirty ();
+		}
 		break;
 
 	case VMCTR2:
@@ -122,31 +124,13 @@ void CILI9341Emulator::Data8 (uint8_t ucData)
 	}
 }
 
-// MCU column/page to frame memory: exchange (MV), then mirror (MX, MY)
-unsigned CILI9341Emulator::MemoryIndex (unsigned nColumn, unsigned nPage) const
-{
-	unsigned x = m_bMV ? nPage : nColumn;
-	unsigned y = m_bMV ? nColumn : nPage;
-
-	if (m_bMX)
-	{
-		x = Columns - 1 - x;
-	}
-
-	if (m_bMY)
-	{
-		y = Rows - 1 - y;
-	}
-
-	return y * Columns + x;
-}
-
 void CILI9341Emulator::WritePixel (uint16_t usColor)
 {
 	if (   m_nColumn < GetWidth ()
 	    && m_nPage < GetHeight ())
 	{
-		m_Memory[MemoryIndex (m_nColumn, m_nPage)] = usColor;
+		FillNative (NativeX (m_nColumn), NativeY (m_nPage),
+			    NativeX (m_nColumn + 1), NativeY (m_nPage + 1), usColor);
 	}
 
 	m_bWindowWritten = true;
@@ -166,6 +150,88 @@ void CILI9341Emulator::WritePixel (uint16_t usColor)
 	m_nGeneration++;
 }
 
+void CILI9341Emulator::FillNative (int x0, int y0, int x1, int y1, uint16_t usColor)
+{
+	for (int y = y0; y < y1; y++)
+	{
+		uint16_t *p = m_Canvas + y * NativeWidth + x0;
+		for (int x = x0; x < x1; x++)
+		{
+			*p++ = usColor;
+		}
+	}
+}
+
+bool CILI9341Emulator::DrawChar (int x, int y, unsigned char c, uint16_t usFG, uint16_t usBG,
+				 unsigned nSizeX, unsigned nSizeY,
+				 int nClipX1, int nClipY1, int nClipX2, int nClipY2)
+{
+	const TNativeFont *pFont;
+	if (nSizeX == 1 && nSizeY == 1)
+	{
+		pFont = &NativeFont1;
+	}
+	else if (nSizeX == 2 && nSizeY == 2)
+	{
+		pFont = &NativeFont2;
+	}
+	else
+	{
+		return false;
+	}
+
+	const uint32_t *pGlyph = pFont->Glyph (c);
+	if (!pGlyph)
+	{
+		return false;
+	}
+
+	// the cell in logical and native coordinates, clipped
+	int lx1 = x + 6 * (int) nSizeX, ly1 = y + 8 * (int) nSizeY;	// exclusive
+	int cx0 = x > nClipX1 ? x : nClipX1;
+	int cy0 = y > nClipY1 ? y : nClipY1;
+	int cx1 = lx1 < nClipX2 ? lx1 : nClipX2;
+	int cy1 = ly1 < nClipY2 ? ly1 : nClipY2;
+	if (cx0 >= cx1 || cy0 >= cy1)
+	{
+		return true;		// nothing visible
+	}
+
+	int nx0 = NativeX (x), ny0 = NativeY (y);		// glyph origin
+	int ncx0 = NativeX (cx0), ncy0 = NativeY (cy0);		// visible part
+	int ncx1 = NativeX (cx1), ncy1 = NativeY (cy1);
+	if (ncx0 < 0) ncx0 = 0;
+	if (ncy0 < 0) ncy0 = 0;
+	if (ncx1 > (int) NativeWidth) ncx1 = NativeWidth;
+	if (ncy1 > (int) NativeHeight) ncy1 = NativeHeight;
+
+	bool bOpaque = usFG != usBG;
+	for (int ny = ncy0; ny < ncy1; ny++)
+	{
+		int nRow = ny - ny0;
+		uint32_t nBits = nRow < pFont->nHeight ? pGlyph[nRow] : 0;
+		uint16_t *p = m_Canvas + ny * NativeWidth + ncx0;
+		for (int nx = ncx0; nx < ncx1; nx++, p++)
+		{
+			int nCol = nx - nx0;
+			bool bSet = nCol < pFont->nWidth && (nBits >> (pFont->nWidth - 1 - nCol)) & 1;
+			if (bSet)
+			{
+				*p = usFG;
+			}
+			else if (bOpaque)
+			{
+				*p = usBG;
+			}
+		}
+	}
+
+	MarkDirty (cx0, cy0, cx1 - 1, cy1 - 1);
+	m_nGeneration++;
+
+	return true;
+}
+
 void CILI9341Emulator::MarkWindowDirty (void)
 {
 	m_bWindowWritten = false;
@@ -178,9 +244,13 @@ void CILI9341Emulator::MarkWindowDirty (void)
 		return;
 	}
 
-	unsigned x1 = m_nEndColumn < nWidth ? m_nEndColumn : nWidth - 1;
-	unsigned y1 = m_nEndPage < nHeight ? m_nEndPage : nHeight - 1;
+	MarkDirty (m_nStartColumn, m_nStartPage,
+		   m_nEndColumn < nWidth ? m_nEndColumn : nWidth - 1,
+		   m_nEndPage < nHeight ? m_nEndPage : nHeight - 1);
+}
 
+void CILI9341Emulator::MarkDirty (int x0, int y0, int x1, int y1)
+{
 	while (__atomic_exchange_n (&m_nDirtyLock, 1, __ATOMIC_ACQUIRE))
 	{
 		// spin
@@ -188,18 +258,18 @@ void CILI9341Emulator::MarkWindowDirty (void)
 
 	if (!m_bDirty)
 	{
-		m_nDirtyX0 = m_nStartColumn;
-		m_nDirtyY0 = m_nStartPage;
+		m_nDirtyX0 = x0;
+		m_nDirtyY0 = y0;
 		m_nDirtyX1 = x1;
 		m_nDirtyY1 = y1;
 		m_bDirty = true;
 	}
 	else
 	{
-		if (m_nStartColumn < m_nDirtyX0) m_nDirtyX0 = m_nStartColumn;
-		if (m_nStartPage < m_nDirtyY0) m_nDirtyY0 = m_nStartPage;
-		if (x1 > m_nDirtyX1) m_nDirtyX1 = x1;
-		if (y1 > m_nDirtyY1) m_nDirtyY1 = y1;
+		if ((unsigned) x0 < m_nDirtyX0) m_nDirtyX0 = x0;
+		if ((unsigned) y0 < m_nDirtyY0) m_nDirtyY0 = y0;
+		if ((unsigned) x1 > m_nDirtyX1) m_nDirtyX1 = x1;
+		if ((unsigned) y1 > m_nDirtyY1) m_nDirtyY1 = y1;
 	}
 
 	__atomic_store_n (&m_nDirtyLock, 0, __ATOMIC_RELEASE);
@@ -207,18 +277,7 @@ void CILI9341Emulator::MarkWindowDirty (void)
 
 void CILI9341Emulator::MarkAllDirty (void)
 {
-	while (__atomic_exchange_n (&m_nDirtyLock, 1, __ATOMIC_ACQUIRE))
-	{
-		// spin
-	}
-
-	m_nDirtyX0 = 0;
-	m_nDirtyY0 = 0;
-	m_nDirtyX1 = GetWidth () - 1;
-	m_nDirtyY1 = GetHeight () - 1;
-	m_bDirty = true;
-
-	__atomic_store_n (&m_nDirtyLock, 0, __ATOMIC_RELEASE);
+	MarkDirty (0, 0, GetWidth () - 1, GetHeight () - 1);
 }
 
 bool CILI9341Emulator::GetDirtyRect (unsigned *pX0, unsigned *pY0, unsigned *pX1, unsigned *pY1)
@@ -241,29 +300,4 @@ bool CILI9341Emulator::GetDirtyRect (unsigned *pX0, unsigned *pY0, unsigned *pX1
 	__atomic_store_n (&m_nDirtyLock, 0, __ATOMIC_RELEASE);
 
 	return bDirty;
-}
-
-uint16_t CILI9341Emulator::GetPixel (unsigned x, unsigned y) const
-{
-	if (   x >= GetWidth ()
-	    || y >= GetHeight ())
-	{
-		return 0;
-	}
-
-	return m_Memory[MemoryIndex (x, y)];
-}
-
-void CILI9341Emulator::GetImage (uint16_t *pBuffer) const
-{
-	unsigned nWidth = GetWidth ();
-	unsigned nHeight = GetHeight ();
-
-	for (unsigned y = 0; y < nHeight; y++)
-	{
-		for (unsigned x = 0; x < nWidth; x++)
-		{
-			*pBuffer++ = m_Memory[MemoryIndex (x, y)];
-		}
-	}
 }
