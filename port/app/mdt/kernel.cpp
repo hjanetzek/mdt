@@ -24,7 +24,7 @@ CKernel::CKernel (void)
 	m_SPI (CZynScreen::ClockHz, 0, 0, 0),
 	m_ZynScreen (&m_SPI),
 	m_Display (&m_ZynScreen,
-		   strcmp (m_Options.GetAppOptionString ("display", "scale"), "center") != 0),
+		   CMDTDisplay::ModeFromString (m_Options.GetAppOptionString ("display", "fit"))),
 	m_pScreenshotSocket (nullptr),
 	m_MCP (&m_I2CMaster),
 	m_Input (&m_MCP),
