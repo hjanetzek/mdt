@@ -4,7 +4,7 @@
 // MicroDexed-touch on Circle (Zynthian V4). Core use:
 //  0  Circle (network, USB, MIDI UART), the sketch: setup(), loop()
 //  1  audio: I2S DMA and the Teensy Audio graph
-//  2  hang monitor (devkit), display refresh
+//  2  hang monitor (devkit), display refresh, touch
 //  3  TeensyTimerTool timers (sequencer), input sampling (encoders, switches)
 //
 #ifndef _kernel_h
@@ -34,6 +34,8 @@
 #include "mdtdisplay.h"
 #include "zynmcp.h"
 #include "mdtinput.h"
+#include "zyntouch.h"
+#include "mdttouch.h"
 #include <circle/spimaster.h>
 #include <circle/net/socket.h>
 #include <circle/net/in.h>
@@ -63,6 +65,8 @@ private:
 
 	void SendScreenshot (void);
 
+	static void DisplayCorePoll (void *pParam);	// display and touch, core 2
+
 private:
 	// do not change this order
 	CActLED			m_ActLED;
@@ -84,6 +88,8 @@ private:
 	CSPIMaster		m_SPI;			// SPI0: display (CE0), touch (CE1)
 	CZynScreen		m_ZynScreen;
 	CMDTDisplay		m_Display;
+	CZynTouch		m_ZynTouch;
+	CMDTTouch		m_Touch;
 	CSocket			*m_pScreenshotSocket;
 	CZynMCP23017		m_MCP;
 	CMDTInput		m_Input;

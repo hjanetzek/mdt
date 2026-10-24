@@ -25,12 +25,16 @@ CKernel::CKernel (void)
 	m_ZynScreen (&m_SPI),
 	m_Display (&m_ZynScreen,
 		   CMDTDisplay::ModeFromString (m_Options.GetAppOptionString ("display", "fit"))),
+	m_ZynTouch (&m_SPI, CZynScreen::ClockHz),
+	m_Touch (&m_ZynTouch, &m_Display),
 	m_pScreenshotSocket (nullptr),
 	m_MCP (&m_I2CMaster),
 	m_Input (&m_MCP),
 	m_pEMMC (nullptr)
 {
 	s_pThis = this;
+
+	m_Touch.SetCalibration (m_Options.GetAppOptionString ("touchcal"));
 
 	m_ActLED.Blink (5);	// show we are alive
 }
@@ -157,13 +161,21 @@ void CKernel::Run (unsigned nCore)
 		break;
 
 	case 2:
-		CCrashLog::MonitorRun (4000, CMDTDisplay::Poll, &m_Display);
+		CCrashLog::MonitorRun (4000, DisplayCorePoll, this);
 		break;
 
 	case 3:
 		arduino_timer_run ();
 		break;
 	}
+}
+
+void CKernel::DisplayCorePoll (void *pParam)
+{
+	CKernel *pThis = static_cast<CKernel *> (pParam);
+
+	pThis->m_Touch.Update ();
+	pThis->m_Display.Update ();
 }
 
 void CKernel::IdleHandler (void)
@@ -177,6 +189,13 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 
 	if (pThis->m_AudioDevice.HandleCommand (pCommand, pReply))	// stats, capture, ...
 	{
+		return TRUE;
+	}
+
+	if (strcmp (pCommand, "touch") == 0)
+	{
+		pThis->m_Touch.GetStatus (pReply);
+
 		return TRUE;
 	}
 

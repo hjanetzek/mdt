@@ -77,6 +77,7 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 | ZynScreen display (`hal/zynthian_v4/zynscreen`, `app/mdt/mdtdisplay`) | pass: MDT screens shown correctly (orientation, colours, fit scaling confirmed on the panel), refresh on core 2, full frame ≤ 90 ms; `tools/screenshot.py` fetches the sketch image |
 | MDT with SD card (`sdcard=1`) | pass: card mounted, samples and voices load in ~2 s, UI running; 96 underruns during loading (MDT holds AudioNoInterrupts while reading the card), 0 afterwards |
 | Encoders and S1–S4 (`hal/zynthian_v4/zynmcp`, `app/mdt/mdtinput`) | pass: MCP23017 sampled at 1 kHz on core 3, 0 read errors; encoder 2 → MDT left, encoder 4 → MDT right (A/B crossed for MDT's direction), pushes work; S1–S4 work on the device (main menu, voice select, pattern editor, song) |
+| Touch (`hal/zynthian_v4/zyntouch`, `app/mdt/mdttouch`) | works on the device ("works nicely"); ADS7846 read on core 2 with the display (shared SPI0, CE1 at 2 MHz, PENIRQ GPIO17, median of 5), mapped through the display scaling; calibration is a default guess (swap, 3900→200 both axes), override with `touchcal=` in cmdline.txt; `touch` command shows raw values |
 
 ## Open issues
 - **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune. DIN MIDI passed the flood test. USB MIDI (M3) still needs checking.
