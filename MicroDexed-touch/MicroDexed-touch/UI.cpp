@@ -4086,8 +4086,12 @@ FLASHMEM void lcdml_menu_control(void)
   }
 #endif
 #ifdef MDT_CIRCLE
-  // Circle port: extra buttons of the board (Zynthian V4: S1..S4)
-  switch (circle_take_shortcut())
+  // Circle port: extra buttons of the board (Zynthian V4: S1..S4), and
+  // menu jumps for test automation (1000 + LCDML id)
+  int circle_shortcut = circle_take_shortcut();
+  if (circle_shortcut >= 1000)
+    LCDML.OTHER_jumpToID(circle_shortcut - 1000);
+  else switch (circle_shortcut)
   {
   case 1: LCDML.MENU_goRoot(); break;
   case 2: LCDML.OTHER_jumpToFunc(UI_func_voice_select); break;
