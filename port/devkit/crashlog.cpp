@@ -142,31 +142,41 @@ void CCrashLog::Heartbeat (void)
 	__atomic_add_fetch (&s_nHeartbeat, 1, __ATOMIC_RELAXED);
 }
 
-void CCrashLog::MonitorRun (unsigned nTimeoutMs)
+void CCrashLog::MonitorRun (unsigned nTimeoutMs, void (*pPoll) (void *pParam), void *pParam)
 {
 	// wait for the first heartbeat, init may take long (DHCP)
 	while (__atomic_load_n (&s_nHeartbeat, __ATOMIC_RELAXED) == 0)
 	{
-		CTimer::SimpleMsDelay (100);
+		if (pPoll)
+		{
+			(*pPoll) (pParam);
+		}
+
+		CTimer::SimpleMsDelay (10);
 	}
 
 	u64 nLast = 0;
-	unsigned nStalledMs = 0;
+	u64 nLastChange = CTimer::GetClockTicks64 ();
 	while (1)
 	{
-		CTimer::SimpleMsDelay (100);
+		if (pPoll)
+		{
+			(*pPoll) (pParam);
+		}
+
+		CTimer::SimpleMsDelay (10);
 
 		u64 nNow = __atomic_load_n (&s_nHeartbeat, __ATOMIC_RELAXED);
+		u64 nTicks = CTimer::GetClockTicks64 ();
 		if (nNow != nLast)
 		{
 			nLast = nNow;
-			nStalledMs = 0;
+			nLastChange = nTicks;
 
 			continue;
 		}
 
-		nStalledMs += 100;
-		if (nStalledMs >= nTimeoutMs)
+		if (nTicks - nLastChange >= (u64) nTimeoutMs * (CLOCKHZ / 1000))
 		{
 			SaveAndReboot ("hang (main loop heartbeat stopped)");
 		}

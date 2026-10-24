@@ -28,7 +28,9 @@ public:
 	// hang detection: the main loop calls Heartbeat(), a spare core runs
 	// MonitorRun(), which saves the log and reboots if the heartbeat stops
 	static void Heartbeat (void);
-	static void MonitorRun (unsigned nTimeoutMs = 4000) NORETURN;
+	// pPoll is called about every 10 ms on the monitor core (e.g. display refresh)
+	static void MonitorRun (unsigned nTimeoutMs = 4000,
+				void (*pPoll) (void *pParam) = 0, void *pParam = 0) NORETURN;
 
 private:
 	static void PanicHandler (void);

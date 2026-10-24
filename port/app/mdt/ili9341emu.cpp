@@ -25,7 +25,11 @@ CILI9341Emulator::CILI9341Emulator (void)
 	m_bInverted (false),
 	m_bDisplayOn (false),
 	m_ucBrightness (0xFF),
-	m_nGeneration (0)
+	m_nGeneration (0),
+	m_bWindowWritten (false),
+	m_nDirtyLock (0),
+	m_bDirty (false),
+	m_nDirtyX0 (0), m_nDirtyY0 (0), m_nDirtyX1 (0), m_nDirtyY1 (0)
 {
 	memset (m_Memory, 0, sizeof m_Memory);
 
@@ -39,6 +43,11 @@ CILI9341Emulator *CILI9341Emulator::Get (void)
 
 void CILI9341Emulator::Command (uint8_t ucCommand)
 {
+	if (m_bWindowWritten)
+	{
+		MarkWindowDirty ();
+	}
+
 	m_ucCommand = ucCommand;
 	m_nDataBytes = 0;
 
@@ -101,6 +110,7 @@ void CILI9341Emulator::Data8 (uint8_t ucData)
 		m_bMY = !!(ucData & 0x80);
 		m_bMX = !!(ucData & 0x40);
 		m_bMV = !!(ucData & 0x20);
+		MarkAllDirty ();	// the image as seen through the new mapping
 		break;
 
 	case VMCTR2:
@@ -139,6 +149,8 @@ void CILI9341Emulator::WritePixel (uint16_t usColor)
 		m_Memory[MemoryIndex (m_nColumn, m_nPage)] = usColor;
 	}
 
+	m_bWindowWritten = true;
+
 	if (++m_nColumn > m_nEndColumn)
 	{
 		m_nColumn = m_nStartColumn;
@@ -146,10 +158,89 @@ void CILI9341Emulator::WritePixel (uint16_t usColor)
 		if (++m_nPage > m_nEndPage)
 		{
 			m_nPage = m_nStartPage;
+
+			MarkWindowDirty ();	// window complete
 		}
 	}
 
 	m_nGeneration++;
+}
+
+void CILI9341Emulator::MarkWindowDirty (void)
+{
+	m_bWindowWritten = false;
+
+	unsigned nWidth = GetWidth ();
+	unsigned nHeight = GetHeight ();
+	if (   m_nStartColumn >= nWidth || m_nStartPage >= nHeight
+	    || m_nEndColumn < m_nStartColumn || m_nEndPage < m_nStartPage)
+	{
+		return;
+	}
+
+	unsigned x1 = m_nEndColumn < nWidth ? m_nEndColumn : nWidth - 1;
+	unsigned y1 = m_nEndPage < nHeight ? m_nEndPage : nHeight - 1;
+
+	while (__atomic_exchange_n (&m_nDirtyLock, 1, __ATOMIC_ACQUIRE))
+	{
+		// spin
+	}
+
+	if (!m_bDirty)
+	{
+		m_nDirtyX0 = m_nStartColumn;
+		m_nDirtyY0 = m_nStartPage;
+		m_nDirtyX1 = x1;
+		m_nDirtyY1 = y1;
+		m_bDirty = true;
+	}
+	else
+	{
+		if (m_nStartColumn < m_nDirtyX0) m_nDirtyX0 = m_nStartColumn;
+		if (m_nStartPage < m_nDirtyY0) m_nDirtyY0 = m_nStartPage;
+		if (x1 > m_nDirtyX1) m_nDirtyX1 = x1;
+		if (y1 > m_nDirtyY1) m_nDirtyY1 = y1;
+	}
+
+	__atomic_store_n (&m_nDirtyLock, 0, __ATOMIC_RELEASE);
+}
+
+void CILI9341Emulator::MarkAllDirty (void)
+{
+	while (__atomic_exchange_n (&m_nDirtyLock, 1, __ATOMIC_ACQUIRE))
+	{
+		// spin
+	}
+
+	m_nDirtyX0 = 0;
+	m_nDirtyY0 = 0;
+	m_nDirtyX1 = GetWidth () - 1;
+	m_nDirtyY1 = GetHeight () - 1;
+	m_bDirty = true;
+
+	__atomic_store_n (&m_nDirtyLock, 0, __ATOMIC_RELEASE);
+}
+
+bool CILI9341Emulator::GetDirtyRect (unsigned *pX0, unsigned *pY0, unsigned *pX1, unsigned *pY1)
+{
+	while (__atomic_exchange_n (&m_nDirtyLock, 1, __ATOMIC_ACQUIRE))
+	{
+		// spin
+	}
+
+	bool bDirty = m_bDirty;
+	if (bDirty)
+	{
+		*pX0 = m_nDirtyX0;
+		*pY0 = m_nDirtyY0;
+		*pX1 = m_nDirtyX1;
+		*pY1 = m_nDirtyY1;
+		m_bDirty = false;
+	}
+
+	__atomic_store_n (&m_nDirtyLock, 0, __ATOMIC_RELEASE);
+
+	return bDirty;
 }
 
 uint16_t CILI9341Emulator::GetPixel (unsigned x, unsigned y) const

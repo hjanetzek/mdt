@@ -20,6 +20,11 @@ CKernel::CKernel (void)
 	m_NetDebug (&m_Net),
 	m_ZynADAC (&m_I2CMaster),
 	m_AudioDevice (&m_Interrupt, &m_Net),
+	m_SPI (CZynScreen::ClockHz, 0, 0, 0),
+	m_ZynScreen (&m_SPI),
+	m_Display (&m_ZynScreen,
+		   strcmp (m_Options.GetAppOptionString ("display", "scale"), "center") != 0),
+	m_pScreenshotSocket (nullptr),
 	m_pEMMC (nullptr)
 {
 	s_pThis = this;
@@ -72,6 +77,16 @@ boolean CKernel::Initialize (void)
 	if (bOK)
 	{
 		bOK = m_ZynADAC.Initialize ();
+	}
+
+	if (bOK)
+	{
+		bOK = m_SPI.Initialize ();
+	}
+
+	if (bOK)
+	{
+		bOK = m_ZynScreen.Initialize ();
 	}
 
 	if (   bOK
@@ -129,7 +144,7 @@ void CKernel::Run (unsigned nCore)
 		break;
 
 	case 2:
-		CCrashLog::MonitorRun ();
+		CCrashLog::MonitorRun (4000, CMDTDisplay::Poll, &m_Display);
 		break;
 
 	case 3:
@@ -152,16 +167,72 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 
+	if (strcmp (pCommand, "screenshot") == 0)
+	{
+		pThis->SendScreenshot ();
+		*pReply = "ok";
+
+		return TRUE;
+	}
+
 	if (strcmp (pCommand, "mdtstats") == 0)
 	{
-		pReply->Format ("blocks=%u underruns=%u cpu=%.1f cpumax=%.1f mem=%u memmax=%u temp=%u",
+		pReply->Format ("blocks=%u underruns=%u cpu=%.1f cpumax=%.1f mem=%u memmax=%u temp=%u"
+				" display_updates=%u display_max_us=%u",
 				pThis->m_AudioDevice.GetBlocks (), pThis->m_AudioDevice.GetUnderruns (),
 				AudioProcessorUsage (), AudioProcessorUsageMax (),
 				AudioMemoryUsage (), AudioMemoryUsageMax (),
-				pThis->m_CPUThrottle.GetTemperature ());
+				pThis->m_CPUThrottle.GetTemperature (),
+				pThis->m_Display.GetUpdates (), pThis->m_Display.GetMaxUpdateUs ());
 
 		return TRUE;
 	}
 
 	return FALSE;
+}
+
+// the sketch's display image to the dev host, UDP port 5002: packets of
+// { u32 first pixel, u32 total pixels, u32 width, u32 height, u16 RGB565[] }
+void CKernel::SendScreenshot (void)
+{
+	if (!m_pScreenshotSocket)
+	{
+		m_pScreenshotSocket = new CSocket (&m_Net, IPPROTO_UDP);
+	}
+
+	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
+	unsigned nWidth = pEmulator->GetWidth ();
+	unsigned nHeight = pEmulator->GetHeight ();
+	unsigned nTotal = nWidth * nHeight;
+
+	u16 *pImage = new u16[nTotal];
+	pEmulator->GetImage (pImage);
+
+	static const u8 HostIP[] = {DEVKIT_HOST_IP};
+	CIPAddress Host (HostIP);
+
+	const unsigned PixelsPerPacket = 640;
+	u8 Packet[16 + PixelsPerPacket * 2];
+	unsigned nSeq = 0;
+	for (unsigned nPixel = 0; nPixel < nTotal; nPixel += PixelsPerPacket, nSeq++)
+	{
+		unsigned nCount = nTotal - nPixel;
+		if (nCount > PixelsPerPacket)
+		{
+			nCount = PixelsPerPacket;
+		}
+
+		u32 Header[4] = {nPixel, nTotal, nWidth, nHeight};
+		memcpy (Packet, Header, sizeof Header);
+		memcpy (Packet + 16, pImage + nPixel, nCount * 2);
+
+		m_pScreenshotSocket->SendTo (Packet, 16 + nCount * 2, 0, Host, 5002);
+
+		if (nSeq % 8 == 7)
+		{
+			m_Scheduler.MsSleep (1);
+		}
+	}
+
+	delete [] pImage;
 }

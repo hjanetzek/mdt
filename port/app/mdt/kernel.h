@@ -4,7 +4,7 @@
 // MicroDexed-touch on Circle (Zynthian V4). Core use:
 //  0  Circle (network, USB, MIDI UART), the sketch: setup(), loop()
 //  1  audio: I2S DMA and the Teensy Audio graph
-//  2  hang monitor (devkit)
+//  2  hang monitor (devkit), display refresh
 //  3  TeensyTimerTool timers (sequencer)
 //
 #ifndef _kernel_h
@@ -30,6 +30,11 @@
 #include "audiotestdevice.h"
 #include "netdebug.h"
 #include "zynadac.h"
+#include "zynscreen.h"
+#include "mdtdisplay.h"
+#include <circle/spimaster.h>
+#include <circle/net/socket.h>
+#include <circle/net/in.h>
 
 enum TShutdownMode
 {
@@ -54,6 +59,8 @@ private:
 	static void IdleHandler (void);
 	static boolean CommandHandler (const char *pCommand, CString *pReply, void *pParam);
 
+	void SendScreenshot (void);
+
 private:
 	// do not change this order
 	CActLED			m_ActLED;
@@ -72,6 +79,10 @@ private:
 	CNetDebug		m_NetDebug;
 	CZynADAC		m_ZynADAC;
 	CAudioTestDevice	m_AudioDevice;
+	CSPIMaster		m_SPI;			// SPI0: display (CE0), touch (CE1)
+	CZynScreen		m_ZynScreen;
+	CMDTDisplay		m_Display;
+	CSocket			*m_pScreenshotSocket;
 	CEMMCDevice		*m_pEMMC;	// only with "sdcard=1" in cmdline.txt
 
 	static CKernel *s_pThis;

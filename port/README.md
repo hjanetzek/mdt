@@ -53,8 +53,10 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
   audio update, unlike on the Teensy).
 - MDT relies on zeroed heap memory (it zeroes all RAM at start); here
   malloc is wrapped (`--wrap=malloc`) to zero every allocation.
-- Display: ILI9341_t3n drives `app/mdt/ili9341emu` (frame buffer), SPI is
-  inert. SD card only with `sdcard=1` in cmdline.txt.
+- Display: ILI9341_t3n drives `app/mdt/ili9341emu` (frame buffer, dirty
+  rectangle per address window); `CMDTDisplay` copies changes to the
+  ZynScreen from core 2 (`display=center` in cmdline.txt: 1:1 instead of
+  1.5× scaling). SD card only with `sdcard=1` in cmdline.txt.
 - GCC 15 vs Teensy's GCC: undefined behaviour gets deleted (Braids read
   past its buffer; ARM-only dspinst.h without returns). Check new code for
   `-Wreturn-type` and functions without a final branch.
@@ -72,6 +74,8 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 | DIN MIDI integrity (`tools/midiflood.py`) | pass: 12,000 CCs (36,000 bytes) at 90 % wire rate during a UDP flood, 0 lost. The host must pace its sending, rtmidi/ALSA drops events when unpaced |
 | MIDI → audio latency (`tools/latencytest.py`) | UART rx → rendered: 0.1–2.7 ms (block quantization). UART rx → ADC loopback: 11.3–13.9 ms. Render → ADC is a deterministic 561 samples = 4 blocks + 49, i.e. 1 block more than the ring design predicts. To be checked with the Scarlett recording the DAC output directly |
 | **M3** MicroDexed-touch headless (`app/mdt`) | boots to `loop()` in ~2 s without SD card; full MDT graph renders at 10 % of core 1; DIN note → -11.4 dBFS output (init voice, no SD); 3 underruns during setup() |
+| ZynScreen display (`hal/zynthian_v4/zynscreen`, `app/mdt/mdtdisplay`) | pass: MDT screens shown correctly (orientation, colours confirmed on the panel), 1.5× nearest scaling, refresh on core 2, full frame ≤ 90 ms; `tools/screenshot.py` fetches the sketch image |
+| MDT with SD card (`sdcard=1`) | pass: card mounted, samples and voices load in ~2 s, UI running; 96 underruns during loading (MDT holds AudioNoInterrupts while reading the card), 0 afterwards |
 
 ## Open issues
 - **Core 0 IRQ blackout > 3 ms** while handling some UDP packets (Circle net stack / GENET driver; suspect: `new` inside the IRQ-level TX spinlock in `CBcm54213Device::SendFrame`). Audio is immune. DIN MIDI passed the flood test. USB MIDI (M3) still needs checking.

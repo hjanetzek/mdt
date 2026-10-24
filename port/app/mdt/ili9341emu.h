@@ -48,6 +48,10 @@ public:
 	// incremented with every pixel write, to detect changes
 	unsigned GetGeneration (void) const	{ return m_nGeneration; }
 
+	// the area changed since the last call (sketch coordinates, inclusive),
+	// false if nothing changed; may be called from another core
+	bool GetDirtyRect (unsigned *pX0, unsigned *pY0, unsigned *pX1, unsigned *pY1);
+
 	bool IsDisplayOn (void) const		{ return m_bDisplayOn; }
 	bool IsInverted (void) const		{ return m_bInverted; }
 	uint8_t GetBrightness (void) const	{ return m_ucBrightness; }
@@ -70,6 +74,8 @@ private:
 	};
 
 	void WritePixel (uint16_t usColor);
+	void MarkWindowDirty (void);		// the current address window
+	void MarkAllDirty (void);
 	unsigned MemoryIndex (unsigned nColumn, unsigned nPage) const;
 
 private:
@@ -90,6 +96,11 @@ private:
 	uint8_t m_ucBrightness;
 
 	volatile unsigned m_nGeneration;
+
+	bool m_bWindowWritten;			// pixels written, window not yet marked
+	volatile int m_nDirtyLock;
+	bool m_bDirty;
+	unsigned m_nDirtyX0, m_nDirtyY0, m_nDirtyX1, m_nDirtyY1;
 
 	static CILI9341Emulator *s_pThis;
 };
