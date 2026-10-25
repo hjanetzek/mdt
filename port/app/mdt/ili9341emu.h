@@ -50,6 +50,17 @@ public:
 		       unsigned nSizeX, unsigned nSizeY,
 		       int nClipX1, int nClipY1, int nClipX2, int nClipY2);
 
+	// a line between the logical pixels (x0, y0) and (x1, y1), 1 native
+	// pixel wide, clipped like DrawChar(); for diagonal lines (axis aligned
+	// lines stay blocks, the sketch builds filled shapes from them)
+	void DrawLine (int x0, int y0, int x1, int y1, uint16_t usColor,
+		       int nClipX1, int nClipY1, int nClipX2, int nClipY2);
+
+	// circles around the logical pixel (x0, y0), radius r logical pixels,
+	// drawn round at native resolution (radius scaled by the smaller factor)
+	void DrawCircle (int x0, int y0, int r, uint16_t usColor, bool bFill,
+			 int nClipX1, int nClipY1, int nClipX2, int nClipY2);
+
 	// the sketch's logical size (current rotation)
 	unsigned GetWidth (void) const		{ return m_bMV ? 320 : 240; }
 	unsigned GetHeight (void) const		{ return m_bMV ? 240 : 320; }
@@ -93,6 +104,8 @@ private:
 
 	void WritePixel (uint16_t usColor);
 	void FillNative (int x0, int y0, int x1, int y1, uint16_t usColor);	// exclusive
+	void NativeClip (int nClipX1, int nClipY1, int nClipX2, int nClipY2,
+			 int *pX0, int *pY0, int *pX1, int *pY1) const;	// exclusive
 	void MarkDirty (int x0, int y0, int x1, int y1);	// logical, inclusive
 	void MarkWindowDirty (void);		// the current address window
 	void MarkAllDirty (void);

@@ -6,6 +6,7 @@
 #include "ili9341emu.h"
 #include "nativefont.h"
 #include <string.h>
+#include <math.h>
 
 CILI9341Emulator *CILI9341Emulator::s_pThis = nullptr;
 
@@ -230,6 +231,105 @@ bool CILI9341Emulator::DrawChar (int x, int y, unsigned char c, uint16_t usFG, u
 	m_nGeneration++;
 
 	return true;
+}
+
+void CILI9341Emulator::NativeClip (int nClipX1, int nClipY1, int nClipX2, int nClipY2,
+				   int *pX0, int *pY0, int *pX1, int *pY1) const
+{
+	*pX0 = NativeX (nClipX1 > 0 ? nClipX1 : 0);
+	*pY0 = NativeY (nClipY1 > 0 ? nClipY1 : 0);
+	*pX1 = NativeX (nClipX2 < (int) GetWidth () ? nClipX2 : GetWidth ());
+	*pY1 = NativeY (nClipY2 < (int) GetHeight () ? nClipY2 : GetHeight ());
+}
+
+void CILI9341Emulator::DrawLine (int x0, int y0, int x1, int y1, uint16_t usColor,
+				 int nClipX1, int nClipY1, int nClipX2, int nClipY2)
+{
+	int cx0, cy0, cx1, cy1;
+	NativeClip (nClipX1, nClipY1, nClipX2, nClipY2, &cx0, &cy0, &cx1, &cy1);
+
+	// from the centre of the first logical pixel's block to the last's
+	int nx0 = (NativeX (x0) + NativeX (x0 + 1)) / 2, ny0 = (NativeY (y0) + NativeY (y0 + 1)) / 2;
+	int nx1 = (NativeX (x1) + NativeX (x1 + 1)) / 2, ny1 = (NativeY (y1) + NativeY (y1 + 1)) / 2;
+
+	int dx = nx1 > nx0 ? nx1 - nx0 : nx0 - nx1, sx = nx0 < nx1 ? 1 : -1;
+	int dy = ny1 > ny0 ? ny0 - ny1 : ny1 - ny0, sy = ny0 < ny1 ? 1 : -1;	// dy <= 0
+	int err = dx + dy;
+	while (true)
+	{
+		if (nx0 >= cx0 && nx0 < cx1 && ny0 >= cy0 && ny0 < cy1)
+		{
+			m_Canvas[ny0 * NativeWidth + nx0] = usColor;
+		}
+
+		if (nx0 == nx1 && ny0 == ny1)
+		{
+			break;
+		}
+
+		int e2 = 2 * err;
+		if (e2 >= dy) { err += dy; nx0 += sx; }
+		if (e2 <= dx) { err += dx; ny0 += sy; }
+	}
+
+	MarkDirty (x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0 > x1 ? x0 : x1, y0 > y1 ? y0 : y1);
+	m_nGeneration++;
+}
+
+void CILI9341Emulator::DrawCircle (int x0, int y0, int r, uint16_t usColor, bool bFill,
+				   int nClipX1, int nClipY1, int nClipX2, int nClipY2)
+{
+	if (r < 0)
+	{
+		return;
+	}
+
+	int cx0, cy0, cx1, cy1;
+	NativeClip (nClipX1, nClipY1, nClipX2, nClipY2, &cx0, &cy0, &cx1, &cy1);
+
+	// centre (may be on a pixel edge) and radius in native pixels; a
+	// logical circle covers the pixels up to r + 0.5 from its centre
+	float fCX = (NativeX (x0) + NativeX (x0 + 1)) / 2.0f;
+	float fCY = (NativeY (y0) + NativeY (y0 + 1)) / 2.0f;
+	float fScale = (float) NativeHeight / GetHeight ();
+	if ((float) NativeWidth / GetWidth () < fScale)
+	{
+		fScale = (float) NativeWidth / GetWidth ();
+	}
+	float fOuter = (r + 0.5f) * fScale;
+	float fInner = fOuter - 1.25f;		// outline: about 1 native pixel
+	float fOuter2 = fOuter * fOuter;
+	float fInner2 = fInner > 0.0f ? fInner * fInner : -1.0f;
+
+	int ny0 = (int) floorf (fCY - fOuter), ny1 = (int) ceilf (fCY + fOuter);
+	int nx0 = (int) floorf (fCX - fOuter), nx1 = (int) ceilf (fCX + fOuter);
+	if (ny0 < cy0) ny0 = cy0;
+	if (nx0 < cx0) nx0 = cx0;
+	if (ny1 > cy1) ny1 = cy1;
+	if (nx1 > cx1) nx1 = cx1;
+
+	for (int ny = ny0; ny < ny1; ny++)
+	{
+		float fDY = ny + 0.5f - fCY;
+		for (int nx = nx0; nx < nx1; nx++)
+		{
+			float fDX = nx + 0.5f - fCX;
+			float fD2 = fDX * fDX + fDY * fDY;
+			if (fD2 <= fOuter2 && (bFill || fD2 > fInner2))
+			{
+				m_Canvas[ny * NativeWidth + nx] = usColor;
+			}
+		}
+	}
+
+	int lx0 = x0 - r < 0 ? 0 : x0 - r, ly0 = y0 - r < 0 ? 0 : y0 - r;
+	int lx1 = x0 + r >= (int) GetWidth () ? GetWidth () - 1 : x0 + r;
+	int ly1 = y0 + r >= (int) GetHeight () ? GetHeight () - 1 : y0 + r;
+	if (lx0 <= lx1 && ly0 <= ly1)
+	{
+		MarkDirty (lx0, ly0, lx1, ly1);
+	}
+	m_nGeneration++;
 }
 
 void CILI9341Emulator::MarkWindowDirty (void)
