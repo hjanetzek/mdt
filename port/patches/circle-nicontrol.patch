@@ -1,0 +1,701 @@
+From e69e0389909affcf42dfc9591aee663e46eeb6e1 Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Sun, 25 Oct 2026 21:23:17 +0100
+Subject: [PATCH] USB: driver factories from addons; addon/nicontrol: NI
+ Komplete Kontrol M32 (HID)
+
+CUSBDeviceFactory::RegisterFactory() lets an addon provide drivers that are
+asked before the built-in ones. addon/nicontrol drives the HID interface of
+the Komplete Kontrol M32 (stock firmware): buttons and joycoder as events,
+21 button LEDs, 128x32 OLED.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ addon/nicontrol/Makefile              |  16 ++
+ addon/nicontrol/nicontroller.cpp      | 218 ++++++++++++++++++++++++++
+ addon/nicontrol/nicontroller.h        | 117 ++++++++++++++
+ addon/nicontrol/nikkm32.cpp           |  93 +++++++++++
+ addon/nicontrol/nikkm32.h             | 110 +++++++++++++
+ include/circle/usb/usbdevicefactory.h |  14 ++
+ lib/usb/usbdevicefactory.cpp          |  27 ++++
+ 7 files changed, 595 insertions(+)
+ create mode 100644 addon/nicontrol/Makefile
+ create mode 100644 addon/nicontrol/nicontroller.cpp
+ create mode 100644 addon/nicontrol/nicontroller.h
+ create mode 100644 addon/nicontrol/nikkm32.cpp
+ create mode 100644 addon/nicontrol/nikkm32.h
+
+diff --git a/addon/nicontrol/Makefile b/addon/nicontrol/Makefile
+new file mode 100644
+index 00000000..f8231368
+--- /dev/null
++++ b/addon/nicontrol/Makefile
+@@ -0,0 +1,16 @@
++#
++# Makefile
++#
++
++CIRCLEHOME = ../..
++
++OBJS	= nicontroller.o nikkm32.o
++
++libnicontrol.a: $(OBJS)
++	@echo "  AR    $@"
++	@rm -f $@
++	@$(AR) cr $@ $(OBJS)
++
++include $(CIRCLEHOME)/Rules.mk
++
++-include $(DEPS)
+diff --git a/addon/nicontrol/nicontroller.cpp b/addon/nicontrol/nicontroller.cpp
+new file mode 100644
+index 00000000..c4dcbc37
+--- /dev/null
++++ b/addon/nicontrol/nicontroller.cpp
+@@ -0,0 +1,218 @@
++//
++// nicontroller.cpp
++//
++#include <nicontrol/nicontroller.h>
++#include <nicontrol/nikkm32.h>
++#include <circle/usb/usbdevicefactory.h>
++#include <circle/usb/usbhid.h>
++#include <circle/usb/usbhostcontroller.h>
++#include <circle/devicenameservice.h>
++#include <circle/synchronize.h>
++#include <circle/logger.h>
++#include <circle/util.h>
++#include <assert.h>
++
++static const char From[] = "nictl";
++static const char DevicePrefix[] = "nictl";
++
++static const unsigned MaxReportSize = 64;
++
++CNumberPool CNIControllerDevice::s_DeviceNumberPool (1);
++
++CNIControllerDevice::CNIControllerDevice (CUSBFunction *pFunction, unsigned nLEDs,
++					  unsigned nDisplayWidth, unsigned nDisplayHeight)
++:	CUSBHIDDevice (pFunction, MaxReportSize),
++	m_nDeviceNumber (0),
++	m_nEventIn (0),
++	m_nEventOut (0),
++	m_nLEDs (nLEDs),
++	m_bLEDsChanged (TRUE),
++	m_nDisplayWidth (nDisplayWidth),
++	m_nDisplayHeight (nDisplayHeight),
++	m_pDisplay (0),
++	m_bDisplayChanged (FALSE),
++	m_bUseEndpointOut (TRUE)
++{
++	assert (m_nLEDs <= MaxLEDs);
++	memset (m_LED, 0, sizeof m_LED);
++
++	if (m_nDisplayWidth > 0)
++	{
++		m_pDisplay = new u8[m_nDisplayWidth * ((m_nDisplayHeight + 7) / 8)];
++		ClearDisplay ();
++		m_bDisplayChanged = FALSE;
++	}
++}
++
++CNIControllerDevice::~CNIControllerDevice (void)
++{
++	if (m_nDeviceNumber != 0)
++	{
++		CDeviceNameService::Get ()->RemoveDevice (DevicePrefix, m_nDeviceNumber, FALSE);
++		s_DeviceNumberPool.FreeNumber (m_nDeviceNumber);
++		m_nDeviceNumber = 0;
++	}
++
++	delete [] m_pDisplay;
++	m_pDisplay = 0;
++}
++
++boolean CNIControllerDevice::Configure (void)
++{
++	if (!ConfigureHID (MaxReportSize))
++	{
++		CLogger::Get ()->Write (From, LogError, "Cannot configure HID device");
++
++		return FALSE;
++	}
++
++	m_nDeviceNumber = s_DeviceNumberPool.AllocateNumber (TRUE, From);
++	CDeviceNameService::Get ()->AddDevice (DevicePrefix, m_nDeviceNumber, this, FALSE);
++
++	CLogger::Get ()->Write (From, LogNotice, "%s%u: %s", DevicePrefix, m_nDeviceNumber,
++				GetModelName ());
++
++	return StartRequest ();
++}
++
++boolean CNIControllerDevice::GetEvent (TNIEvent *pEvent)
++{
++	assert (pEvent != 0);
++
++	unsigned nOut = m_nEventOut;
++	if (nOut == m_nEventIn)
++	{
++		return FALSE;
++	}
++
++	DataMemBarrier ();
++	*pEvent = m_Events[nOut];
++	DataMemBarrier ();
++	m_nEventOut = (nOut + 1) & (EventQueueSize - 1);
++
++	return TRUE;
++}
++
++void CNIControllerDevice::SetLED (unsigned nLED, u8 ucBrightness)
++{
++	if (   nLED < m_nLEDs
++	    && m_LED[nLED] != ucBrightness)
++	{
++		m_LED[nLED] = ucBrightness;
++		m_bLEDsChanged = TRUE;
++	}
++}
++
++void CNIControllerDevice::ClearDisplay (void)
++{
++	if (m_pDisplay != 0)
++	{
++		memset (m_pDisplay, 0, m_nDisplayWidth * ((m_nDisplayHeight + 7) / 8));
++		m_bDisplayChanged = TRUE;
++	}
++}
++
++void CNIControllerDevice::SetPixel (unsigned x, unsigned y, boolean bOn)
++{
++	if (   m_pDisplay == 0
++	    || x >= m_nDisplayWidth
++	    || y >= m_nDisplayHeight)
++	{
++		return;
++	}
++
++	u8 *pByte = &m_pDisplay[(y / 8) * m_nDisplayWidth + x];
++	u8 ucMask = 1 << (y % 8);
++	u8 ucNew = bOn ? *pByte | ucMask : *pByte & ~ucMask;
++	if (ucNew != *pByte)
++	{
++		*pByte = ucNew;
++		m_bDisplayChanged = TRUE;
++	}
++}
++
++void CNIControllerDevice::Update (void)
++{
++	if (m_bLEDsChanged)
++	{
++		m_bLEDsChanged = !SendLEDs (m_LED);
++	}
++
++	if (m_bDisplayChanged)
++	{
++		m_bDisplayChanged = !SendDisplay (m_pDisplay);
++	}
++}
++
++void CNIControllerDevice::RegisterDriver (void)
++{
++	CUSBDeviceFactory::RegisterFactory (Factory);
++}
++
++void CNIControllerDevice::PostEvent (TNIEventType Type, unsigned nControl, int nValue)
++{
++	unsigned nIn = m_nEventIn;
++	unsigned nNext = (nIn + 1) & (EventQueueSize - 1);
++	if (nNext == m_nEventOut)
++	{
++		return;			// full, the event is lost
++	}
++
++	m_Events[nIn].Type = Type;
++	m_Events[nIn].nControl = nControl;
++	m_Events[nIn].nValue = nValue;
++	DataMemBarrier ();
++	m_nEventIn = nNext;
++}
++
++boolean CNIControllerDevice::SendReport (const u8 *pReport, unsigned nLength)
++{
++	assert (pReport != 0);
++	assert (nLength > 1);
++
++	// synchronous: the xHCI driver allows one pending transfer per endpoint
++	if (m_bUseEndpointOut)
++	{
++		if (SendToEndpointOut (pReport, nLength))	// xHCI: no timeouts
++		{
++			return TRUE;
++		}
++
++		m_bUseEndpointOut = FALSE;	// no interrupt OUT endpoint
++	}
++
++	return GetHost ()->ControlMessage (GetEndpoint0 (),
++					   REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_INTERFACE,
++					   SET_REPORT, (REPORT_TYPE_OUTPUT << 8) | pReport[0],
++					   GetInterfaceNumber (), (void *) pReport, nLength) >= 0;
++}
++
++void CNIControllerDevice::ReportHandler (const u8 *pReport, unsigned nReportSize)
++{
++	if (   pReport != 0
++	    && nReportSize > 0)
++	{
++		DecodeReport (pReport, nReportSize);
++	}
++}
++
++CUSBFunction *CNIControllerDevice::Factory (CUSBFunction *pParent, CString *pName)
++{
++	if (pName->Compare ("int3-0-0") != 0)
++	{
++		return 0;
++	}
++
++	CString *pVendor = pParent->GetDevice ()->GetName (DeviceNameVendor);
++	assert (pVendor != 0);
++
++	CUSBFunction *pResult = 0;
++	if (pVendor->Compare ("ven17cc-1860") == 0)
++	{
++		pResult = new CNIKompleteKontrolM32 (pParent);
++	}
++
++	delete pVendor;
++
++	return pResult;
++}
+diff --git a/addon/nicontrol/nicontroller.h b/addon/nicontrol/nicontroller.h
+new file mode 100644
+index 00000000..6d72219b
+--- /dev/null
++++ b/addon/nicontrol/nicontroller.h
+@@ -0,0 +1,117 @@
++//
++// nicontroller.h
++//
++// Driver for the HID interface of Native Instruments controllers (stock
++// firmware, no NI software needed): buttons and encoders as events, button
++// LEDs and a monochrome display. Keys, knobs and strips of keyboards come
++// over their USB MIDI interface, which Circle's USB MIDI driver handles.
++//
++// Supported: Komplete Kontrol M32 (17cc:1860).
++//
++// Call CNIControllerDevice::RegisterDriver() before the USB host controller
++// is initialized. A connected controller is "nictlN" in the device name
++// service.
++//
++#ifndef _nicontrol_nicontroller_h
++#define _nicontrol_nicontroller_h
++
++#include <circle/usb/usbhiddevice.h>
++#include <circle/usb/usbfunction.h>
++#include <circle/numberpool.h>
++#include <circle/string.h>
++#include <circle/types.h>
++
++enum TNIEventType
++{
++	NIEventButton,		// nControl: model specific button, nValue: 1 pressed, 0 released
++	NIEventEncoder		// nControl: model specific encoder, nValue: steps (signed)
++};
++
++struct TNIEvent
++{
++	u8 Type;		// TNIEventType
++	u8 nControl;
++	s16 nValue;
++};
++
++class CNIControllerDevice : public CUSBHIDDevice
++{
++public:
++	enum TModel
++	{
++		ModelKompleteKontrolM32
++	};
++
++public:
++	CNIControllerDevice (CUSBFunction *pFunction, unsigned nLEDs,
++			     unsigned nDisplayWidth, unsigned nDisplayHeight);
++	~CNIControllerDevice (void);
++
++	boolean Configure (void);
++
++	virtual TModel GetModel (void) const = 0;
++	virtual const char *GetModelName (void) const = 0;
++
++	unsigned GetDeviceNumber (void) const		{ return m_nDeviceNumber; }
++
++	// next input event, FALSE if none (task level)
++	boolean GetEvent (TNIEvent *pEvent);
++
++	// button LEDs, brightness 0..127
++	unsigned GetLEDCount (void) const		{ return m_nLEDs; }
++	void SetLED (unsigned nLED, u8 ucBrightness);
++
++	// display, 1 bit per pixel, bit set = lit
++	unsigned GetDisplayWidth (void) const		{ return m_nDisplayWidth; }
++	unsigned GetDisplayHeight (void) const		{ return m_nDisplayHeight; }
++	void ClearDisplay (void);
++	void SetPixel (unsigned x, unsigned y, boolean bOn);
++
++	// sends changed LEDs and display contents (task level, not from an
++	// event handler of the USB stack)
++	void Update (void);
++
++	// the factory for CUSBDeviceFactory::RegisterFactory()
++	static void RegisterDriver (void);
++
++protected:
++	// the model's report layout
++	virtual void DecodeReport (const u8 *pReport, unsigned nLength) = 0;
++	virtual boolean SendLEDs (const u8 *pBrightness) = 0;
++	virtual boolean SendDisplay (const u8 *pPages) = 0;	// [page][x], bit 0 = top row
++
++	void PostEvent (TNIEventType Type, unsigned nControl, int nValue);	// from DecodeReport()
++
++	// an output report (first byte = report ID), synchronous: interrupt OUT
++	// endpoint if there is one, otherwise SET_REPORT on endpoint 0
++	boolean SendReport (const u8 *pReport, unsigned nLength);
++
++private:
++	void ReportHandler (const u8 *pReport, unsigned nReportSize) override;
++
++	static CUSBFunction *Factory (CUSBFunction *pParent, CString *pName);
++
++private:
++	unsigned m_nDeviceNumber;
++
++	static const unsigned EventQueueSize = 128;	// power of 2
++	TNIEvent m_Events[EventQueueSize];
++	volatile unsigned m_nEventIn;
++	volatile unsigned m_nEventOut;
++
++	unsigned m_nLEDs;
++	static const unsigned MaxLEDs = 64;
++	u8 m_LED[MaxLEDs];
++	boolean m_bLEDsChanged;
++
++	unsigned m_nDisplayWidth;
++	unsigned m_nDisplayHeight;
++	u8 *m_pDisplay;			// [page][x]
++	boolean m_bDisplayChanged;
++
++	boolean m_bUseEndpointOut;
++
++	static CNumberPool s_DeviceNumberPool;
++};
++
++#endif
+diff --git a/addon/nicontrol/nikkm32.cpp b/addon/nicontrol/nikkm32.cpp
+new file mode 100644
+index 00000000..59de4524
+--- /dev/null
++++ b/addon/nicontrol/nikkm32.cpp
+@@ -0,0 +1,93 @@
++//
++// nikkm32.cpp
++//
++#include <nicontrol/nikkm32.h>
++#include <circle/util.h>
++#include <assert.h>
++
++static const unsigned DisplayWidth = 128;
++static const unsigned DisplayHeight = 32;
++
++CNIKompleteKontrolM32::CNIKompleteKontrolM32 (CUSBFunction *pFunction)
++:	CNIControllerDevice (pFunction, LEDCount, DisplayWidth, DisplayHeight),
++	m_nJoyPosition (-1)
++{
++	memset (m_Buttons, 0, sizeof m_Buttons);
++}
++
++// report 1: [0] ID, [1..5] button bits (LSB first), [6..21] knobs (unused in
++// MIDI mode), [24] joycoder position in the low nibble, [37] lowest key
++void CNIKompleteKontrolM32::DecodeReport (const u8 *pReport, unsigned nLength)
++{
++	if (   pReport[0] != 1
++	    || nLength < 25)
++	{
++		return;
++	}
++
++	for (unsigned i = 0; i < ButtonBytes; i++)
++	{
++		u8 ucChanged = pReport[1 + i] ^ m_Buttons[i];
++		for (unsigned nBit = 0; ucChanged; nBit++, ucChanged >>= 1)
++		{
++			if (ucChanged & 1)
++			{
++				PostEvent (NIEventButton, i * 8 + nBit, (pReport[1 + i] >> nBit) & 1);
++			}
++		}
++
++		m_Buttons[i] = pReport[1 + i];
++	}
++
++	int nPosition = pReport[24] & 0x0F;
++	if (   m_nJoyPosition >= 0
++	    && nPosition != m_nJoyPosition)
++	{
++		int nDelta = (nPosition - m_nJoyPosition) & 0x0F;	// 4 bit counter
++		if (nDelta >= 8)
++		{
++			nDelta -= 16;
++		}
++
++		PostEvent (NIEventEncoder, EncoderJoy, nDelta);
++	}
++	m_nJoyPosition = nPosition;
++}
++
++boolean CNIKompleteKontrolM32::SendLEDs (const u8 *pBrightness)
++{
++	u8 Report[1 + LEDCount];
++	Report[0] = 0x80;
++	memcpy (Report + 1, pBrightness, LEDCount);
++
++	return SendReport (Report, sizeof Report);
++}
++
++// two reports of 2 pages (16 rows): header x, page, width, pages (u16 LE),
++// then [page][x]; a set bit is a dark pixel
++boolean CNIKompleteKontrolM32::SendDisplay (const u8 *pPages)
++{
++	for (unsigned nPage = 0; nPage < DisplayHeight / 8; nPage += 2)
++	{
++		u8 Report[1 + 8 + 2 * DisplayWidth];
++		Report[0] = 0xE0;
++		const u16 Header[4] = {0, (u16) nPage, DisplayWidth, 2};
++		for (unsigned i = 0; i < 4; i++)
++		{
++			Report[1 + 2*i] = Header[i] & 0xFF;
++			Report[2 + 2*i] = Header[i] >> 8;
++		}
++
++		for (unsigned i = 0; i < 2 * DisplayWidth; i++)
++		{
++			Report[9 + i] = ~pPages[nPage * DisplayWidth + i];
++		}
++
++		if (!SendReport (Report, sizeof Report))
++		{
++			return FALSE;
++		}
++	}
++
++	return TRUE;
++}
+diff --git a/addon/nicontrol/nikkm32.h b/addon/nicontrol/nikkm32.h
+new file mode 100644
+index 00000000..a71edcc7
+--- /dev/null
++++ b/addon/nicontrol/nikkm32.h
+@@ -0,0 +1,110 @@
++//
++// nikkm32.h
++//
++// Native Instruments Komplete Kontrol M32, stock firmware ("MIDI Mode"):
++//  - HID input report 1: buttons, knob touch and the joycoder
++//  - HID output report 0x80: 21 button LEDs, 0xE0: 128 x 32 OLED
++//  - over USB MIDI (not handled here): keys, pitch strip (pitch bend), mod
++//    strip (CC 1), knobs 1..8 = CC 14..21 on channel 1, absolute 0..127; the
++//    firmware takes a knob's value from a received CC on its number, so
++//    sending CC 64 back after each change makes the knobs endless
++//  - the OLED shows host images only while the host reads the MIDI port
++//    (Circle's USB MIDI driver does), otherwise "Template 1 / MIDI Mode"
++// Reverse engineered with port/tools/m32probe.py (MicroDexed-touch port).
++//
++#ifndef _nicontrol_nikkm32_h
++#define _nicontrol_nikkm32_h
++
++#include <nicontrol/nicontroller.h>
++#include <circle/types.h>
++
++class CNIKompleteKontrolM32 : public CNIControllerDevice
++{
++public:
++	// buttons (NIEventButton), = bit in input report 1
++	enum TButton
++	{
++		ButtonShift,
++		ButtonScale,
++		ButtonArp,
++		ButtonUndo,
++		ButtonQuantize,
++		ButtonIdeas,
++		ButtonLoop,
++		ButtonMetro,
++		ButtonTempo,
++		ButtonPlay,
++		ButtonRec,
++		ButtonStop,
++		ButtonPresetUp,
++		ButtonPresetDown,
++		ButtonLeft,		// "M" with shift
++		ButtonRight,		// "S" with shift
++		ButtonBrowser,
++		ButtonPlugin,		// "MIDI" with shift
++		ButtonTrack,		// "Instance" with shift
++		ButtonOctaveDown,
++		ButtonOctaveUp,
++		ButtonJoyUp,
++		ButtonJoyLeft,
++		ButtonJoyRight,
++		ButtonJoyDown,
++		ButtonKnob1Touch,	// .. ButtonKnob1Touch + 7
++		ButtonJoyClick = ButtonKnob1Touch + 8,
++		ButtonUnknown	// bits 34..39
++	};
++
++	// encoders (NIEventEncoder)
++	enum TEncoder
++	{
++		EncoderJoy		// the joycoder, positive = clockwise
++	};
++
++	// LEDs (SetLED()), panel order
++	enum TLED
++	{
++		LEDShift,
++		LEDScale,
++		LEDArp,
++		LEDUndo,
++		LEDQuantize,
++		LEDIdeas,
++		LEDLoop,
++		LEDMetro,
++		LEDTempo,
++		LEDPresetUp,
++		LEDPresetDown,
++		LEDPlay,
++		LEDRec,
++		LEDStop,
++		LEDLeft,
++		LEDRight,
++		LEDTrack,
++		LEDPlugin,
++		LEDBrowser,
++		LEDOctaveDown,
++		LEDOctaveUp,
++		LEDCount
++	};
++
++	static const unsigned KnobCC = 14;		// CC of knob 1 (.. 21)
++	static const unsigned KnobCount = 8;
++
++public:
++	CNIKompleteKontrolM32 (CUSBFunction *pFunction);
++
++	TModel GetModel (void) const override		{ return ModelKompleteKontrolM32; }
++	const char *GetModelName (void) const override	{ return "Komplete Kontrol M32"; }
++
++private:
++	void DecodeReport (const u8 *pReport, unsigned nLength) override;
++	boolean SendLEDs (const u8 *pBrightness) override;
++	boolean SendDisplay (const u8 *pPages) override;
++
++private:
++	static const unsigned ButtonBytes = 5;
++	u8 m_Buttons[ButtonBytes];
++	int m_nJoyPosition;			// -1: unknown
++};
++
++#endif
+diff --git a/include/circle/usb/usbdevicefactory.h b/include/circle/usb/usbdevicefactory.h
+index b0ca55f4..06ed8440 100644
+--- a/include/circle/usb/usbdevicefactory.h
++++ b/include/circle/usb/usbdevicefactory.h
+@@ -32,16 +32,30 @@ struct TUSBDeviceID
+ 	u16	usDeviceID;
+ };
+ 
++// an additional driver factory (e.g. from an addon): returns the driver for the
++// device/interface pParent with the name pName ("venXXXX-XXXX", "intX-X-X"),
++// or 0 if it does not handle it
++typedef CUSBFunction *TUSBFunctionFactory (CUSBFunction *pParent, CString *pName);
++
+ class CUSBDeviceFactory
+ {
+ public:
+ 	static CUSBFunction *GetDevice (CUSBFunction *pParent, CString *pName);
+ 
++	// registered factories are asked before the built-in drivers;
++	// call before the USB host controller is initialized
++	static boolean RegisterFactory (TUSBFunctionFactory *pFactory);
++
+ private:
+ 	// for "int3-0-0" devices
+ 	static CUSBFunction *GetGenericHIDDevice (CUSBFunction *pParent);
+ 
+ 	static boolean FindDeviceID (CString *pName, const TUSBDeviceID *pIDTable);
++
++private:
++	static const unsigned MaxFactories = 4;
++	static TUSBFunctionFactory *s_pFactory[MaxFactories];
++	static unsigned s_nFactories;
+ };
+ 
+ #endif
+diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
+index d2dba725..03e0927a 100644
+--- a/lib/usb/usbdevicefactory.cpp
++++ b/lib/usb/usbdevicefactory.cpp
+@@ -56,6 +56,22 @@
+ #include <circle/usb/usbserialft231x.h>
+ #include <circle/usb/usbtouchscreen.h>
+ 
++TUSBFunctionFactory *CUSBDeviceFactory::s_pFactory[MaxFactories];
++unsigned CUSBDeviceFactory::s_nFactories = 0;
++
++boolean CUSBDeviceFactory::RegisterFactory (TUSBFunctionFactory *pFactory)
++{
++	assert (pFactory != 0);
++	if (s_nFactories >= MaxFactories)
++	{
++		return FALSE;
++	}
++
++	s_pFactory[s_nFactories++] = pFactory;
++
++	return TRUE;
++}
++
+ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pName)
+ {
+ 	assert (pParent != 0);
+@@ -73,6 +89,16 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
+ 
+ 	CUSBFunction *pResult = 0;
+ 
++	for (unsigned i = 0; i < s_nFactories; i++)
++	{
++		assert (s_pFactory[i] != 0);
++		pResult = (*s_pFactory[i]) (pParent, pName);
++		if (pResult != 0)
++		{
++			goto Found;
++		}
++	}
++
+ 	if (   pName->Compare ("int9-0-0") == 0
+ 	    || pName->Compare ("int9-0-2") == 0)
+ 	{
+@@ -261,6 +287,7 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
+ #endif
+ 	// new devices follow
+ 
++Found:
+ 	if (pResult != 0)
+ 	{
+ 		pResult->GetDevice ()->LogWrite (LogNotice, "Using device/interface %s", (const char *) *pName);
+-- 
+2.56.0
+

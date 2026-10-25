@@ -9,6 +9,7 @@ Plan: `../PORT_PLAN.md`. Target hardware: `hal/zynthian_v4/HARDWARE.md`.
   (unpatched; the audio path does not use Circle's sound classes).
   Build `make -C ../circle-stdlib/libs/circle/addon/tftpfileserver` once (for `sdupdate`).
 - `../teensy-audio`: branch `circle` = `patches/teensy-audio-generic-dsp.patch` (uncommitted).
+- `../circle-stdlib/libs/circle`: branch `mdt-ni` = `patches/circle-nicontrol.patch`: `CUSBDeviceFactory::RegisterFactory()` (driver factories from addons) and `addon/nicontrol` (NI controllers, M32). Build `make -C ../circle-stdlib/libs/circle/lib/usb` and `make -C ../circle-stdlib/libs/circle/addon/nicontrol`.
 - Pi EEPROM: `BOOT_ORDER=0xf12` (network, then SD), `DHCP_TIMEOUT=20000`. The original config is in `/root/bootconf.orig.txt` on the Zynthian SD.
 - Host: `sudo tools/netboot/host-setup.sh` (ufw) and `sudo tools/netboot/start.sh` (dnsmasq proxy-DHCP + TFTP, unit `mdt-netboot`). It only answers the Pi's MAC.
 - Analysis venv: `python3 -m venv .venv && .venv/bin/pip install numpy`
@@ -95,6 +96,7 @@ tools/bootmode.sh [net|sd] [--reboot]        # boot from TFTP or from the SD car
 | MDT with SD card (`sdcard=1`) | pass: card mounted, samples and voices load in ~2 s, UI running; 96 underruns during loading (MDT holds AudioNoInterrupts while reading the card), 0 afterwards |
 | Encoders and S1–S4 (`hal/zynthian_v4/zynmcp`, `app/mdt/mdtinput`) | pass: MCP23017 sampled at 1 kHz on core 3, 0 read errors; encoder 2 → MDT left, encoder 4 → MDT right (A/B crossed for MDT's direction), pushes work; S1–S4 work on the device (main menu, voice select, pattern editor, song) |
 | Touch (`hal/zynthian_v4/zyntouch`, `app/mdt/mdttouch`) | works on the device ("works nicely"); ADS7846 read on core 2 with the display (shared SPI0, CE1 at 2 MHz, PENIRQ GPIO17, median of 5), mapped through the display scaling; calibration is a default guess (swap, 3900→200 both axes), override with `touchcal=` in cmdline.txt; `touch` command shows raw values |
+| M32 controller (`addon/nicontrol`, `app/mdt/mdtnicontrol`, `NI_CONTROLLERS_PLAN.md`) | stock firmware, on the device: OLED shows routing and knob, joycoder navigation, buttons → S1–S4/pages/transport, Follow/MIDI routing with channel select all work. Wrong: LED order (only Preset ▼ and Rec lit instead of the 12 mapped), knobs follow the firmware's own knob pages (◀/▶ change their CCs) and the firmware draws its knob display over ours. Next: own M32 firmware (`../ni-usb/my-kontrol`) |
 | USB MIDI host (`app/mdt/mdtusbmidi`) | pass: xHCI plug and play, Komplete Kontrol M32 via the onboard hub → umidi1 → MDT midi_usb_1; notes play, 808 packets received while playing, 0 dropped. Not yet tested: MIDI out to the device, hot unplug/replug |
 
 ## Open issues
@@ -104,6 +106,7 @@ tools/bootmode.sh [net|sd] [--reboot]        # boot from TFTP or from the SD car
 - **Postponed: audio dropouts while MDT reads the SD card.** ~100 underruns per boot (samples/voices loading) and a few on screen changes that load data, 0 otherwise. MDT wraps card access in `AudioNoInterrupts()`, which holds the audio lock, so core 1 cannot render while the EMMC reads. Options: let the audio core render with stale parameters instead of waiting (NOINT only defers object updates on the Teensy, I2S keeps playing the last blocks), larger output ring during loads, or faster card access (EMMC clock, read-ahead).
 - **Touch slightly off** since the native renderer maps the full panel ("mostly works but a bit off"). The raw calibration is still the uncalibrated default (`swap,3900,200,3900,200`): measure the four corners with the `touch` command (raw values) and set the real range as default; check the panel → sketch mapping (`CMDTDisplay::PanelToSketch`) at the same time.
 - **Network once stopped responding** (no ping, no syslog) while MDT kept running and fed the watchdog; only a power cycle helped. Not reproduced yet.
+- **Crash safe mode:** a boot after a crash (crash log present) leaves the NI driver out, so a crashing driver cannot block booting and reporting. Found that way: Circle's xHCI allows one pending transfer per endpoint and no transfer timeouts (output reports are now synchronous).
 - Synth_Dexed's init voice has transpose 48 and detune 0 (+2 octaves, flat). The t30 `init` command makes it neutral for the pitch tests.
 - Before the crash log existed, one t23 boot hung right after the I2S `Start()` while cores 2 and 3 were halting. The issue has not recurred since core 2 runs the hang monitor. Watch for it, it may be a Circle multicore halt issue.
 - Loopback latency is 4 blocks + about 50 samples (≈ 12.8 ms) with the current ring depths. To be tuned later.

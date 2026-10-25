@@ -12,7 +12,7 @@ VARPLAY = $(PORT)/../teensy-variable-playback/src
 include $(STDLIBHOME)/Config.mk
 
 # the Circle kernel and the port's support code
-OBJS	= main.o kernel.o ili9341emu.o nativefont.o mdtdisplay.o mdtinput.o mdttouch.o mdtusbmidi.o \
+OBJS	= main.o kernel.o ili9341emu.o nativefont.o mdtdisplay.o mdtinput.o mdttouch.o mdtusbmidi.o mdtnicontrol.o \
 	  $(PORT)/devkit/netdebug.o $(PORT)/devkit/crashlog.o $(PORT)/devkit/audiotestdevice.o \
 	  $(PORT)/hal/zynthian_v4/zynadac.o $(PORT)/hal/zynthian_v4/zynscreen.o $(PORT)/hal/zynthian_v4/zynmcp.o $(PORT)/hal/zynthian_v4/zyntouch.o
 
@@ -21,7 +21,7 @@ OBJS	+= sketch.o
 
 # MicroDexed-touch sources (files of disabled features compile to nothing;
 # RA8875.cpp: display driver for other hardware, Teensy only)
-OBJS	+= Adafruit_FT6206.o apc.o arranger.o AudioOutputI2S_offline.o braids.o dexed_sd.o editableValue.o effect_auto_pan.o effect_dynamics.o effect_gate.o effect_modulated_delay.o effect_mono_stereo.o effect_platervbstereo.o effect_stereo_mono.o effect_stereo_panorama.o esp32.o esp_touch.o filemanager.o ft5xx6_touch.o granular.o GSL1680.o i2cEncoderMiniLib.o i2c_encoders.o ILI9341_t3n.o livesequencer.o MD_MIDIFile.o MD_MIDIHelper.o MD_MIDITrack.o microsynth.o midi_devices.o MultiBandCompressor.o noisemaker.o offline_reverb.o oled_and_led_rings.o PitchSamplePlayer.o psramloader.o scope.o screensaver.o sequencer.o SparkFun_FT5xx6.o system_tests.o touchbutton.o touch.o UI.o ui_drum_pattern_editor.o ui_grid_song_editor.o UI_liveseq_editor_shared.o ui_liveseq_pianoroll.o ui_livesequencer.o ui_mdtracker.o ui_melodic_pattern_editor.o ui_ra_panel.o ui_song_arranger.o valuebutton.o virtualkeyboard.o virtualtypewriter.o voice_categories.o xiao_midi.o XPT2046_Touchscreen.o amb.o mdtfont.o name.o
+OBJS	+= Adafruit_FT6206.o apc.o arranger.o AudioOutputI2S_offline.o braids.o dexed_sd.o editableValue.o effect_auto_pan.o effect_dynamics.o effect_gate.o effect_modulated_delay.o effect_mono_stereo.o effect_platervbstereo.o effect_stereo_mono.o effect_stereo_panorama.o esp32.o esp_touch.o filemanager.o ft5xx6_touch.o granular.o GSL1680.o i2cEncoderMiniLib.o i2c_encoders.o ILI9341_t3n.o livesequencer.o MD_MIDIFile.o MD_MIDIHelper.o MD_MIDITrack.o microsynth.o midi_devices.o MultiBandCompressor.o noisemaker.o offline_reverb.o oled_and_led_rings.o PitchSamplePlayer.o psramloader.o scope.o screensaver.o sequencer.o SparkFun_FT5xx6.o system_tests.o touchbutton.o touch.o UI.o ui_drum_pattern_editor.o ui_grid_song_editor.o UI_liveseq_editor_shared.o ui_liveseq_pianoroll.o ui_livesequencer.o ui_mdtracker.o ui_melodic_pattern_editor.o ui_ra_panel.o ui_song_arranger.o valuebutton.o virtualkeyboard.o virtualtypewriter.o voice_categories.o xiao_midi.o XPT2046_Touchscreen.o amb.o mdtfont.o name.o circle_ni.o
 
 # third-party libraries of MicroDexed-touch
 OBJS	+= Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -56,7 +56,7 @@ INCLUDE := -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore 
 
 LIBS := $(PORT)/addon/synthdexed/libsynthdexed.a $(PORT)/addon/teensyaudio/libteensyaudio.a \
 	$(PORT)/addon/arduino/libarduino.a $(CIRCLEHOME)/lib/sound/libsound.a \
-	$(CIRCLEHOME)/addon/tftpfileserver/libtftpfileserver.a $(CIRCLE_STDLIB_LIBS)
+	$(CIRCLEHOME)/addon/tftpfileserver/libtftpfileserver.a $(CIRCLEHOME)/addon/nicontrol/libnicontrol.a $(CIRCLE_STDLIB_LIBS)
 
 CPPFLAGS += -std=gnu++17
 
@@ -65,5 +65,8 @@ sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py
 	@python3 $(PORT)/tools/ino2cpp.py $(INO2CPP_FLAGS) $< $@ -- $(CPP) $(CPPFLAGS) -E
 
 EXTRACLEAN = sketch.cpp
+
+# LIBS is set after Rules.mk, whose link rule does not see it
+$(TARGET).img: $(LIBS)
 
 -include $(DEPS)

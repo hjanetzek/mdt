@@ -163,6 +163,11 @@ void CMDTInput::Update (void)
 	}
 }
 
+void CMDTInput::PostShortcut (int nShortcut)
+{
+	__atomic_store_n (&s_nShortcut, nShortcut, __ATOMIC_RELEASE);
+}
+
 int CMDTInput::TakeShortcut (void)
 {
 	return __atomic_exchange_n (&s_nShortcut, 0, __ATOMIC_ACQUIRE);

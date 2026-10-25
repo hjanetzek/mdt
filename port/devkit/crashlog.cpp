@@ -66,20 +66,20 @@ void CCrashLog::SaveAndReboot (const char *pReason)
 	}
 }
 
-void CCrashLog::ReportPrevious (void)
+boolean CCrashLog::ReportPrevious (void)
 {
 	TCrashLog *pLog = GetArea ();
 	if (pLog == 0)
 	{
 		CLogger::Get ()->Write (From, LogWarning, "No space for the crash log");
 
-		return;
+		return FALSE;
 	}
 
 	InvalidateDataCacheRange ((uintptr) pLog, sizeof *pLog);
 	if (pLog->nMagic != Magic || pLog->nLength >= sizeof pLog->Text)
 	{
-		return;
+		return FALSE;
 	}
 
 	pLog->Reason[sizeof pLog->Reason - 1] = '\0';
@@ -135,6 +135,8 @@ void CCrashLog::ReportPrevious (void)
 
 	pLog->nMagic = 0;
 	CleanAndInvalidateDataCacheRange ((uintptr) pLog, sizeof *pLog);
+
+	return TRUE;
 }
 
 void CCrashLog::Heartbeat (void)

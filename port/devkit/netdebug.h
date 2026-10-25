@@ -42,6 +42,9 @@ public:
 	// call after the network is up (CNetSubSystem::IsRunning())
 	boolean Initialize (void);
 
+	// the previous boot crashed or hung (its log was reported by Initialize())
+	boolean PreviousBootCrashed (void) const	{ return m_bPreviousCrashed; }
+
 	void RegisterCommandHandler (TNetDebugCommandHandler *pHandler, void *pParam);
 
 	// reset the watchdog timeout; called by the control task itself, but the
@@ -58,6 +61,7 @@ private:
 private:
 	CNetSubSystem *m_pNet;
 	boolean m_bWatchdog;
+	boolean m_bPreviousCrashed;
 	CBcmWatchdog m_Watchdog;
 	CSocket *m_pSocket;
 

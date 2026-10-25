@@ -22,8 +22,9 @@ public:
 	// copy the current log to the persistent area and reboot immediately
 	static void SaveAndReboot (const char *pReason) NORETURN;
 
-	// write the log of the previous boot (if any) to the logger, then clear it
-	static void ReportPrevious (void);
+	// write the log of the previous boot (if any) to the logger, then clear
+	// it; TRUE if there was one (the previous boot crashed or hung)
+	static boolean ReportPrevious (void);
 
 	// hang detection: the main loop calls Heartbeat(), a spare core runs
 	// MonitorRun(), which saves the log and reboots if the heartbeat stops

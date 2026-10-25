@@ -24,6 +24,7 @@ CNetDebug::CNetDebug (CNetSubSystem *pNet, boolean bWatchdog)
 :	CTask (TASK_STACK_SIZE, TRUE),
 	m_pNet (pNet),
 	m_bWatchdog (bWatchdog),
+	m_bPreviousCrashed (FALSE),
 	m_pSocket (0),
 	m_pHandler (0),
 	m_pHandlerParam (0)
@@ -47,7 +48,7 @@ boolean CNetDebug::Initialize (void)
 
 	new CSysLogDaemon (m_pNet, Host, DEVKIT_SYSLOG_PORT);
 
-	CCrashLog::ReportPrevious ();
+	m_bPreviousCrashed = CCrashLog::ReportPrevious ();
 
 	m_pSocket = new CSocket (m_pNet, IPPROTO_UDP);
 	if (m_pSocket->Bind (DEVKIT_CONTROL_PORT) < 0)

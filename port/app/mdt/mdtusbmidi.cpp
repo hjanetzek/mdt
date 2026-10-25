@@ -6,6 +6,7 @@
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #include <circle/string.h>
+#include <circle/util.h>
 
 static const char From[] = "usbmidi";
 
@@ -13,6 +14,8 @@ static const unsigned MaxDeviceNumber = 16;	// "umidi1".."umidi16" scanned
 
 CMDTUSBMIDI::CMDTUSBMIDI (CUSBHCIDevice *pUSBHCI)
 :	m_pUSBHCI (pUSBHCI),
+	m_pFilter (nullptr),
+	m_pFilterParam (nullptr),
 	m_nSlots (0),
 	m_nReceived (0),
 	m_nDropped (0)
@@ -43,6 +46,55 @@ void CMDTUSBMIDI::Process (void)
 			SendQueued (&m_Slots[i]);
 		}
 	}
+}
+
+void CMDTUSBMIDI::SetFilter (TMDTMIDIPacketFilter *pFilter, void *pParam)
+{
+	m_pFilterParam = pParam;
+	m_pFilter = pFilter;
+}
+
+CDevice *CMDTUSBMIDI::FindMIDIDevice (const CDevice *pFunction) const
+{
+	static const CDevice::TProperty Properties[] =
+		{CDevice::PropertyVendor, CDevice::PropertyProduct, CDevice::PropertySerialNumber};
+
+	for (unsigned i = 0; i < m_nSlots; i++)
+	{
+		CUSBMIDIDevice *pUSBDevice = m_Slots[i].pUSBDevice;
+		if (pUSBDevice == nullptr)
+		{
+			continue;
+		}
+
+		boolean bSame = TRUE;
+		for (CDevice::TProperty Property : Properties)
+		{
+			bSame &= strcmp (pUSBDevice->GetProperty (Property), pFunction->GetProperty (Property)) == 0;
+		}
+
+		if (bSame)
+		{
+			return pUSBDevice;
+		}
+	}
+
+	return nullptr;
+}
+
+boolean CMDTUSBMIDI::SendPackets (CDevice *pMIDIDevice, const u8 *pPackets, unsigned nLength)
+{
+	for (unsigned i = 0; i < m_nSlots; i++)
+	{
+		CUSBMIDIDevice *pUSBDevice = m_Slots[i].pUSBDevice;
+		if (   pUSBDevice != nullptr
+		    && pUSBDevice == pMIDIDevice)
+		{
+			return pUSBDevice->SendEventPackets (pPackets, nLength);
+		}
+	}
+
+	return FALSE;
 }
 
 unsigned CMDTUSBMIDI::GetConnected (void) const
@@ -136,6 +188,14 @@ void CMDTUSBMIDI::PacketHandler (unsigned nCable, u8 *pPacket, unsigned nLength,
 				 unsigned nDevice, void *pParam)
 {
 	TSlot *pSlot = static_cast<TSlot *> (pParam);
+
+	CMDTUSBMIDI *pThis = pSlot->pThis;
+	if (   pThis->m_pFilter != nullptr
+	    && pSlot->pUSBDevice != nullptr
+	    && !(*pThis->m_pFilter) (pSlot->pUSBDevice, pPacket - 1, pThis->m_pFilterParam))
+	{
+		return;
+	}
 
 	uint32_t nEventPacket =   pPacket[-1]
 				| (nLength > 0 ? pPacket[0] << 8 : 0)

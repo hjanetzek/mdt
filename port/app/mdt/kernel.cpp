@@ -34,6 +34,7 @@ CKernel::CKernel (void)
 	m_pScreenshotSocket (nullptr),
 	m_MCP (&m_I2CMaster),
 	m_Input (&m_MCP),
+	m_NIControl (&m_Input, &m_USBMIDI),
 	m_pEMMC (nullptr)
 {
 	s_pThis = this;
@@ -77,6 +78,17 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
+		bOK = m_NetDebug.Initialize ();	// reports a crash of the previous boot
+	}
+
+	if (bOK)
+	{
+		// the NI controller driver; left out after a crash, so a crashing
+		// driver cannot prevent booting (and reporting the crash)
+		if (!m_NetDebug.PreviousBootCrashed ())
+		{
+			m_NIControl.Initialize ();
+		}
 		bOK = m_USBHCI.Initialize ();
 	}
 
@@ -85,10 +97,6 @@ boolean CKernel::Initialize (void)
 		bOK = m_I2CMaster.Initialize ();
 	}
 
-	if (bOK)
-	{
-		bOK = m_NetDebug.Initialize ();
-	}
 
 	if (bOK)
 	{
@@ -168,6 +176,7 @@ TShutdownMode CKernel::Run (void)
 	{
 		loop ();
 		m_USBMIDI.Process ();
+		m_NIControl.Process ();
 		yield ();
 	}
 
@@ -287,6 +296,13 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		{
 			pReply->Format ("error %d", Result);
 		}
+
+		return TRUE;
+	}
+
+	if (strcmp (pCommand, "nictl") == 0)
+	{
+		pThis->m_NIControl.GetStatus (pReply);
 
 		return TRUE;
 	}

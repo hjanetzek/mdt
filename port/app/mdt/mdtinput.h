@@ -29,6 +29,8 @@ public:
 
 	// next pending shortcut (1..4 for S1..S4), 0 if none; on core 0
 	static int TakeShortcut (void);
+	// a shortcut from elsewhere (1..4, or 1000 + LCDML menu id)
+	static void PostShortcut (int nShortcut);
 
 	// test automation (control port, core 0): simulated input on the MCP
 	// inputs, played back by the sampling loop
