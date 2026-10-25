@@ -35,6 +35,28 @@ Report ID 1. Byte 0 is the ID; offsets below count from byte 1 (as in free-m32's
 | 24–35 | not decoded (touch strips?) |
 | 36 | lowest key note: **the firmware applies Octave ± itself** |
 
+### M32 HID descriptor and output (probed with `tools/m32probe.py`, 2026-10-25)
+
+| report | size | content |
+|---|---|---|
+| in 0x01 | 37 | 40 bits buttons/touch/click · 8×u16 knobs (bytes 5–20) · u16 ? · 2×4 bit (joycoder rotation + ?) · 6×u16 (strips?) · u8 lowest key |
+| in 0x40 | 30 | 15×u16, unknown |
+| **out 0x80** | 21 | **LEDs, verified:** one brightness byte per button, panel order from the top left (= m32duino's `M32_LED_*` order) |
+| out 0xA0 | 2 | unknown, no visible effect |
+| **out 0xE0** | 8 + 256 | **OLED, verified:** header `x, page, width, pages` (4 × u16 LE), then width × pages bytes in SSD1306 layout (1 byte = 8 rows, LSB at the top). **A set bit is a dark pixel.** 128×32 = two reports: pages 0–1 and 2–3. |
+| out 0xF4 | 32 | unknown, no visible effect |
+| feature 0xD0 | 32 | `01 00 00 18 03 ff…`, unknown |
+| feature 0xD8 | 32 | versions; firmware build date 2020‑10‑16 |
+| feature 0xD9 | 32 | serial number (ASCII) |
+| feature 0xF8 | 10 | display info: width 128, height 32, 1 bpp, plus a writable byte `0x64` (no visible effect) |
+
+**Host mode:** the OLED only accepts images while the host is reading the M32's
+MIDI IN endpoint (an open MIDI port). Otherwise the firmware shows "Template 1 /
+MIDI Mode". Circle's USB MIDI driver reads that endpoint all the time, so this
+should be automatic on the Pi. One open question: after one sweep the display
+stayed **inverted with low contrast** until the next replug. We couldn't
+reproduce it; possibly an early write of 0xF4 or 0xA0.
+
 Shift is a plain bit. The "Shift + X" functions (Edit, Redo, Auto, Restart,
 Count-in, Clear, MIDI, Instance, Fixed velocity, Key mode) are up to the host,
 so we can assign them freely.
@@ -200,7 +222,7 @@ Page jumps use the existing `circle_take_shortcut` / `OTHER_jumpToID` hook, so t
 0. **Probe (protocol capture).**
    - `CNIControllerDevice` in "raw" mode: log the HID report descriptor, stream every input report over a new control-port command `nihid` (UDP), and accept raw output reports (`nihid out <hex>`) to find the LED and OLED formats.
    - `tools/nicapture.py` prompts "press PLAY", "turn knob 3 right", ... and records the changed bits and bytes, then writes the device table (C++). The same for LEDs: it walks the output bytes and asks which lights up.
-   - For the M32 the input layout is known (free-m32). Phase 0 only has to decode the knob and strip bytes, the joycoder directions (bits 15–18?) and the **output reports**: LEDs and OLED. Pairing input bits with m32duino's LED order should make the LED report easy to find.
+   - For the M32 the input layout is known (free-m32), and **LEDs and OLED are done** (see the table above). Still to decode: the knob, strip and joycoder bytes, and input report 0x40 (`m32probe.py watch`).
    - Also check whether the strips arrive as MIDI or HID, and whether the MIDI interface has a second cable.
 1. **M32 input.**
    - Addon with decoded events.

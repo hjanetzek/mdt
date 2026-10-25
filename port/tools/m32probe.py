@@ -5,12 +5,22 @@ firmware) on a Linux host through /dev/hidrawN, no libraries needed.
   tools/m32probe.py desc            parse the HID report descriptor (report IDs, sizes)
   tools/m32probe.py watch           print changes of the input reports (named bits)
   tools/m32probe.py out HEX         send one output report (first byte = report ID)
+  tools/m32probe.py feature ID      read a feature report
+  tools/m32probe.py oled TEXT       draw TEXT on the OLED (needs Pillow, e.g. port/.venv)
+
+Findings (stock firmware): LEDs = output report 0x80, 21 brightness bytes in
+panel order. OLED = output report 0xE0: header x, page, width, pages (4 x u16
+little endian), then width * pages bytes, SSD1306 layout (one byte = 8 rows,
+LSB at the top), bit set = dark pixel; 256 bytes per report, so 128 x 32 takes
+two reports (pages 0-1 and 2-3). The OLED only takes host images while the
+M32's MIDI port is being read (e.g. "amidi -p hw:N,0,0 -d"), otherwise the
+firmware shows its own "MIDI Mode" screen.
   tools/m32probe.py ledscan ID LEN  light one byte of output report ID at a time
 
 Access: run as root, or add a udev rule:
   KERNEL=="hidraw*", ATTRS{idVendor}=="17cc", MODE="0666"
 """
-import glob, os, select, sys, time
+import fcntl, glob, os, struct, sys, time
 
 VID, PID = 0x17CC, 0x1860
 
@@ -101,6 +111,42 @@ def send(dev, data):
     print("sent %d bytes: %s" % (n, data.hex(" ")))
 
 
+def feature(dev, rid, length=64):
+    fd = os.open(dev, os.O_RDWR)
+    buf = bytearray(length)
+    buf[0] = rid
+    HIDIOCGFEATURE = 0xC0004807 | (length << 16)    # _IOC(RW, 'H', 0x07, len)
+    n = fcntl.ioctl(fd, HIDIOCGFEATURE, buf, True)
+    print("feature 0x%02x: %d bytes  %s" % (rid, n, bytes(buf[:n]).hex(" ")))
+    printable = bytes(buf[1:n]).replace(b"\0", b".")
+    if any(32 <= c < 127 for c in printable):
+        print("  text:", printable.decode("ascii", "replace"))
+
+
+def oled(dev, text):
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("1", (128, 32), 0)
+    d = ImageDraw.Draw(im)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf", 14)
+    except OSError:
+        font = ImageFont.load_default()
+    for n, line in enumerate(text.split("\\n")[:2]):
+        d.text((2, n * 16), line, font=font, fill=1)
+    px = im.load()
+    fd = os.open(dev, os.O_RDWR)
+    for page0 in (0, 2):
+        data = bytearray()
+        for page in (page0, page0 + 1):
+            for x in range(128):
+                b = 0
+                for bit in range(8):
+                    if not px[x, page * 8 + bit]:      # bit set = dark
+                        b |= 1 << bit
+                data.append(b)
+        os.write(fd, bytes([0xE0]) + struct.pack("<4H", 0, page0, 128, 2) + bytes(data))
+
+
 def ledscan(dev, rid, length):
     fd = os.open(dev, os.O_RDWR)
     for k in range(length):
@@ -127,6 +173,10 @@ def main():
         watch(dev)
     elif cmd == "out":
         send(dev, bytes.fromhex(sys.argv[2]))
+    elif cmd == "feature":
+        feature(dev, int(sys.argv[2], 0))
+    elif cmd == "oled":
+        oled(dev, " ".join(sys.argv[2:]))
     elif cmd == "ledscan":
         ledscan(dev, int(sys.argv[2], 0), int(sys.argv[3], 0))
     else:
