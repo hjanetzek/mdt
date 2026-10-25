@@ -166,7 +166,7 @@ Implemented through the existing injection in `mdtinput` (the same path as `inje
 | Undo | main menu (= S1, "home") | – |
 | Quantize | song (= S4) | – |
 | Preset ▲ / ▼ | previous / next voice (preset) of the target instrument: Dexed voice, microsynth or braids preset, drum kit | previous / next bank |
-| ◀ / ▶ | previous / next target (3.1) | M / S: mute / solo the target's sequencer track |
+| ◀ / ▶ (printed M / S; in NI's software they page the knob mapping) | previous / next target (3.1); once there are knob maps (3.4), knob page instead and Track + ◀/▶ for the target | M / S: mute / solo the target's sequencer track |
 | Ideas | live sequencer | mute matrix |
 
 Page jumps use the existing `circle_take_shortcut` / `OTHER_jumpToID` hook, so the button table is just data (`mdtnicontrol.cpp`).
