@@ -24,6 +24,9 @@ extern braids_t braids_osc;
 extern uint8_t drum_midi_channel;
 extern void handleStart(void);
 extern void handleStop(void);
+extern void reset_live_modifiers();
+extern bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id);
+extern char g_voice_name[NUM_DEXED][VOICE_NAME_LEN];
 
 static bool isPage(LCDML_FuncPtr_pu8 func)
 {
@@ -82,6 +85,34 @@ extern "C" int circle_follow_target(const char** name)
     }
   }
   return -1;
+}
+
+// Next (dir 1) or previous (-1) voice of the selected Dexed instance, across
+// banks like the voice select page; its name in *name. 0 if not possible.
+extern "C" int circle_preset_step(int dir, const char** name)
+{
+  auto& dexed = configuration.dexed[selected_instance_id];
+  int voice = dexed.voice + dir;
+  int bank = dexed.bank;
+  if (voice < 0) {
+    if (bank == 0)
+      return 0;
+    bank--;
+    voice = MAX_VOICES - 1;
+  } else if (voice >= MAX_VOICES) {
+    if (bank + 1 >= MAX_BANKS)
+      return 0;
+    bank++;
+    voice = 0;
+  }
+  dexed.bank = bank;
+  dexed.voice = voice;
+  load_sd_voice(dexed.pool, dexed.bank, dexed.voice, selected_instance_id);
+  reset_live_modifiers();
+  if (isPage(UI_func_voice_select))
+    LCDML.OTHER_updateFunc();
+  *name = g_voice_name[selected_instance_id];
+  return 1;
 }
 
 // 0: start/stop, 1: stop
