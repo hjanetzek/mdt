@@ -7,6 +7,7 @@ Plan: `../PORT_PLAN.md`. Target hardware: `hal/zynthian_v4/HARDWARE.md`.
 - `../circle-stdlib` (same Circle 51.1.1 as `../circle`), configured with
   `./configure -r 4 -p aarch64-none-elf- -o ARM_ALLOW_MULTI_CORE -o SAVE_VFP_REGS_ON_IRQ --kernel-max-size 32`
   (unpatched; the audio path does not use Circle's sound classes).
+  Build `make -C ../circle-stdlib/libs/circle/addon/tftpfileserver` once (for `sdupdate`).
 - `../teensy-audio`: branch `circle` = `patches/teensy-audio-generic-dsp.patch` (uncommitted).
 - Pi EEPROM: `BOOT_ORDER=0xf12` (network, then SD), `DHCP_TIMEOUT=20000`. The original config is in `/root/bootconf.orig.txt` on the Zynthian SD.
 - Host: `sudo tools/netboot/host-setup.sh` (ufw) and `sudo tools/netboot/start.sh` (dnsmasq proxy-DHCP + TFTP, unit `mdt-netboot`). It only answers the Pi's MAC.
