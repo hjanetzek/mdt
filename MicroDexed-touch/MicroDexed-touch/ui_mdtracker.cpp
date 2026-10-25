@@ -138,10 +138,10 @@ extern granular_params_t granular_params;
 
 #define MDT_VK_ROWS_BOTTOM (MDT_DATA_Y + MDT_VK_VISIBLE_ROWS * MDT_ROW_H)
 #define MDT_VK_TOP         ((uint16_t)GRID.Y[3])
-#define MDT_VK_ADV_X       202
+#define MDT_VK_ADV_X       209
 #define MDT_VK_ADV_Y       78
-#define MDT_VK_ADV_W       104
-#define MDT_VK_ADV_H       20
+#define MDT_VK_ADV_W       111
+#define MDT_VK_ADV_H       30
 #define MDT_VK_VELBAR_Y    (MDT_VK_ROWS_BOTTOM + 8)
 #define MDT_VK_VELBAR_H    12
 #define MDT_VK_VELBAR_LX   2
@@ -162,7 +162,7 @@ extern granular_params_t granular_params;
 #define MDT_INFO_X      134
 #define MDT_INFO_W      11
 
-#define MDT_PREV_X      202
+#define MDT_PREV_X      202+4
 #define MDT_PREV_CAP_Y  76
 #define MDT_PREV_CAP_H  12
 #define MDT_PREV_Y      (MDT_PREV_CAP_Y + MDT_PREV_CAP_H)
@@ -192,13 +192,13 @@ extern granular_params_t granular_params;
 #define MDT_PR_ROWH     3
 
 #define MDT_LOOP_INTERVAL_MS 20
-#define MDT_MENU_BTN_X   202
+#define MDT_MENU_BTN_X   209
 #define MDT_MENU_BTN_Y   0
-#define MDT_VK_BTN_X     256
+#define MDT_VK_BTN_X     270
 #define MDT_VK_BTN_Y     0
-#define MDT_STEP_BTN_X   202
+#define MDT_STEP_BTN_X   209
 #define MDT_STEP_BTN_Y   39
-#define MDT_PLAY_BTN_X   256
+#define MDT_PLAY_BTN_X   270
 #define MDT_PLAY_BTN_Y   39
 
 #define MDT_HDR_PAT_X     2
@@ -211,9 +211,9 @@ extern granular_params_t granular_params;
 #define MDT_HDR_MODE_X    130
 #define MDT_HDR_BPM_X     160
 
-#define MDT_MENU_X0      202
+#define MDT_MENU_X0      209
 #define MDT_MENU_Y0      0
-#define MDT_MENU_W       117
+#define MDT_MENU_W       110
 #define MDT_MENU_H       181
 #define MDT_MENU_ROWS_Y0 (MDT_MENU_Y0 + 12)
 #define MDT_MENU_ROW_H   10
@@ -1011,6 +1011,13 @@ static FLASHMEM void _mdt_preview_active_sample(void)
   const uint8_t sel_midi = drum_config[activeSample].midinote;
   if (sel_midi == 0) return;
 
+  // Step-recording state must not be disturbed by preview playback.
+  // handleNoteOn() -> midiNoteOn() writes seq.note_in / seq.note_in_velocity,
+  // which _mdt_handle_step_recording() would otherwise consume on the next
+  // tick as a second insert. Save, play the preview, then restore.
+  const uint8_t saved_note_in = seq.note_in;
+  const uint8_t saved_vel_in  = seq.note_in_velocity;
+
   if (sel_midi > 209) {
     set_sample_pitch(activeSample,
       (float)pow(2.0, (mdt_pitch_buffer - 72) / 12.0) * get_sample_p_offset(activeSample));
@@ -1019,6 +1026,9 @@ static FLASHMEM void _mdt_preview_active_sample(void)
   else {
     handleNoteOn(drum_midi_channel, sel_midi, 90, 0);
   }
+
+  seq.note_in          = saved_note_in;
+  seq.note_in_velocity = saved_vel_in;
 #endif
 }
 
@@ -1139,6 +1149,9 @@ static FLASHMEM void _mdt_preview_step(uint8_t row)
   const uint8_t pvel = (vel > 0 && vel < 128) ? vel : 100;
 
   auto trigger_note = [&](uint8_t in_note, uint8_t in_vel) {
+    const uint8_t saved_note_in = seq.note_in;
+    const uint8_t saved_vel_in  = seq.note_in_velocity;
+
     if (eff_inst < 2 || eff_inst == 70 || eff_inst == 71) {
       const uint8_t i = (eff_inst < 2) ? eff_inst : (uint8_t)(eff_inst - 68);
       if (i < NUM_DEXED)
@@ -1178,11 +1191,14 @@ static FLASHMEM void _mdt_preview_step(uint8_t row)
       handleNoteOn(configuration.epiano.midi_channel, in_note, in_vel, 0);
     }
 
+    seq.note_in          = saved_note_in;
+    seq.note_in_velocity = saved_vel_in;
+
     if (mdt_preview_active_count < sizeof(mdt_preview_active_notes)) {
       mdt_preview_active_notes[mdt_preview_active_count++] = in_note;
       mdt_preview_hold_timer = 0;
     }
-    };
+  };
 
   if ((ct == 2 || ct == 3) && vel >= 200 && vel <= 205) {
     const uint8_t chord_type = (uint8_t)(vel - 200);
@@ -2071,6 +2087,39 @@ static FLASHMEM void _mdt_step_rec_store(uint8_t kind)
   if (stop) _mdt_set_step_recording(false);
 }
 
+FLASHMEM void mdtracker_on_sequencer_started(void)
+{
+  // Nothing to do if step recording wasn't active at all.
+  if (!mdt_step_recording && !seq.step_recording) return;
+
+  // ---- 1. state ---------------------------------------------------------
+  mdt_step_recording   = false;
+  seq.step_recording   = false;
+  seq.note_in          = 0;
+  seq.note_in_velocity = 0;
+
+  // ---- 2. visual -------------------------------------------------------
+  // Only repaint if MDTracker is the page that's on screen. When the user
+  // starts the sequencer from a different page, MDTracker reads the state
+  // fresh in FUNC_setup() the next time it is entered.
+  if (LCDML.FUNC_getID() !=
+      LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
+    return;
+
+  if (mdt_menu_state == MDT_MENU_OFF) {
+    if (mdt_is_vk_mode()) _mdt_draw_vk_step_buttons();   // RECORD / ACTIVE at (202, 0)
+    else                  _mdt_draw_touch_buttons();     // STEP   / ON  at (202, 39)
+  }
+  else if (mdt_menu_state == MDT_MENU_MAIN) {
+    // Menu open — repaint the STEP REC menu row so it flips ON → OF.
+    _mdt_menu_draw_row(MDT_MI_STEP_REC,
+                       mdt_menu_highlight == MDT_MI_STEP_REC);
+  }
+
+  _mdt_draw_header();          // clears the "REC " indicator at x=130, y=1
+  _mdt_update_oled_help();
+}
+
 static bool _mdt_handle_step_recording(void)
 {
   if (!mdt_step_recording) return false;
@@ -2267,7 +2316,7 @@ static FLASHMEM void _mdt_menu_draw_row(uint8_t i, bool selected)
   switch (i) {
   case MDT_MI_STEP_REC:
     if (seq.running) display.print("--");
-    else             display.print(mdt_step_recording ? "ON" : "OF");
+    else             display.print(mdt_step_recording ? "ON" : "OFF");
     break;
   case MDT_MI_PLAY_MODE:
     display.print(seq.play_mode ? "P" : "S");
@@ -4428,6 +4477,7 @@ static FLASHMEM void _mdt_st_compute_usage(void)
   snprintf(mdt_st_use_b, sizeof(mdt_st_use_b), "NOT IN SONG");
 }
 
+#if !defined OLED_DISPLAYS
 static FLASHMEM const char* _mdt_st_help_text(uint8_t cursor_col, bool edit_state)
 {
   if (mdt_menu_state == MDT_MENU_MAIN)      return "R:SELECT P:OK";
@@ -4439,8 +4489,7 @@ static FLASHMEM const char* _mdt_st_help_text(uint8_t cursor_col, bool edit_stat
   if (mdt_is_drum_pattern() && cursor_col == MDT_COL_NOTE) return "R:SAMPLE P:OK";
   return "R:VALUE P:OK L:COL";
 }
-
-
+#endif
 
 static FLASHMEM void _mdt_draw_status(uint8_t cursor_row,
   uint8_t cursor_col,
@@ -4800,15 +4849,15 @@ static FLASHMEM void _mdt_draw_touch_buttons(void)
 static FLASHMEM void _mdt_draw_vk_adv_strip(void)
 {
   const char* adv;
-  if (seq.auto_advance_step == 0) adv = "ADV: KEEP";
-  else if (seq.auto_advance_step == 1) adv = "ADV: AUTO";
-  else                                 adv = "ADV: STOP";
+  if (seq.auto_advance_step == 0) adv =      "ADV: KEEP STEP";
+  else if (seq.auto_advance_step == 1) adv = "ADV: AUTO INC.";
+  else                                 adv = "ADV: AUTO STOP";
   const ColorCombo c = TouchButton::getColors(TouchButton::BUTTON_NORMAL);
   checkWebRemote();
   display.fillRect(MDT_VK_ADV_X, MDT_VK_ADV_Y, MDT_VK_ADV_W, MDT_VK_ADV_H, c.bg);
   display.setTextSize(1);
   display.setTextColor(c.text, c.bg);
-  display.setCursor(MDT_VK_ADV_X + 5, MDT_VK_ADV_Y + 6);
+  display.setCursor(MDT_VK_ADV_X + 5, MDT_VK_ADV_Y + 11);
   display.print(adv);
 }
 
@@ -5759,7 +5808,7 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
     }
 
     _mdt_update_oled_help();
-    virtual_keyboard_smart_preselect_mode();
+   // virtual_keyboard_smart_preselect_mode();
   }
 
   if (LCDML.FUNC_close()) {

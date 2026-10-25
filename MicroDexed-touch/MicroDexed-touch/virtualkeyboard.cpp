@@ -263,11 +263,6 @@ FLASHMEM void drawVirtualKeyboard(uint8_t drawFlags)
   display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
   display.setTextSize(1);
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) &&
-    seq.cycle_touch_element == 1 && seq.step_recording) {
-    virtual_keyboard_print_velocity_bar();
-  }
-
   if (drawFlags & VK_DRAW_KEYS) {
     switch (ts.current_virtual_keyboard_display_mode) {
     case 0:
@@ -730,7 +725,10 @@ FLASHMEM void handleTouchVirtualKeyboard()
         if (isPadRelease) {
           printDrumPad(x, normalColor);
           ts.virtual_keyboard_state_white &= ~(1 << x);
-          handleNoteOff_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, drum_config[note].midinote, ts.virtual_keyboard_velocity);
+          // Release with velocity 0, like the piano keys. A non-zero velocity
+          // here is stored in seq.note_in_velocity and is seen as a second
+          // note-on by the MDTracker step recorder (double insert).
+          handleNoteOff_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, drum_config[note].midinote, 0);
         }
       }
     }
@@ -739,41 +737,6 @@ FLASHMEM void handleTouchVirtualKeyboard()
   display.setTextSize(2);
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.console = false;
-}
-
-FLASHMEM void virtual_keyboard_print_velocity_bar()
-{
-  // velocity bar disabled
-
-  // if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) && seq.step_recording == false && seq.cycle_touch_element == 1) ||
-  //   (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor) && seq.step_recording == false && seq.cycle_touch_element == 1))
-  // {
-  //   display.console = 1;
-  //   display.fillRect(0, 10 * CHAR_height_small, DISPLAY_WIDTH, 40, COLOR_BACKGROUND);
-  //   display.console = 0;
-  // } else
-
-  if (seq.cycle_touch_element == 1)
-  {
-    // velocity bar enabled
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(1);
-    display.setCursor(0, 11 * CHAR_height_small + 1);
-    display.print(F("VELOCITY"));
-    display.setCursor(0, 12 * CHAR_height_small + 3);
-    print_formatted_number(ts.virtual_keyboard_velocity, 3);
-    display.console = 1;
-    display.drawRect(CHAR_width_small * 9 - 1, 11 * CHAR_height_small, CHAR_width * 17 - CHAR_width_small * 10 + 4, 20, GREY1);
-    display.console = 1;
-    display.fillRect(CHAR_width_small * 9, 11 * CHAR_height_small + 2, ts.virtual_keyboard_velocity * 1.140 + 1, 16, COLOR_PITCHSMP);
-    if (ts.virtual_keyboard_velocity < 127 && ts.virtual_keyboard_velocity != 0)
-    {
-      display.console = 1;
-      display.fillRect(CHAR_width_small * 9 + ts.virtual_keyboard_velocity * 1.142 + 1, 11 * CHAR_height_small + 2,
-        CHAR_width * 17 - CHAR_width_small * 10 + 2 - ts.virtual_keyboard_velocity * 1.142, 16, GREY3);
-      display.console = 0;
-    }
-  }
 }
 
 FLASHMEM void virtual_keyboard_smart_preselect_mode()

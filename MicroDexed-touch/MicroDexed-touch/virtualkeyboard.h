@@ -12,7 +12,6 @@ enum VirtualKeyboardFlags : uint8_t {
     VK_DRAW_ALL = 0xFF
 };
 
-void virtual_keyboard_print_velocity_bar();
 void drawVirtualKeyboard(uint8_t drawFlags = VK_DRAW_ALL);
 void handleTouchVirtualKeyboard();
 void virtual_keyboard_smart_preselect_mode();
