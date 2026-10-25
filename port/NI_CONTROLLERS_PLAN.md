@@ -19,8 +19,9 @@ maps it to MDT. Views: "Instrument" (keys and knobs follow the edited
 instrument) and "Channel" (fixed channel, Preset ↑/↓).
 
 Open points:
-- Preset ↑/↓ in the Instrument view should change the instrument's preset
-  (voice), not move the right encoder.
+- Preset ↑/↓ in the Instrument view step the selected Dexed instance's voice
+  (done, with a popup of the voice name); presets of the other instruments
+  (microsynth, braids, epiano, drum kits) are still to do.
 - More views: mixer volumes/pans of all instruments, per-instrument
   parameter pages (Dexed operators, microsynth, braids), lists for voice
   browsing (`LIST`/`ROW`).

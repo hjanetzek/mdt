@@ -16,7 +16,8 @@
 //  - buttons: Undo = main menu, Browser = voice select, Loop = pattern
 //    editor, Quantize = song, Ideas = live sequencer, Metro = mixer,
 //    Rec = arpeggiator, Play / Stop = sequencer, Shift + Mute = mute matrix,
-//    Preset up / down = right encoder -1 / +1 (Channel view: the channel)
+//    Preset up / down = previous / next voice of the selected Dexed
+//    instance (Channel view: the channel)
 //  - lights and transport: Play, Rec, tempo
 // Note-offs go to the channel their note-on went to.
 //

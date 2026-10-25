@@ -17,6 +17,7 @@ extern "C" int circle_is_running (void);
 extern "C" int circle_is_recording (void);
 extern "C" int circle_tempo (void);
 extern "C" int circle_page_id (const char *pPage);
+extern "C" int circle_preset_step (int nDir, const char **ppName);
 
 static const unsigned ModeFollow = MK::ModeInstrument;
 static const unsigned ModeChannel = MK::ModeHost;
@@ -269,7 +270,11 @@ void CMDTNIControl::HandleButton (unsigned nControl)
 		}
 		else
 		{
-			Inject (nControl == MK::ControlPresetUp ? "enc r -1" : "enc r 1");
+			const char *pName;
+			if (circle_preset_step (nControl == MK::ControlPresetUp ? -1 : 1, &pName))
+			{
+				m_Host.SendNotify (m_TargetName, pName);
+			}
 		}
 		break;
 
