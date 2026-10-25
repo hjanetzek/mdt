@@ -68,11 +68,21 @@ change). They come as **MIDI on channel 1** instead:
 - pitch strip → pitch bend (MSB only, steps of 5 at first, then 1);
 - mod strip → CC 1.
 
-Because the CCs are absolute, an endless-knob delta is lost at 0 and 127. The
-adapter turns CC 14–21 from the M32 into deltas and drops them from MDT's MIDI
-input. To make that work it has to keep the values away from the ends, or the
-16-bit HID knob fields have to be enabled (probably in NI's host mode; trigger
-unknown).
+**Knobs as endless encoders (verified):** the firmware takes a knob's value from
+an incoming CC on its own number (after `B0 0E 10` the next step sends `11`).
+So the adapter:
+- reads CC 14–21 from the M32 as deltas (value − 64);
+- sends `B0 <cc> 40` back after each step, so the firmware never hits 0 or 127;
+- drops these CCs from MDT's MIDI input.
+The HID knob fields stay unused.
+
+**Host mode switch: not found (all harmless, all restored).** No effect from:
+- SysEx `F0 00 21 09 14 00 4D 01 01 F7` (claimed in `ni-usb/m32.txt`) or NI's
+  S‑MK3 DAW handshake;
+- feature 0xF8 flag bits E8 (do not stick);
+- feature 0xD0 byte 0 = 02 (sticks, no visible effect).
+MaschineMK2_linux sends no handshake either. We don't need it: MIDI mode plus
+the HID outputs cover everything.
 
 Shift is a plain bit. The "Shift + X" functions (Edit, Redo, Auto, Restart,
 Count-in, Clear, MIDI, Instance, Fixed velocity, Key mode) are up to the host,
