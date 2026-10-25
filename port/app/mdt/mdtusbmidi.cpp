@@ -7,6 +7,7 @@
 #include <circle/logger.h>
 #include <circle/string.h>
 #include <circle/util.h>
+#include <circle/synchronize.h>
 
 static const char From[] = "usbmidi";
 
@@ -80,6 +81,42 @@ CDevice *CMDTUSBMIDI::FindMIDIDevice (const CDevice *pFunction) const
 	}
 
 	return nullptr;
+}
+
+CDevice *CMDTUSBMIDI::FindMIDIDevice (const char *pProduct) const
+{
+	for (unsigned i = 0; i < m_nSlots; i++)
+	{
+		CUSBMIDIDevice *pUSBDevice = m_Slots[i].pUSBDevice;
+		if (   pUSBDevice != nullptr
+		    && strstr (pUSBDevice->GetProperty (CDevice::PropertyProduct), pProduct) != nullptr)
+		{
+			return pUSBDevice;
+		}
+	}
+
+	return nullptr;
+}
+
+boolean CMDTUSBMIDI::InjectPacket (CDevice *pMIDIDevice, const u8 *pPacket)
+{
+	for (unsigned i = 0; i < m_nSlots; i++)
+	{
+		if (   m_Slots[i].pUSBDevice != nullptr
+		    && m_Slots[i].pUSBDevice == pMIDIDevice)
+		{
+			uint32_t nEventPacket =   pPacket[0] | pPacket[1] << 8
+						| pPacket[2] << 16 | (uint32_t) pPacket[3] << 24;
+
+			EnterCritical (IRQ_LEVEL);	// the USB IRQ fills the same queue
+			boolean bOK = m_Slots[i].pMIDIDevice->rxPacket (nEventPacket);
+			LeaveCritical ();
+
+			return bOK;
+		}
+	}
+
+	return FALSE;
 }
 
 boolean CMDTUSBMIDI::SendPackets (CDevice *pMIDIDevice, const u8 *pPackets, unsigned nLength)

@@ -1,8 +1,8 @@
 From 60aed7b07e1717e41341902f06313ead1c4d31da Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Sun, 25 Oct 2026 21:23:25 +0100
-Subject: [PATCH] Circle port: hooks for external controllers (follow target,
- transport, page ids)
+Subject: [PATCH 1/2] Circle port: hooks for external controllers (follow
+ target, transport, page ids)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -116,6 +116,50 @@ index 00000000..ce9f8952
 +}
 +
 +#endif
+-- 
+2.56.0
+
+
+From 8d27d9891d6a1f5d848a683445fff2249d3bdee4 Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Sun, 25 Oct 2026 22:45:25 +0100
+Subject: [PATCH 2/2] Circle port: tempo, record state and pattern editor hooks
+ for controllers
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ MicroDexed-touch/circle_ni.cpp | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/MicroDexed-touch/circle_ni.cpp b/MicroDexed-touch/circle_ni.cpp
+index ce9f8952..8b212158 100644
+--- a/MicroDexed-touch/circle_ni.cpp
++++ b/MicroDexed-touch/circle_ni.cpp
+@@ -78,6 +78,16 @@ extern "C" int circle_is_running(void)
+   return seq.running;
+ }
+ 
++extern "C" int circle_tempo(void)
++{
++  return seq.bpm;
++}
++
++extern "C" int circle_is_recording(void)
++{
++  return seq.recording || seq.step_recording;
++}
++
+ // LCDML id of a page by name, -1 if unknown
+ extern "C" int circle_page_id(const char* page)
+ {
+@@ -90,6 +100,7 @@ extern "C" int circle_page_id(const char* page)
+     { "epiano", UI_func_epiano },
+     { "microsynth", UI_func_microsynth },
+     { "braids", UI_func_braids },
++    { "patterneditor", UI_func_seq_pattern_editor },
+   };
+   for (const auto& p : pages)
+     if (strcmp(p.name, page) == 0)
 -- 
 2.56.0
 

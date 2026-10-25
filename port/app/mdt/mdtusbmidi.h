@@ -35,6 +35,12 @@ public:
 	// the connected MIDI device of the same USB device as pFunction (same
 	// vendor, product and serial number), 0 if none
 	CDevice *FindMIDIDevice (const CDevice *pFunction) const;
+	// the first connected MIDI device whose product name contains pProduct
+	CDevice *FindMIDIDevice (const char *pProduct) const;
+
+	// a USB MIDI event packet to the sketch as if pMIDIDevice had sent it
+	// (task level)
+	boolean InjectPacket (CDevice *pMIDIDevice, const u8 *pPacket);
 
 	// USB MIDI event packets to pMIDIDevice
 	boolean SendPackets (CDevice *pMIDIDevice, const u8 *pPackets, unsigned nLength);

@@ -7,6 +7,24 @@ MIDI keys. Order: **Komplete Kontrol M32** first, then **Maschine Jam**, then
 The device side (USB/HID protocol, LEDs, displays) goes into a reusable Circle
 addon. The MDT side (what a button does) stays in the port.
 
+## 0. Status (2026-10-25)
+
+The M32 now runs the open **My Kontrol** firmware (`ni-usb/my-kontrol`, flashed
+with its web installer). It is a plain USB MIDI device with a "Keys" and a
+"DAW" cable; the DAW cable carries a documented protocol (knob pages with
+names and values, lights, transport, lists, popups). This replaces the
+stock-firmware HID work below (sections 1–3 are kept as background):
+`CMyKontrolHost` in the Circle addon speaks the protocol, `app/mdt/mdtnicontrol`
+maps it to MDT. Views: "Instrument" (keys and knobs follow the edited
+instrument) and "Channel" (fixed channel, Preset ↑/↓).
+
+Open points:
+- Preset ↑/↓ in the Instrument view should change the instrument's preset
+  (voice), not move the right encoder.
+- More views: mixer volumes/pans of all instruments, per-instrument
+  parameter pages (Dexed operators, microsynth, braids), lists for voice
+  browsing (`LIST`/`ROW`).
+
 ## 1. What the reference projects give us
 
 | project | what it is | useful for us |

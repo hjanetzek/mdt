@@ -83,8 +83,8 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		// the NI controller driver; left out after a crash, so a crashing
-		// driver cannot prevent booting (and reporting the crash)
+		// the controller support (NI keyboards); left out after a crash, so
+		// it cannot prevent booting (and reporting the crash)
 		if (!m_NetDebug.PreviousBootCrashed ())
 		{
 			m_NIControl.Initialize ();
@@ -300,7 +300,7 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 
-	if (strcmp (pCommand, "nictl") == 0)
+	if (strcmp (pCommand, "mykontrol") == 0)
 	{
 		pThis->m_NIControl.GetStatus (pReply);
 
