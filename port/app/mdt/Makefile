@@ -55,7 +55,8 @@ INCLUDE := -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore 
 	   $(CIRCLE_STDLIB_INCLUDES) -I . -I $(PORT)/devkit -I $(PORT)/hal/zynthian_v4 $(INCLUDE)
 
 LIBS := $(PORT)/addon/synthdexed/libsynthdexed.a $(PORT)/addon/teensyaudio/libteensyaudio.a \
-	$(PORT)/addon/arduino/libarduino.a $(CIRCLEHOME)/lib/sound/libsound.a $(CIRCLE_STDLIB_LIBS)
+	$(PORT)/addon/arduino/libarduino.a $(CIRCLEHOME)/lib/sound/libsound.a \
+	$(CIRCLEHOME)/addon/tftpfileserver/libtftpfileserver.a $(CIRCLE_STDLIB_LIBS)
 
 CPPFLAGS += -std=gnu++17
 

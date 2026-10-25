@@ -2,6 +2,8 @@
 // kernel.cpp
 //
 #include "kernel.h"
+#include <tftpfileserver/tftpfatfsfileserver.h>
+#include <fatfs/ff.h>
 #include "crashlog.h"
 #include <Arduino.h>
 #include <TeensyTimerTool.h>
@@ -148,6 +150,18 @@ TShutdownMode CKernel::Run (void)
 
 	m_Logger.Write (FromKernel, LogNotice, "setup()");
 	setup ();
+
+	// SD card updates over the network (tools/sd-install.sh): TFTP writes
+	// to the card, the control port renames (sdmv) and deletes (sdrm)
+	FATFS *pFileSystem;
+	DWORD nFreeClusters;
+	if (   m_Options.GetAppOptionDecimal ("sdupdate", 0) == 1
+	    && f_getfree ("SD:", &nFreeClusters, &pFileSystem) == FR_OK)
+	{
+		new CTFTPFatFsFileServer (&m_Net, pFileSystem);
+		m_Logger.Write (FromKernel, LogNotice, "SD update (TFTP) enabled");
+	}
+
 	m_Logger.Write (FromKernel, LogNotice, "loop()");
 
 	while (1)
@@ -235,6 +249,44 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	{
 		pThis->SendScreenshot ();
 		*pReply = "ok";
+
+		return TRUE;
+	}
+
+	// paths on the SD card, relative to its root
+	char From[128], To[128];
+	if (sscanf (pCommand, "sdmv %127s %127s", From, To) == 2)
+	{
+		CString FromPath, ToPath;
+		FromPath.Format ("SD:/%s", From);
+		ToPath.Format ("SD:/%s", To);
+		f_unlink (ToPath);
+		FRESULT Result = f_rename (FromPath, ToPath);
+		if (Result == FR_OK)
+		{
+			*pReply = "ok";
+		}
+		else
+		{
+			pReply->Format ("error %d", Result);
+		}
+
+		return TRUE;
+	}
+
+	if (sscanf (pCommand, "sdrm %127s", From) == 1)
+	{
+		CString Path;
+		Path.Format ("SD:/%s", From);
+		FRESULT Result = f_unlink (Path);
+		if (Result == FR_OK)
+		{
+			*pReply = "ok";
+		}
+		else
+		{
+			pReply->Format ("error %d", Result);
+		}
 
 		return TRUE;
 	}

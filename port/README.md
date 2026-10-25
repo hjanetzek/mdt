@@ -21,7 +21,18 @@ tools/deploy.sh tests/device/t23_audio/kernel8-rpi4.img   # copy to TFTP + reboo
 tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 .venv/bin/python tools/audiotest.py          # loopback capture + analysis (cable out -> in)
 ```
-- If `start.sh` is not running, the Pi falls back to Zynthian OS on the SD after about 20 s (`ssh root@192.168.178.91`).
+- If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@192.168.178.91`).
+
+## Standalone (SD boot)
+```sh
+tools/sd-install.sh [kernel.img]             # boot files + kernel to the Pi's SD, over the network (~45 s)
+tools/sd-install.sh --mount DIR [kernel.img] # the same, to a card mounted on this host
+tools/bootmode.sh [net|sd] [--reboot]        # boot from TFTP or from the SD card; no argument: show the mode
+```
+- The network install needs a running MDT kernel with `sdupdate=1` on its cmdline. That option starts a TFTP server that writes to the card (Circle's `CTFTPFatFsFileServer`); the control port adds `sdmv FROM TO` and `sdrm PATH`. Files are uploaded as `NAME.new` and renamed at the end. Anyone on the LAN can write the card, which is fine for a dev device.
+- The boot files, `config.txt` and `cmdline.txt` (`loglevel=4 sdcard=1 sdupdate=1`) are copied from `netboot/tftp/25750cd1/`, which is not in git.
+- `bootmode.sh sd` renames that directory to `25750cd1.sd`. The bootloader's TFTP requests then fail and it boots from the card (~37 s to `setup()`). `deploy.sh` refuses to run in this mode.
+- Writing the card causes audio underruns (about 90 during an install), like the SD-loading dropouts.
 - `devkit/netdebug.*` and `devkit/crashlog.*` (link both into every kernel):
   - syslog, the UDP control port 5000, and a 10 s hardware watchdog. Call `CNetDebug::StartWatchdog()` first in `Initialize()` and `Alive()` in the main loop.
   - **crash log**: on a panic, assert or exception, the log ring is saved below `MEM_KERNEL_END` and the Pi reboots at once. The next boot sends it as `>>> ...` lines. Run `CCrashLog::MonitorRun()` on a spare core (2) to also catch hangs, i.e. a stalled `Alive()` heartbeat for 4 s.
