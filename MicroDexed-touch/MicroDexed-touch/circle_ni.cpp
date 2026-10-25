@@ -98,6 +98,16 @@ extern "C" int circle_is_running(void)
   return seq_any_running();
 }
 
+extern "C" int circle_tempo(void)
+{
+  return (int)(seq_current_bpm() + 0.5f);
+}
+
+extern "C" int circle_is_recording(void)
+{
+  return useqRecorder.armed();
+}
+
 // LCDML id of a page by name, -1 if unknown
 extern "C" int circle_page_id(const char* page)
 {
@@ -109,6 +119,7 @@ extern "C" int circle_page_id(const char* page)
     { "epiano", UI_func_epiano },
     { "microsynth", UI_func_microsynth },
     { "braids", UI_func_braids },
+    { "patterneditor", UI_func_unified_sequencer },
   };
   for (const auto& p : pages)
     if (strcmp(p.name, page) == 0)
