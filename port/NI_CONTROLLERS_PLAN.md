@@ -57,6 +57,23 @@ should be automatic on the Pi. One open question: after one sweep the display
 stayed **inverted with low contrast** until the next replug. We couldn't
 reproduce it; possibly an early write of 0xF4 or 0xA0.
 
+**Joycoder (verified):** input bits 15 = up, 16 = left, 17 = right, 18 = down,
+bit 33 = click; rotation = byte 23 low nibble, a counter that wraps (0→f going
+left).
+
+**Knobs and strips (verified):** in the stock "Template 1 / MIDI Mode" they do
+**not** appear in the HID report (the knob fields stay 0, only the touch bits
+change). They come as **MIDI on channel 1** instead:
+- knobs 1–8 → CC 14–21, **absolute** 0–127 (the firmware clamps at the ends);
+- pitch strip → pitch bend (MSB only, steps of 5 at first, then 1);
+- mod strip → CC 1.
+
+Because the CCs are absolute, an endless-knob delta is lost at 0 and 127. The
+adapter turns CC 14–21 from the M32 into deltas and drops them from MDT's MIDI
+input. To make that work it has to keep the values away from the ends, or the
+16-bit HID knob fields have to be enabled (probably in NI's host mode; trigger
+unknown).
+
 Shift is a plain bit. The "Shift + X" functions (Edit, Redo, Auto, Restart,
 Count-in, Clear, MIDI, Instance, Fixed velocity, Key mode) are up to the host,
 so we can assign them freely.
@@ -222,7 +239,7 @@ Page jumps use the existing `circle_take_shortcut` / `OTHER_jumpToID` hook, so t
 0. **Probe (protocol capture).**
    - `CNIControllerDevice` in "raw" mode: log the HID report descriptor, stream every input report over a new control-port command `nihid` (UDP), and accept raw output reports (`nihid out <hex>`) to find the LED and OLED formats.
    - `tools/nicapture.py` prompts "press PLAY", "turn knob 3 right", ... and records the changed bits and bytes, then writes the device table (C++). The same for LEDs: it walks the output bytes and asks which lights up.
-   - For the M32 the input layout is known (free-m32), and **LEDs and OLED are done** (see the table above). Still to decode: the knob, strip and joycoder bytes, and input report 0x40 (`m32probe.py watch`).
+   - For the M32 the input layout is known (free-m32), and **LEDs and OLED are done** (see the table above). Joycoder decoded; knobs and strips arrive as MIDI (see above). Still open: input report 0x40, the HID knob fields (host mode?), the second nibble of byte 23.
    - Also check whether the strips arrive as MIDI or HID, and whether the MIDI interface has a second cable.
 1. **M32 input.**
    - Addon with decoded events.
