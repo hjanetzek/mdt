@@ -15,7 +15,7 @@ MDT_OBJS = sketch.o
 
 # MicroDexed-touch sources (files of disabled features compile to nothing;
 # RA8875.cpp: display driver for other hardware, Teensy only)
-MDT_OBJS += Adafruit_FT6206.o apc.o arranger.o AudioOutputI2S_offline.o braids.o dexed_sd.o editableValue.o effect_auto_pan.o effect_dynamics.o effect_gate.o effect_modulated_delay.o effect_mono_stereo.o effect_platervbstereo.o effect_stereo_mono.o effect_stereo_panorama.o esp32.o esp_touch.o filemanager.o ft5xx6_touch.o granular.o GSL1680.o i2cEncoderMiniLib.o i2c_encoders.o ILI9341_t3n.o livesequencer.o MD_MIDIFile.o MD_MIDIHelper.o MD_MIDITrack.o microsynth.o midi_devices.o MultiBandCompressor.o noisemaker.o offline_reverb.o oled_and_led_rings.o PitchSamplePlayer.o psramloader.o scope.o screensaver.o sequencer.o SparkFun_FT5xx6.o system_tests.o touchbutton.o touch.o UI.o ui_drum_pattern_editor.o ui_grid_song_editor.o UI_liveseq_editor_shared.o ui_liveseq_pianoroll.o ui_livesequencer.o ui_mdtracker.o ui_melodic_pattern_editor.o ui_ra_panel.o ui_song_arranger.o valuebutton.o virtualkeyboard.o virtualtypewriter.o voice_categories.o xiao_midi.o XPT2046_Touchscreen.o amb.o mdtfont.o name.o circle_ni.o mykontrol.o mykontrol_protocol.o virtual_input.o
+MDT_OBJS += Adafruit_FT6206.o apc.o arranger.o AudioOutputI2S_offline.o braids.o dexed_sd.o editableValue.o effect_auto_pan.o effect_dynamics.o effect_gate.o effect_modulated_delay.o effect_mono_stereo.o effect_platervbstereo.o effect_stereo_mono.o effect_stereo_panorama.o esp32.o esp_touch.o filemanager.o ft5xx6_touch.o granular.o GSL1680.o i2cEncoderMiniLib.o i2c_encoders.o ILI9341_t3n.o livesequencer.o MD_MIDIFile.o MD_MIDIHelper.o MD_MIDITrack.o microsynth.o midi_devices.o MultiBandCompressor.o noisemaker.o offline_reverb.o oled_and_led_rings.o PitchSamplePlayer.o psramloader.o scope.o screensaver.o sequencer.o SparkFun_FT5xx6.o system_tests.o touchbutton.o touch.o UI.o ui_drum_pattern_editor.o ui_grid_song_editor.o UI_liveseq_editor_shared.o ui_liveseq_pianoroll.o ui_livesequencer.o ui_mdtracker.o ui_melodic_pattern_editor.o ui_ra_panel.o ui_song_arranger.o valuebutton.o virtualkeyboard.o virtualtypewriter.o voice_categories.o xiao_midi.o XPT2046_Touchscreen.o amb.o mdtfont.o name.o maschine_jam.o mykontrol.o mykontrol_protocol.o virtual_input.o
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -29,7 +29,7 @@ MDT_VPATH = $(MDTSRC) $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
 	      -DUSB_MIDI_AUDIO_SERIAL -DARDUINO_TEENSY41 -DMDT_CIRCLE -DMDT_ZYNTHIAN_V4 \
-	      -DAPC=2 -DMY_KONTROL
+	      -DAPC=2 -DMY_KONTROL -DMASCHINE_JAM
 
 MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore \
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \

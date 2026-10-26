@@ -226,6 +226,9 @@ runs the pattern editor and mute matrix.
 
 ## 6. Steps
 
+Since 2026-10-26 the Jam support is MDT's own (`maschine_jam.cpp`, flag `MASCHINE_JAM`); the port only passes raw HID reports (`app/mdt/mdtjam.cpp`), the desktop build simulates the device (`tools/jam_sim.py`, `tests/host/jam.sim`). See `MDT_FIRST_PLAN.md` step 5.
+
+
 - [x] **0. Probe (Linux, hidraw)**, `tools/niprobe.py --dev jam` (was
       `m32probe.py`). Results are in section 3.
   - Still open: the bus current with all LEDs on (480 mA declared), needed for

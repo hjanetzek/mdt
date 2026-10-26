@@ -1,7 +1,8 @@
 #!/bin/sh
 # Controller regression tests on the Linux host build: starts host/build/mdt
 # headless (own control port, no ALSA), plays each test script with the
-# controller simulator and stops MDT again.
+# controller simulator ("# simulator: NAME.py" in the script, default
+# mykontrol_sim.py) and stops MDT again.
 #   tests/host/run.sh [SCRIPT.sim ...]       default: all tests/host/*.sim
 # A .sim file holds simulator commands (tools/mykontrol_sim.py), one per
 # line, "#" comments; "expect" lines make it a test.
@@ -18,7 +19,8 @@ for test in "$@"; do
 		> "${test%.sim}.log" 2>&1 &
 	sleep 6					# boot, SD loading
 	commands=$(grep -v '^\s*#' "$test" | grep -v '^\s*$' | tr '\n' ';')
-	if python3 "$PORT/tools/mykontrol_sim.py" --port $CONTROL --quiet -c "$commands"; then
+	simulator=$(sed -n 's/^# simulator: *//p' "$test" | head -1)
+	if python3 "$PORT/tools/${simulator:-mykontrol_sim.py}" --port $CONTROL --quiet -c "$commands"; then
 		echo "PASS $(basename "$test")"
 	else
 		echo "FAIL $(basename "$test") (log: ${test%.sim}.log)"

@@ -30,7 +30,7 @@ INCLUDE := $(MDT_INCLUDE) $(CIRCLE_STDLIB_INCLUDES) -I . -I $(PORT)/devkit -I $(
 
 LIBS := $(PORT)/addon/synthdexed/libsynthdexed.a $(PORT)/addon/teensyaudio/libteensyaudio.a \
 	$(PORT)/addon/arduino/libarduino.a $(CIRCLEHOME)/lib/sound/libsound.a \
-	$(CIRCLEHOME)/addon/tftpfileserver/libtftpfileserver.a $(CIRCLEHOME)/addon/nicontrol/libnicontrol.a $(CIRCLE_STDLIB_LIBS)
+	$(CIRCLEHOME)/addon/tftpfileserver/libtftpfileserver.a $(CIRCLE_STDLIB_LIBS)
 
 CPPFLAGS += -std=gnu++17
 

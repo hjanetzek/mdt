@@ -1,32 +1,61 @@
 //
 // mdtjam.h
 //
-// A Native Instruments Maschine Jam as MicroDexed-touch's AKAI APC mini mk2
-// (port/MASCHINE_JAM_PLAN.md): MDT's APC support (apc.cpp) runs unchanged.
-//  - pads           -> APC grid notes 0..63 (note 0 = bottom left), ch 1
-//  - scene 1..8     -> APC right buttons 112..119 (top to bottom)
-//  - group A..H     -> APC track buttons 100..107 (below the grid)
-//  - Shift          -> 122
-//  - strips 1..8    -> faders, CC 48..55; the bars show what the faders edit
-//    (step velocities, sample volume, pan, ...), one colour per kind
-//  - LEDs: apc(note, colour, channel) -> Jam palette (tools/apc2jam.py),
-//    channel = brightness, pulse or blink
-// Control port: "jam" (status), "jam test" (palette on the pads),
-// "jam pad <0..63> <colour>", "jam clear".
+// USB host transport for a Native Instruments Maschine Jam (17cc:1500, HID
+// only): its HID interface as raw reports for MicroDexed-touch's Jam support
+// (maschine_jam.cpp, build flag MASCHINE_JAM), which decodes the controls
+// and drives the LEDs. Input reports arrive in the USB IRQ and are queued;
+// Process() hands them over from the sketch's loop context (core 0), where
+// MDT's output reports are sent too (synchronous, task level).
+// Control port: "jam ..." (maschine_jam_command()).
 //
 #ifndef _mdtjam_h
 #define _mdtjam_h
 
-#include <nicontrol/nimaschinejam.h>
-#include <circle/device.h>
+#include <circle/usb/usbhiddevice.h>
+#include <circle/usb/usbfunction.h>
 #include <circle/string.h>
 #include <circle/types.h>
+
+class CMDTJamHID : public CUSBHIDDevice
+{
+public:
+	static const unsigned MaxReportSize = 64;
+
+	CMDTJamHID (CUSBFunction *pFunction);
+	~CMDTJamHID (void);
+
+	boolean Configure (void);
+
+	// next input report (report ID first), 0 if none
+	unsigned GetReport (u8 *pBuffer);
+
+	// an output report (report ID first), synchronous: interrupt OUT
+	// endpoint if there is one, otherwise SET_REPORT on endpoint 0
+	boolean SendReport (const u8 *pReport, unsigned nLength);
+
+	static CMDTJamHID *Get (void)		{ return s_pThis; }	// 0 if none
+
+	static CUSBFunction *Factory (CUSBFunction *pParent, CString *pName);
+
+private:
+	void ReportHandler (const u8 *pReport, unsigned nReportSize) override;
+
+private:
+	static const unsigned QueueSize = 32;	// power of 2
+	u8 m_Queue[QueueSize][MaxReportSize];
+	unsigned m_nLength[QueueSize];
+	volatile unsigned m_nIn;
+	volatile unsigned m_nOut;
+
+	boolean m_bUseEndpointOut;
+
+	static CMDTJamHID *volatile s_pThis;
+};
 
 class CMDTJam
 {
 public:
-	CMDTJam (void);
-
 	void Initialize (void);		// before the USB host controller
 
 	void Process (void);		// in the sketch's loop context (core 0)
@@ -35,37 +64,9 @@ public:
 	boolean Command (const char *pCommand, CString *pReply);
 
 private:
-	void Attach (CNIMaschineJam *pJam);
-	void HandleEvent (const TNIEvent &Event);
-	void HandleStrip (unsigned nStrip, int nPosition);
-	void UpdateStrips (void);
-	void Clear (void);
-	void Blink (boolean bOn);
+	static bool SendHandler (const u8 *pReport, unsigned nLength);
 
-	void SetLED (u8 ucNote, u8 ucColour, u8 ucChannel);
-	static void LEDHandler (u8 ucNote, u8 ucColour, u8 ucChannel, void *pParam);
-
-	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
-
-private:
-	CNIMaschineJam *volatile m_pJam;	// 0 if none
-	CDevice::TRegistrationHandle m_hRemoved;
-	unsigned m_nNextScan;			// ticks
-	unsigned m_nNextUpdate;			// ticks
-	unsigned m_nNextBlink;			// ticks
-	unsigned m_nNextStrips;			// ticks
-	boolean m_bBlinkOn;
-
-	// RGB LEDs as the APC set them: 0..63 pads, 64..71 scene, 72..79 groups
-	static const unsigned RGBLEDs = 80;
-	enum TMode : u8 { ModeSolid, ModePulse, ModeBlink };
-	u8 m_Colour[RGBLEDs];			// Jam palette index
-	u8 m_Mode[RGBLEDs];			// TMode
-
-	u8 m_Fader[CNIMaschineJam::StripCount];	// last CC value
-	boolean m_bTouched[CNIMaschineJam::StripCount];
-
-	unsigned m_nEvents;
+	CMDTJamHID *m_pAttached = 0;
 };
 
 #endif

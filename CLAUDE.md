@@ -11,7 +11,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - **Feature code in MDT** uses only Teensy APIs: no Circle types, no `MDT_CIRCLE`, no `MDT_HOST`. Optional features get a flag in `config.h` (like `APC`). `MDT_CIRCLE` in MDT marks only renderer and platform hooks. `MDT_HOST` never appears in MDT.
 - **Bug fixes the port finds** (64-bit addresses, undefined behaviour) are unconditional: no `#ifdef`.
 - **Check the Teensy build:** MDT changes must compile for the Teensy: `port/tools/teensy-build.sh` (PlatformIO, about 40 s per environment).
-- **Controllers:** My Kontrol is in MDT (`mykontrol.cpp` mapping, `mykontrol_protocol.cpp`, flag `MY_KONTROL`); external controllers navigate through `virtual_input.h` (turns, pushes, page jumps). The Jam (`port/app/mdt/mdtjam.*`, bridges in `MicroDexed-touch/MicroDexed-touch/circle_ni.cpp`) still lives on the port side until step 5 of the plan. Don't add new features to the port side; keep the `.sim` tests passing.
+- **Controllers:** My Kontrol is in MDT (`mykontrol.cpp` mapping, `mykontrol_protocol.cpp`, flag `MY_KONTROL`); external controllers navigate through `virtual_input.h` (turns, pushes, page jumps). The Maschine Jam is in MDT too (`maschine_jam.cpp`, flag `MASCHINE_JAM` with `APC=2`); the ports only pass its raw HID reports (Circle `port/app/mdt/mdtjam.cpp`, desktop `port/host/hosthid.cpp` with `vhid` and `tools/jam_sim.py`). Don't add new features to the port side; keep the `.sim` tests passing.
 
 ## Repositories
 

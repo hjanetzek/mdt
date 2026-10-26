@@ -12,7 +12,7 @@ Features are developed in MicroDexed-touch, the ports only provide the platform:
   (unpatched; the audio path does not use Circle's sound classes).
   Build `make -C ../circle-stdlib/libs/circle/addon/tftpfileserver` once (for `sdupdate`).
 - `../teensy-audio`: branch `circle` = `patches/teensy-audio-generic-dsp.patch`.
-- `../circle-stdlib/libs/circle`: branch `mdt-ni` = `patches/circle-nicontrol.patch`: `CUSBDeviceFactory::RegisterFactory()` (driver factories from addons) and `addon/nicontrol` (NI controllers: M32 HID driver for NI's firmware, My Kontrol host protocol, Maschine Jam). Build `make -C ../circle-stdlib/libs/circle/lib/usb` and `make -C ../circle-stdlib/libs/circle/addon/nicontrol`.
+- `../circle-stdlib/libs/circle`: branch `mdt-ni` = `patches/circle-nicontrol.patch`: `CUSBDeviceFactory::RegisterFactory()` (USB driver factories from outside Circle; the port's Jam transport `app/mdt/mdtjam.cpp` uses it) and `addon/nicontrol` (NI controllers for other Circle projects; MDT no longer links it: My Kontrol and the Jam are MDT's own). Build `make -C ../circle-stdlib/libs/circle/lib/usb`.
 - Pi EEPROM: `BOOT_ORDER=0xf12` (network, then SD), `DHCP_TIMEOUT=20000`. The original config is in `/root/bootconf.orig.txt` on the Zynthian SD.
 - Host: `sudo tools/netboot/host-setup.sh` (ufw) and `sudo tools/netboot/start.sh` (dnsmasq proxy-DHCP + TFTP, unit `mdt-netboot`). It only answers the Pi's MAC.
 - Analysis venv: `python3 -m venv .venv && .venv/bin/pip install numpy`

@@ -72,11 +72,11 @@ After the move `app/mdt/` holds only the kernel, display, touch, input, USB MIDI
    - Changed: MDT's log lines for attach/connect are `DEBUG` only (MDT style), so the Pi's syslog no longer shows "mykontrol: Connected"; `mdtctl.py mykontrol` does. The crash safe mode no longer covers My Kontrol (it is part of MDT now).
 4. [x] **Page jumps** (2026-10-26): `virtual_input_shortcut(1..4)` in MDT (main menu, voice select, pattern editor, song) next to `virtual_input_jump_*()`; `circle_take_shortcut` and its `MDT_CIRCLE` block in `UI.cpp` are gone. The port only reports the board's S1..S4 (and the control port's `goto`): `CMDTInput::DeliverShortcut()` from the sketch's loop context hands them to the virtual input. Tests: `navigation.sim` presses S1..S4 (`mdt inject s N`); on the Pi, `inject s 2` / `s 3` switch the keyboard's target to DX1 / DRUMS.
 5. [ ] **Maschine Jam into MDT:**
-   - MDT `maschine_jam.cpp`: report decoding, the APC translation and the LEDs, behind a raw HID interface (`begin()`, input report callback, `sendReport(id, data, len)`).
-   - Circle: a raw HID driver for 17cc:1500 in `addon/nicontrol` (claim, input reports to a ring buffer, async output), replacing `CNIMaschineJam`'s decoding.
-   - Linux: `hidraw` for a real Jam; `vhid attach/send` on the control port and `tools/jam_sim.py` for tests, plus `tests/host/jam.sim`.
-   - Teensy: a `USBHIDInput` driver claiming the Jam's vendor collection (open question below).
-   - Remove `mdtjam.*` and the rest of `circle_ni.cpp`.
+   - [x] MDT `maschine_jam.{h,cpp}` (2026-10-26): report decoding, LED state (mono, RGB, strips), the APC translation and the strip bars, behind a raw HID interface (`maschine_jam_attach(send)`, `maschine_jam_report()`); flag `MASCHINE_JAM` (needs `APC=2`): the Jam takes the APC's place (`apc()`, `apc_source()`). `circle_ni.cpp` is gone.
+   - [x] Circle: `app/mdt/mdtjam.cpp` is a raw HID function for 17cc:1500 (queue of input reports, synchronous output reports), registered with `CUSBDeviceFactory`; MDT no longer links `addon/nicontrol`. Pi: the Jam attaches; the control command `jam` is `maschine_jam_command()`.
+   - [x] Linux: `host/hosthid.cpp` with `vhid attach 17cc:1500 / send HEX / detach`, `tools/jam_sim.py` (device side: buttons, pads, strips; keeps the LEDs), `tests/host/jam.sim` (scroller, pattern editor colours, velocity mode with strip bars, a strip editing a velocity, Shift light). `run.sh` picks the simulator from a `# simulator:` line.
+   - [ ] Linux: `hidraw` for a real Jam on the PC.
+   - [ ] Teensy: a `USBHIDInput` driver claiming the Jam's vendor collection (open question below). Teensy builds with `-D MY_KONTROL -D APC=2 -D MASCHINE_JAM`: `psram-capacitive` FLASH code 740 900, RAM1 free 52 768.
 6. [ ] **Clean-up:** the `MDT_CIRCLE` hooks left in MDT match rule 3; `README.md` and the other plans point here.
 7. [ ] **Teensy hardware test** (`MYKONTROL_UPSTREAM_PLAN.md` section 5; a Jam test table), then the upstream questions and PRs (one per feature, plus the bug fixes).
 

@@ -5,6 +5,8 @@
 #include "hostwindow.h"
 #include "hostmidi.h"
 #include "mykontrol.h"
+#include "hosthid.h"
+#include "maschine_jam.h"
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -96,6 +98,10 @@ void CHostControl::Poll (void)
 		else if (strncmp (Buffer, "vmidi ", 6) == 0)
 		{
 			host_vmidi_command (Buffer + 6, Sender, m_hSocket, &Reply);
+		}
+		else if (strncmp (Buffer, "vhid ", 5) == 0)
+		{
+			host_vhid_command (Buffer + 5, Sender, m_hSocket, &Reply);
 		}
 		else
 		{
@@ -207,6 +213,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		int x, y;
 		*pReply = circle_touch_read (&x, &y) ? (snprintf (Text, sizeof Text, "touched x=%d y=%d", x, y), Text)
 						      : "released";
+	}
+	else if (strncmp (pCommand, "jam", 3) == 0 && (pCommand[3] == '\0' || pCommand[3] == ' '))
+	{
+		maschine_jam_command (pCommand + 3, Text, sizeof Text);	// racy test aid
+		*pReply = Text;
 	}
 	else if (strcmp (pCommand, "page") == 0)
 	{

@@ -15,6 +15,7 @@
 #include "hostaudio.h"
 #include "hostcontrol.h"
 #include "hostmidi.h"
+#include "hosthid.h"
 #include "mdtusbmidi.h"
 #include "hostwindow.h"
 #include "mdtinput.h"
@@ -184,6 +185,7 @@ int main (int argc, char **argv)
 			loop ();
 			CMDTInput::DeliverShortcut ();
 			s_pUSBMIDI->Process ();
+			host_hid_process ();
 			yield ();
 			usleep (200);	// the sketch polls, spare the desktop's CPU
 		}

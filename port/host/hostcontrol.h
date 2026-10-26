@@ -10,6 +10,8 @@
 //   screenshot      native canvas to the sender's UDP port 5002
 //   midi            the MIDI devices (hostmidi.h)
 //   vmidi ...       virtual MIDI devices (hostmidi.h)
+//   vhid ...        virtual HID devices (hosthid.h)
+//   jam ...         Maschine Jam support (MDT maschine_jam_command())
 //   mykontrol       status of the My Kontrol support (MDT mykontrol.cpp)
 //   page            the open MDT page (its function, e.g. UI_func_voice_select) or "menu"
 //
