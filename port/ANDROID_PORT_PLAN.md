@@ -1,0 +1,78 @@
+# Android (NDK) port of MDT: plan
+
+Goal: MicroDexed-touch as a lean Android app (phone or tablet, arm64), from the same sources as the Teensy, Circle and Linux builds, with USB MIDI controllers (My Kontrol M32) and the Maschine Jam over USB OTG. Like the other ports it only provides the platform (`MDT_FIRST_PLAN.md`): features stay in MicroDexed-touch.
+
+## 1. Survey (2026-10-26)
+
+- **Compiler:** the NDK only has clang. The whole desktop build now builds with clang and passes `tests/host` (`make -C host CXX=clang++ CC=clang BUILD=build-clang`, `MDT=host/build-clang/mdt tests/host/run.sh`). It took three small MDT fixes (MDT 4896fc66): `const char*` from `strrchr()`/`strstr()`, and the `EditableValue` templates instantiated in `editableValue.cpp` (`extern template` in the header). GCC, the Teensy and Circle still build; the desktop no longer needs `-fpermissive`.
+- **What SDL2 does on the desktop:** one 480×320 RGB565 streaming texture, mouse and key events, one audio callback (`host/hostwindow.cpp`, `host/hostaudio.cpp`). Everything else of `host/` is POSIX: threads as cores, the control port (UDP), FatFs on an image file, the virtual MCP23017, the device slots of `CMDTUSBMIDI`.
+- **ABI:** arm64 like the Pi. `char` is unsigned on ARM: `-fsigned-char` as in the other builds. The zeroed heap (`--wrap=malloc`, the zeroing `operator new` of `addon/arduino/zeromalloc.cpp`) works with bionic as with glibc.
+- **SD content:** `MicroDexed-touch/addon/SD` is 34 MB.
+
+## 2. Support libraries: native APIs, not SDL
+
+| Desktop | Android | Notes |
+|---|---|---|
+| SDL window, texture | `NativeActivity` + `ANativeWindow`: `ANativeWindow_setBuffersGeometry(480, 320, WINDOW_FORMAT_RGB_565)`, lock, copy the canvas, unlock and post | No GL; the compositor scales. MDT's canvas is RGB565 already. About 200 lines. |
+| mouse → touch | `AMotionEvent` → the existing touch path (`InjectTouch`), scaled to canvas pixels | About 50 lines. |
+| SDL audio | AAudio (Android 8+), callback mode, `AAUDIO_PERFORMANCE_MODE_LOW_LATENCY`; the callback thread becomes core 1 | About 120 lines. Oboe adds only an OpenSL ES fallback for older Android. MDT runs at 44.1 kHz, most devices at 48 kHz: AAudio resamples. |
+| ALSA MIDI (`hostmidi.cpp`) | AMidi (Android 10+): `AMidiOutputPort_receive`, `AMidiInputPort_send` in native code | A device is opened from Java (`MidiManager.openDevice`, `AMidiDevice_fromJava`), so a small Java subclass of `NativeActivity` is needed. A device is one "USB MIDI device", its ports are the cables, as on ALSA. Hotplug: `MidiManager.DeviceCallback`. About 250 lines native, 100 Java. |
+| hidraw (`hosthid.cpp`, the Jam) | `UsbManager` (permission dialog), `UsbDeviceConnection.getFileDescriptor()` in Java; native interrupt transfers on that descriptor (usbdevfs URBs), or libusb (`libusb_wrap_sys_device`) | Apps get no hidraw access. About 200 lines with the permission flow. |
+| SD image (`--sd`) | FatFs on a sparse 2 GB image in the app's files directory; on the first start `f_mkfs()` and the SD content copied from the APK's assets | `diskio_host.cpp`, `ffsystem_host.cpp` unchanged. At least 1 GB, see `LINUX_BUILD_PLAN.md`. Later: export and import of the card. |
+| control port | UDP on the device (INTERNET permission) | `adb forward` forwards TCP only: a TCP option for the control port, or the emulator's port redirection, for remote tests. |
+
+**Why not SDL2 (or SDL3):** SDL would bring the same window, touch, audio and lifecycle code as the desktop, at the price of its own Java activity (`SDLActivity`) and a library of about 1 MB, and it still has no MIDI, so the Java glue is needed anyway. Its hidapi (`SDL_hid_*`, with Android's USB permission handling) might cover the Jam; not checked whether it accepts devices that are not game controllers. SDL2 is in maintenance; if one front end for desktop and Android is wanted later, SDL3 is the one to look at.
+
+**`NativeActivity`, not `GameActivity`:** `NativeActivity` is part of the platform; `GameActivity` (AGDK) has better input and inset handling but brings AndroidX.
+
+**Minimum:** Android 10 (API 29, AMidi), arm64-v8a.
+
+## 3. Navigation without encoders
+
+MDT needs its two encoders and S1–S4; touch alone does not reach every page.
+- **On-screen controls** next to the 480×320 canvas (landscape): two encoder strips (drag = turn, tap = push, long press = long push) and S1–S4, drawn by the port, feeding MDT's `virtual_input` (`virtual_input_turn()`, `virtual_input_push()`, `virtual_input_shortcut()`), the path My Kontrol uses.
+- **Hardware controllers** over USB OTG: a My Kontrol keyboard or the Jam navigates as on the Pi.
+
+## 4. Lifecycle
+
+- Pause (`APP_CMD_PAUSE`, `APP_CMD_TERM_WINDOW`): stop the audio stream, drop the window surface; MDT's threads keep running (the sketch idles), the state stays in memory as long as the process lives.
+- Resume: new surface, full redraw (`ILI9341` emulation canvas), audio restarted.
+- Kill: MDT saves only on request (as on the Teensy); optional later: save the performance on `onStop`.
+- `My Kontrol`: `mykontrol_bye()` on pause, so the keyboard returns to its own behaviour.
+
+## 5. Design
+
+- `port/host/` is split into a shared POSIX core (platform, time, FatFs, board, control port, the device slots of `CMDTUSBMIDI` and HID) and the Linux front end (SDL window and audio, ALSA, hidraw).
+- `port/android/`: the second front end (window, touch, AAudio, AMidi, USB HID, first start), the Java class, the build files.
+- Shared source lists as now (`app/mdt/mdt-sources.mk`, `addon/*/sources.mk`), read by the Android build.
+- Defines: `MDT_CIRCLE` (port build) and `MDT_HOST` as on Linux; Android-only code tests `__ANDROID__`.
+
+## 6. Build
+
+- **Gradle with CMake** (`externalNativeBuild`): the standard path, and the simplest with the Java glue. CMake reads the source lists (a small converter, or `make -p` of the `.mk` files).
+- Leaner alternative: a Makefile with the NDK's clang, then `aapt2`, `d8` (the Java class), `zipalign`, `apksigner` by hand. Fewer dependencies, more upkeep.
+- APK contents: `libmdt.so`, the Java class, the SD content as assets (34 MB, compressed).
+
+## 7. Steps
+
+1. [ ] **Split `host/`** into the POSIX core and the Linux front end; the desktop build and `tests/host` unchanged.
+2. [ ] **Android skeleton:** `NativeActivity`, window, touch, AAudio. MDT boots and plays with its on-screen keyboard. Check: CPU load and audio underruns on a mid-range phone; latency.
+3. [ ] **First start:** SD image in the files directory, content from the assets.
+4. [ ] **Navigation overlay** to `virtual_input`.
+5. [ ] **AMidi** with the Java glue; My Kontrol in host mode (`tests/host`'s behaviour on a real keyboard).
+6. [ ] **USB HID** for the Jam (permission, interrupt transfers).
+7. [ ] **Packaging:** signing, version, a release build; optional: a CI build.
+
+Each step is a milestone with commits in all touched repositories.
+
+## 8. Needed
+
+- Android SDK command-line tools, a recent NDK and the build tools (none installed on the development PC yet).
+- A phone or tablet with USB OTG for the controllers; the emulator is enough for steps 1–4.
+
+## 9. Open questions
+
+- Audio latency and stability on typical devices: AAudio's MMAP path is not available everywhere; MDT renders 128-frame blocks.
+- Big.LITTLE scheduling: the sketch thread polls (`usleep(200)` on the desktop); thread affinity or `sched_setattr` for the audio and sketch threads.
+- SDL's hidapi on Android for the Jam, instead of the own USB code (step 6).
+- Storage access later: the SD image or a real directory (Storage Access Framework) for exchanging performances and samples.

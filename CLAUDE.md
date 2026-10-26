@@ -43,4 +43,5 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - `port/NI_CONTROLLERS_PLAN.md`: NI controllers on the port.
 - `port/UI_NATIVE_PLAN.md`: native 480×320 UI.
 - `port/ESP32_DISPLAY_ANALYSIS.md`: whether MDT's ESP32 display mode is worth switching to.
+- `port/ANDROID_PORT_PLAN.md`: a lean Android (NDK) port.
 - Target hardware: `port/hal/zynthian_v4/HARDWARE.md`.
