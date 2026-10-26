@@ -38,9 +38,16 @@ extern void update_selective_values_microsynth();
 extern void update_selective_values_braids();
 extern bool generic_full_draw_required;
 extern uint8_t braids_presetno;
+extern bool load_sd_epiano_json(uint8_t number);
+extern bool load_sd_drumsettings_json(uint8_t number);
+extern bool load_sd_drummappings_json(uint8_t number);
+extern bool load_sd_samples_json(uint8_t number);
+extern void update_selective_values_epiano();
+extern void UI_update_instance_icons();
+extern uint8_t activeSample;
 
 // the kind of instrument circle_follow_target() found last
-enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetOther };
+enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetOther };
 static int target_kind = TargetDexed;
 
 static bool isPage(LCDML_FuncPtr_pu8 func)
@@ -72,10 +79,12 @@ extern "C" int circle_follow_target(const char** name)
     return braids_osc.midi_channel;
   }
   if (isPage(UI_func_epiano)) {
+    target_kind = TargetEPiano;
     *name = "EPIANO";
     return configuration.epiano.midi_channel;
   }
   if (isPage(UI_func_drums)) {
+    target_kind = TargetDrums;
     *name = "DRUMS";
     return drum_midi_channel;
   }
@@ -86,6 +95,7 @@ extern "C" int circle_follow_target(const char** name)
     const uint8_t dest = useq_track_dest(useqStore.track(useqSel.track));
     switch (dest) {
     case USEQ_INS_DRUM:
+      target_kind = TargetDrums;
       *name = "DRUMS";
       return drum_midi_channel;
     case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
@@ -101,6 +111,7 @@ extern "C" int circle_follow_target(const char** name)
       *name = "BRAIDS";
       return braids_osc.midi_channel;
     case USEQ_INS_EPIANO:
+      target_kind = TargetEPiano;
       *name = "EPIANO";
       return configuration.epiano.midi_channel;
     default:
@@ -109,6 +120,64 @@ extern "C" int circle_follow_target(const char** name)
   }
   target_kind = last_kind;
   return -1;
+}
+
+// redraw an instrument page that is open, after its settings or selected
+// instance changed (jumping to the open page does nothing)
+static void redraw_page(void)
+{
+  if (isPage(UI_func_voice_select)) {
+    print_voice_settings_in_dexed_voice_select(true, true);
+    UI_update_instance_icons();
+    printLiveModButtons();
+    drawVoiceNameButton();
+  } else if (isPage(UI_func_microsynth) || isPage(UI_func_braids) || isPage(UI_func_epiano)) {
+    generic_full_draw_required = true;
+    if (isPage(UI_func_microsynth))
+      update_selective_values_microsynth();
+    else if (isPage(UI_func_braids))
+      update_selective_values_braids();
+    else
+      update_selective_values_epiano();
+    generic_full_draw_required = false;
+  } else if (isPage(UI_func_drums)) {
+    const uint8_t sample = activeSample;
+    activeSample = sample ? 0 : 1;       // selectSample() redraws on a change
+    selectSample(sample);
+  }
+}
+
+// does /PERFORMANCE/n/<name>.json exist
+static bool performance_file_exists(int n, const char* name)
+{
+  char filename[64];
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, n, name);
+  AudioNoInterrupts();
+  const bool exists = SD.exists(filename);
+  AudioInterrupts();
+  return exists;
+}
+
+// next performance slot from *slot in direction dir that has the file, -1 if none
+static int next_performance_with(int* slot, int dir, const char* name)
+{
+  int n = *slot < 0 ? (dir > 0 ? -1 : 0) : *slot;
+  for (int i = 0; i < 100; i++) {
+    n = (n + dir + 100) % 100;
+    if (performance_file_exists(n, name)) {
+      *slot = n;
+      return n;
+    }
+  }
+  return -1;
+}
+
+static const char* performance_label(int n)
+{
+  static char label[48];
+  get_sd_performance_name_json(n);
+  snprintf(label, sizeof(label), "P%02d %s", n, seq.name_temp);
+  return label;
 }
 
 // next (dir 1) or previous (-1) voice of the selected Dexed instance, across
@@ -133,8 +202,7 @@ static int dexed_step(int dir, const char** name)
   dexed.voice = voice;
   load_sd_voice(dexed.pool, dexed.bank, dexed.voice, selected_instance_id);
   reset_live_modifiers();
-  if (isPage(UI_func_voice_select))
-    LCDML.OTHER_updateFunc();
+  redraw_page();
   *name = g_voice_name[selected_instance_id];
   return 1;
 }
@@ -149,11 +217,7 @@ static int braids_step(int dir, const char** name)
       braids_presetno = n;
       load_sd_braids_json(n, 1);
       get_sd_braids_name(n, 0);
-      if (isPage(UI_func_braids)) {
-        generic_full_draw_required = true;
-        update_selective_values_braids();
-        generic_full_draw_required = false;
-      }
+      redraw_page();
       *name = braids_osc.name;
       return 1;
     }
@@ -162,36 +226,57 @@ static int braids_step(int dir, const char** name)
 }
 
 // microsynth has no presets of its own: its settings from the next
-// performance that has them (/PERFORMANCE/N/msynthI.json)
+// performance that has them (/PERFORMANCE/N/msynthI.json); the MIDI channel
+// stays
 static int microsynth_step(int dir, const char** name)
 {
   static int slot[NUM_MICROSYNTH] = { -1, -1 };
-  static char label[48];
   const uint8_t instance = microsynth_selected_instance;
-  int n = slot[instance] < 0 ? (dir > 0 ? -1 : 0) : slot[instance];
-  for (int i = 0; i < 100; i++) {
-    n = (n + dir + 100) % 100;
-    char filename[64];
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, n,
-      MICROSYNTH_CONFIG_NAME, instance + 1);
-    AudioNoInterrupts();
-    bool exists = SD.exists(filename);
-    AudioInterrupts();
-    if (exists) {
-      slot[instance] = n;
-      load_sd_microsynth_json(n, instance);
-      get_sd_performance_name_json(n);
-      snprintf(label, sizeof(label), "P%02d %s", n, seq.name_temp);
-      if (isPage(UI_func_microsynth)) {
-        generic_full_draw_required = true;
-        update_selective_values_microsynth();
-        generic_full_draw_required = false;
-      }
-      *name = label;
-      return 1;
-    }
-  }
-  return 0;
+  char file[16];
+  snprintf(file, sizeof(file), "%s%d", MICROSYNTH_CONFIG_NAME, instance + 1);
+  const int n = next_performance_with(&slot[instance], dir, file);
+  if (n < 0)
+    return 0;
+  const uint8_t channel = microsynth[instance].midi_channel;
+  load_sd_microsynth_json(n, instance);
+  microsynth[instance].midi_channel = channel;
+  redraw_page();
+  *name = performance_label(n);
+  return 1;
+}
+
+// epiano: its settings from the next performance that has them; the MIDI
+// channel stays
+static int epiano_step(int dir, const char** name)
+{
+  static int slot = -1;
+  const int n = next_performance_with(&slot, dir, EPIANO_CONFIG_NAME);
+  if (n < 0)
+    return 0;
+  const uint8_t channel = configuration.epiano.midi_channel;
+  load_sd_epiano_json(n);
+  configuration.epiano.midi_channel = channel;
+  redraw_page();
+  *name = performance_label(n);
+  return 1;
+}
+
+// drum kit: custom samples, drum settings and note mapping of the next
+// performance that has drum settings (loading samples takes a moment)
+static int drums_step(int dir, const char** name)
+{
+  static int slot = -1;
+  const int n = next_performance_with(&slot, dir, DRUMS_CONFIG_NAME);
+  if (n < 0)
+    return 0;
+  if (performance_file_exists(n, SAMPLES_CONFIG_NAME))
+    load_sd_samples_json(n);
+  load_sd_drumsettings_json(n);
+  if (performance_file_exists(n, DRUMS_MAPPING_NAME))
+    load_sd_drummappings_json(n);
+  redraw_page();
+  *name = performance_label(n);
+  return 1;
 }
 
 // next (dir 1) or previous (-1) preset of the instrument circle_follow_target()
@@ -202,6 +287,8 @@ extern "C" int circle_preset_step(int dir, const char** name)
   case TargetDexed:      return dexed_step(dir, name);
   case TargetMicrosynth: return microsynth_step(dir, name);
   case TargetBraids:     return braids_step(dir, name);
+  case TargetEPiano:     return epiano_step(dir, name);
+  case TargetDrums:      return drums_step(dir, name);
   default:               return 0;
   }
 }
@@ -209,7 +296,8 @@ extern "C" int circle_preset_step(int dir, const char** name)
 // The page of an instrument on MIDI channel 1..16 (exact match, omni
 // instruments only if none matches); repeated calls for the same channel
 // cycle through all of them. Selects the instance (Dexed, microsynth) and
-// returns the page's LCDML id and the instrument's name, or -1.
+// returns the page's LCDML id and the instrument's name; -2 if the page is
+// open already (it is redrawn), -1 if there is no instrument.
 extern "C" int circle_instrument_page(int channel, const char** name)
 {
   struct Instrument { uint8_t channel; LCDML_FuncPtr_pu8 page; int instance; const char* name; };
@@ -245,6 +333,10 @@ extern "C" int circle_instrument_page(int channel, const char** name)
   else if (found.page == UI_func_microsynth)
     microsynth_selected_instance = found.instance;
   *name = found.name;
+  if (isPage(found.page)) {
+    redraw_page();     // already open: show the selected instance
+    return -2;
+  }
   return LCDML.OTHER_getIDFromFunction(found.page);
 }
 
