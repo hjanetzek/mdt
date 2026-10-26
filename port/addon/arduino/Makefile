@@ -9,6 +9,7 @@ OBJS	= arduino_time.o arduino_core.o sd.o wire.o timertool.o usbhost.o zeromallo
 	  teensycore/Print.o teensycore/Stream.o teensycore/WString.o teensycore/nonstd.o \
 	  teensycore/usb_midi.o teensycore/EventResponder.o
 
+include ../../circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := -I include -I teensycore -I ../teensyaudio/include $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE)

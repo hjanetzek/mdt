@@ -18,6 +18,7 @@ OBJS	+= $(TEENSYAUDIO_OBJS)
 
 VPATH	= $(TEENSYAUDIO) $(TEENSYAUDIO)/utility
 
+include ../../circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := -I include -I ../arduino/include -I ../arduino/teensycore $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) -I $(TEENSYAUDIO) -I $(TEENSYAUDIO)/utility

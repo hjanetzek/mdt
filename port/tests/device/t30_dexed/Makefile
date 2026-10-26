@@ -15,6 +15,7 @@ OBJS	= main.o kernel.o midiparser.o \
 	  $(DEVKIT)/netdebug.o $(DEVKIT)/crashlog.o $(DEVKIT)/audiotestdevice.o \
 	  $(HAL)/zynadac.o
 
+include $(PORT)/circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore -I $(TEENSYAUDIO)/include -I $(PORT)/../teensy-audio \

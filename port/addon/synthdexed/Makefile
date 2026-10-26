@@ -15,6 +15,7 @@ OBJS	= $(SYNTHDEXED_OBJS)
 
 VPATH	= $(SYNTHDEXED)
 
+include ../../circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := -I ../arduino/include -I ../arduino/teensycore -I ../teensyaudio/include -I $(SYNTHDEXED) $(CIRCLE_STDLIB_INCLUDES) $(INCLUDE) \

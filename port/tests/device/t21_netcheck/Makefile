@@ -6,8 +6,9 @@ DEVKIT = ../../../devkit
 
 include $(STDLIBHOME)/Config.mk
 
-OBJS	= main.o kernel.o $(DEVKIT)/netdebug.o
+OBJS	= main.o kernel.o $(DEVKIT)/netdebug.o $(DEVKIT)/crashlog.o
 
+include ../../../circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 INCLUDE := $(CIRCLE_STDLIB_INCLUDES) -I $(DEVKIT) $(INCLUDE)

@@ -18,6 +18,7 @@ Features are developed in MicroDexed-touch, the ports only provide the platform:
 - Analysis venv: `python3 -m venv .venv && .venv/bin/pip install numpy`
 
 ## Loop
+Circle builds put objects and dependency files into `build/circle/<component>/` (`circle-build.mk`); libraries and kernel images stay in the component's directory. `make clean` removes both.
 ```sh
 export PATH=$PWD/../toolchain/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf/bin:$PATH
 python3 tools/syslog.py pi.log &             # Pi log, UDP 5514

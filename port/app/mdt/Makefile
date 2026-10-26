@@ -22,6 +22,7 @@ GC_SECTIONS = 1
 # allocations are zeroed, as MicroDexed-touch expects (arduino/zeromalloc.cpp)
 LDFLAGS += --wrap=malloc
 
+include $(PORT)/circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 DEFINE	+= $(MDT_DEFINES) -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP
@@ -34,18 +35,21 @@ LIBS := $(PORT)/addon/synthdexed/libsynthdexed.a $(PORT)/addon/teensyaudio/libte
 
 CPPFLAGS += -std=gnu++17
 
-sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py
-	@echo "  INO   $<"
+$(BUILD)/sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py | $(BUILD)
+	@echo "  INO   $(notdir $<)"
 	@python3 $(PORT)/tools/ino2cpp.py $(INO2CPP_FLAGS) $< $@ -- $(CPP) $(CPPFLAGS) -E
 
+$(BUILD)/sketch.o: $(BUILD)/sketch.cpp
+	@echo "  CPP   sketch.o"
+	@$(CPP) $(CPPFLAGS) -MMD -MP -c -o $@ $<
+
 # rebuild everything when the flags change (e.g. a define in mdt-sources.mk)
-FLAGS_STAMP = .flags
+FLAGS_STAMP = $(BUILD)/flags
 ifneq ($(file <$(FLAGS_STAMP)),$(CFLAGS) | $(CPPFLAGS))
+$(shell mkdir -p $(BUILD))
 $(file >$(FLAGS_STAMP),$(CFLAGS) | $(CPPFLAGS))
 endif
-$(OBJS) sketch.cpp: $(FLAGS_STAMP)
-
-EXTRACLEAN = sketch.cpp $(FLAGS_STAMP)
+$(OBJS) $(BUILD)/sketch.cpp: $(FLAGS_STAMP)
 
 # LIBS is set after Rules.mk, whose link rule does not see it
 $(TARGET).img: $(LIBS)
