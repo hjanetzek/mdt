@@ -256,7 +256,7 @@ Page jumps use the existing `circle_take_shortcut` / `OTHER_jumpToID` hook, so t
 ## 4. Later devices (shape only)
 
 - **Maschine Jam.**
-  - The 8×8 RGB pads plus scene/group buttons are the APC Mini use case. MDT already has `apc.cpp` (pattern step entry, mute matrix, song chains, volume pads), so Jam can feed the same functions. The `apc_*` entry points would be split from the APC MIDI encoding.
+  - The 8×8 RGB pads plus scene/group buttons are the APC Mini use case. MDT already has `apc.cpp` (pattern step entry, mute matrix, song chains, volume pads). The Jam emulates an APC mini mk2, so `apc.cpp` stays unchanged; see **`MASCHINE_JAM_PLAN.md`**, which also covers cabl as the protocol reference.
   - The 8 touch strips act as faders, like APC CC 48–56.
   - No keys and probably no MIDI class interface, so everything is HID.
 - **Maschine MK2** (`17cc:1140`):
