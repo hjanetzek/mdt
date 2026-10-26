@@ -25,6 +25,13 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 ```
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@192.168.178.91`).
 
+## Linux desktop build (`host/`, in progress)
+Plan and status: `LINUX_BUILD_PLAN.md`. Step 1 is done: the sketch runs headless (`setup()`, `loop()`, the audio graph in real time, no output yet).
+```sh
+make -C host -j16                            # -> host/build/mdt [--sd IMAGE]
+make -C host -j16 BUILD=build-asan SANITIZE=1   # AddressSanitizer + UBSan
+```
+
 ## Standalone (SD boot)
 ```sh
 tools/sd-install.sh [kernel.img]             # boot files + kernel to the Pi's SD, over the network (~45 s)

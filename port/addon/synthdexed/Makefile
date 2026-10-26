@@ -10,9 +10,8 @@ SYNTHDEXED	?= ../../../MicroDexed-touch/third-party/Synth_Dexed/src
 
 include $(STDLIBHOME)/Config.mk
 
-OBJS	= dexed.o dx7note.o EngineMkI.o EngineMsfa.o EngineOpl.o env.o exp2.o \
-	  fm_core.o fm_op_kernel.o freqlut.o lfo.o pitchenv.o PluginFx.o porta.o \
-	  sin.o synth_dexed.o
+include sources.mk
+OBJS	= $(SYNTHDEXED_OBJS)
 
 VPATH	= $(SYNTHDEXED)
 

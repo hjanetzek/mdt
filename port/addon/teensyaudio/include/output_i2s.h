@@ -24,6 +24,7 @@ public:
 
 private:
 	friend class CTeensyAudioDevice;
+	friend class CHostAudio;
 
 	// called by CTeensyAudioDevice after update_all(); takes ownership
 	void takeBlocks (audio_block_t **ppLeft, audio_block_t **ppRight);
@@ -46,6 +47,7 @@ public:
 
 private:
 	friend class CTeensyAudioDevice;
+	friend class CHostAudio;
 
 	static AudioInputI2S *s_pInstance;
 

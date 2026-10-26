@@ -177,6 +177,7 @@ public:
 protected:
 	friend class AudioConnection;
 	friend class CTeensyAudioDevice;	// Circle port
+	friend class CHostAudio;		// Linux host build
 #if defined(AUDIO_DEBUG_CLASS)
 	friend class AudioDebug;
 #endif // defined(AUDIO_DEBUG_CLASS)
