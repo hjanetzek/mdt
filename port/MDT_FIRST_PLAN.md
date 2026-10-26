@@ -44,7 +44,7 @@ After the move `app/mdt/` holds only the kernel, display, touch, input, USB MIDI
 
 ## 4. Development loop (new features)
 
-1. Edit MDT (feature code) → `make -C host -j16` (seconds) → `tests/host/run.sh`, or the window together with a simulator (`tools/mykontrol_sim.py`; for HID devices a `vhid` counterpart of `vmidi`, step 5).
+1. Edit MDT (feature code) → `cmake --build host/build` (seconds) → `tests/host/run.sh`, or the window together with a simulator (`tools/mykontrol_sim.py`; for HID devices a `vhid` counterpart of `vmidi`, step 5).
 2. Teensy compile check (step 1).
 3. Pi with the real controller (`tools/deploy.sh`).
 4. Teensy with the real controller, before an upstream PR.

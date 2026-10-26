@@ -1,0 +1,28 @@
+# CMakeLists.txt - MicroDexed-touch on the Linux desktop (see LINUX_BUILD_PLAN.md)
+#
+#   cmake -S host -B host/build -G Ninja && cmake --build host/build   -> host/build/mdt
+#   options: -DSANITIZE=ON, -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
+#   needs SDL2, zlib, ALSA
+#
+cmake_minimum_required(VERSION 3.20)
+project(mdt C CXX)
+
+if(NOT CMAKE_BUILD_TYPE)
+	set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+get_filename_component(PORT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+include(core/HostCore.cmake)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
+pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
+
+# the Linux front end: SDL window and audio, ALSA MIDI, hidraw
+add_executable(mdt linux/main.cpp linux/hostwindow.cpp linux/sdlaudio.cpp linux/alsamidi.cpp
+	linux/hidraw.cpp $<TARGET_OBJECTS:mdtcore>)
+target_compile_options(mdt PRIVATE ${HOST_FRONTEND_FLAGS})
+target_include_directories(mdt PRIVATE linux)
+target_link_libraries(mdt PRIVATE mdtcore_link PkgConfig::SDL2 PkgConfig::ALSA)
+# the control command "page" names the open page by its function (dladdr())
+target_link_options(mdt PRIVATE "LINKER:--export-dynamic-symbol=_Z*UI_func_*")

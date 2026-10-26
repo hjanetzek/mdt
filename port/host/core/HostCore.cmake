@@ -1,0 +1,92 @@
+# HostCore.cmake - the platform independent part of the host builds, shared
+# by the Linux build (host/CMakeLists.txt) and the Android build: the object
+# library mdtcore with host/core, the port's portable code, Teensy Audio,
+# Synth_Dexed, MicroDexed-touch and its sketch (converted by tools/ino2cpp.py).
+# The source lists are the Circle build's (*.mk, read by cmake/MakeVars.cmake).
+#
+#   set(PORT <port directory>) and include(); then link a front end with
+#   $<TARGET_OBJECTS:mdtcore> and the options of target mdtcore_link
+
+include("${PORT}/cmake/MakeVars.cmake")
+
+# gnu++17 exactly, as the other builds (C++20's std::lerp clashes with MDT's lerp)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS ON)
+
+set(CIRCLEHOME "${PORT}/../circle-stdlib/libs/circle")
+set(SYNTHDEXED "${PORT}/../MicroDexed-touch/third-party/Synth_Dexed/src")
+
+mk_read("${PORT}/app/mdt/mdt-sources.mk")
+mk_read("${PORT}/addon/teensyaudio/sources.mk")
+mk_read("${PORT}/addon/synthdexed/sources.mk")
+mk_read("${PORT}/host/core/sources.mk")
+
+# like the Makefiles' VPATH: the port's own directories first (AudioStream.cpp,
+# usb_midi.cpp, ...)
+set(HOST_CORE_DIRS "${PORT}/host/core" "${PORT}/app/mdt" "${PORT}/hal/zynthian_v4"
+	"${PORT}/addon/arduino" "${PORT}/addon/arduino/teensycore" "${PORT}/addon/teensyaudio"
+	"${TEENSYAUDIO}" "${TEENSYAUDIO}/utility" "${SYNTHDEXED}" ${MDT_VPATH} "${CIRCLEHOME}/addon/fatfs")
+
+list(REMOVE_ITEM MDT_OBJS sketch.o)
+mk_sources(HOST_CORE_SOURCES "${HOST_CORE_OBJS}" "${HOST_CORE_DIRS}")
+mk_sources(HOST_PORT_SOURCES "${HOST_PORT_OBJS};${TEENSYAUDIO_OBJS};${SYNTHDEXED_OBJS};${MDT_OBJS}" "${HOST_CORE_DIRS}")
+
+mk_flag_values(MDT_INCLUDE_DIRS "-I" "${MDT_INCLUDE}")
+set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
+set(HOST_INCLUDES "${PORT}/host/shim" "${PORT}/host/core" ${MDT_INCLUDE_DIRS} "${PORT}/app/mdt"
+	"${PORT}/hal/zynthian_v4")
+
+# the flags of every host source (also the sketch's preprocessing)
+set(HOST_FLAGS -fsigned-char -ffunction-sections -fdata-sections
+	-include "${PORT}/host/shim/hostcompat.h" ${HOST_DEFINES})
+foreach(DIR IN LISTS HOST_INCLUDES)
+	list(APPEND HOST_FLAGS "-I${DIR}")
+endforeach()
+list(APPEND HOST_FLAGS "-idirafter${CIRCLEHOME}/addon")
+
+option(SANITIZE "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+if(SANITIZE)
+	list(APPEND HOST_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+endif()
+
+# the sketch
+set(HOST_SKETCH "${CMAKE_CURRENT_BINARY_DIR}/sketch.cpp")
+# preprocessed like the other sources, also when cross compiling (Android)
+set(HOST_SKETCH_FLAGS ${HOST_FLAGS})
+if(CMAKE_CXX_COMPILER_TARGET)
+	list(PREPEND HOST_SKETCH_FLAGS "--target=${CMAKE_CXX_COMPILER_TARGET}")
+endif()
+if(CMAKE_SYSROOT)
+	list(PREPEND HOST_SKETCH_FLAGS "--sysroot=${CMAKE_SYSROOT}")
+endif()
+separate_arguments(CXX_EXTRA_FLAGS UNIX_COMMAND "${CMAKE_CXX_FLAGS}")
+add_custom_command(OUTPUT "${HOST_SKETCH}"
+	COMMAND python3 "${PORT}/tools/ino2cpp.py" "${MDTSRC}/MicroDexed-touch.ino" "${HOST_SKETCH}"
+		-- "${CMAKE_CXX_COMPILER}" ${CXX_EXTRA_FLAGS}
+		-std=gnu++17 ${HOST_SKETCH_FLAGS} -E
+	DEPENDS "${MDTSRC}/MicroDexed-touch.ino" "${PORT}/tools/ino2cpp.py"
+	COMMENT "INO MicroDexed-touch.ino"
+	VERBATIM COMMAND_EXPAND_LISTS)
+
+add_library(mdtcore OBJECT ${HOST_CORE_SOURCES} ${HOST_PORT_SOURCES} "${HOST_SKETCH}")
+target_compile_options(mdtcore PRIVATE ${HOST_FLAGS})
+set_source_files_properties("${HOST_SKETCH}" PROPERTIES INCLUDE_DIRECTORIES "${MDTSRC}")
+# warnings for the host code only (the rest is upstream code)
+set_source_files_properties(${HOST_PORT_SOURCES} "${HOST_SKETCH}" PROPERTIES COMPILE_OPTIONS "-w")
+set_source_files_properties(${HOST_CORE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-parameter")
+
+# link options of a front end, like the Circle build: unused code is dropped
+# (and may call undefined functions); allocations are zeroed
+# (addon/arduino/zeromalloc.cpp)
+add_library(mdtcore_link INTERFACE)
+target_link_options(mdtcore_link INTERFACE "LINKER:--gc-sections" "LINKER:--wrap=malloc")
+if(SANITIZE)
+	target_link_options(mdtcore_link INTERFACE -fsanitize=address,undefined)
+endif()
+find_package(Threads REQUIRED)
+find_package(ZLIB REQUIRED)
+target_link_libraries(mdtcore_link INTERFACE Threads::Threads ZLIB::ZLIB)
+
+# for the front ends' sources
+set(HOST_FRONTEND_FLAGS ${HOST_FLAGS} -Wall -Wno-unused-parameter)

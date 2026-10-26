@@ -30,12 +30,14 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@192.168.178.91`).
 
 ## Linux desktop build (`host/`, in progress)
-Plan and status: `LINUX_BUILD_PLAN.md`. Needs SDL2, zlib and (for the SD image) dosfstools and mtools.
+Plan and status: `LINUX_BUILD_PLAN.md`. CMake (`host/CMakeLists.txt`, shared part `host/core/HostCore.cmake`; the source lists are the Circle build's `*.mk`). Needs CMake, Ninja, SDL2, zlib, ALSA and (for the SD image) dosfstools and mtools.
 ```sh
-make -C host -j16                               # -> host/build/mdt
+cmake -S host -B host/build -G Ninja && cmake --build host/build   # -> host/build/mdt
+cmake -S host -B host/build-clang -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
 tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD
 host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
-make -C host -j16 BUILD=build-asan SANITIZE=1   # AddressSanitizer + UBSan
+cmake -S host -B host/build-asan -G Ninja -DSANITIZE=ON && cmake --build host/build-asan   # ASan + UBSan
+tests/host/run.sh                               # controller tests (MDT=host/build-clang/mdt: another binary)
 host/build/mdt --headless --sd host/sd.img &    # no window; control port 127.0.0.1:5000
 .venv/bin/python tools/uiwalk.py OUTDIR --host 127.0.0.1   # every page, as on the Pi
 tools/mdtctl.py --host 127.0.0.1 quit

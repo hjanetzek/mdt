@@ -23,7 +23,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 
 ## Build and test
 
-- **Desktop (fastest loop):** `make -C port/host -j16`, then `port/host/build/mdt --help`. Needs SDL2, zlib and ALSA; `--sd port/host/sd.img` comes from `port/tools/mksdimage.sh`.
+- **Desktop (fastest loop):** `cmake -S port/host -B port/host/build -G Ninja && cmake --build port/host/build` (CMake; the source lists are the Circle build's `*.mk`), then `port/host/build/mdt --help`. Needs SDL2, zlib and ALSA; `--sd port/host/sd.img` comes from `port/tools/mksdimage.sh`.
   - **Regression tests:** `port/tests/host/run.sh`. It runs `tests/host/*.sim` against a headless MDT on control port 5100.
   - **Controller simulators:** `port/tools/mykontrol_sim.py` acts as a virtual USB MIDI device over the control port (`vmidi`).
   - **Status and plan:** `port/LINUX_BUILD_PLAN.md`.

@@ -4,7 +4,7 @@ Goal: MicroDexed-touch as a lean Android app (phone or tablet, arm64), from the 
 
 ## 1. Survey (2026-10-26)
 
-- **Compiler:** the NDK only has clang. The whole desktop build now builds with clang and passes `tests/host` (`make -C host CXX=clang++ CC=clang BUILD=build-clang`, `MDT=host/build-clang/mdt tests/host/run.sh`). It took three small MDT fixes (MDT 4896fc66): `const char*` from `strrchr()`/`strstr()`, and the `EditableValue` templates instantiated in `editableValue.cpp` (`extern template` in the header). GCC, the Teensy and Circle still build; the desktop no longer needs `-fpermissive`.
+- **Compiler:** the NDK only has clang. The whole desktop build now builds with clang and passes `tests/host` (`cmake -S host -B host/build-clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang`, `MDT=host/build-clang/mdt tests/host/run.sh`). It took three small MDT fixes (MDT 4896fc66): `const char*` from `strrchr()`/`strstr()`, and the `EditableValue` templates instantiated in `editableValue.cpp` (`extern template` in the header). GCC, the Teensy and Circle still build; the desktop no longer needs `-fpermissive`.
 - **What SDL2 does on the desktop:** one 480×320 RGB565 streaming texture, mouse and key events, one audio callback (`host/hostwindow.cpp`, `host/hostaudio.cpp`). Everything else of `host/` is POSIX: threads as cores, the control port (UDP), FatFs on an image file, the virtual MCP23017, the device slots of `CMDTUSBMIDI`.
 - **ABI:** arm64 like the Pi. `char` is unsigned on ARM: `-fsigned-char` as in the other builds. The zeroed heap (`--wrap=malloc`, the zeroing `operator new` of `addon/arduino/zeromalloc.cpp`) works with bionic as with glibc.
 - **SD content:** `MicroDexed-touch/addon/SD` is 34 MB.
@@ -56,7 +56,7 @@ MDT needs its two encoders and S1–S4; touch alone does not reach every page.
 ## 7. Steps
 
 1. [x] **Split `host/`** (2026-10-26) into `host/core/` (startup and threads `hostapp`, platform, time, FatFs, virtual board, touch and screenshots `hostdisplay`, the audio render loop `hostaudio`, MIDI device list, virtual devices and `CMDTUSBMIDI` `hostmidi`, HID hand-over `hosthid`, control port; list `core/sources.mk`) and `host/linux/` (`main`, SDL window `hostwindow` and audio `sdlaudio`, ALSA `alsamidi`, `hidraw`). The interfaces a front end implements: `CHostAudio::Render()` from its audio callback, `host_touch_set()`, a `CHostMIDIDevice` per MIDI device, `host_hid_raw_attach()/report()/detach()`. `tests/host` passes with GCC and clang; it now starts every test from a pristine card image (`tests/host/build/`).
-1b. [ ] **CMake** for the host builds (desktop and Android), with the shared source lists; preferred over the Makefiles in general.
+1b. [x] **CMake** for the host builds (2026-10-26): `host/CMakeLists.txt` (Linux front end) and `host/core/HostCore.cmake` (object library `mdtcore`, link options `mdtcore_link`, the sketch conversion, also for cross compiling); `cmake/MakeVars.cmake` reads the Circle build's `*.mk` source lists, which stay the single source of truth. The host Makefile is gone. GCC and clang pass `tests/host`.
 2. [ ] **Android skeleton:** `NativeActivity`, window, touch, AAudio. MDT boots and plays with its on-screen keyboard. Check: CPU load and audio underruns on a mid-range phone; latency.
 3. [ ] **First start:** SD image in the files directory, content from the assets.
 4. [ ] **Navigation overlay** to `virtual_input`.

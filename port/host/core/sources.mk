@@ -1,6 +1,6 @@
 #
 # sources.mk - the platform independent part of the host builds (core/),
-# shared by the Linux build (host/Makefile) and the Android build. Objects
+# read by host/core/HostCore.cmake (Linux and Android builds). Objects
 # of the port's portable code (app/mdt, hal, addon/arduino, ...) that the
 # host builds use as they are, and FatFs, are listed here too.
 #

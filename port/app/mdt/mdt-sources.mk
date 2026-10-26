@@ -1,6 +1,6 @@
 #
 # mdt-sources.mk - MicroDexed-touch sources of the port, shared by the Circle
-# build (app/mdt/Makefile) and the Linux host build (host/Makefile).
+# build (app/mdt/Makefile) and the host builds (CMake, cmake/MakeVars.cmake).
 # Expects PORT; defines MDT, MDTSRC, TP, TEENSYAUDIO, VARPLAY, MDT_OBJS,
 # MDT_VPATH, MDT_DEFINES and MDT_INCLUDE.
 #
