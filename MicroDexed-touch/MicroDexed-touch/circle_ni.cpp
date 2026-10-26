@@ -10,6 +10,7 @@
 #include "sequencer/unified_seq_store.h"    // useqStore
 #include "sequencer/unified_seq_ui.h"       // useqSel
 #include "sequencer/unified_seq_record.h"   // useqRecorder
+#include "MIDI.h"                       // MIDI_CHANNEL_OMNI
 #include "LCDMenuLib2.h"
 #include "microsynth.h"
 #include "braids.h"
@@ -203,6 +204,48 @@ extern "C" int circle_preset_step(int dir, const char** name)
   case TargetBraids:     return braids_step(dir, name);
   default:               return 0;
   }
+}
+
+// The page of an instrument on MIDI channel 1..16 (exact match, omni
+// instruments only if none matches); repeated calls for the same channel
+// cycle through all of them. Selects the instance (Dexed, microsynth) and
+// returns the page's LCDML id and the instrument's name, or -1.
+extern "C" int circle_instrument_page(int channel, const char** name)
+{
+  struct Instrument { uint8_t channel; LCDML_FuncPtr_pu8 page; int instance; const char* name; };
+  static const char* const dexed_names[] = { "DX1", "DX2", "DX3", "DX4" };
+  Instrument list[NUM_DEXED + NUM_MICROSYNTH + 3];
+  int count = 0;
+  for (int i = 0; i < NUM_DEXED; i++)
+    list[count++] = { configuration.dexed[i].midi_channel, UI_func_voice_select, i, dexed_names[i & 3] };
+  for (int i = 0; i < NUM_MICROSYNTH; i++)
+    list[count++] = { microsynth[i].midi_channel, UI_func_microsynth, i, i ? "MS2" : "MS1" };
+  list[count++] = { braids_osc.midi_channel, UI_func_braids, 0, "BRAIDS" };
+  list[count++] = { configuration.epiano.midi_channel, UI_func_epiano, 0, "EPIANO" };
+  list[count++] = { drum_midi_channel, UI_func_drums, 0, "DRUMS" };
+
+  int matches[sizeof list / sizeof list[0]];
+  int nmatches = 0;
+  for (int pass = 0; pass < 2 && nmatches == 0; pass++)
+    for (int i = 0; i < count; i++)
+      if (list[i].channel == (pass == 0 ? channel : MIDI_CHANNEL_OMNI))
+        matches[nmatches++] = i;
+  if (nmatches == 0)
+    return -1;
+
+  static int last_channel = -1;
+  static int next = 0;
+  if (channel != last_channel)
+    next = 0;
+  last_channel = channel;
+  const Instrument& found = list[matches[next++ % nmatches]];
+
+  if (found.page == UI_func_voice_select)
+    selected_instance_id = found.instance;
+  else if (found.page == UI_func_microsynth)
+    microsynth_selected_instance = found.instance;
+  *name = found.name;
+  return LCDML.OTHER_getIDFromFunction(found.page);
 }
 
 // 0: start/stop, 1: stop
