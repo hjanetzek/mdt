@@ -1521,6 +1521,7 @@ FLASHMEM void setup_midi_devices(void)
   midi_usb_2.setHandlePitchChange(handlePitchBend_MIDI_DEVICE_USB_HOST);
   midi_usb_2.setHandleProgramChange(handleProgramChange_MIDI_DEVICE_USB_HOST);
   midi_usb_2.setHandleSystemExclusive(handleSystemExclusive_MIDI_DEVICE_USB_HOST);
+  midi_usb_2.setHandleAfterTouchPoly(handleAfterTouchPoly_MIDI_DEVICE_USB_HOST);
 
   midi_usb_3.setHandleNoteOn(handleNoteOn_MIDI_DEVICE_USB_HOST);
   midi_usb_3.setHandleNoteOff(handleNoteOff_MIDI_DEVICE_USB_HOST);
@@ -1529,6 +1530,7 @@ FLASHMEM void setup_midi_devices(void)
   midi_usb_3.setHandlePitchChange(handlePitchBend_MIDI_DEVICE_USB_HOST);
   midi_usb_3.setHandleProgramChange(handleProgramChange_MIDI_DEVICE_USB_HOST);
   midi_usb_3.setHandleSystemExclusive(handleSystemExclusive_MIDI_DEVICE_USB_HOST);
+  midi_usb_3.setHandleAfterTouchPoly(handleAfterTouchPoly_MIDI_DEVICE_USB_HOST);
 
 #ifdef DEBUG
   LOG.println(F("MIDI_DEVICE_USB_HOST enabled."));
