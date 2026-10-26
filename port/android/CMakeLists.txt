@@ -19,9 +19,9 @@ include("${PORT}/host/core/HostCore.cmake")
 add_library(native_app_glue STATIC "${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c")
 target_include_directories(native_app_glue PUBLIC "${ANDROID_NDK}/sources/android/native_app_glue")
 
-add_library(mdt SHARED main.cpp androidwindow.cpp androidcontrols.cpp aaudioout.cpp $<TARGET_OBJECTS:mdtcore>)
+add_library(mdt SHARED main.cpp androidwindow.cpp androidcontrols.cpp aaudioout.cpp amidi.cpp $<TARGET_OBJECTS:mdtcore>)
 target_compile_options(mdt PRIVATE ${HOST_FRONTEND_FLAGS})
-target_link_libraries(mdt PRIVATE mdtcore_link native_app_glue android log aaudio)
+target_link_libraries(mdt PRIVATE mdtcore_link native_app_glue android log aaudio amidi)
 # ANativeActivity_onCreate (native_app_glue) is called by the system only
 target_link_options(mdt PRIVATE "LINKER:-u,ANativeActivity_onCreate" "LINKER:-z,max-page-size=16384"
 	"LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
