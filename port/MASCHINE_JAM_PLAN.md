@@ -226,7 +226,7 @@ runs the pattern editor and mute matrix.
 
 ## 6. Steps
 
-Since 2026-10-26 the Jam support is MDT's own (`maschine_jam.cpp`, flag `MASCHINE_JAM`); the port only passes raw HID reports (`app/mdt/mdtjam.cpp`), the desktop build simulates the device (`tools/jam_sim.py`, `tests/host/jam.sim`). See `MDT_FIRST_PLAN.md` step 5.
+Since 2026-10-26 the Jam support is MDT's own (`maschine_jam.cpp`, flag `MASCHINE_JAM`); the port only passes raw HID reports (`app/mdt/mdtjam.cpp`), the desktop build simulates the device (`tools/jam_sim.py`, `tests/host/jam.sim`). See `MDT_FIRST_PLAN.md` step 5. A real Jam (hidraw) and a real My Kontrol M32 (ALSA) work on the desktop build too (checked 2026-10-26).
 
 
 - [x] **0. Probe (Linux, hidraw)**, `tools/niprobe.py --dev jam` (was
