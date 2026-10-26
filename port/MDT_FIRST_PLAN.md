@@ -52,7 +52,14 @@ After the move `app/mdt/` holds only the kernel, display, touch, input, USB MIDI
 ## 5. Steps
 
 0. [x] Stop writing MDT patch files; removed the `patches/microdexed-touch-*.patch` exports (the history is in the `circle-port` branch).
-1. [ ] **Teensy build** of the `circle-port` branch: PlatformIO (`env:psram-*`), with and without the new flags; RAM and flash numbers in this file. `tools/teensy-build.sh` for rule 6.
+1. [x] **Teensy build** of the `circle-port` branch (2026-10-26): `tools/teensy-build.sh [-f "-D FLAG"] [ENV ...]` (PlatformIO; default `psram-capacitive` and `progmem_capacitive`, logs in `MicroDexed-touch/.pio/`). Both build with the port's MDT commits. Baseline (MDT `de134983`):
+
+   | Env | FLASH code + data | RAM1 variables + code, free | RAM2 variables, free |
+   |---|---|---|---|
+   | `psram-capacitive` | 728 520 + 947 324 | 208 256 + 244 616, **53 888** | 220 832, 303 456 |
+   | `progmem_capacitive` | 657 892 + 4 253 072 | 216 512 + 233 864, **45 632** | 266 272, 258 016 |
+
+   RAM1 (stack and local variables) is the tight one: new feature buffers go in `DMAMEM` (RAM2) or are allocated.
 2. [ ] **Platform gaps:** `MIDIDeviceBase::product()` and `manufacturer()` in the shim (Circle: device properties; Linux: ALSA client name); `usb_midi_current` in `checkAllUSBMIDI()` and handlers for all three `midi_usb_N` (MDT). Plain USB MIDI keeps working (`tests/host`, Pi).
 3. [ ] **My Kontrol into MDT:** `MYKONTROL_UPSTREAM_PLAN.md` steps 1–6 (protocol class with `BYE`, recognition, `mykontrol_filter()`, mapping, virtual encoders). `tests/host/mykontrol.sim` passes unchanged before and after; then the Pi. Remove `mdtnicontrol.*` and the My Kontrol parts of `circle_ni.cpp`.
 4. [ ] **Page jumps:** `ui_jump()` in MDT; My Kontrol and the S1–S4 shortcuts use it; `circle_take_shortcut` goes.
