@@ -13,6 +13,7 @@
 #include "LCDMenuLib2.h"
 #include "microsynth.h"
 #include "braids.h"
+#include <SD.h>
 
 extern LCDMenuLib2 LCDML;
 extern sequencer_t seq;
@@ -27,6 +28,19 @@ extern void handleStop(void);
 extern void reset_live_modifiers();
 extern bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id);
 extern char g_voice_name[NUM_DEXED][VOICE_NAME_LEN];
+extern bool load_sd_microsynth_json(uint8_t ms, uint8_t instance_id);
+extern bool load_sd_braids_json(uint8_t number, uint8_t braidsmode);
+extern bool get_sd_braids_name(uint8_t number, uint8_t mode);
+extern bool check_sd_braids_patch_exists(uint8_t number);
+extern void get_sd_performance_name_json(uint8_t number);
+extern void update_selective_values_microsynth();
+extern void update_selective_values_braids();
+extern bool generic_full_draw_required;
+extern uint8_t braids_presetno;
+
+// the kind of instrument circle_follow_target() found last
+enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetOther };
+static int target_kind = TargetDexed;
 
 static bool isPage(LCDML_FuncPtr_pu8 func)
 {
@@ -38,16 +52,21 @@ static bool isPage(LCDML_FuncPtr_pu8 func)
 // (0 = omni, 17 = off) and a short name; -1 if the page edits none.
 extern "C" int circle_follow_target(const char** name)
 {
+  const int last_kind = target_kind;
+  target_kind = TargetOther;
   if (isPage(UI_func_voice_select)) {
+    target_kind = TargetDexed;
     static const char* const names[] = { "DX1", "DX2", "DX3", "DX4" };
     *name = names[selected_instance_id & 3];
     return configuration.dexed[selected_instance_id].midi_channel;
   }
   if (isPage(UI_func_microsynth)) {
+    target_kind = TargetMicrosynth;
     *name = microsynth_selected_instance ? "MS2" : "MS1";
     return microsynth[microsynth_selected_instance].midi_channel;
   }
   if (isPage(UI_func_braids)) {
+    target_kind = TargetBraids;
     *name = "BRAIDS";
     return braids_osc.midi_channel;
   }
@@ -69,12 +88,15 @@ extern "C" int circle_follow_target(const char** name)
       *name = "DRUMS";
       return drum_midi_channel;
     case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
+      target_kind = TargetDexed;
       *name = dexed_names[dest - USEQ_INS_DX1];
       return configuration.dexed[dest - USEQ_INS_DX1].midi_channel;
     case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2:
+      target_kind = TargetMicrosynth;
       *name = dest == USEQ_INS_MSYNTH2 ? "MS2" : "MS1";
       return microsynth[dest - USEQ_INS_MSYNTH1].midi_channel;
     case USEQ_INS_BRAIDS:
+      target_kind = TargetBraids;
       *name = "BRAIDS";
       return braids_osc.midi_channel;
     case USEQ_INS_EPIANO:
@@ -84,12 +106,13 @@ extern "C" int circle_follow_target(const char** name)
       break;
     }
   }
+  target_kind = last_kind;
   return -1;
 }
 
-// Next (dir 1) or previous (-1) voice of the selected Dexed instance, across
-// banks like the voice select page; its name in *name. 0 if not possible.
-extern "C" int circle_preset_step(int dir, const char** name)
+// next (dir 1) or previous (-1) voice of the selected Dexed instance, across
+// banks like the voice select page
+static int dexed_step(int dir, const char** name)
 {
   auto& dexed = configuration.dexed[selected_instance_id];
   int voice = dexed.voice + dir;
@@ -113,6 +136,73 @@ extern "C" int circle_preset_step(int dir, const char** name)
     LCDML.OTHER_updateFunc();
   *name = g_voice_name[selected_instance_id];
   return 1;
+}
+
+// the next existing braids preset (/BRAIDS/pbNN.json)
+static int braids_step(int dir, const char** name)
+{
+  int n = braids_presetno;
+  for (int i = 0; i < 100; i++) {
+    n = (n + dir + 100) % 100;
+    if (check_sd_braids_patch_exists(n)) {
+      braids_presetno = n;
+      load_sd_braids_json(n, 1);
+      get_sd_braids_name(n, 0);
+      if (isPage(UI_func_braids)) {
+        generic_full_draw_required = true;
+        update_selective_values_braids();
+        generic_full_draw_required = false;
+      }
+      *name = braids_osc.name;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+// microsynth has no presets of its own: its settings from the next
+// performance that has them (/PERFORMANCE/N/msynthI.json)
+static int microsynth_step(int dir, const char** name)
+{
+  static int slot[NUM_MICROSYNTH] = { -1, -1 };
+  static char label[48];
+  const uint8_t instance = microsynth_selected_instance;
+  int n = slot[instance] < 0 ? (dir > 0 ? -1 : 0) : slot[instance];
+  for (int i = 0; i < 100; i++) {
+    n = (n + dir + 100) % 100;
+    char filename[64];
+    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, n,
+      MICROSYNTH_CONFIG_NAME, instance + 1);
+    AudioNoInterrupts();
+    bool exists = SD.exists(filename);
+    AudioInterrupts();
+    if (exists) {
+      slot[instance] = n;
+      load_sd_microsynth_json(n, instance);
+      get_sd_performance_name_json(n);
+      snprintf(label, sizeof(label), "P%02d %s", n, seq.name_temp);
+      if (isPage(UI_func_microsynth)) {
+        generic_full_draw_required = true;
+        update_selective_values_microsynth();
+        generic_full_draw_required = false;
+      }
+      *name = label;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+// next (dir 1) or previous (-1) preset of the instrument circle_follow_target()
+// found last; its name in *name. 0 if not possible.
+extern "C" int circle_preset_step(int dir, const char** name)
+{
+  switch (target_kind) {
+  case TargetDexed:      return dexed_step(dir, name);
+  case TargetMicrosynth: return microsynth_step(dir, name);
+  case TargetBraids:     return braids_step(dir, name);
+  default:               return 0;
+  }
 }
 
 // 0: start/stop, 1: stop
