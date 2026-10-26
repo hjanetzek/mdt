@@ -1,0 +1,35 @@
+From 04cd18c9d3a209aab47c2c1e5527c8c58e1731be Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Mon, 26 Oct 2026 15:47:52 +0100
+Subject: [PATCH] Circle port: AudioExtMem8 read/write keep 64 bit addresses
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ third-party/effect_delay_ext8/src/extmem8.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/third-party/effect_delay_ext8/src/extmem8.cpp b/third-party/effect_delay_ext8/src/extmem8.cpp
+index cfa7e102..a44b7896 100755
+--- a/third-party/effect_delay_ext8/src/extmem8.cpp
++++ b/third-party/effect_delay_ext8/src/extmem8.cpp
+@@ -297,7 +297,7 @@ static int16_t testmem[8000]; // testing only
+ 
+ void AudioExtMem8::read(uint32_t offset, uint32_t count, int16_t *data)
+ {
+-	uint32_t addr = memory_begin + offset;
++	uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
+ 
+ #ifdef INTERNAL_TEST
+ 	if (nullptr != data) while (count) { *data++ = testmem[addr++]; count--; } // testing only
+@@ -323,7 +323,7 @@ void AudioExtMem8::read(uint32_t offset, uint32_t count, int16_t *data)
+ 
+ void AudioExtMem8::write(uint32_t offset, uint32_t count, const int16_t *data)
+ {
+-	uint32_t addr = memory_begin + offset;
++	uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
+ 
+ #ifdef INTERNAL_TEST
+ 	while (count) { testmem[addr++] = *data++; count--; } // testing only
+-- 
+2.56.0
+
