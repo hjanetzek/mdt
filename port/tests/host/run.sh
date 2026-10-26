@@ -4,18 +4,26 @@
 # controller simulator ("# simulator: NAME.py" in the script, default
 # mykontrol_sim.py) and stops MDT again.
 #   tests/host/run.sh [SCRIPT.sim ...]       default: all tests/host/*.sim
+#   MDT=host/build-clang/mdt tests/host/run.sh   another binary
 # A .sim file holds simulator commands (tools/mykontrol_sim.py), one per
 # line, "#" comments; "expect" lines make it a test.
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
 CONTROL=5100
-[ -f "$PORT/host/sd.img" ] || "$PORT/tools/mksdimage.sh" >/dev/null
+# every test starts with the pristine card (host/sd.img may hold settings
+# saved while using the desktop build)
+IMAGES="$HERE/build"
+mkdir -p "$IMAGES"
+if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/addon/SD" -newer "$IMAGES/pristine.img" | head -1)" ]; then
+	"$PORT/tools/mksdimage.sh" "$IMAGES/pristine.img" >/dev/null
+fi
 [ $# -gt 0 ] || set -- "$HERE"/*.sim
 
 failed=0
 for test in "$@"; do
-	"$PORT/host/build/mdt" --headless --no-alsa --port $CONTROL --sd "$PORT/host/sd.img" \
+	cp --sparse=always "$IMAGES/pristine.img" "$IMAGES/sd.img"
+	"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --port $CONTROL --sd "$IMAGES/sd.img" \
 		> "${test%.sim}.log" 2>&1 &
 	sleep 6					# boot, SD loading
 	commands=$(grep -v '^\s*#' "$test" | grep -v '^\s*$' | tr '\n' ';')

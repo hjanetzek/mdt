@@ -1,0 +1,372 @@
+//
+// alsamidi.cpp
+//
+#include "alsamidi.h"
+#include "hostmididevice.h"
+#include <circle/logger.h>
+#include <alsa/asoundlib.h>
+#include <poll.h>
+#include <algorithm>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+LOGMODULE ("midi");
+
+// ---- ALSA sequencer devices ----------------------------------------------------------
+
+static snd_seq_t *s_pSeq = nullptr;
+static std::mutex s_SeqLock;
+static int s_nInPort = -1;
+static int s_nOutPort = -1;
+static std::vector<std::string> s_ConnectPatterns;
+static volatile bool s_bRescan = true;
+
+class CALSAMIDIDevice : public CHostMIDIDevice
+{
+public:
+	const char *GetKind (void) const override	{ return "alsa"; }
+
+	CALSAMIDIDevice (const char *pName, int nClient) : CHostMIDIDevice (pName), m_nClient (nClient)
+	{
+		snd_midi_event_new (1024, &m_pEncoder);
+		snd_midi_event_new (1024, &m_pDecoder);
+		snd_midi_event_no_status (m_pDecoder, 1);
+	}
+
+	int GetClient (void) const		{ return m_nClient; }
+	void SetClient (int nClient)		{ m_nClient = nClient; }
+
+	// ports in cable order
+	std::vector<int> m_InPorts;		// readable (from the device)
+	std::vector<int> m_OutPorts;		// writable (to the device)
+
+	// on the sequencer input thread (s_SeqLock held)
+	void Receive (const snd_seq_event_t *pEvent)
+	{
+		unsigned nCable = 0;
+		while (nCable < m_InPorts.size () && m_InPorts[nCable] != pEvent->source.port)
+		{
+			nCable++;
+		}
+		if (nCable >= m_InPorts.size ())
+		{
+			nCable = 0;		// connected by hand, port unknown
+		}
+
+		u8 Buffer[1024];
+		long nLength;
+		if (pEvent->type == SND_SEQ_EVENT_SYSEX)
+		{
+			nLength = pEvent->data.ext.len < sizeof Buffer ? pEvent->data.ext.len : sizeof Buffer;
+			memcpy (Buffer, pEvent->data.ext.ptr, nLength);
+		}
+		else
+		{
+			nLength = snd_midi_event_decode (m_pDecoder, Buffer, sizeof Buffer, pEvent);
+		}
+
+		if (nLength > 0)
+		{
+			host_midi_trace_message ("in ", GetName (), nCable, Buffer, nLength);
+			m_Encoder.Encode (nCable, Buffer, nLength, [this] (const u8 *pPacket) { Deliver (pPacket); });
+		}
+	}
+
+	boolean SendEventPackets (const u8 *pData, unsigned nLength) override
+	{
+		std::lock_guard<std::mutex> Guard (s_SeqLock);
+
+		m_Decoder.Decode (pData, nLength, [this] (unsigned nCable, const u8 *pMessage, unsigned nBytes)
+		{
+			if (nCable >= m_OutPorts.size ())
+			{
+				return;
+			}
+			host_midi_trace_message ("out", GetName (), nCable, pMessage, nBytes);
+
+			snd_seq_event_t Event;
+			snd_seq_ev_clear (&Event);
+			if (pMessage[0] == 0xF0)
+			{
+				snd_seq_ev_set_sysex (&Event, nBytes, (void *) pMessage);
+			}
+			else
+			{
+				snd_midi_event_reset_encode (m_pEncoder);
+				if (snd_midi_event_encode (m_pEncoder, pMessage, nBytes, &Event) <= 0)
+				{
+					return;
+				}
+			}
+
+			snd_seq_ev_set_source (&Event, s_nOutPort);
+			snd_seq_ev_set_dest (&Event, m_nClient, m_OutPorts[nCable]);
+			snd_seq_ev_set_direct (&Event);
+			int nResult = snd_seq_event_output_direct (s_pSeq, &Event);
+			if (nResult < 0)
+			{
+				LOGWARN ("\"%s\" cable %u: %s", GetName (), nCable, snd_strerror (nResult));
+			}
+		});
+
+		return TRUE;
+	}
+
+private:
+	int m_nClient;
+	snd_midi_event_t *m_pEncoder;		// messages to sequencer events
+	snd_midi_event_t *m_pDecoder;		// sequencer events to bytes
+	CPacketEncoder m_Encoder;		// bytes to packets
+	CPacketDecoder m_Decoder;		// packets to messages
+};
+
+static CALSAMIDIDevice *FindALSADevice (int nClient)
+{
+	std::lock_guard<std::recursive_mutex> Guard (g_HostMIDIDeviceLock);
+
+	for (CHostMIDIDevice *pDevice : g_HostMIDIDevices)
+	{
+		CALSAMIDIDevice *pALSA = dynamic_cast<CALSAMIDIDevice *> (pDevice);
+		if (pALSA && pALSA->IsConnected () && pALSA->GetClient () == nClient)
+		{
+			return pALSA;
+		}
+	}
+
+	return nullptr;
+}
+
+static bool WantClient (snd_seq_client_info_t *pInfo)
+{
+	int nClient = snd_seq_client_info_get_client (pInfo);
+	const char *pName = snd_seq_client_info_get_name (pInfo);
+	if (   nClient == snd_seq_client_id (s_pSeq)
+	    || nClient == SND_SEQ_CLIENT_SYSTEM
+	    || strcmp (pName, "Midi Through") == 0)
+	{
+		return false;
+	}
+
+	for (const std::string &Pattern : s_ConnectPatterns)
+	{
+		if (!Pattern.empty () && strstr (pName, Pattern.c_str ()))
+		{
+			return true;
+		}
+	}
+
+	return snd_seq_client_info_get_card (pInfo) >= 0;		// hardware
+}
+
+// connect new clients, forget the ones that went away (s_SeqLock held)
+static void ScanALSA (void)
+{
+	std::vector<int> Present;
+
+	snd_seq_client_info_t *pClient;
+	snd_seq_port_info_t *pPort;
+	snd_seq_client_info_alloca (&pClient);
+	snd_seq_port_info_alloca (&pPort);
+
+	snd_seq_client_info_set_client (pClient, -1);
+	while (snd_seq_query_next_client (s_pSeq, pClient) >= 0)
+	{
+		if (!WantClient (pClient))
+		{
+			continue;
+		}
+
+		int nClient = snd_seq_client_info_get_client (pClient);
+		std::vector<int> InPorts, OutPorts;
+		snd_seq_port_info_set_client (pPort, nClient);
+		snd_seq_port_info_set_port (pPort, -1);
+		while (snd_seq_query_next_port (s_pSeq, pPort) >= 0)
+		{
+			unsigned nCaps = snd_seq_port_info_get_capability (pPort);
+			if (nCaps & SND_SEQ_PORT_CAP_NO_EXPORT)
+			{
+				continue;
+			}
+			int nPort = snd_seq_port_info_get_port (pPort);
+			if ((nCaps & (SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ))
+				== (SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ))
+			{
+				InPorts.push_back (nPort);
+			}
+			if ((nCaps & (SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE))
+				== (SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE))
+			{
+				OutPorts.push_back (nPort);
+			}
+		}
+
+		if (InPorts.empty () && OutPorts.empty ())
+		{
+			continue;
+		}
+
+		Present.push_back (nClient);
+		if (FindALSADevice (nClient))
+		{
+			continue;
+		}
+
+		const char *pName = snd_seq_client_info_get_name (pClient);
+
+		std::lock_guard<std::recursive_mutex> Guard (g_HostMIDIDeviceLock);
+
+		CALSAMIDIDevice *pDevice = nullptr;
+		for (CHostMIDIDevice *pOld : g_HostMIDIDevices)
+		{
+			CALSAMIDIDevice *pALSA = dynamic_cast<CALSAMIDIDevice *> (pOld);
+			if (pALSA && !pALSA->IsConnected () && strcmp (pALSA->GetName (), pName) == 0)
+			{
+				pDevice = pALSA;		// came back
+				pDevice->SetClient (nClient);
+				break;
+			}
+		}
+		if (!pDevice)
+		{
+			pDevice = new CALSAMIDIDevice (pName, nClient);
+			g_HostMIDIDevices.push_back (pDevice);
+		}
+
+		pDevice->m_InPorts = InPorts;
+		pDevice->m_OutPorts = OutPorts;
+		for (int nPort : InPorts)
+		{
+			snd_seq_connect_from (s_pSeq, s_nInPort, nClient, nPort);
+		}
+		// a kernel client's port opens its device only while subscribed;
+		// messages are still sent to one port each (direct, with destination)
+		for (int nPort : OutPorts)
+		{
+			snd_seq_connect_to (s_pSeq, s_nOutPort, nClient, nPort);
+		}
+		pDevice->SetConnected (true);
+
+		LOGNOTE ("ALSA client %d \"%s\": %zu in, %zu out", nClient, pName, InPorts.size (), OutPorts.size ());
+	}
+
+	std::lock_guard<std::recursive_mutex> Guard (g_HostMIDIDeviceLock);
+	for (CHostMIDIDevice *pDevice : g_HostMIDIDevices)
+	{
+		CALSAMIDIDevice *pALSA = dynamic_cast<CALSAMIDIDevice *> (pDevice);
+		if (   pALSA && pALSA->IsConnected ()
+		    && std::find (Present.begin (), Present.end (), pALSA->GetClient ()) == Present.end ())
+		{
+			pALSA->SetConnected (false);
+			LOGNOTE ("ALSA client %d \"%s\" gone", pALSA->GetClient (), pALSA->GetName ());
+		}
+	}
+}
+
+static void InputThread (void)
+{
+	int nFDs = snd_seq_poll_descriptors_count (s_pSeq, POLLIN);
+	std::vector<pollfd> FDs (nFDs);
+	snd_seq_poll_descriptors (s_pSeq, FDs.data (), nFDs, POLLIN);
+
+	while (true)
+	{
+		poll (FDs.data (), nFDs, 100);
+
+		std::lock_guard<std::mutex> Guard (s_SeqLock);
+
+		if (s_bRescan)
+		{
+			s_bRescan = false;
+			ScanALSA ();
+		}
+
+		while (snd_seq_event_input_pending (s_pSeq, 1) > 0)
+		{
+			snd_seq_event_t *pEvent;
+			if (snd_seq_event_input (s_pSeq, &pEvent) < 0)
+			{
+				break;
+			}
+
+			switch (pEvent->type)
+			{
+			case SND_SEQ_EVENT_CLIENT_START:
+			case SND_SEQ_EVENT_CLIENT_EXIT:
+			case SND_SEQ_EVENT_PORT_START:
+			case SND_SEQ_EVENT_PORT_EXIT:
+				s_bRescan = true;
+				break;
+
+			case SND_SEQ_EVENT_PORT_SUBSCRIBED:
+			case SND_SEQ_EVENT_PORT_UNSUBSCRIBED:
+			case SND_SEQ_EVENT_CLIENT_CHANGE:
+			case SND_SEQ_EVENT_PORT_CHANGE:
+				break;
+
+			default:
+				if (CALSAMIDIDevice *pDevice = FindALSADevice (pEvent->source.client))
+				{
+					pDevice->Receive (pEvent);
+				}
+				else if (pEvent->source.client != SND_SEQ_CLIENT_SYSTEM)
+				{
+					// connected by hand: a device of its own
+					snd_seq_client_info_t *pInfo;
+					snd_seq_client_info_alloca (&pInfo);
+					if (snd_seq_get_any_client_info (s_pSeq, pEvent->source.client, pInfo) >= 0)
+					{
+						std::lock_guard<std::recursive_mutex> DeviceGuard (g_HostMIDIDeviceLock);
+						CALSAMIDIDevice *pNew = new CALSAMIDIDevice (snd_seq_client_info_get_name (pInfo),
+											     pEvent->source.client);
+						pNew->m_InPorts.push_back (pEvent->source.port);
+						g_HostMIDIDevices.push_back (pNew);
+						LOGNOTE ("ALSA client %d \"%s\" (connected by hand)", pEvent->source.client,
+							 pNew->GetName ());
+					}
+				}
+				break;
+			}
+		}
+	}
+}
+
+bool host_midi_start (const char *pConnect)
+{
+	if (pConnect)
+	{
+		std::string Patterns = pConnect;
+		size_t nPos = 0;
+		while (nPos <= Patterns.size ())
+		{
+			size_t nEnd = Patterns.find (',', nPos);
+			if (nEnd == std::string::npos)
+			{
+				nEnd = Patterns.size ();
+			}
+			s_ConnectPatterns.push_back (Patterns.substr (nPos, nEnd - nPos));
+			nPos = nEnd + 1;
+		}
+	}
+
+	if (snd_seq_open (&s_pSeq, "default", SND_SEQ_OPEN_DUPLEX, SND_SEQ_NONBLOCK) < 0)
+	{
+		LOGWARN ("No ALSA sequencer");
+
+		return false;
+	}
+
+	snd_seq_set_client_name (s_pSeq, "MicroDexed-touch");
+	s_nInPort = snd_seq_create_simple_port (s_pSeq, "in", SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE,
+						SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+	s_nOutPort = snd_seq_create_simple_port (s_pSeq, "out", SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ,
+						 SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION);
+	snd_seq_connect_from (s_pSeq, s_nInPort, SND_SEQ_CLIENT_SYSTEM, SND_SEQ_PORT_SYSTEM_ANNOUNCE);
+
+	LOGNOTE ("ALSA sequencer client %d \"MicroDexed-touch\"", snd_seq_client_id (s_pSeq));
+
+	std::thread (InputThread).detach ();
+
+	return true;
+}
+

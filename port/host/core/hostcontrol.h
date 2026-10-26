@@ -1,7 +1,7 @@
 //
 // hostcontrol.h
 //
-// The control port of the Linux host build: the UDP commands of the Pi's
+// The control port of the host builds: the UDP commands of the Pi's
 // devkit (netdebug.cpp, kernel.cpp), so tools/mdtctl.py, screenshot.py and
 // uiwalk.py work with --host 127.0.0.1. Listens on 127.0.0.1 only.
 //   ping, uptime, quit

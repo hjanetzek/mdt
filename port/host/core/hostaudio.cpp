@@ -16,7 +16,6 @@ static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");
 CHostAudio::CHostAudio (void)
 :	m_nBlocks (0),
 	m_nUnderruns (0),
-	m_Device (0),
 	m_nBlockFrames (0),
 	m_nBlockPos (0),
 	m_pRecordFile (nullptr),
@@ -75,73 +74,36 @@ void CHostAudio::Record (const int16_t *pFrames, unsigned nFrames)
 	}
 }
 
-bool CHostAudio::StartSDL (unsigned nBufferFrames)
+void CHostAudio::Render (int16_t *pOutput, unsigned nFrames)
 {
-	if (SDL_InitSubSystem (SDL_INIT_AUDIO) != 0)
-	{
-		LOGWARN ("SDL audio: %s", SDL_GetError ());
+	CMultiCoreSupport::SetThisCore (1);	// the output's audio thread renders
 
-		return false;
-	}
-
-	SDL_AudioSpec Wanted = {}, Obtained;
-	Wanted.freq = SampleRate;
-	Wanted.format = AUDIO_S16SYS;
-	Wanted.channels = 2;
-	Wanted.samples = nBufferFrames;
-	Wanted.callback = SDLCallback;
-	Wanted.userdata = this;
-
-	// SDL converts if the device differs
-	m_Device = SDL_OpenAudioDevice (nullptr, 0, &Wanted, &Obtained, 0);
-	if (!m_Device)
-	{
-		LOGWARN ("SDL audio: %s", SDL_GetError ());
-
-		return false;
-	}
-
-	LOGNOTE ("SDL audio: %s, %u frames per buffer", SDL_GetCurrentAudioDriver (), Obtained.samples);
-
-	SDL_PauseAudioDevice (m_Device, 0);
-
-	return true;
-}
-
-void CHostAudio::SDLCallback (void *pParam, Uint8 *pStream, int nLength)
-{
-	CHostAudio *pThis = static_cast<CHostAudio *> (pParam);
-
-	CMultiCoreSupport::SetThisCore (1);	// SDL's audio thread renders
-
-	int16_t *pOutput = (int16_t *) pStream;
-	unsigned nFrames = nLength / 4;
 	int16_t *pStart = pOutput;
 	unsigned nTotal = nFrames;
 
 	while (nFrames > 0)
 	{
-		if (pThis->m_nBlockPos == pThis->m_nBlockFrames)
+		if (m_nBlockPos == m_nBlockFrames)
 		{
-			pThis->RenderBlock (pThis->m_Block);
-			pThis->m_nBlockFrames = AUDIO_BLOCK_SAMPLES;
-			pThis->m_nBlockPos = 0;
-			pThis->m_nBlocks++;
+			RenderBlock (m_Block);
+			m_nBlockFrames = AUDIO_BLOCK_SAMPLES;
+			m_nBlockPos = 0;
+			m_nBlocks++;
 		}
 
-		unsigned nCopy = pThis->m_nBlockFrames - pThis->m_nBlockPos;
+		unsigned nCopy = m_nBlockFrames - m_nBlockPos;
 		if (nCopy > nFrames)
 		{
 			nCopy = nFrames;
 		}
 
-		memcpy (pOutput, pThis->m_Block + 2 * pThis->m_nBlockPos, nCopy * 4);
+		memcpy (pOutput, m_Block + 2 * m_nBlockPos, nCopy * 4);
 		pOutput += 2 * nCopy;
-		pThis->m_nBlockPos += nCopy;
+		m_nBlockPos += nCopy;
 		nFrames -= nCopy;
 	}
 
-	pThis->Record (pStart, nTotal);
+	Record (pStart, nTotal);
 }
 
 void CHostAudio::RunNull (void)

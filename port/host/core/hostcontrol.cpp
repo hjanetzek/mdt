@@ -2,7 +2,7 @@
 // hostcontrol.cpp
 //
 #include "hostcontrol.h"
-#include "hostwindow.h"
+#include "hostdisplay.h"
 #include "hostmidi.h"
 #include "mykontrol.h"
 #include "hosthid.h"
@@ -195,7 +195,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		unsigned x, y, nMs = 150;
 		if (sscanf (pCommand + 7, "touch %u %u %u", &x, &y, &nMs) >= 2)
 		{
-			CHostWindow::InjectTouch (x, y, nMs);
+			host_touch_inject (x, y, nMs);
 			*pReply = "ok";
 		}
 		else

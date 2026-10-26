@@ -2,9 +2,9 @@
 // hostwindow.h
 //
 // The MicroDexed-touch display, touch, encoders and switches in an SDL
-// window (main thread, "core" 2):
+// window (Linux build; main thread, "core" 2):
 //  - the native canvas of CILI9341Emulator (480 x 320), scaled
-//  - mouse: touch (sketch coordinates through circle_touch_read())
+//  - mouse: touch (core/hostdisplay.h)
 //  - keys (see Help): the Zynthian V4 encoders and S1..S4, through the
 //    virtual MCP23017 (hostboard.h) and CMDTInput::Inject()
 //
@@ -14,8 +14,6 @@
 #include "mdtinput.h"
 #include <SDL.h>
 #include <string>
-
-extern "C" int circle_touch_read (int *pX, int *pY);
 
 class CHostWindow
 {
@@ -30,12 +28,6 @@ public:
 	// test aid: comma separated key names (SDL_GetKeyFromName) and
 	// "touch:X:Y" (canvas pixels), one after another, starting after nDelayMs
 	void SetReplay (const char *pKeys, unsigned nDelayMs);
-
-	// the canvas as PNG
-	static bool SaveScreenshot (const char *pFileName);
-
-	// test automation: a touch at sketch coordinates for nMs (any thread)
-	static void InjectTouch (unsigned x, unsigned y, unsigned nMs);
 
 	// called on every pass of Run(), e.g. the control port
 	void SetPollHandler (void (*pHandler) (void *pParam), void *pParam);

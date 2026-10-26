@@ -5,14 +5,9 @@
 #include "maschine_jam.h"
 #include <circle/logger.h>
 #include <sys/socket.h>
-#include <poll.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <dirent.h>
 #include <deque>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 #include <stdio.h>
 #include <string.h>
@@ -21,7 +16,7 @@ LOGMODULE ("hid");
 
 static const unsigned JamVendor = 0x17CC, JamProduct = 0x1500;
 
-// one Jam: virtual (control port) or real (hidraw)
+// one Jam: virtual (control port) or the platform's (e.g. hidraw)
 enum TSource { SourceNone, SourceVirtual, SourceRaw };
 
 static std::mutex s_Lock;
@@ -29,8 +24,8 @@ static TSource s_Source = SourceNone;		// attached device
 static bool s_bDelivered;			// attach state MDT knows
 static sockaddr_in s_Sender;			// SourceVirtual
 static int s_hSocket = -1;
-static int s_hRaw = -1;				// SourceRaw
-static std::string s_RawPath;
+static THostHIDWrite *s_pRawWrite;		// SourceRaw
+static void *s_pRawParam;
 static std::deque<std::vector<uint8_t>> s_Reports;
 
 static bool ParseHex (const char *p, std::vector<uint8_t> *pData)
@@ -115,124 +110,41 @@ void host_vhid_command (const char *pArgs, const sockaddr_in &Sender, int hSocke
 	}
 }
 
-// ---- hidraw ----
+// ---- the platform's real device ----
 
-// /dev/hidrawN of the first Jam, "" if none
-static std::string FindJam (void)
+bool host_hid_raw_attach (THostHIDWrite *pWrite, void *pParam)
 {
-	DIR *pDir = opendir ("/sys/class/hidraw");
-	if (!pDir)
+	std::lock_guard<std::mutex> Guard (s_Lock);
+	if (s_Source != SourceNone)		// the virtual Jam is attached
 	{
-		return "";
+		return false;
 	}
 
-	std::string Found;
-	while (dirent *pEntry = readdir (pDir))
-	{
-		if (strncmp (pEntry->d_name, "hidraw", 6) != 0)
-		{
-			continue;
-		}
+	s_Source = SourceRaw;
+	s_pRawWrite = pWrite;
+	s_pRawParam = pParam;
+	s_Reports.clear ();
 
-		std::string UEvent = std::string ("/sys/class/hidraw/") + pEntry->d_name + "/device/uevent";
-		FILE *pFile = fopen (UEvent.c_str (), "r");
-		if (!pFile)
-		{
-			continue;
-		}
-
-		char Line[256];
-		unsigned nBus, nVendor, nProduct;
-		while (fgets (Line, sizeof Line, pFile))
-		{
-			if (   sscanf (Line, "HID_ID=%x:%x:%x", &nBus, &nVendor, &nProduct) == 3
-			    && nVendor == JamVendor && nProduct == JamProduct)
-			{
-				Found = std::string ("/dev/") + pEntry->d_name;
-			}
-		}
-		fclose (pFile);
-
-		if (!Found.empty ())
-		{
-			break;
-		}
-	}
-	closedir (pDir);
-
-	return Found;
+	return true;
 }
 
-// looks for a Jam once a second, then reads its input reports
-static void RawThread (void)
+void host_hid_raw_report (const uint8_t *pReport, unsigned nLength)
 {
-	bool bWarned = false;
-
-	while (true)
+	std::lock_guard<std::mutex> Guard (s_Lock);
+	if (s_Source == SourceRaw)
 	{
-		std::string Path = FindJam ();
-		int hRaw = Path.empty () ? -1 : open (Path.c_str (), O_RDWR);
-		if (hRaw < 0)
-		{
-			if (!Path.empty () && !bWarned)
-			{
-				LOGWARN ("Cannot open %s (permissions? udev rule: KERNEL==\"hidraw*\", "
-					 "ATTRS{idVendor}==\"17cc\", MODE=\"0666\")", Path.c_str ());
-				bWarned = true;
-			}
-			sleep (1);
-			continue;
-		}
-
-		{
-			std::lock_guard<std::mutex> Guard (s_Lock);
-			if (s_Source != SourceNone)		// the virtual Jam is attached
-			{
-				close (hRaw);
-				hRaw = -1;
-			}
-			else
-			{
-				s_Source = SourceRaw;
-				s_hRaw = hRaw;
-				s_RawPath = Path;
-				s_Reports.clear ();
-			}
-		}
-		if (hRaw < 0)
-		{
-			sleep (1);
-			continue;
-		}
-		LOGNOTE ("Maschine Jam at %s", Path.c_str ());
-
-		uint8_t Buffer[256];
-		while (true)
-		{
-			int nLength = read (hRaw, Buffer, sizeof Buffer);
-			if (nLength <= 0)
-			{
-				break;			// unplugged
-			}
-
-			std::lock_guard<std::mutex> Guard (s_Lock);
-			s_Reports.emplace_back (Buffer, Buffer + nLength);
-		}
-
-		{
-			std::lock_guard<std::mutex> Guard (s_Lock);
-			s_Source = SourceNone;
-			s_hRaw = -1;
-		}
-		close (hRaw);
-		LOGNOTE ("Maschine Jam at %s gone", Path.c_str ());
-		bWarned = false;
+		s_Reports.emplace_back (pReport, pReport + nLength);
 	}
 }
 
-void host_hid_start (void)
+void host_hid_raw_detach (void)
 {
-	std::thread (RawThread).detach ();
+	std::lock_guard<std::mutex> Guard (s_Lock);
+	if (s_Source == SourceRaw)
+	{
+		s_Source = SourceNone;
+		s_pRawWrite = nullptr;
+	}
 }
 
 // ---- to and from MDT (sketch thread) ----
@@ -244,7 +156,7 @@ static bool SendHandler (const uint8_t *pReport, unsigned nLength)
 
 	if (s_Source == SourceRaw)
 	{
-		return write (s_hRaw, pReport, nLength) == (ssize_t) nLength;
+		return (*s_pRawWrite) (pReport, nLength, s_pRawParam);
 	}
 
 	if (s_Source != SourceVirtual)

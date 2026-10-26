@@ -49,13 +49,14 @@ MDT needs its two encoders and S1–S4; touch alone does not reach every page.
 
 ## 6. Build
 
-- **Gradle with CMake** (`externalNativeBuild`): the standard path, and the simplest with the Java glue. CMake reads the source lists (a small converter, or `make -p` of the `.mk` files).
+- **CMake** (preferred in general): one `CMakeLists.txt` for the host builds with the shared source lists, the desktop as one target, Android through Gradle (`externalNativeBuild`) or the NDK's CMake toolchain file directly.
 - Leaner alternative: a Makefile with the NDK's clang, then `aapt2`, `d8` (the Java class), `zipalign`, `apksigner` by hand. Fewer dependencies, more upkeep.
 - APK contents: `libmdt.so`, the Java class, the SD content as assets (34 MB, compressed).
 
 ## 7. Steps
 
-1. [ ] **Split `host/`** into the POSIX core and the Linux front end; the desktop build and `tests/host` unchanged.
+1. [x] **Split `host/`** (2026-10-26) into `host/core/` (startup and threads `hostapp`, platform, time, FatFs, virtual board, touch and screenshots `hostdisplay`, the audio render loop `hostaudio`, MIDI device list, virtual devices and `CMDTUSBMIDI` `hostmidi`, HID hand-over `hosthid`, control port; list `core/sources.mk`) and `host/linux/` (`main`, SDL window `hostwindow` and audio `sdlaudio`, ALSA `alsamidi`, `hidraw`). The interfaces a front end implements: `CHostAudio::Render()` from its audio callback, `host_touch_set()`, a `CHostMIDIDevice` per MIDI device, `host_hid_raw_attach()/report()/detach()`. `tests/host` passes with GCC and clang; it now starts every test from a pristine card image (`tests/host/build/`).
+1b. [ ] **CMake** for the host builds (desktop and Android), with the shared source lists; preferred over the Makefiles in general.
 2. [ ] **Android skeleton:** `NativeActivity`, window, touch, AAudio. MDT boots and plays with its on-screen keyboard. Check: CPU load and audio underruns on a mid-range phone; latency.
 3. [ ] **First start:** SD image in the files directory, content from the assets.
 4. [ ] **Navigation overlay** to `virtual_input`.

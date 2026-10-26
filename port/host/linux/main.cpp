@@ -1,50 +1,28 @@
 //
 // main.cpp
 //
-// MicroDexed-touch on the Linux desktop (see LINUX_BUILD_PLAN.md). The
-// threads stand for the cores of the Circle build:
-//   0  sketch: setup(), loop()
-//   1  audio (CHostAudio)
-//   2  main thread: SDL window and events (hostwindow.h)
-//   3  timer service (TeensyTimerTool), input sampling (CMDTInput)
+// MicroDexed-touch on the Linux desktop (see LINUX_BUILD_PLAN.md): the
+// platform part, around the shared core (core/hostapp.h): the options, the
+// SDL window and audio, ALSA MIDI and hidraw. The main thread is "core" 2.
 //
 //   mdt [options], see Usage()
 //
-#include "Arduino.h"
-#include "TeensyTimerTool.h"
-#include "hostaudio.h"
+#include "hostapp.h"
 #include "hostcontrol.h"
 #include "hostmidi.h"
-#include "hosthid.h"
-#include "mdtusbmidi.h"
+#include "alsamidi.h"
+#include "hidraw.h"
+#include "sdlaudio.h"
 #include "hostwindow.h"
-#include "mdtinput.h"
-#include "zynmcp.h"
 #include <circle/logger.h>
-#include <circle/multicore.h>
+#include <string.h>
+#include <stdlib.h>
 #include <thread>
 #include <unistd.h>
 
 LOGMODULE ("mdt");
 
 void host_sd_image (const char *pPath);		// diskio_host.cpp
-
-static CHostAudio s_Audio;
-
-// the virtual Zynthian V4 board (hostboard.h)
-static CI2CMaster s_I2CMaster (1);
-static CZynMCP23017 s_MCP (&s_I2CMaster);
-static CMDTInput s_Input (&s_MCP);
-
-// MIDI devices (hostmidi.h) and the My Kontrol support, as on the Pi;
-// created in main(): CMDTUSBMIDI collects the sketch's static MIDIDevice
-// objects
-static CMDTUSBMIDI *s_pUSBMIDI;
-
-static void IdleHandler (void)		// from yield() and delay() on core 0
-{
-	s_pUSBMIDI->Process ();
-}
 
 static void Usage (const char *pProgram)
 {
@@ -135,67 +113,41 @@ int main (int argc, char **argv)
 		}
 	}
 
-	CMultiCoreSupport::SetThisCore (2);
-
-	if (!s_Input.Initialize ())
-	{
-		LOGERR ("No encoders and switches");
-	}
-
-	s_pUSBMIDI = new CMDTUSBMIDI (nullptr);
+	host_app_initialize ();
 	if (bALSA)
 	{
 		host_midi_start (pMIDIConnect);
-		host_hid_start ();
+		host_hidraw_start ();
 	}
 
-	CHostControl Control (&s_Input, &s_Audio);
+	CHostAudio *pAudio = host_app_audio ();
+	CHostControl Control (host_app_input (), pAudio);
 	if (nPort)
 	{
 		Control.Initialize (nPort);
 	}
 
-	CHostWindow Window (&s_Input);
+	CHostWindow Window (host_app_input ());
 	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1))
 	{
 		return 1;
 	}
 
-	std::thread Timer ([] { CMultiCoreSupport::SetThisCore (3); arduino_timer_run (); });
 	if (pRecord)
 	{
-		s_Audio.SetRecordFile (pRecord);
+		pAudio->SetRecordFile (pRecord);
 	}
 	if (nAudio < 0)
 	{
 		nAudio = !bHeadless;
 	}
-	if (!nAudio || !s_Audio.StartSDL (nAudioBuffer))
+	if (!nAudio || !sdl_audio_start (pAudio, nAudioBuffer))
 	{
 		LOGNOTE ("No audio output");
-		std::thread ([] { s_Audio.RunNull (); }).detach ();
+		std::thread ([pAudio] { pAudio->RunNull (); }).detach ();
 	}
 
-	std::thread Sketch ([]
-	{
-		CMultiCoreSupport::SetThisCore (0);
-
-		arduino_set_idle_handler (IdleHandler);
-
-		LOGNOTE ("setup()");
-		setup ();
-		LOGNOTE ("loop()");
-
-		while (true)
-		{
-			loop ();
-			CMDTInput::DeliverShortcut ();
-			s_pUSBMIDI->Process ();
-			host_hid_process ();
-			yield ();
-			usleep (200);	// the sketch polls, spare the desktop's CPU
-		}
-	});
+	host_app_start ();
 
 	if (bHeadless)
 	{

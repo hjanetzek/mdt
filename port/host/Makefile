@@ -12,26 +12,20 @@ BUILD = build
 include $(PORT)/app/mdt/mdt-sources.mk
 include $(PORT)/addon/teensyaudio/sources.mk
 include $(PORT)/addon/synthdexed/sources.mk
+include core/sources.mk
 
-# the host platform
-HOST_OBJS = main.o hostplatform.o platform_host.o arduino_time_host.o hostaudio.o \
-	    diskio_host.o ffsystem_host.o hostboard.o hostwindow.o hostcontrol.o hostmidi.o hosthid.o
-
-# portable port code (app/mdt, addon/arduino, addon/teensyaudio), FatFs
-PORT_OBJS = ili9341emu.o nativefont.o mdtinput.o zynmcp.o \
-	    arduino_core.o sd.o wire.o timertool.o usbhost.o zeromalloc.o \
-	    Print.o Stream.o WString.o nonstd.o usb_midi.o EventResponder.o \
-	    AudioStream.o output_i2s.o \
-	    ff.o ffunicode.o
+# the Linux front end (linux/): SDL window and audio, ALSA MIDI, hidraw
+HOST_OBJS = main.o hostwindow.o sdlaudio.o alsamidi.o hidraw.o $(HOST_CORE_OBJS)
+PORT_OBJS = $(HOST_PORT_OBJS)
 
 OBJS = $(addprefix $(BUILD)/,$(HOST_OBJS) $(PORT_OBJS) $(TEENSYAUDIO_OBJS) $(SYNTHDEXED_OBJS) $(MDT_OBJS))
 
 # the port's own directories first (AudioStream.cpp, usb_midi.cpp, ...)
-VPATH = . $(PORT)/app/mdt $(PORT)/hal/zynthian_v4 $(PORT)/addon/arduino $(PORT)/addon/arduino/teensycore $(PORT)/addon/teensyaudio \
+VPATH = linux core $(PORT)/app/mdt $(PORT)/hal/zynthian_v4 $(PORT)/addon/arduino $(PORT)/addon/arduino/teensycore $(PORT)/addon/teensyaudio \
 	$(TEENSYAUDIO) $(TEENSYAUDIO)/utility $(SYNTHDEXED) $(MDT_VPATH) $(CIRCLEHOME)/addon/fatfs
 
 DEFINES = $(MDT_DEFINES) -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP
-INCLUDES = -I shim -I . $(MDT_INCLUDE) -I $(PORT)/app/mdt -I $(PORT)/hal/zynthian_v4 \
+INCLUDES = -I shim -I core -I linux $(MDT_INCLUDE) -I $(PORT)/app/mdt -I $(PORT)/hal/zynthian_v4 \
 	   -idirafter $(CIRCLEHOME)/addon $(shell pkg-config --cflags sdl2)
 
 OPT ?= -O2

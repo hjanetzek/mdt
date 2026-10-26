@@ -1,16 +1,13 @@
 //
 // hostmidi.h
 //
-// MIDI devices of the Linux host build, behind the port's CMDTUSBMIDI
+// MIDI devices of the host builds, behind the port's CMDTUSBMIDI
 // (app/mdt/mdtusbmidi.h, implemented in hostmidi.cpp): each device is a
 // "USB MIDI device" exchanging USB MIDI event packets, so the sketch's
 // MIDIDevice objects (midi_usb_1..3) and controller code such as
 // MDT's My Kontrol support (mykontrol.cpp) work as on the Pi.
-//  - ALSA sequencer clients: a client is a device, its ports are the cables
-//    (a USB MIDI device's ports are its cables, in order). Hardware clients
-//    are connected automatically, others whose name contains one of the
-//    patterns given to host_midi_start(). Anything connected to the port
-//    "MicroDexed-touch:in" by hand works too.
+//  - the platform's devices (hostmididevice.h), e.g. ALSA sequencer
+//    clients on Linux (linux/alsamidi.h)
 //  - virtual devices over the control port (test aid, e.g. a simulated
 //    controller, tools/mykontrol_sim.py):
 //      vmidi attach NAME      the sender becomes the device NAME
@@ -24,11 +21,7 @@
 #include <netinet/in.h>
 #include <string>
 
-// ALSA sequencer client "MicroDexed-touch"; pConnect: comma separated name
-// patterns of other clients to connect (nullptr: hardware only)
-bool host_midi_start (const char *pConnect);
-
-// log each message to and from ALSA devices (test aid)
+// log each message to and from the platform's devices (test aid)
 void host_midi_trace (bool bOn);
 
 // a "vmidi ..." command from the control port (without "vmidi ")
