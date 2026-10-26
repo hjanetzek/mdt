@@ -252,18 +252,15 @@ void CMDTNIControl::HandleButton (unsigned nControl)
 
 	case MK::ControlUndo:		Inject ("s 1");		break;	// main menu
 	case MK::ControlBrowser: {	// the page of the instrument on the routed channel
-		const char *pName;
+		const char *pName = "no instrument";
 		int nID = circle_instrument_page (m_nOutChannel + 1, &pName);
 		if (nID >= 0)
 		{
 			CMDTInput::PostShortcut (1000 + nID);
-		}
-		else
-		{
-			CString Channel;
-			Channel.Format ("Channel %u", m_nOutChannel + 1);
-			m_Host.SendNotify (Channel, "no instrument");
-		}
+		}				// -2: the page is open and was redrawn
+		CString Channel;
+		Channel.Format ("Channel %u", m_nOutChannel + 1);
+		m_Host.SendNotify (Channel, pName);
 		} break;
 	case MK::ControlLoop:		Inject ("s 3");		break;	// pattern editor
 	case MK::ControlQuantize:	Inject ("s 4");		break;	// song

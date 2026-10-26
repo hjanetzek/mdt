@@ -18,8 +18,8 @@
 //    editor, Quantize = song, Ideas = live sequencer, Metro = mixer,
 //    Rec = arpeggiator, Play / Stop = sequencer, Shift + Mute = mute matrix,
 //    Preset up / down = previous / next preset of the instrument (Dexed
-//    voice, braids preset, microsynth from the performances; Channel view:
-//    the channel)
+//    voice, braids preset; microsynth, epiano and drum kit from the
+//    performances; Channel view: the channel)
 //  - lights and transport: Play, Rec, tempo
 // Note-offs go to the channel their note-on went to.
 //

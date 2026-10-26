@@ -21,8 +21,10 @@ instrument) and "Channel" (fixed channel, Preset ↑/↓).
 Open points:
 - Preset ↑/↓ in the Instrument view step the preset of the instrument whose
   page was shown last, with a popup of its name: Dexed voices, braids presets
-  (/BRAIDS), microsynth settings from the performances (done); epiano and
-  drum kits are still to do.
+  (/BRAIDS); microsynth, epiano and drum kits (samples, settings, mapping)
+  from the performances (done).
+- Browser opens the page of the instrument on the routed channel; again:
+  the next instrument on that channel (done).
 - More views: mixer volumes/pans of all instruments, per-instrument
   parameter pages (Dexed operators, microsynth, braids), lists for voice
   browsing (`LIST`/`ROW`).
