@@ -25,7 +25,13 @@ import java.util.HashMap;
 
 public class MDTActivity extends NativeActivity
 {
-	// libmdt.so (loaded by NativeActivity)
+	// libmdt.so: NativeActivity loads it too, but JNI finds the native
+	// methods only in libraries loaded by System.loadLibrary()
+	static
+	{
+		System.loadLibrary ("mdt");
+	}
+
 	private static native void nativeMidiDeviceOpened (MidiDevice device, int id, String name);
 	private static native void nativeMidiDeviceClosed (int id);
 
