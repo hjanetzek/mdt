@@ -28,7 +28,8 @@ MDT_VPATH = $(MDTSRC) $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/
 
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
-	      -DUSB_MIDI_AUDIO_SERIAL -DARDUINO_TEENSY41 -DMDT_CIRCLE -DMDT_ZYNTHIAN_V4
+	      -DUSB_MIDI_AUDIO_SERIAL -DARDUINO_TEENSY41 -DMDT_CIRCLE -DMDT_ZYNTHIAN_V4 \
+	      -DAPC=2
 
 MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore \
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \

@@ -233,14 +233,14 @@ runs the pattern editor and mute matrix.
 - [x] **1. Circle driver** `addon/nicontrol/nimaschinejam.{h,cpp}`, factory for
       `ven17cc-1500`. Control-port test: `jam pad <i> <colour>` and an event log.
       Commit in circle (`mdt-ni`) and refresh `patches/circle-nicontrol.patch`.
-- [ ] **2. Palette table** `kApcToJam[128]`. The APC mk2 RGB table comes from
+- [x] **2. Palette table** `kApcToJam[128]`. The APC mk2 RGB table comes from
       AKAI's "APC mini mk2 Communication Protocol". Map each entry to the
       nearest Jam colour, generated once by a small script in `tools/`; check
       the MDT colours (1, 2, 36, 40, 78, 124, drum notes) by eye.
-- [ ] **3. MDT hooks** (section 5: `apc()`, `apc_source()`, `circle_apc_input`)
+- [x] **3. MDT hooks** (section 5: `apc()`, `apc_source()`, `circle_apc_input`)
       and `-DAPC=2` in the port. Without a Jam: no change (M32 on channel 1 in
       the pattern editor still plays notes).
-- [ ] **4. `CMDTJam`: the APC emulation.** Test against the manual (pages
+- [x] **4. `CMDTJam`: the APC emulation.** Test against the manual (pages
       356–362):
   - pattern up/down, steps, velocity rows, active sample, ±1 / ±8, Shift +
     step clear;

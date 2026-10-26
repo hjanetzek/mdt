@@ -1,0 +1,158 @@
+From 9264b9be461908155b9ab17eb2eb398d4ef7ed51 Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Mon, 26 Oct 2026 18:07:24 +0100
+Subject: [PATCH] Circle: Maschine Jam as APC mini mk2 (LED handler, APC source
+ test, input); fix apc.h include case
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ MicroDexed-touch/MicroDexed-touch.ino |  2 +-
+ MicroDexed-touch/circle_ni.cpp        | 53 +++++++++++++++++++++++++++
+ MicroDexed-touch/midi_devices.cpp     | 26 ++++++++++++-
+ 3 files changed, 78 insertions(+), 3 deletions(-)
+
+diff --git a/MicroDexed-touch/MicroDexed-touch.ino b/MicroDexed-touch/MicroDexed-touch.ino
+index 47eafcf7..611fe876 100644
+--- a/MicroDexed-touch/MicroDexed-touch.ino
++++ b/MicroDexed-touch/MicroDexed-touch.ino
+@@ -166,7 +166,7 @@ using namespace TeensyTimerTool;
+ #endif
+ 
+ #if defined APC
+-#include "APC.h"
++#include "apc.h"
+ bool APC_BUTTONS_RIGHT[8];
+ uint8_t APC_SAMPLE_SCROLL_OFFSET = 64;
+ uint8_t APC_TONAL_SCROLL_OFFSET = 64;
+diff --git a/MicroDexed-touch/circle_ni.cpp b/MicroDexed-touch/circle_ni.cpp
+index b1e5b8e5..75414ffb 100644
+--- a/MicroDexed-touch/circle_ni.cpp
++++ b/MicroDexed-touch/circle_ni.cpp
+@@ -369,4 +369,57 @@ extern "C" int circle_page_id(const char* page)
+   return -1;
+ }
+ 
++// ---- a Maschine Jam as AKAI APC mini mk2 (port/MASCHINE_JAM_PLAN.md) ----
++// The port's adapter registers the LED handler (apc() -> circle_apc_led())
++// and feeds the Jam's controls as APC MIDI messages (circle_apc_input()).
++
++typedef void TCircleAPCLEDHandler(uint8_t note, uint8_t colour, uint8_t channel, void* param);
++static TCircleAPCLEDHandler* apc_led_handler;
++static void* apc_led_param;
++
++extern "C" void circle_apc_set_led_handler(TCircleAPCLEDHandler* handler, void* param)
++{
++  apc_led_param = param;
++  apc_led_handler = handler;
++}
++
++// from apc(): note, colour (velocity) and Arduino MIDI channel (1..16:
++// brightness / pulse / blink on the APC)
++extern "C" void circle_apc_led(uint8_t note, uint8_t colour, uint8_t channel)
++{
++  if (apc_led_handler)
++    apc_led_handler(note, colour, channel, apc_led_param);
++}
++
++#if defined APC
++#include "midi_devices.h"
++extern void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi_device, midi::MidiType event);
++extern uint8_t APC_MODE;
++extern uint8_t apc_scroll_message;
++extern bool apc_welcome_message;
++extern int apc_scroll_counter;
++#endif
++
++// an APC MIDI message (status 0x90, 0x80 or 0xB0, channel 1) from the loop context
++extern "C" void circle_apc_input(uint8_t status, uint8_t data1, uint8_t data2)
++{
++#if defined APC
++  handle_generic(1, data1, data2, "APC", (midi::MidiType)status);
++#endif
++}
++
++// the controller is connected: start in the pattern editor mode (without an
++// APC page opened, its buttons would do nothing) and show the welcome text,
++// which redraws the mode at its end
++extern "C" void circle_apc_attached(void)
++{
++#if defined APC
++  if (APC_MODE == APC_OFF)
++    APC_MODE = APC_PATTERN_EDITOR;
++  apc_scroll_counter = 0;
++  apc_welcome_message = true;
++  apc_scroll_message = true;
++#endif
++}
++
+ #endif
+diff --git a/MicroDexed-touch/midi_devices.cpp b/MicroDexed-touch/midi_devices.cpp
+index b068c9c7..14abc71b 100644
+--- a/MicroDexed-touch/midi_devices.cpp
++++ b/MicroDexed-touch/midi_devices.cpp
+@@ -295,8 +295,27 @@ extern void apc_fader_control(uint8_t in1, uint8_t in2);
+ extern void start_MIDI_input_timer();
+ extern void stop_MIDI_input_timer();
+ 
++#ifdef MDT_CIRCLE
++#define MIDI_BY_APC "APC"
++extern "C" void circle_apc_led(uint8_t note, uint8_t colour, uint8_t channel);
++#endif
++
++// is this message from the APC (and not e.g. a keyboard on channel 1)?
++static bool apc_source(const char* midi_device, byte inChannel)
++{
++#ifdef MDT_CIRCLE
++  return strcmp(MIDI_BY_APC, midi_device) == 0; // a Maschine Jam as APC (circle_ni.cpp)
++#else
++  return strcmp(MIDI_BY_USB, midi_device) && inChannel == 1;
++#endif
++}
++
+ FLASHMEM void apc(uint8_t a, uint8_t b, uint8_t c)
+ {
++#ifdef MDT_CIRCLE
++  circle_apc_led(a, b, c); // to the Maschine Jam, if any
++  return;
++#endif
+ #if (APC != 1) // regular apc mini mk2
+   midi_usb_1.sendNoteOn(a, b, c);
+ #else
+@@ -563,7 +582,7 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+     {
+     case midi::NoteOn:
+ #if defined APC
+-        if (strcmp(MIDI_BY_USB, midi_device) && inChannel == 1)
++        if (apc_source(midi_device, inChannel))
+         {
+             if (inData1 == APC_MINI_BUTTON_SHIFT) //shift key  122 or 98
+                 apc_shift_key = true;
+@@ -604,6 +623,8 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+         
+     case midi::NoteOff:
+ #if defined APC
++        if (apc_source(midi_device, inChannel))
++        {
+         if (inData1 == APC_MINI_BUTTON_SHIFT) //shift key  122 or 98
+             apc_shift_key = false;
+         if (APC_MODE == APC_PATTERN_EDITOR)
+@@ -612,6 +633,7 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+                 inData1 = inData1 + APC_TONAL_SCROLL_OFFSET;
+             apc_print_right_buttons();
+         }
++        }
+ #endif
+ 
+         handleNoteOff(inChannel, inData1, inData2, 0);
+@@ -629,7 +651,7 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+ #if defined APC
+         if (APC_MODE == APC_PATTERN_EDITOR)
+         {
+-            if (strcmp(MIDI_BY_USB, midi_device) && inData1 >= 48 && inData1 < 56 && inChannel == 1) //fader 56 (global volume?) is not used
++            if (apc_source(midi_device, inChannel) && inData1 >= 48 && inData1 < 56) //fader 56 (global volume?) is not used
+             {
+                 apc_fader_control(inData1, inData2);
+             }
+-- 
+2.56.0
+

@@ -1,10 +1,16 @@
 //
 // mdtjam.h
 //
-// A Native Instruments Maschine Jam for MicroDexed-touch (port/MASCHINE_JAM_PLAN.md).
-// Step 1: device test. Events go to the log; pads light while pressed, strips
-// show their position, the encoder steps the palette shown on the scene
-// buttons. Control port: "jam" (status), "jam test" (palette on the pads),
+// A Native Instruments Maschine Jam as MicroDexed-touch's AKAI APC mini mk2
+// (port/MASCHINE_JAM_PLAN.md): MDT's APC support (apc.cpp) runs unchanged.
+//  - pads           -> APC grid notes 0..63 (note 0 = bottom left), ch 1
+//  - scene 1..8     -> APC right buttons 112..119 (top to bottom)
+//  - group A..H     -> APC track buttons 100..107 (below the grid)
+//  - Shift          -> 122
+//  - strips 1..8    -> faders, CC 48..55 (bar shows the last value)
+//  - LEDs: apc(note, colour, channel) -> Jam palette (tools/apc2jam.py),
+//    channel = brightness, pulse or blink
+// Control port: "jam" (status), "jam test" (palette on the pads),
 // "jam pad <0..63> <colour>", "jam clear".
 //
 #ifndef _mdtjam_h
@@ -30,8 +36,12 @@ public:
 private:
 	void Attach (CNIMaschineJam *pJam);
 	void HandleEvent (const TNIEvent &Event);
+	void HandleStrip (unsigned nStrip, int nPosition);
 	void Clear (void);
-	void ShowPalette (void);
+	void Blink (boolean bOn);
+
+	void SetLED (u8 ucNote, u8 ucColour, u8 ucChannel);
+	static void LEDHandler (u8 ucNote, u8 ucColour, u8 ucChannel, void *pParam);
 
 	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
 
@@ -40,9 +50,18 @@ private:
 	CDevice::TRegistrationHandle m_hRemoved;
 	unsigned m_nNextScan;			// ticks
 	unsigned m_nNextUpdate;			// ticks
+	unsigned m_nNextBlink;			// ticks
+	boolean m_bBlinkOn;
+
+	// RGB LEDs as the APC set them: 0..63 pads, 64..71 scene, 72..79 groups
+	static const unsigned RGBLEDs = 80;
+	enum TMode : u8 { ModeSolid, ModePulse, ModeBlink };
+	u8 m_Colour[RGBLEDs];			// Jam palette index
+	u8 m_Mode[RGBLEDs];			// TMode
+
+	u8 m_Fader[CNIMaschineJam::StripCount];	// last CC value
 
 	unsigned m_nEvents;
-	unsigned m_nPaletteBase;		// first colour on the scene buttons
 };
 
 #endif
