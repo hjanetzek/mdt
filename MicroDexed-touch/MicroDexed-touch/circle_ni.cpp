@@ -122,6 +122,15 @@ extern "C" int circle_follow_target(const char** name)
   return -1;
 }
 
+// the target before any instrument page was shown: Dexed instance 1, as
+// circle_follow_target() reports it on the voice select page
+extern "C" int circle_default_target(const char** name)
+{
+  target_kind = TargetDexed;
+  *name = "DX1";
+  return configuration.dexed[0].midi_channel;
+}
+
 // redraw an instrument page that is open, after its settings or selected
 // instance changed (jumping to the open page does nothing)
 static void redraw_page(void)
