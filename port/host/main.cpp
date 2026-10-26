@@ -58,7 +58,7 @@ static void Usage (const char *pProgram)
 		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
 		 "  --midi-connect PATTERNS  also connect ALSA clients whose name contains one of\n"
 		 "                  these comma separated patterns (default: hardware only)\n"
-		 "  --no-alsa       no ALSA sequencer (virtual MIDI devices only)\n"
+		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
 		 "keys:\n%s", pProgram, CHostWindow::Help);
@@ -141,6 +141,7 @@ int main (int argc, char **argv)
 	if (bALSA)
 	{
 		host_midi_start (pMIDIConnect);
+		host_hid_start ();
 	}
 
 	CHostControl Control (&s_Input, &s_Audio);
