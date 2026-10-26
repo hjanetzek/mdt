@@ -2,6 +2,7 @@
 # Makefile - MicroDexed-touch on the Linux desktop (see LINUX_BUILD_PLAN.md)
 #
 #   make [-j16] [SANITIZE=1]       -> build/mdt (needs SDL2, zlib, ALSA)
+#   make CXX=clang++ CC=clang BUILD=build-clang   (clang works too)
 #
 PORT = ..
 CIRCLEHOME = $(PORT)/../circle-stdlib/libs/circle
@@ -47,9 +48,6 @@ ifeq ($(SANITIZE),1)
 CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS += -fsanitize=address,undefined
 endif
-
-# const correctness of MicroDexed-touch vs. glibc's C++ strchr()/strstr()
-$(BUILD)/UI.o $(BUILD)/voice_categories.o: CXXFLAGS += -fpermissive
 
 # the port's host code with warnings
 $(addprefix $(BUILD)/,$(HOST_OBJS)): CXXFLAGS += -Wall -Wno-unused-parameter
