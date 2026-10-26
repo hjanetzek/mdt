@@ -77,7 +77,7 @@ After the move `app/mdt/` holds only the kernel, display, touch, input, USB MIDI
    - [x] Linux: `host/hosthid.cpp` with `vhid attach 17cc:1500 / send HEX / detach`, `tools/jam_sim.py` (device side: buttons, pads, strips; keeps the LEDs), `tests/host/jam.sim` (scroller, pattern editor colours, velocity mode with strip bars, a strip editing a velocity, Shift light). `run.sh` picks the simulator from a `# simulator:` line.
    - [ ] Linux: `hidraw` for a real Jam on the PC.
    - [ ] Teensy: a `USBHIDInput` driver claiming the Jam's vendor collection (open question below). Teensy builds with `-D MY_KONTROL -D APC=2 -D MASCHINE_JAM`: `psram-capacitive` FLASH code 740 900, RAM1 free 52 768.
-6. [ ] **Clean-up:** the `MDT_CIRCLE` hooks left in MDT match rule 3; `README.md` and the other plans point here.
+6. [x] **Clean-up** (2026-10-26): the `MDT_CIRCLE` hooks left in MDT are all rule 3: the renderer and touch (`ILI9341_t3n.*`, `XPT2046_Touchscreen.cpp`), the PSRAM clock and test (`MicroDexed-touch.ino`, `system_tests.cpp`: no FlexSPI2 on the Pi), the interrupt save of `ambient_garden_impl.h` (the cross-core audio lock) and the PSRAM zeroing (`malloc()` zeroes). No `MDT_HOST` in MDT. The port's `app/mdt/` holds the kernel, display, touch, input (S1..S4 to `virtual_input_shortcut()`), USB MIDI and the Jam's HID transport.
 7. [ ] **Teensy hardware test** (`MYKONTROL_UPSTREAM_PLAN.md` section 5; a Jam test table), then the upstream questions and PRs (one per feature, plus the bug fixes).
 
 Each step is a milestone with commits in all touched repos (MDT, port, Circle).
