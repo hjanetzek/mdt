@@ -1,8 +1,5 @@
-MicroDexed-touch/
 circle/
-teensy-audio/
 toolchain/
-circle-stdlib/
 port/netboot/tftp/
 port/pi.log
 *.o
@@ -15,9 +12,9 @@ teensy-cores/
 port/.venv/
 *.a
 __pycache__/
-teensy-variable-playback/
-arduino_midi_library/
 port/app/mdt/build.log
 port/app/mdt/sketch.cpp
 port/app/mdt/sketch.cpp.pp
 port/compile_commands.json
+
+ni-usb/
