@@ -70,7 +70,10 @@ MDT needs its two encoders and S1–S4; touch alone does not reach every page.
    - [x] On the Pixel 9 Pro with the M32 (USB-C OTG; adb over Wi-Fi, wireless debugging): opened by MidiManager ("My Kontrol M32", 2 out, 2 in), `midi_usb_1`, My Kontrol in host mode (`mykontrol connected`). JNI needs `System.loadLibrary ("mdt")` in `MDTActivity`: `NativeActivity` loads the library itself, which JNI's lookup does not see.
 6. [x] **USB HID** for the Jam (2026-10-26): `MDTActivity` (Java) finds the Jam with `UsbManager` (at start and on `USB_DEVICE_ATTACHED`), asks for the permission (Android's dialog), opens it, claims the HID interface (interrupt IN, OUT) and hands the descriptor to `android/usbhid.cpp`: a thread reads input reports (usbdevfs interrupt transfers), output reports go to interrupt OUT (or `SET_REPORT` without it), connected through `host_hid_raw_attach()` as `hidraw` on Linux. Detach on `USB_DEVICE_DETACHED`. On the Pixel 9 Pro: interface 0, endpoints 0x81/0x01, `jam=connected`, input events arrive.
    - Open: the permission dialog comes on every plug-in (no "always" without a USB device filter in the manifest, which needs resources: later).
-7. [ ] **Packaging:** signing, version, a release build; optional: a CI build.
+7. [x] **Packaging** (2026-10-26): `tools/android-build.sh` strips the libraries (2.9 MB instead of 23 MB per ABI; `--symbols` keeps them, the unstripped ones stay in `android/build/ABI/` for `ndk-stack`), compiles resources (`android/res`, the icon of `tools/android-icon.py`), sets the version (MDT's `firmware_version` + `-android`, the port's commit count; `--replace-version`), signs with the debug key or a release key from `MDT_KEYSTORE`, `MDT_KEY_ALIAS`, `MDT_KEYSTORE_PASS` (`MDT_KEY_PASS`). APK: 28 MB with both ABIs (22 MB of it the SD image), 25 MB arm64 only.
+   - The Jam: a USB device filter (`res/xml/device_filter.xml`) starts MDT (`singleTask`) when it is plugged in, and Android can remember the permission.
+   - The screen stays on (`AWINDOW_FLAG_KEEP_SCREEN_ON`), except while MDT's screensaver shows (`ui_screensaver_running()`, MDT).
+   - Open: a CI build; a release key (the user's).
 
 Each step is a milestone with commits in all touched repositories.
 

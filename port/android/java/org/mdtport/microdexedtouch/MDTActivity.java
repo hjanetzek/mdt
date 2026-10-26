@@ -69,6 +69,7 @@ public class MDTActivity extends NativeActivity
 		super.onCreate (savedInstanceState);
 
 		startUsb ();
+		handleUsbIntent (getIntent ());
 
 		midiManager = (MidiManager) getSystemService (MIDI_SERVICE);
 		if (midiManager == null)
@@ -179,6 +180,32 @@ public class MDTActivity extends NativeActivity
 			}
 		}
 	};
+
+	// started (or resumed, singleTask) for a plugged in Jam (res/xml/device_filter.xml):
+	// the permission comes with the intent
+	@Override
+	protected void onNewIntent (Intent intent)
+	{
+		super.onNewIntent (intent);
+		setIntent (intent);
+		handleUsbIntent (intent);
+	}
+
+	private void handleUsbIntent (Intent intent)
+	{
+		if (usbManager == null || intent == null
+		    || !UsbManager.ACTION_USB_DEVICE_ATTACHED.equals (intent.getAction ()))
+		{
+			return;
+		}
+
+		@SuppressWarnings ("deprecation")
+		UsbDevice device = (UsbDevice) intent.getParcelableExtra (UsbManager.EXTRA_DEVICE);
+		if (device != null && isJam (device))
+		{
+			requestJam (device);
+		}
+	}
 
 	private static boolean isJam (UsbDevice device)
 	{

@@ -15,6 +15,7 @@
 
 	<application
 		android:label="MicroDexed-touch"
+		android:icon="@mipmap/ic_launcher"
 		android:hasCode="true"
 		android:extractNativeLibs="false"
 		android:enableOnBackInvokedCallback="false">
@@ -22,6 +23,7 @@
 		<activity
 			android:name=".MDTActivity"
 			android:exported="true"
+			android:launchMode="singleTask"
 			android:screenOrientation="sensorLandscape"
 			android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
 			android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
@@ -30,6 +32,12 @@
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.LAUNCHER" />
 			</intent-filter>
+			<!-- the Jam plugged in: MDT starts (or gets it), the permission can be remembered -->
+			<intent-filter>
+				<action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+			</intent-filter>
+			<meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+				android:resource="@xml/device_filter" />
 		</activity>
 	</application>
 </manifest>

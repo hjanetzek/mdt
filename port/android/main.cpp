@@ -13,6 +13,7 @@
 #include "aaudioout.h"
 #include <android_native_app_glue.h>
 #include <android/log.h>
+#include <android/window.h>
 #include <android/asset_manager.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -25,6 +26,7 @@
 LOGMODULE ("mdt");
 
 void host_sd_image (const char *pPath);		// host/core/diskio_host.cpp
+bool ui_screensaver_running (void);			// MDT, UI.cpp
 
 // the size of the card image (tools/mksdimage.sh); the APK's copy lacks the
 // empty end (tools/android-build.sh)
@@ -34,6 +36,20 @@ static CAndroidWindow s_Window;
 static CAAudioOutput *s_pAudioOut;
 static CHostControl *s_pControl;
 static bool s_bNullAudio;
+static int s_nKeepScreenOn = -1;		// the window flag set, -1: unknown
+
+// the screen stays on, except while MDT's screensaver shows (then the
+// system may turn it off as usual)
+static void UpdateKeepScreenOn (android_app *pApp)
+{
+	int nKeepOn = ui_screensaver_running () ? 0 : 1;
+	if (nKeepOn != s_nKeepScreenOn)
+	{
+		s_nKeepScreenOn = nKeepOn;
+		ANativeActivity_setWindowFlags (pApp->activity, nKeepOn ? AWINDOW_FLAG_KEEP_SCREEN_ON : 0,
+						nKeepOn ? 0 : AWINDOW_FLAG_KEEP_SCREEN_ON);
+	}
+}
 
 // stdout and stderr (CLogger, Serial) to logcat, line by line
 static void StartLogcat (void)
@@ -162,6 +178,7 @@ static void HandleCommand (android_app *pApp, int32_t nCommand)
 	{
 	case APP_CMD_INIT_WINDOW:
 		s_Window.SetWindow (pApp->window);
+		s_nKeepScreenOn = -1;		// a new activity: set the flag again
 		break;
 
 	case APP_CMD_TERM_WINDOW:
@@ -249,6 +266,7 @@ void android_main (android_app *pApp)
 		s_pAudioOut->Check ();
 		s_Window.Tick ();
 		s_Window.Update ();
+		UpdateKeepScreenOn (pApp);
 	}
 
 	s_Window.SetWindow (nullptr);	// MDT keeps running until the process ends

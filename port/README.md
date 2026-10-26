@@ -32,7 +32,8 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 ## Android build (`android/`, in progress)
 Plan and status: `ANDROID_PORT_PLAN.md`. Needs the Android SDK (`~/Android/Sdk`: NDK, build tools, a platform) and CMake, Ninja, zip, Java (apksigner).
 ```sh
-tools/android-build.sh [arm64-v8a x86_64] [--install]   # -> android/build/mdt.apk
+tools/android-build.sh [arm64-v8a x86_64] [--install] [--symbols]   # -> android/build/mdt.apk
+# release signature: MDT_KEYSTORE=... MDT_KEY_ALIAS=... MDT_KEYSTORE_PASS=... tools/android-build.sh
 adb logcat -s mdt                                        # MDT's log
 adb shell "echo mdtstats | timeout 2 nc -u 127.0.0.1 5000"   # control port in the device
 ```
