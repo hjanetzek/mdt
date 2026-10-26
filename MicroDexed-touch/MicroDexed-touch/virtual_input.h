@@ -6,7 +6,7 @@
    lcdml_menu_control() exactly like the two hardware encoders.
    - turns go into the encoder positions, one detent per pass, so fast
      turns are spent like a real encoder's
-   - pushes hold the encoder button down for a short press, through the
+   - pushes hold the encoder button down for a short (or long) press, through the
      same edge detection as the hardware button (back, enter, the volume
      page, the live sequencer's grid editor, ...)
    - jumps open a page from the menu control, not from inside a page
@@ -27,8 +27,9 @@
 
 // encoder ENC_L or ENC_R (UI.h); steps > 0 turn clockwise
 void virtual_input_turn(uint8_t encoder, int steps);
-// a short push of encoder ENC_L (back) or ENC_R (enter)
-void virtual_input_push(uint8_t encoder);
+// a push of encoder ENC_L (back) or ENC_R (enter); long_press: held longer
+// than LONG_BUTTON_PRESS (e.g. sequencer start, instance toggle)
+void virtual_input_push(uint8_t encoder, bool long_press = false);
 
 void virtual_input_jump_root(void);                   // the main menu
 void virtual_input_jump_func(LCDML_FuncPtr_pu8 func); // a page by its function

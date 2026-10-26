@@ -19,10 +19,14 @@
 extern LCDMenuLib2 LCDML;
 
 static const uint32_t PUSH_MS = 80;    // a short press (BUT_DEBOUNCE_MS .. LONG_BUTTON_PRESS)
+static const uint32_t LONG_PUSH_MS = LONG_BUTTON_PRESS + 100;
 static const uint32_t RELEASE_MS = 80; // between two pushes
 
 static int virtual_turns[NUM_ENCODER];
-static uint8_t virtual_pushes[NUM_ENCODER];
+// pending pushes, in order: true = long
+static const uint8_t PUSH_QUEUE = 8;
+static bool virtual_push_queue[NUM_ENCODER][PUSH_QUEUE];
+static uint8_t virtual_push_in[NUM_ENCODER], virtual_push_out[NUM_ENCODER];
 static bool virtual_pressed[NUM_ENCODER];
 static uint32_t virtual_push_until[NUM_ENCODER];
 
@@ -38,10 +42,15 @@ void virtual_input_turn(uint8_t encoder, int steps)
     virtual_turns[encoder] += steps;
 }
 
-void virtual_input_push(uint8_t encoder)
+void virtual_input_push(uint8_t encoder, bool long_press)
 {
-  if (encoder < NUM_ENCODER && virtual_pushes[encoder] < 255)
-    virtual_pushes[encoder]++;
+  if (encoder >= NUM_ENCODER)
+    return;
+  const uint8_t next = (virtual_push_in[encoder] + 1) % PUSH_QUEUE;
+  if (next == virtual_push_out[encoder])
+    return; // full
+  virtual_push_queue[encoder][virtual_push_in[encoder]] = long_press;
+  virtual_push_in[encoder] = next;
 }
 
 void virtual_input_jump_root(void)
@@ -105,11 +114,12 @@ FLASHMEM void virtual_input_menu_control(int8_t* encoder_position, bool* button)
       else
         button[i] = false;
     }
-    else if (virtual_pushes[i] > 0 && (int32_t)(now - virtual_push_until[i]) >= 0)
+    else if (virtual_push_out[i] != virtual_push_in[i] && (int32_t)(now - virtual_push_until[i]) >= 0)
     {
-      virtual_pushes[i]--;
+      const bool long_press = virtual_push_queue[i][virtual_push_out[i]];
+      virtual_push_out[i] = (virtual_push_out[i] + 1) % PUSH_QUEUE;
       virtual_pressed[i] = true;
-      virtual_push_until[i] = now + PUSH_MS;
+      virtual_push_until[i] = now + (long_press ? LONG_PUSH_MS : PUSH_MS);
       button[i] = false;
     }
   }
