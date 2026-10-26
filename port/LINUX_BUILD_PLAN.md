@@ -54,7 +54,7 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 1. **Build skeleton:** shims and stub platform until `setup()` runs headless (logs to stderr, no audio, display or SD). Done.
 2. **SDL display and input:** the UI is usable. Done.
 3. **Control port** and headless `uiwalk.py`. Done.
-4. **Audio** (SDL2).
+4. **Audio** (SDL2). Done.
 5. **SD image** (FatFs on a file). Works, see the status; to do: test saving.
 6. **ALSA MIDI.**
 7. Optional: sanitizer build target, CI screenshot job.
@@ -69,6 +69,8 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
   - CPU: the timer thread sleeps 50 µs between polls, the sketch thread 200 µs between `loop()` calls (both spin on the Pi); about 5 % per thread.
 
 - **Step 3 done (2026-10-26): the control port.** `hostcontrol.cpp` answers the Pi's UDP commands on 127.0.0.1:5000 (`--port`): `ping`, `uptime`, `quit`, `inject ...` (including `touch`), `inputs`, `touch`, `mdtstats`, `screenshot` (to the sender's port 5002). With `--headless` there is no window at all. `tools/uiwalk.py --host 127.0.0.1` screenshots all 56 pages in 1:48, the same pages as on the Pi.
+
+- **Step 4 done (2026-10-26): audio output.** `hostaudio.cpp` renders in SDL2's audio callback (PipeWire here), 256 frames per buffer by default (`--audio-buffer`), and SDL's audio thread becomes "core" 1. Without a window, or with `--no-audio`, the null output renders in real time as before. `--record FILE.wav` records the output, a test aid: starting the sequencer from the main menu (`inject touch 293 142`) records the drum pattern at 102 BPM (beats every 585 ms, sixteenths every 150 ms). SDL's dummy audio driver runs about 6 % fast, so use the null output for timing tests.
 
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.

@@ -8,7 +8,7 @@
 //   2  main thread: SDL window and events (hostwindow.h)
 //   3  timer service (TeensyTimerTool), input sampling (CMDTInput)
 //
-//   mdt [--sd IMAGE] [--scale N] [--headless] [--port N] [--replay KEYS [--replay-delay MS]]
+//   mdt [options], see Usage()
 //
 #include "Arduino.h"
 #include "TeensyTimerTool.h"
@@ -35,7 +35,13 @@ static CMDTInput s_Input (&s_MCP);
 
 static void Usage (const char *pProgram)
 {
-	fprintf (stderr, "usage: %s [--sd IMAGE] [--scale N] [--headless] [--port N] [--replay KEYS [--replay-delay MS]]\n"
+	fprintf (stderr, "usage: %s [options]\n"
+		 "  --sd IMAGE      SD card image (tools/mksdimage.sh)\n"
+		 "  --scale N       window scale (default 2)\n"
+		 "  --headless      no window (and no audio output unless --audio)\n"
+		 "  --audio, --no-audio  SDL audio output (default: on with a window)\n"
+		 "  --audio-buffer N     frames per SDL audio buffer (default 256)\n"
+		 "  --record FILE   test aid: write the audio output to a WAV file\n"
 		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
@@ -49,6 +55,9 @@ int main (int argc, char **argv)
 	const char *pReplay = nullptr;
 	unsigned nReplayDelayMs = 5000;
 	unsigned nPort = 5000;
+	int nAudio = -1;		// -1: default
+	unsigned nAudioBuffer = 256;
+	const char *pRecord = nullptr;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -62,6 +71,18 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--headless") == 0)
 		{
 			bHeadless = true;
+		}
+		else if (strcmp (argv[i], "--audio") == 0 || strcmp (argv[i], "--no-audio") == 0)
+		{
+			nAudio = strcmp (argv[i], "--audio") == 0;
+		}
+		else if (strcmp (argv[i], "--audio-buffer") == 0 && i + 1 < argc)
+		{
+			nAudioBuffer = atoi (argv[++i]);
+		}
+		else if (strcmp (argv[i], "--record") == 0 && i + 1 < argc)
+		{
+			pRecord = argv[++i];
 		}
 		else if (strcmp (argv[i], "--port") == 0 && i + 1 < argc)
 		{
@@ -103,7 +124,19 @@ int main (int argc, char **argv)
 	}
 
 	std::thread Timer ([] { CMultiCoreSupport::SetThisCore (3); arduino_timer_run (); });
-	std::thread Audio ([] { CMultiCoreSupport::SetThisCore (1); s_Audio.Run (); });
+	if (pRecord)
+	{
+		s_Audio.SetRecordFile (pRecord);
+	}
+	if (nAudio < 0)
+	{
+		nAudio = !bHeadless;
+	}
+	if (!nAudio || !s_Audio.StartSDL (nAudioBuffer))
+	{
+		LOGNOTE ("No audio output");
+		std::thread ([] { s_Audio.RunNull (); }).detach ();
+	}
 
 	std::thread Sketch ([]
 	{
