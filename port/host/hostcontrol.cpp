@@ -95,6 +95,12 @@ void CHostControl::Poll (void)
 		}
 
 		sendto (m_hSocket, Reply.data (), Reply.size (), 0, (sockaddr *) &Sender, nSenderLength);
+
+		if (strcmp (Buffer, "quit") == 0)
+		{
+			LOGNOTE ("quit");
+			_exit (0);
+		}
 	}
 }
 
@@ -113,8 +119,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	}
 	else if (strcmp (pCommand, "quit") == 0)
 	{
-		LOGNOTE ("quit");
-		_exit (0);
+		*pReply = "bye";	// Poll() exits after the reply
 	}
 	else if (strncmp (pCommand, "inject ", 7) == 0)
 	{
