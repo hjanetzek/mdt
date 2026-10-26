@@ -297,11 +297,8 @@ static int16_t testmem[8000]; // testing only
 
 void AudioExtMem8::read(uint32_t offset, uint32_t count, int16_t *data)
 {
-#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)	
-uint32_t addr = memory_begin + offset;
-#else
-uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
-#endif
+	uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
+
 #ifdef INTERNAL_TEST
 	if (nullptr != data) while (count) { *data++ = testmem[addr++]; count--; } // testing only
 #else
@@ -326,11 +323,8 @@ uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
 
 void AudioExtMem8::write(uint32_t offset, uint32_t count, const int16_t *data)
 {
-#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
-	uint32_t addr = memory_begin + offset;
-#else
-uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
-#endif
+	uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
+
 #ifdef INTERNAL_TEST
 	while (count) { testmem[addr++] = *data++; count--; } // testing only
 #else
