@@ -58,6 +58,14 @@ $(BUILD)/mdt: $(OBJS)
 	@echo "  LD    $@"
 	@$(CXX) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
 
+# rebuild everything when the flags change (e.g. a define in mdt-sources.mk)
+FLAGS_STAMP = $(BUILD)/flags
+ifneq ($(file <$(FLAGS_STAMP)),$(CFLAGS) | $(CXXFLAGS))
+$(shell mkdir -p $(BUILD))
+$(file >$(FLAGS_STAMP),$(CFLAGS) | $(CXXFLAGS))
+endif
+$(OBJS) $(BUILD)/sketch.cpp: $(FLAGS_STAMP)
+
 $(BUILD)/%.o: %.cpp | $(BUILD)
 	@echo "  CPP   $<"
 	@$(CXX) $(CXXFLAGS) -c -o $@ $<

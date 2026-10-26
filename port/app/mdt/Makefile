@@ -38,7 +38,14 @@ sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py
 	@echo "  INO   $<"
 	@python3 $(PORT)/tools/ino2cpp.py $(INO2CPP_FLAGS) $< $@ -- $(CPP) $(CPPFLAGS) -E
 
-EXTRACLEAN = sketch.cpp
+# rebuild everything when the flags change (e.g. a define in mdt-sources.mk)
+FLAGS_STAMP = .flags
+ifneq ($(file <$(FLAGS_STAMP)),$(CFLAGS) | $(CPPFLAGS))
+$(file >$(FLAGS_STAMP),$(CFLAGS) | $(CPPFLAGS))
+endif
+$(OBJS) sketch.cpp: $(FLAGS_STAMP)
+
+EXTRACLEAN = sketch.cpp $(FLAGS_STAMP)
 
 # LIBS is set after Rules.mk, whose link rule does not see it
 $(TARGET).img: $(LIBS)
