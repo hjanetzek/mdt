@@ -37,6 +37,15 @@ button undo
 button browser
 expect notify DRUMS
 expect mdtpage UI_func_drums
+# the board's S1..S4 (Zynthian V4) through the same virtual input
+mdt inject s 2
+expect mdtpage UI_func_voice_select
+mdt inject s 3
+expect mdtpage UI_func_seq_pattern_editor
+mdt inject s 4
+expect mdtpage UI_func_song
+mdt inject s 1
+expect mdtpage menu
 # MDT quits: BYE, the keyboard returns to its own behaviour at once
 mdt quit
 expect connected no

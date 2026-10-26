@@ -176,6 +176,7 @@ TShutdownMode CKernel::Run (void)
 	while (1)
 	{
 		loop ();
+		CMDTInput::DeliverShortcut ();
 		m_USBMIDI.Process ();
 		m_Jam.Process ();
 		yield ();

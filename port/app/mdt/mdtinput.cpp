@@ -2,6 +2,7 @@
 // mdtinput.cpp
 //
 #include "mdtinput.h"
+#include "virtual_input.h"
 #include <TeensyTimerTool.h>
 #include <circle/logger.h>
 #include <circle/util.h>
@@ -15,12 +16,6 @@ CMDTInput *CMDTInput::s_pThis = nullptr;
 
 static const unsigned PressPolls = 5;		// 5 ms low: pressed
 static const unsigned ReleasePolls = 30;	// 30 ms high: released
-
-// MicroDexed-touch "C" linkage hook (UI.cpp, lcdml_menu_control())
-extern "C" int circle_take_shortcut (void)
-{
-	return CMDTInput::TakeShortcut ();
-}
 
 CMDTInput::CMDTInput (CZynMCP23017 *pMCP)
 :	m_pMCP (pMCP),
@@ -163,14 +158,18 @@ void CMDTInput::Update (void)
 	}
 }
 
-void CMDTInput::PostShortcut (int nShortcut)
+// s_nShortcut: 1..4 = S1..S4 (input polling), 1000 + LCDML menu id ("goto")
+void CMDTInput::DeliverShortcut (void)
 {
-	__atomic_store_n (&s_nShortcut, nShortcut, __ATOMIC_RELEASE);
-}
-
-int CMDTInput::TakeShortcut (void)
-{
-	return __atomic_exchange_n (&s_nShortcut, 0, __ATOMIC_ACQUIRE);
+	int nShortcut = __atomic_exchange_n (&s_nShortcut, 0, __ATOMIC_ACQUIRE);
+	if (nShortcut >= 1000)
+	{
+		virtual_input_jump_id (nShortcut - 1000);
+	}
+	else if (nShortcut > 0)
+	{
+		virtual_input_shortcut (nShortcut);
+	}
 }
 
 int CMDTInput::FindPin (uint8_t ucPin) const

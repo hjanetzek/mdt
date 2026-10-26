@@ -182,6 +182,7 @@ int main (int argc, char **argv)
 		while (true)
 		{
 			loop ();
+			CMDTInput::DeliverShortcut ();
 			s_pUSBMIDI->Process ();
 			yield ();
 			usleep (200);	// the sketch polls, spare the desktop's CPU
