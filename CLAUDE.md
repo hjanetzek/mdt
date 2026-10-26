@@ -10,7 +10,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - **The ports only provide the platform.** The Circle port (`port/app`, `port/hal`, `port/addon`) and the Linux build (`port/host`) implement the Teensy APIs MDT uses (Arduino core, USBHost_t36 `MIDIDevice` and HID, `ILI9341_t3n`, touch, SD, Audio), the board drivers (encoders, buttons, display, DAC) and the test tooling. Feature logic does not go there.
 - **Feature code in MDT** uses only Teensy APIs: no Circle types, no `MDT_CIRCLE`, no `MDT_HOST`. Optional features get a flag in `config.h` (like `APC`). `MDT_CIRCLE` in MDT marks only renderer and platform hooks. `MDT_HOST` never appears in MDT.
 - **Bug fixes the port finds** (64-bit addresses, undefined behaviour) are unconditional: no `#ifdef`.
-- **Check the Teensy build:** MDT changes must compile for the Teensy (PlatformIO; step 1 of the plan, still to do).
+- **Check the Teensy build:** MDT changes must compile for the Teensy: `port/tools/teensy-build.sh` (PlatformIO, about 40 s per environment).
 - **Work in progress:** My Kontrol (`port/app/mdt/mdtnicontrol.*`, Circle `addon/nicontrol/mykontrol.*`) and the Jam (`port/app/mdt/mdtjam.*`) still live on the port side, with bridges in `MicroDexed-touch/MicroDexed-touch/circle_ni.cpp`. They move into MDT in steps 3 and 5 of the plan. Don't add new features to the port side; if a change is needed there before the move, keep the `.sim` tests passing.
 
 ## Repositories
