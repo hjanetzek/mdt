@@ -3,6 +3,9 @@
 # android-build.sh - build MicroDexed-touch for Android: libmdt.so per ABI
 # (CMake with the NDK's toolchain file, android/CMakeLists.txt), packaged as
 # android/build/mdt.apk (aapt2, zipalign for 16 KB pages, debug signature).
+# The SD card content goes in as assets/sd.img: the image of
+# tools/mksdimage.sh (2 GB, sparse) without its empty end; the app restores
+# the full size on its first start (android/main.cpp).
 #
 #   tools/android-build.sh [ABI ...]     default: arm64-v8a x86_64 (emulator)
 #   tools/android-build.sh --install     also adb install -r (needs a device)
@@ -40,9 +43,34 @@ for ABI in $ABIS; do
 	cp "$OUT/$ABI/libmdt.so" "$OUT/apk/lib/$ABI/"
 done
 
+# the SD card image, without its empty end (only when the content changed)
+SD="$PORT/../MicroDexed-touch/addon/SD"
+mkdir -p "$OUT/assets"
+if [ ! -f "$OUT/assets/sd.img" ] || [ -n "$(find "$SD" -newer "$OUT/assets/sd.img" | head -1)" ]; then
+	echo "== assets/sd.img"
+	"$PORT/tools/mksdimage.sh" "$OUT/sd-full.img" 2048 >/dev/null
+	python3 - "$OUT/sd-full.img" <<'PY'
+import os, sys
+# the end of the last data extent of the sparse file, in whole MB
+fd = os.open(sys.argv[1], os.O_RDWR)
+size = os.fstat(fd).st_size
+end, pos = 0, 0
+while pos < size:
+    try:
+        data = os.lseek(fd, pos, os.SEEK_DATA)
+    except OSError:
+        break
+    pos = os.lseek(fd, data, os.SEEK_HOLE)
+    end = pos
+os.ftruncate(fd, (end + (1 << 20) - 1) >> 20 << 20)
+os.close(fd)
+PY
+	mv "$OUT/sd-full.img" "$OUT/assets/sd.img"
+fi
+
 echo "== mdt.apk"
 "$TOOLS/aapt2" link -o "$OUT/base.apk" --manifest "$PORT/android/AndroidManifest.xml" \
-	-I "$PLATFORM/android.jar" --min-sdk-version $MIN_SDK \
+	-I "$PLATFORM/android.jar" --min-sdk-version $MIN_SDK -A "$OUT/assets" \
 	--target-sdk-version $TARGET_SDK
 # native libraries uncompressed, so they are mapped from the APK
 (cd "$OUT/apk" && zip -q -r -0 "$OUT/base.apk" lib)

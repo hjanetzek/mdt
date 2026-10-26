@@ -22,6 +22,10 @@ pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 add_executable(mdt linux/main.cpp linux/hostwindow.cpp linux/sdlaudio.cpp linux/alsamidi.cpp
 	linux/hidraw.cpp $<TARGET_OBJECTS:mdtcore>)
 target_compile_options(mdt PRIVATE ${HOST_FRONTEND_FLAGS})
+# buffer overflows in string functions abort, as on Android (bionic), where
+# this found a snprintf() size error in MDT
+target_compile_definitions(mdtcore PRIVATE _FORTIFY_SOURCE=2)
+target_compile_definitions(mdt PRIVATE _FORTIFY_SOURCE=2)
 target_include_directories(mdt PRIVATE linux)
 target_link_libraries(mdt PRIVATE mdtcore_link PkgConfig::SDL2 PkgConfig::ALSA)
 # the control command "page" names the open page by its function (dladdr())
