@@ -13,12 +13,14 @@ typedef void TCircleAPCLEDHandler (u8 ucNote, u8 ucColour, u8 ucChannel, void *p
 extern "C" void circle_apc_set_led_handler (TCircleAPCLEDHandler *pHandler, void *pParam);
 extern "C" void circle_apc_input (u8 ucStatus, u8 ucData1, u8 ucData2);
 extern "C" void circle_apc_attached (void);
+extern "C" int circle_apc_faders (u8 *pValue);
 
 static const char From[] = "jam";
 
 static const unsigned ScanTicks = 200000;	// 200 ms
 static const unsigned UpdateTicks = 10000;	// 10 ms, at most 100 LED updates/s
 static const unsigned BlinkTicks = 250000;	// 2 Hz
+static const unsigned StripTicks = 50000;	// 50 ms
 
 // APC mini mk2 notes and controls
 static const u8 APCTrack1 = 100;	// .. 107, below the grid
@@ -49,12 +51,14 @@ CMDTJam::CMDTJam (void)
 	m_nNextScan (0),
 	m_nNextUpdate (0),
 	m_nNextBlink (0),
+	m_nNextStrips (0),
 	m_bBlinkOn (TRUE),
 	m_nEvents (0)
 {
 	memset (m_Colour, 0, sizeof m_Colour);
 	memset (m_Mode, ModeSolid, sizeof m_Mode);
 	memset (m_Fader, 0, sizeof m_Fader);
+	memset (m_bTouched, 0, sizeof m_bTouched);
 }
 
 void CMDTJam::Initialize (void)
@@ -101,6 +105,12 @@ void CMDTJam::Process (void)
 		m_nNextBlink = nTicks + BlinkTicks;
 		m_bBlinkOn = !m_bBlinkOn;
 		Blink (m_bBlinkOn);
+	}
+
+	if ((int) (nTicks - m_nNextStrips) >= 0)
+	{
+		m_nNextStrips = nTicks + StripTicks;
+		UpdateStrips ();
 	}
 
 	if ((int) (nTicks - m_nNextUpdate) >= 0)
@@ -212,11 +222,16 @@ void CMDTJam::HandleEvent (const TNIEvent &Event)
 	}
 }
 
-// touched: the position is the fader value; the bar shows the last value
+// touched: the position is the fader value, the bar follows the finger
 void CMDTJam::HandleStrip (unsigned nStrip, int nPosition)
 {
-	if (   nStrip >= CNIMaschineJam::StripCount
-	    || nPosition < 0)
+	if (nStrip >= CNIMaschineJam::StripCount)
+	{
+		return;
+	}
+
+	m_bTouched[nStrip] = nPosition >= 0;
+	if (nPosition < 0)
 	{
 		return;
 	}
@@ -231,7 +246,44 @@ void CMDTJam::HandleStrip (unsigned nStrip, int nPosition)
 	circle_apc_input (ControlChange, APCFader1 + nStrip, ucValue);
 
 	unsigned nLEDs = 1 + ucValue * (CNIMaschineJam::StripLEDs - 1) / 127;
-	m_pJam->SetStripBar (nStrip, nLEDs, CNIMaschineJam::Colour (CNIMaschineJam::HueBlue, 1));
+	m_pJam->SetStripBar (nStrip, nLEDs, CNIMaschineJam::Colour (CNIMaschineJam::HueWhite, 1));
+}
+
+// the bars of the strips not touched: the values the faders edit now
+void CMDTJam::UpdateStrips (void)
+{
+	// colour per kind: nothing, velocities, volume, pan, sends, pitch / filter, envelope
+	static const CNIMaschineJam::THue Hue[] =
+	{
+		CNIMaschineJam::HueOff, CNIMaschineJam::HueBlue, CNIMaschineJam::HueRed,
+		CNIMaschineJam::HueYellow, CNIMaschineJam::HueCyan, CNIMaschineJam::HueOrange,
+		CNIMaschineJam::HuePurple
+	};
+
+	u8 Value[CNIMaschineJam::StripCount];
+	int nKind = circle_apc_faders (Value);
+	if (   nKind < 0
+	    || nKind >= (int) (sizeof Hue / sizeof Hue[0]))
+	{
+		nKind = 0;
+	}
+
+	for (unsigned i = 0; i < CNIMaschineJam::StripCount; i++)
+	{
+		if (m_bTouched[i])
+		{
+			continue;
+		}
+
+		unsigned nLEDs = 0;
+		if (   nKind != 0
+		    && Value[i] <= 127)
+		{
+			nLEDs = (Value[i] * CNIMaschineJam::StripLEDs + 63) / 127;
+		}
+
+		m_pJam->SetStripBar (i, nLEDs, CNIMaschineJam::Colour (Hue[nKind], 1));
+	}
 }
 
 void CMDTJam::Clear (void)
@@ -256,6 +308,7 @@ void CMDTJam::Clear (void)
 	memset (m_Colour, 0, sizeof m_Colour);
 	memset (m_Mode, ModeSolid, sizeof m_Mode);
 	memset (m_Fader, 0, sizeof m_Fader);
+	memset (m_bTouched, 0, sizeof m_bTouched);
 }
 
 static void SetRGB (CNIMaschineJam *pJam, unsigned nIndex, u8 ucColour)

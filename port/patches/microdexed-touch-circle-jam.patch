@@ -1,8 +1,8 @@
 From 9264b9be461908155b9ab17eb2eb398d4ef7ed51 Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Mon, 26 Oct 2026 18:07:24 +0100
-Subject: [PATCH] Circle: Maschine Jam as APC mini mk2 (LED handler, APC source
- test, input); fix apc.h include case
+Subject: [PATCH 1/2] Circle: Maschine Jam as APC mini mk2 (LED handler, APC
+ source test, input); fix apc.h include case
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
@@ -153,6 +153,162 @@ index b068c9c7..14abc71b 100644
              {
                  apc_fader_control(inData1, inData2);
              }
+-- 
+2.56.0
+
+
+From de1349838a2d319d6db568a712f0569c8c77f8a2 Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Mon, 26 Oct 2026 19:23:50 +0100
+Subject: [PATCH 2/2] Circle: Maschine Jam strip bars (circle_apc_faders); APC
+ pads in mute matrix and song mode don't play notes
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ MicroDexed-touch/circle_ni.cpp    | 63 +++++++++++++++++++++++++++++++
+ MicroDexed-touch/midi_devices.cpp | 16 ++++++--
+ 2 files changed, 76 insertions(+), 3 deletions(-)
+
+diff --git a/MicroDexed-touch/circle_ni.cpp b/MicroDexed-touch/circle_ni.cpp
+index 75414ffb..6cf3603f 100644
+--- a/MicroDexed-touch/circle_ni.cpp
++++ b/MicroDexed-touch/circle_ni.cpp
+@@ -393,7 +393,12 @@ extern "C" void circle_apc_led(uint8_t note, uint8_t colour, uint8_t channel)
+ 
+ #if defined APC
+ #include "midi_devices.h"
++#include "apc.h"
++#include "drums.h"
+ extern void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi_device, midi::MidiType event);
++extern enum_apcmixmod_t apc_mixmod;
++extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
++extern uint8_t APC_SAMPLE_SCROLL_OFFSET;
+ extern uint8_t APC_MODE;
+ extern uint8_t apc_scroll_message;
+ extern bool apc_welcome_message;
+@@ -408,6 +413,64 @@ extern "C" void circle_apc_input(uint8_t status, uint8_t data1, uint8_t data2)
+ #endif
+ }
+ 
++// what the 8 APC faders edit now (as apc_fader_control()) and the current
++// values, 0..127 (255: nothing); returns 0: nothing, 1: step velocities,
++// 2: sample volume, 3: pan, 4: sends, 5: pitch / filter, 6: envelope
++extern "C" int circle_apc_faders(uint8_t value[8])
++{
++  memset(value, 255, 8);
++#if defined APC
++  if (APC_MODE != APC_PATTERN_EDITOR)
++    return 0;
++
++  bool drums = seq.content_type[seq.active_pattern] == 0 || seq.content_type[seq.active_pattern] == 3;
++  if (APC_BUTTONS_RIGHT[6] && drums) // sample select mode
++  {
++    int kind = 0;
++    for (uint8_t i = 0; i < 8; i++)
++    {
++      int n = APC_SAMPLE_SCROLL_OFFSET + i - 10;
++      if (n < 0 || n >= NUM_DRUMSET_CONFIG)
++        continue;
++      const drum_config_t& d = drum_config[n];
++      int v; // 0..100
++      switch (apc_mixmod)
++      {
++      case APC_EDIT_VOLUME:     v = d.vol_max; kind = 2; break;
++      case APC_EDIT_PAN:        v = (d.pan + 99) * 100 / 198; kind = 3; break;
++      case APC_EDIT_SEND_REV:   v = d.reverb_send; kind = 4; break;
++      case APC_EDIT_SEND_DLAY1: v = d.delay1; kind = 4; break;
++      case APC_EDIT_SEND_DLAY2: v = d.delay2; kind = 4; break;
++      case APC_EDIT_DEV_PITCH:  v = d.pitch / 2; kind = 5; break;
++      case APC_EDIT_DEV_CUTOFF: v = d.filter_freq; kind = 5; break;
++      case APC_EDIT_DEV_RESO:   v = d.filter_q; kind = 5; break;
++      case APC_EDIT_P8_ENVATT:  v = d.env_attack; kind = 6; break;
++      case APC_EDIT_M8_ENVHOLD: v = d.env_hold; kind = 6; break;
++      case APC_EDIT_M8_ENVDEC:  v = d.env_decay; kind = 6; break;
++      case APC_EDIT_M1_ENVSUS:  v = d.env_sustain; kind = 6; break;
++      case APC_EDIT_P1_ENVREL:  v = d.env_release; kind = 6; break;
++      default:                  return 0;
++      }
++      value[i] = constrain(v, 0, 100) * 127 / 100;
++    }
++    return kind;
++  }
++
++  if (APC_BUTTONS_RIGHT[3] || APC_BUTTONS_RIGHT[4]) // step velocities 1..8 / 9..16
++  {
++    uint8_t first = APC_BUTTONS_RIGHT[3] ? 0 : 8;
++    for (uint8_t i = 0; i < 8; i++)
++    {
++      uint8_t vel = seq.vel[seq.active_pattern][first + i];
++      if (vel < 210) // not a pitched sample
++        value[i] = vel > 127 ? 127 : vel;
++    }
++    return 1;
++  }
++#endif
++  return 0;
++}
++
+ // the controller is connected: start in the pattern editor mode (without an
+ // APC page opened, its buttons would do nothing) and show the welcome text,
+ // which redraws the mode at its end
+diff --git a/MicroDexed-touch/midi_devices.cpp b/MicroDexed-touch/midi_devices.cpp
+index 14abc71b..66c190b5 100644
+--- a/MicroDexed-touch/midi_devices.cpp
++++ b/MicroDexed-touch/midi_devices.cpp
+@@ -577,6 +577,7 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+     char text[10];
+ #endif
+     bool _internal = false;
++    bool apc_control = false; // an APC control, not a note to play
+ 
+     switch (event)
+     {
+@@ -594,22 +595,28 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+                 else if ((inData1 < 24) && (seq.content_type[seq.active_pattern] == 1 || seq.content_type[seq.active_pattern] == 2)) // tonal instrument
+                     inData1 = inData1 + APC_TONAL_SCROLL_OFFSET;
+ 
+-                inChannel = apc_out_channel;
++                if (apc_out_channel == 99) // no note (99 would still reach omni instruments)
++                    apc_control = true;
++                else
++                    inChannel = apc_out_channel;
+             }
+             else
+                 if (APC_MODE == APC_MUTE_MATRIX)
+                 {
+                     apc_NoteOn(inChannel, inData1, inData2);
++                    apc_control = true;
+                 }
+                 else
+                     if (APC_MODE == APC_SONG)
+                     {
+                         apc_NoteOn(inChannel, inData1, inData2);
++                        apc_control = true;
+                     }
+         }
+ #endif
+ 
+-        handleNoteOnInput(inChannel, inData1, inData2, 0);
++        if (!apc_control)
++            handleNoteOnInput(inChannel, inData1, inData2, 0);
+ 
+ #if defined APC
+         if (APC_MODE == APC_PATTERN_EDITOR)
+@@ -633,10 +640,13 @@ void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi
+                 inData1 = inData1 + APC_TONAL_SCROLL_OFFSET;
+             apc_print_right_buttons();
+         }
++        else if (APC_MODE == APC_MUTE_MATRIX || APC_MODE == APC_SONG)
++            apc_control = true; // the note-on was not played either
+         }
+ #endif
+ 
+-        handleNoteOff(inChannel, inData1, inData2, 0);
++        if (!apc_control)
++            handleNoteOff(inChannel, inData1, inData2, 0);
+ 
+ #ifdef DEBUG
+         strcpy(text, "NoteOff");
 -- 
 2.56.0
 
