@@ -5,14 +5,17 @@
 // threads stand for the cores of the Circle build:
 //   0  sketch: setup(), loop()
 //   1  audio (CHostAudio)
-//   2  main thread (later: SDL window and events)
-//   3  timer service (TeensyTimerTool)
+//   2  main thread: SDL window and events (hostwindow.h)
+//   3  timer service (TeensyTimerTool), input sampling (CMDTInput)
 //
-//   mdt [--sd IMAGE]
+//   mdt [--sd IMAGE] [--scale N] [--headless] [--replay KEYS [--replay-delay MS]]
 //
 #include "Arduino.h"
 #include "TeensyTimerTool.h"
 #include "hostaudio.h"
+#include "hostwindow.h"
+#include "mdtinput.h"
+#include "zynmcp.h"
 #include <circle/logger.h>
 #include <circle/multicore.h>
 #include <thread>
@@ -24,34 +27,67 @@ void host_sd_image (const char *pPath);		// diskio_host.cpp
 
 static CHostAudio s_Audio;
 
-// hooks of the MicroDexed-touch patches, step 2: the SDL window
-extern "C" int circle_touch_read (int *pX, int *pY)
-{
-	return 0;
-}
+// the virtual Zynthian V4 board (hostboard.h)
+static CI2CMaster s_I2CMaster (1);
+static CZynMCP23017 s_MCP (&s_I2CMaster);
+static CMDTInput s_Input (&s_MCP);
 
-extern "C" int circle_take_shortcut (void)
+static void Usage (const char *pProgram)
 {
-	return 0;
+	fprintf (stderr, "usage: %s [--sd IMAGE] [--scale N] [--headless] [--replay KEYS [--replay-delay MS]]\n"
+		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
+		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
+		 "keys:\n%s", pProgram, CHostWindow::Help);
 }
 
 int main (int argc, char **argv)
 {
+	unsigned nScale = 2;
+	bool bHeadless = false;
+	const char *pReplay = nullptr;
+	unsigned nReplayDelayMs = 5000;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
 		{
 			host_sd_image (argv[++i]);
 		}
+		else if (strcmp (argv[i], "--scale") == 0 && i + 1 < argc)
+		{
+			nScale = atoi (argv[++i]);
+		}
+		else if (strcmp (argv[i], "--headless") == 0)
+		{
+			bHeadless = true;
+		}
+		else if (strcmp (argv[i], "--replay") == 0 && i + 1 < argc)
+		{
+			pReplay = argv[++i];
+		}
+		else if (strcmp (argv[i], "--replay-delay") == 0 && i + 1 < argc)
+		{
+			nReplayDelayMs = atoi (argv[++i]);
+		}
 		else
 		{
-			fprintf (stderr, "usage: %s [--sd IMAGE]\n", argv[0]);
+			Usage (argv[0]);
 
 			return 1;
 		}
 	}
 
 	CMultiCoreSupport::SetThisCore (2);
+
+	if (!s_Input.Initialize ())
+	{
+		LOGERR ("No encoders and switches");
+	}
+
+	CHostWindow Window (&s_Input);
+	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1))
+	{
+		return 1;
+	}
 
 	std::thread Timer ([] { CMultiCoreSupport::SetThisCore (3); arduino_timer_run (); });
 	std::thread Audio ([] { CMultiCoreSupport::SetThisCore (1); s_Audio.Run (); });
@@ -68,14 +104,25 @@ int main (int argc, char **argv)
 		{
 			loop ();
 			yield ();
+			usleep (200);	// the sketch polls, spare the desktop's CPU
 		}
 	});
 
-	while (true)
+	if (bHeadless)
 	{
-		sleep (10);
-		LOGNOTE ("audio blocks=%u underruns=%u", s_Audio.GetBlocks (), s_Audio.GetUnderruns ());
+		while (true)
+		{
+			sleep (10);
+			LOGNOTE ("audio blocks=%u underruns=%u", s_Audio.GetBlocks (), s_Audio.GetUnderruns ());
+		}
 	}
 
-	return 0;
+	if (pReplay)
+	{
+		Window.SetReplay (pReplay, nReplayDelayMs);
+	}
+
+	Window.Run ();
+
+	_exit (0);		// the other threads do not return
 }

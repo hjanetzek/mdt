@@ -8,6 +8,9 @@
 #include <circle/multicore.h>
 #include <circle/logger.h>
 #include <assert.h>
+#ifdef MDT_HOST
+#include <unistd.h>
+#endif
 
 using namespace TeensyTimerTool;
 
@@ -265,5 +268,9 @@ void arduino_timer_run (void)
 
 			pSlot->bRunning = false;
 		}
+
+#ifdef MDT_HOST
+		usleep (50);		// Linux host build: no core of its own
+#endif
 	}
 }

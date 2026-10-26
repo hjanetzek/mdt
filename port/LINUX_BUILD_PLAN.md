@@ -51,11 +51,11 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 - **SDL2 first** for the window, input and audio (one dependency). An ALSA/PipeWire backend for low latency, or JACK, can come later.
 
 ## Steps
-1. **Build skeleton:** shims and stub platform until `setup()` runs headless (logs to stderr, no audio, display or SD).
-2. **SDL display and input:** the UI is usable.
+1. **Build skeleton:** shims and stub platform until `setup()` runs headless (logs to stderr, no audio, display or SD). Done.
+2. **SDL display and input:** the UI is usable. Done.
 3. **Control port** and headless `uiwalk.py` (SDL's dummy video driver).
 4. **Audio** (SDL2).
-5. **SD image** (FatFs on a file).
+5. **SD image** (FatFs on a file). Works, see the status; to do: test saving.
 6. **ALSA MIDI.**
 7. Optional: sanitizer build target, CI screenshot job.
 
@@ -64,7 +64,9 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
   - Shared lists: `app/mdt/mdt-sources.mk`, `addon/teensyaudio/sources.mk`, `addon/synthdexed/sources.mk`; the Circle kernel builds as before.
   - **64-bit bug found:** `extmem8.cpp` (`AudioExtMem8::read()`/`write()`) kept heap addresses in `uint32_t`. Harmless on the Pi (Circle's heap is below 4 GB), a crash on Linux. Fixed in the circle-port branch.
   - **Sanitizer run** (`SANITIZE=1`, 40 s, headless): after the zeroing `operator new`, only left shifts of negative values (`synth_pinknoise.cpp`, Braids `analog_oscillator.cpp`, `dspinst.h`), which GCC defines. Before it, objects created with `new` were not zeroed (ASan fills them with 0xBE), which crashed `AudioEffectModulatedDelay::update()`: MDT relies on a zeroed heap. ASan also reported `mdaEPiano::setPolyphony()` freeing a `new[]` array with `delete` (harmless; masked now by the override).
-  - The timer thread busy-polls like core 3 on the Pi and uses one CPU core (to do: sleep between polls on the host).
+- **Step 2 done (2026-10-26): the SDL window.** `hostwindow.cpp` shows the canvas (scaled, resizable, aspect kept) and takes touch (mouse), encoders and S1–S4 (keys, see `mdt --help`), screenshots (F12, SIGUSR1). The input path is the Pi's: `mdtinput.cpp` and `zynmcp.cpp` compile unchanged on a virtual board (`hostboard.cpp`): the I2C shim answers as the MCP23017 at 0x20, with held keys as pressed inputs; turns use `CMDTInput::Inject()`. Test aid: `--replay F1,Down,Return,touch:X:Y`.
+  - The SD image works too (step 5 mostly done): `tools/mksdimage.sh` makes `host/sd.img` from `MicroDexed-touch/addon/SD`. It must be at least 1 GB: `check_internal_sd_card()` computes the size in whole GB and treats 0 as no card. The default is a 2 GB sparse file (38 MB on disk). With it, the voice page and performance match the Pi.
+  - CPU: the timer thread sleeps 50 µs between polls, the sketch thread 200 µs between `loop()` calls (both spin on the Pi); about 5 % per thread.
 
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.

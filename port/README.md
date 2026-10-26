@@ -27,11 +27,14 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@192.168.178.91`).
 
 ## Linux desktop build (`host/`, in progress)
-Plan and status: `LINUX_BUILD_PLAN.md`. Step 1 is done: the sketch runs headless (`setup()`, `loop()`, the audio graph in real time, no output yet).
+Plan and status: `LINUX_BUILD_PLAN.md`. Needs SDL2, zlib and (for the SD image) dosfstools and mtools.
 ```sh
-make -C host -j16                            # -> host/build/mdt [--sd IMAGE]
+make -C host -j16                               # -> host/build/mdt
+tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD
+host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
 make -C host -j16 BUILD=build-asan SANITIZE=1   # AddressSanitizer + UBSan
 ```
+Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot. No audio output yet.
 
 ## Standalone (SD boot)
 ```sh
