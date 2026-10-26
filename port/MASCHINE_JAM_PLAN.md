@@ -124,8 +124,8 @@ Everything below was checked on the device with `tools/niprobe.py --dev jam`
 **Output reports** (report ID + data):
 - `0x80` buttons, 53 bytes, one brightness byte per mono LED, in cabl's
   `MaschineJam::Led` order. It includes the two 8-LED level meters
-  (LevelLeft/Right 1–8, bottom to top). Brightness is graded (0x04 still
-  visible, 0x7F full).
+  (LevelLeft/Right 1–8, bottom to top). Brightness 0..0x7F, graded
+  (0x04 still visible); 0xFF looks like 0x7F.
 - `0x81` RGB pads, 80 bytes, one palette index per LED:
   - 0–7: scene buttons;
   - 8–71: pads, row major from the top left;
@@ -230,7 +230,7 @@ runs the pattern editor and mute matrix.
       `m32probe.py`). Results are in section 3.
   - Still open: the bus current with all LEDs on (480 mA declared), needed for
     the Teensy host port.
-- [ ] **1. Circle driver** `addon/nicontrol/nimaschinejam.{h,cpp}`, factory for
+- [x] **1. Circle driver** `addon/nicontrol/nimaschinejam.{h,cpp}`, factory for
       `ven17cc-1500`. Control-port test: `jam pad <i> <colour>` and an event log.
       Commit in circle (`mdt-ni`) and refresh `patches/circle-nicontrol.patch`.
 - [ ] **2. Palette table** `kApcToJam[128]`. The APC mk2 RGB table comes from

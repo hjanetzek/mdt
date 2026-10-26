@@ -38,6 +38,7 @@
 #include "mdttouch.h"
 #include "mdtusbmidi.h"
 #include "mdtnicontrol.h"
+#include "mdtjam.h"
 #include <circle/usb/usbhcidevice.h>
 #include <circle/spimaster.h>
 #include <circle/net/socket.h>
@@ -99,6 +100,7 @@ private:
 	CZynMCP23017		m_MCP;
 	CMDTInput		m_Input;
 	CMDTNIControl		m_NIControl;
+	CMDTJam			m_Jam;
 	CEMMCDevice		*m_pEMMC;	// only with "sdcard=1" in cmdline.txt
 
 	static CKernel *s_pThis;

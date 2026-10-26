@@ -1,7 +1,7 @@
 From e69e0389909affcf42dfc9591aee663e46eeb6e1 Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Sun, 25 Oct 2026 21:23:17 +0100
-Subject: [PATCH 1/2] USB: driver factories from addons; addon/nicontrol: NI
+Subject: [PATCH 1/3] USB: driver factories from addons; addon/nicontrol: NI
  Komplete Kontrol M32 (HID)
 
 CUSBDeviceFactory::RegisterFactory() lets an addon provide drivers that are
@@ -703,7 +703,7 @@ index d2dba725..03e0927a 100644
 From 949944492a8a1cf1b3d2551159de6a44d2844ca5 Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Sun, 25 Oct 2026 22:45:25 +0100
-Subject: [PATCH 2/2] addon/nicontrol: My Kontrol host protocol
+Subject: [PATCH 2/3] addon/nicontrol: My Kontrol host protocol
  (CMyKontrolHost); M32 HID driver only for NI's firmware
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -1413,6 +1413,504 @@ index 6d72219b..bf826fad 100644
  
  private:
  	unsigned m_nDeviceNumber;
+-- 
+2.56.0
+
+
+From 119806d0859e2078c8711bb07bb2d67addfb96bc Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Mon, 26 Oct 2026 17:06:30 +0100
+Subject: [PATCH 3/3] addon/nicontrol: NI Maschine Jam (HID: buttons, pads,
+ encoder, touch strips, LEDs)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ addon/nicontrol/Makefile          |   2 +-
+ addon/nicontrol/nicontroller.cpp  |   7 ++
+ addon/nicontrol/nicontroller.h    |  11 +-
+ addon/nicontrol/nimaschinejam.cpp | 180 +++++++++++++++++++++++++++
+ addon/nicontrol/nimaschinejam.h   | 197 ++++++++++++++++++++++++++++++
+ 5 files changed, 393 insertions(+), 4 deletions(-)
+ create mode 100644 addon/nicontrol/nimaschinejam.cpp
+ create mode 100644 addon/nicontrol/nimaschinejam.h
+
+diff --git a/addon/nicontrol/Makefile b/addon/nicontrol/Makefile
+index 8c2ec2d8..7da097a4 100644
+--- a/addon/nicontrol/Makefile
++++ b/addon/nicontrol/Makefile
+@@ -4,7 +4,7 @@
+ 
+ CIRCLEHOME = ../..
+ 
+-OBJS	= nicontroller.o nikkm32.o mykontrol.o
++OBJS	= nicontroller.o nikkm32.o nimaschinejam.o mykontrol.o
+ 
+ libnicontrol.a: $(OBJS)
+ 	@echo "  AR    $@"
+diff --git a/addon/nicontrol/nicontroller.cpp b/addon/nicontrol/nicontroller.cpp
+index 7ccf5138..b8b6a33b 100644
+--- a/addon/nicontrol/nicontroller.cpp
++++ b/addon/nicontrol/nicontroller.cpp
+@@ -3,6 +3,7 @@
+ //
+ #include <nicontrol/nicontroller.h>
+ #include <nicontrol/nikkm32.h>
++#include <nicontrol/nimaschinejam.h>
+ #include <circle/usb/usbdevicefactory.h>
+ #include <circle/usb/usbhid.h>
+ #include <circle/usb/usbhostcontroller.h>
+@@ -144,6 +145,8 @@ void CNIControllerDevice::Update (void)
+ 	{
+ 		m_bDisplayChanged = !SendDisplay (m_pDisplay);
+ 	}
++
++	UpdateModel ();
+ }
+ 
+ void CNIControllerDevice::RegisterDriver (void)
+@@ -229,6 +232,10 @@ CUSBFunction *CNIControllerDevice::Factory (CUSBFunction *pParent, CString *pNam
+ 	{
+ 		pResult = new CNIKompleteKontrolM32 (pParent);
+ 	}
++	else if (pVendor->Compare ("ven17cc-1500") == 0)
++	{
++		pResult = new CNIMaschineJam (pParent);
++	}
+ 
+ 	delete pVendor;
+ 
+diff --git a/addon/nicontrol/nicontroller.h b/addon/nicontrol/nicontroller.h
+index bf826fad..35b6c50e 100644
+--- a/addon/nicontrol/nicontroller.h
++++ b/addon/nicontrol/nicontroller.h
+@@ -6,7 +6,7 @@
+ // LEDs and a monochrome display. Keys, knobs and strips of keyboards come
+ // over their USB MIDI interface, which Circle's USB MIDI driver handles.
+ //
+-// Supported: Komplete Kontrol M32 (17cc:1860).
++// Supported: Komplete Kontrol M32 (17cc:1860), Maschine Jam (17cc:1500).
+ //
+ // Call CNIControllerDevice::RegisterDriver() before the USB host controller
+ // is initialized. A connected controller is "nictlN" in the device name
+@@ -25,7 +25,9 @@
+ enum TNIEventType
+ {
+ 	NIEventButton,		// nControl: model specific button, nValue: 1 pressed, 0 released
+-	NIEventEncoder		// nControl: model specific encoder, nValue: steps (signed)
++	NIEventEncoder,		// nControl: model specific encoder, nValue: steps (signed)
++	NIEventStrip		// nControl: model specific touch strip, nValue: position
++				// (model specific range), -1 released
+ };
+ 
+ struct TNIEvent
+@@ -40,7 +42,8 @@ class CNIControllerDevice : public CUSBHIDDevice
+ public:
+ 	enum TModel
+ 	{
+-		ModelKompleteKontrolM32
++		ModelKompleteKontrolM32,
++		ModelMaschineJam
+ 	};
+ 
+ public:
+@@ -80,6 +83,8 @@ protected:
+ 	virtual void DecodeReport (const u8 *pReport, unsigned nLength) = 0;
+ 	virtual boolean SendLEDs (const u8 *pBrightness) = 0;
+ 	virtual boolean SendDisplay (const u8 *pPages) = 0;	// [page][x], bit 0 = top row
++	// sends changed model specific outputs (e.g. RGB LEDs), from Update()
++	virtual void UpdateModel (void)	{}
+ 
+ 	void PostEvent (TNIEventType Type, unsigned nControl, int nValue);	// from DecodeReport()
+ 
+diff --git a/addon/nicontrol/nimaschinejam.cpp b/addon/nicontrol/nimaschinejam.cpp
+new file mode 100644
+index 00000000..3f0c473e
+--- /dev/null
++++ b/addon/nicontrol/nimaschinejam.cpp
+@@ -0,0 +1,180 @@
++//
++// nimaschinejam.cpp
++//
++#include <nicontrol/nimaschinejam.h>
++#include <circle/util.h>
++#include <assert.h>
++
++CNIMaschineJam::CNIMaschineJam (CUSBFunction *pFunction)
++:	CNIControllerDevice (pFunction, LEDCount, 0, 0),
++	m_nEncoder (-1),
++	m_bRGBChanged (TRUE),
++	m_bStripLEDsChanged (TRUE)
++{
++	memset (m_Buttons, 0, sizeof m_Buttons);
++	memset (m_nStrip, 0, sizeof m_nStrip);
++	memset (m_RGB, 0, sizeof m_RGB);
++	memset (m_StripLED, 0, sizeof m_StripLED);
++}
++
++void CNIMaschineJam::SetPad (unsigned nPad, u8 ucColour)
++{
++	if (nPad < PadCount)
++	{
++		SetRGB (8 + nPad, ucColour);
++	}
++}
++
++void CNIMaschineJam::SetScene (unsigned nScene, u8 ucColour)
++{
++	if (nScene < 8)
++	{
++		SetRGB (nScene, ucColour);
++	}
++}
++
++void CNIMaschineJam::SetGroup (unsigned nGroup, u8 ucColour)
++{
++	if (nGroup < 8)
++	{
++		SetRGB (72 + nGroup, ucColour);
++	}
++}
++
++void CNIMaschineJam::SetStripLED (unsigned nStrip, unsigned nLED, u8 ucColour)
++{
++	if (   nStrip < StripCount
++	    && nLED < StripLEDs)
++	{
++		u8 *pLED = &m_StripLED[nStrip * StripLEDs + nLED];
++		if (*pLED != ucColour)
++		{
++			*pLED = ucColour;
++			m_bStripLEDsChanged = TRUE;
++		}
++	}
++}
++
++void CNIMaschineJam::SetStripBar (unsigned nStrip, unsigned nLEDs, u8 ucColour)
++{
++	for (unsigned i = 0; i < StripLEDs; i++)
++	{
++		SetStripLED (nStrip, i, i < nLEDs ? ucColour : 0);
++	}
++}
++
++void CNIMaschineJam::SetRGB (unsigned nIndex, u8 ucColour)
++{
++	assert (nIndex < RGBLEDs);
++	if (m_RGB[nIndex] != ucColour)
++	{
++		m_RGB[nIndex] = ucColour;
++		m_bRGBChanged = TRUE;
++	}
++}
++
++void CNIMaschineJam::DecodeReport (const u8 *pReport, unsigned nLength)
++{
++	switch (pReport[0])
++	{
++	case 1:
++		DecodeButtons (pReport, nLength);
++		break;
++
++	case 2:
++		DecodeStrips (pReport, nLength);
++		break;
++
++	default:
++		break;
++	}
++}
++
++// report 1: [0] ID, [1] encoder (low nibble), [2..16] button bits (LSB first)
++void CNIMaschineJam::DecodeButtons (const u8 *pReport, unsigned nLength)
++{
++	if (nLength < 2 + ButtonBytes)
++	{
++		return;
++	}
++
++	// all changes of the report, not just the first one
++	for (unsigned i = 0; i < ButtonBytes; i++)
++	{
++		u8 ucChanged = pReport[2 + i] ^ m_Buttons[i];
++		for (unsigned nBit = 0; ucChanged; nBit++, ucChanged >>= 1)
++		{
++			if (   (ucChanged & 1)
++			    && i * 8 + nBit < ButtonCount)
++			{
++				PostEvent (NIEventButton, i * 8 + nBit, (pReport[2 + i] >> nBit) & 1);
++			}
++		}
++
++		m_Buttons[i] = pReport[2 + i];
++	}
++
++	int nPosition = pReport[1] & 0x0F;
++	if (   m_nEncoder >= 0
++	    && nPosition != m_nEncoder)
++	{
++		int nDelta = (nPosition - m_nEncoder) & 0x0F;	// 4 bit counter
++		if (nDelta >= 8)
++		{
++			nDelta -= 16;
++		}
++
++		PostEvent (NIEventEncoder, EncoderMain, nDelta);
++	}
++	m_nEncoder = nPosition;
++}
++
++// report 2: [0] ID, then per strip: time, finger 1, finger 2 (u16 LE)
++void CNIMaschineJam::DecodeStrips (const u8 *pReport, unsigned nLength)
++{
++	if (nLength < 1 + StripCount * 6)
++	{
++		return;
++	}
++
++	for (unsigned i = 0; i < StripCount; i++)
++	{
++		const u8 *p = pReport + 1 + i * 6;
++		int nPosition = p[2] | (p[3] << 8);
++		if (nPosition != m_nStrip[i])
++		{
++			m_nStrip[i] = nPosition;
++			PostEvent (NIEventStrip, i, nPosition != 0 ? nPosition : -1);
++		}
++	}
++}
++
++boolean CNIMaschineJam::SendLEDs (const u8 *pBrightness)
++{
++	u8 Report[1 + LEDCount];
++	Report[0] = 0x80;
++	memcpy (Report + 1, pBrightness, LEDCount);
++
++	return SendReport (Report, sizeof Report);
++}
++
++void CNIMaschineJam::UpdateModel (void)
++{
++	if (m_bRGBChanged)
++	{
++		u8 Report[1 + RGBLEDs];
++		Report[0] = 0x81;
++		memcpy (Report + 1, m_RGB, RGBLEDs);
++
++		m_bRGBChanged = !SendReport (Report, sizeof Report);
++	}
++
++	if (m_bStripLEDsChanged)
++	{
++		u8 Report[1 + sizeof m_StripLED];
++		Report[0] = 0x82;
++		memcpy (Report + 1, m_StripLED, sizeof m_StripLED);
++
++		m_bStripLEDsChanged = !SendReport (Report, sizeof Report);
++	}
++}
+diff --git a/addon/nicontrol/nimaschinejam.h b/addon/nicontrol/nimaschinejam.h
+new file mode 100644
+index 00000000..0c1a9de8
+--- /dev/null
++++ b/addon/nicontrol/nimaschinejam.h
+@@ -0,0 +1,197 @@
++//
++// nimaschinejam.h
++//
++// Native Instruments Maschine Jam (no MIDI interface, all HID):
++//  - HID input report 1: main encoder (byte 1, 4 bit counter) and 120 button
++//    bits (bytes 2..16), including the 64 pads (no velocity)
++//  - HID input report 2: 8 touch strips x (time, finger 1, finger 2), u16 LE,
++//    position 0x000..0x3ff from bottom to top, 0 = not touched
++//  - HID output report 0x80: 53 mono LEDs (buttons, level meters), 0..127
++//  - HID output report 0x81: 80 RGB LEDs (scene buttons, pads, groups) and
++//    0x82: 88 strip LEDs (8 x 11, bottom to top), palette index (Colour())
++// Report layout and LED order from ni-usb/cabl (C) 2015 Vincenzo Pacella, MIT
++// license; checked on the device with port/tools/niprobe.py (MicroDexed-touch
++// port).
++//
++#ifndef _nicontrol_nimaschinejam_h
++#define _nicontrol_nimaschinejam_h
++
++#include <nicontrol/nicontroller.h>
++#include <circle/types.h>
++
++class CNIMaschineJam : public CNIControllerDevice
++{
++public:
++	// buttons (NIEventButton), = bit in input report 1 (from byte 2)
++	enum TButton
++	{
++		ButtonSong,
++		ButtonScene1,		// .. ButtonScene1 + 7, above the pads
++		ButtonStep = ButtonScene1 + 8,
++		ButtonPadMode,
++		ButtonClear,
++		ButtonDuplicate,
++		ButtonUp,
++		ButtonLeft,
++		ButtonRight,
++		ButtonDown,
++		ButtonNoteRepeat,
++		ButtonPad1,		// .. ButtonPad1 + 63, row major from the top left
++		ButtonGroupA = ButtonPad1 + 64,	// .. ButtonGroupA + 7, below the pads
++		ButtonMst = ButtonGroupA + 8,
++		ButtonGrp,
++		ButtonIn,
++		ButtonCue,
++		ButtonBrowse,
++		ButtonMacro,
++		ButtonLevel,
++		ButtonAux,
++		ButtonControl,
++		ButtonAuto,
++		ButtonPerform,
++		ButtonVariation,
++		ButtonLock,
++		ButtonTune,
++		ButtonSwing,
++		ButtonShift,
++		ButtonPlay,
++		ButtonRec,
++		ButtonPageLeft,
++		ButtonPageRight,
++		ButtonTempo,
++		ButtonGrid,
++		ButtonSolo,
++		ButtonMute,
++		ButtonSelect,
++		ButtonEncoderTouch,
++		ButtonEncoderPush,
++		ButtonCount
++	};
++
++	// encoders (NIEventEncoder)
++	enum TEncoder
++	{
++		EncoderMain		// positive = clockwise
++	};
++
++	// touch strips (NIEventStrip): nControl = strip 0..7 (left to right),
++	// nValue = finger 1 position 1..StripMax (bottom to top), -1 released
++	static const unsigned StripCount = 8;
++	static const int StripMax = 0x3FF;
++
++	// mono LEDs (SetLED()), brightness 0..127
++	enum TLED
++	{
++		LEDSong,
++		LEDStep,
++		LEDPadMode,
++		LEDClear,
++		LEDDuplicate,
++		LEDUp,
++		LEDLeft,
++		LEDRight,
++		LEDDown,
++		LEDNoteRepeat,
++		LEDMst,
++		LEDGrp,
++		LEDIn,
++		LEDCue = 14,
++		LEDBrowse = 16,
++		LEDMacro,
++		LEDLevel,
++		LEDAux,
++		LEDControl,
++		LEDAuto,
++		LEDPerform,
++		LEDVariation,
++		LEDLock,
++		LEDTune,
++		LEDSwing,
++		LEDShift,
++		LEDPlay,
++		LEDRec,
++		LEDPageLeft,
++		LEDPageRight,
++		LEDTempo,
++		LEDGrid,
++		LEDSolo,
++		LEDMute,
++		LEDSelect,
++		LEDLevelLeft1,		// .. LEDLevelLeft1 + 7, bottom to top
++		LEDLevelRight1 = LEDLevelLeft1 + 8,
++		LEDCount = LEDLevelRight1 + 8
++	};
++
++	// palette: Colour (hue, level); level 0..3 = dim, medium, full, pale
++	enum THue
++	{
++		HueOff,
++		HueRed,
++		HueOrange,
++		HueLightOrange,
++		HueWarmYellow,
++		HueYellow,
++		HueLime,
++		HueGreen,
++		HueMint,
++		HueCyan,
++		HueTurquoise,
++		HueBlue,
++		HuePlum,
++		HueViolet,
++		HuePurple,
++		HueMagenta,
++		HueFuchsia,
++		HueWhite
++	};
++
++	static u8 Colour (THue Hue, unsigned nLevel = 2)
++	{
++		return Hue == HueOff ? 0 : Hue * 4 + (nLevel & 3);
++	}
++
++	static const unsigned PadCount = 64;
++	static const unsigned StripLEDs = 11;
++
++public:
++	CNIMaschineJam (CUSBFunction *pFunction);
++
++	TModel GetModel (void) const override		{ return ModelMaschineJam; }
++	const char *GetModelName (void) const override	{ return "Maschine Jam"; }
++
++	// RGB LEDs, ucColour from Colour()
++	void SetPad (unsigned nPad, u8 ucColour);		// 0..63, row major from the top left
++	void SetScene (unsigned nScene, u8 ucColour);		// 0..7
++	void SetGroup (unsigned nGroup, u8 ucColour);		// 0..7 (A..H)
++	void SetStripLED (unsigned nStrip, unsigned nLED, u8 ucColour); // nLED 0 = bottom
++
++	// strip nStrip as a bar of nLEDs (0..11) LEDs from the bottom
++	void SetStripBar (unsigned nStrip, unsigned nLEDs, u8 ucColour);
++
++private:
++	void DecodeReport (const u8 *pReport, unsigned nLength) override;
++	boolean SendLEDs (const u8 *pBrightness) override;
++	boolean SendDisplay (const u8 *pPages) override		{ return TRUE; }
++	void UpdateModel (void) override;
++
++	void DecodeButtons (const u8 *pReport, unsigned nLength);
++	void DecodeStrips (const u8 *pReport, unsigned nLength);
++
++	void SetRGB (unsigned nIndex, u8 ucColour);
++
++private:
++	static const unsigned ButtonBytes = 15;
++	u8 m_Buttons[ButtonBytes];
++	int m_nEncoder;				// -1: unknown
++	int m_nStrip[StripCount];		// last position, 0: not touched
++
++	// report 0x81: 0..7 scene buttons, 8..71 pads, 72..79 groups
++	static const unsigned RGBLEDs = 80;
++	u8 m_RGB[RGBLEDs];
++	boolean m_bRGBChanged;
++
++	u8 m_StripLED[StripCount * StripLEDs];
++	boolean m_bStripLEDsChanged;
++};
++
++#endif
 -- 
 2.56.0
 

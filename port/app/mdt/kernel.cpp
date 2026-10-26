@@ -88,6 +88,7 @@ boolean CKernel::Initialize (void)
 		if (!m_NetDebug.PreviousBootCrashed ())
 		{
 			m_NIControl.Initialize ();
+			m_Jam.Initialize ();
 		}
 		bOK = m_USBHCI.Initialize ();
 	}
@@ -177,6 +178,7 @@ TShutdownMode CKernel::Run (void)
 		loop ();
 		m_USBMIDI.Process ();
 		m_NIControl.Process ();
+		m_Jam.Process ();
 		yield ();
 	}
 
@@ -297,6 +299,11 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			pReply->Format ("error %d", Result);
 		}
 
+		return TRUE;
+	}
+
+	if (pThis->m_Jam.Command (pCommand, pReply))
+	{
 		return TRUE;
 	}
 
