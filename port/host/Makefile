@@ -66,7 +66,7 @@ $(BUILD)/%.o: %.c | $(BUILD)
 # the sketch, converted by tools/ino2cpp.py
 $(BUILD)/sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py | $(BUILD)
 	@echo "  INO   $<"
-	@python3 $(PORT)/tools/ino2cpp.py $< $@ -- $(CXX) $(CXXFLAGS) -E
+	@python3 $(PORT)/tools/ino2cpp.py $< $@ -- $(CXX) $(filter-out -MMD -MP,$(CXXFLAGS)) -E
 
 $(BUILD)/sketch.o: $(BUILD)/sketch.cpp
 	@echo "  CPP   $<"
