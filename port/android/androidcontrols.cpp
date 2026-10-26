@@ -1,0 +1,302 @@
+//
+// androidcontrols.cpp
+//
+#include "androidcontrols.h"
+#include "hostapp.h"
+#include "nativefont.h"
+#include <Arduino.h>
+#include <string.h>
+
+static const int MinMargin = 48;		// buffer pixels for the controls
+static const int Gap = 6;
+static const int DetentPixels = 12;		// drag per encoder detent
+static const int MoveSlop = 6;			// a tap moves less
+static const uint32_t LongPushMs = 500;		// MDT's LONG_BUTTON_PRESS
+
+static const uint16_t ColorBackground = 0x0000;
+static const uint16_t ColorControl = 0x2104;	// dark grey
+static const uint16_t ColorRidge = 0x52AA;
+static const uint16_t ColorPressed = 0x0310;	// MDT's teal
+static const uint16_t ColorLabel = 0xBDF7;
+
+void CAndroidControls::Layout (int nBufferWidth, int nBufferHeight, int nCanvasX, int nCanvasWidth)
+{
+	m_nBufferWidth = nBufferWidth;
+	m_nBufferHeight = nBufferHeight;
+	m_nCanvasX = nCanvasX;
+	m_nCanvasWidth = nCanvasWidth;
+
+	int nMargin = nCanvasX;
+	m_bEnabled = nMargin >= MinMargin;
+	if (!m_bEnabled)
+	{
+		return;
+	}
+
+	// per margin: the encoder strip on top, two buttons below
+	int w = nMargin - 2 * Gap;
+	int nButton = (nBufferHeight - 4 * Gap) / 6;
+	int nStrip = nBufferHeight - 2 * nButton - 4 * Gap;
+	int xLeft = Gap;
+	int xRight = nCanvasX + nCanvasWidth + Gap;
+
+	m_Rect[ControlEncoderLeft]  = {xLeft, Gap, w, nStrip};
+	m_Rect[ControlEncoderRight] = {xRight, Gap, w, nStrip};
+	int y1 = Gap + nStrip + Gap;
+	int y2 = y1 + nButton + Gap;
+	m_Rect[ControlS1] = {xLeft, y1, w, nButton};
+	m_Rect[ControlS2] = {xLeft, y2, w, nButton};
+	m_Rect[ControlS3] = {xRight, y1, w, nButton};
+	m_Rect[ControlS4] = {xRight, y2, w, nButton};
+
+	m_bDirty = true;
+}
+
+CAndroidControls::TControl CAndroidControls::Find (int x, int y) const
+{
+	if (!m_bEnabled)
+	{
+		return ControlNone;
+	}
+
+	if (x >= m_nCanvasX && x < m_nCanvasX + m_nCanvasWidth)
+	{
+		return ControlNone;
+	}
+
+	for (int i = 0; i < ControlCount; i++)
+	{
+		if (m_Rect[i].Contains (x, y))
+		{
+			return (TControl) i;
+		}
+	}
+
+	return ControlNone;
+}
+
+CAndroidControls::TFinger *CAndroidControls::GetFinger (int nPointer)
+{
+	for (TFinger &Finger : m_Finger)
+	{
+		if (Finger.nPointer == nPointer)
+		{
+			return &Finger;
+		}
+	}
+
+	return nullptr;
+}
+
+bool CAndroidControls::Down (int nPointer, int x, int y)
+{
+	TControl Control = Find (x, y);
+	if (Control == ControlNone)
+	{
+		return false;
+	}
+
+	TFinger *pFinger = GetFinger (-1);
+	if (!pFinger)
+	{
+		return true;			// too many fingers: ignored
+	}
+
+	pFinger->nPointer = nPointer;
+	pFinger->Control = Control;
+	pFinger->nStartY = pFinger->nStepY = y;
+	pFinger->nDownMs = millis ();
+	pFinger->bMoved = false;
+	pFinger->bLongDone = false;
+
+	m_bPressed[Control] = true;
+	m_bDirty = true;
+
+	return true;
+}
+
+void CAndroidControls::Move (int nPointer, int x, int y)
+{
+	TFinger *pFinger = GetFinger (nPointer);
+	if (!pFinger)
+	{
+		return;
+	}
+
+	if (y - pFinger->nStartY > MoveSlop || pFinger->nStartY - y > MoveSlop)
+	{
+		pFinger->bMoved = true;
+	}
+
+	if (   pFinger->Control != ControlEncoderLeft
+	    && pFinger->Control != ControlEncoderRight)
+	{
+		return;
+	}
+
+	int nEncoder = pFinger->Control == ControlEncoderLeft ? 0 : 1;
+	int nSteps = 0;
+	while (y - pFinger->nStepY >= DetentPixels)
+	{
+		pFinger->nStepY += DetentPixels;
+		nSteps++;
+	}
+	while (pFinger->nStepY - y >= DetentPixels)
+	{
+		pFinger->nStepY -= DetentPixels;
+		nSteps--;
+	}
+	if (nSteps == 0)
+	{
+		return;
+	}
+
+	// nSteps > 0: dragged down
+	m_nScroll[nEncoder] += nSteps * DetentPixels / 3;
+	m_bDirty = true;
+	if (nEncoder == 0)
+	{
+		host_input_turn (HostEncoderLeft, -nSteps);	// up = clockwise
+	}
+	else
+	{
+		host_input_turn (HostEncoderRight, nSteps);	// down = clockwise
+	}
+}
+
+void CAndroidControls::Up (int nPointer)
+{
+	TFinger *pFinger = GetFinger (nPointer);
+	if (!pFinger)
+	{
+		return;
+	}
+
+	TControl Control = pFinger->Control;
+	if (!pFinger->bMoved && !pFinger->bLongDone)
+	{
+		switch (Control)
+		{
+		case ControlEncoderLeft:	host_input_push (HostEncoderLeft, false);	break;
+		case ControlEncoderRight:	host_input_push (HostEncoderRight, false);	break;
+		case ControlS1:			host_input_shortcut (1);			break;
+		case ControlS2:			host_input_shortcut (2);			break;
+		case ControlS3:			host_input_shortcut (3);			break;
+		case ControlS4:			host_input_shortcut (4);			break;
+		default:							break;
+		}
+	}
+
+	pFinger->nPointer = -1;
+	m_bPressed[Control] = false;
+	for (const TFinger &Finger : m_Finger)
+	{
+		if (Finger.nPointer >= 0 && Finger.Control == Control)
+		{
+			m_bPressed[Control] = true;
+		}
+	}
+	m_bDirty = true;
+}
+
+void CAndroidControls::Tick (void)
+{
+	uint32_t nNow = millis ();
+	for (TFinger &Finger : m_Finger)
+	{
+		if (   Finger.nPointer < 0 || Finger.bMoved || Finger.bLongDone
+		    || nNow - Finger.nDownMs < LongPushMs
+		    || (Finger.Control != ControlEncoderLeft && Finger.Control != ControlEncoderRight))
+		{
+			continue;
+		}
+
+		Finger.bLongDone = true;
+		host_input_push (Finger.Control == ControlEncoderLeft ? HostEncoderLeft : HostEncoderRight, true);
+	}
+}
+
+void CAndroidControls::FillRect (uint16_t *pPixels, int nStride, const TRect &Rect, uint16_t usColor)
+{
+	for (int y = Rect.y; y < Rect.y + Rect.h; y++)
+	{
+		if (y < 0 || y >= m_nBufferHeight)
+		{
+			continue;
+		}
+		uint16_t *pRow = pPixels + y * nStride;
+		for (int x = Rect.x; x < Rect.x + Rect.w; x++)
+		{
+			if (x >= 0 && x < m_nBufferWidth)
+			{
+				pRow[x] = usColor;
+			}
+		}
+	}
+}
+
+void CAndroidControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor)
+{
+	const TNativeFont &Font = NativeFont2;
+	for (; *pText; pText++, x += Font.nWidth)
+	{
+		const uint32_t *pGlyph = Font.Glyph (*pText);
+		if (!pGlyph)
+		{
+			continue;
+		}
+		for (int nRow = 0; nRow < Font.nHeight; nRow++)
+		{
+			int py = y + nRow;
+			if (py < 0 || py >= m_nBufferHeight)
+			{
+				continue;
+			}
+			for (int nCol = 0; nCol < Font.nWidth; nCol++)
+			{
+				int px = x + nCol;
+				if (   px >= 0 && px < m_nBufferWidth
+				    && (pGlyph[nRow] >> (Font.nWidth - 1 - nCol)) & 1)
+				{
+					pPixels[py * nStride + px] = usColor;
+				}
+			}
+		}
+	}
+}
+
+void CAndroidControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
+{
+	m_bDirty = false;
+
+	// the margins
+	TRect Left = {0, 0, m_nCanvasX, nHeight};
+	TRect Right = {m_nCanvasX + m_nCanvasWidth, 0, m_nBufferWidth - m_nCanvasX - m_nCanvasWidth, nHeight};
+	FillRect (pPixels, nStride, Left, ColorBackground);
+	FillRect (pPixels, nStride, Right, ColorBackground);
+	if (!m_bEnabled)
+	{
+		return;
+	}
+
+	static const char *const Labels[ControlCount] = {"L", "R", "S1", "S2", "S3", "S4"};
+	for (int i = 0; i < ControlCount; i++)
+	{
+		const TRect &Rect = m_Rect[i];
+		FillRect (pPixels, nStride, Rect, m_bPressed[i] ? ColorPressed : ColorControl);
+
+		if (i == ControlEncoderLeft || i == ControlEncoderRight)
+		{
+			// ridges that move with the finger
+			int nOffset = ((m_nScroll[i] % 16) + 16) % 16;
+			for (int y = Rect.y + nOffset; y < Rect.y + Rect.h; y += 16)
+			{
+				FillRect (pPixels, nStride, {Rect.x + 8, y, Rect.w - 16, 2}, ColorRidge);
+			}
+		}
+
+		int nText = strlen (Labels[i]) * NativeFont2.nWidth;
+		DrawText (pPixels, nStride, Rect.x + (Rect.w - nText) / 2, Rect.y + (Rect.h - NativeFont2.nHeight) / 2,
+			  Labels[i], ColorLabel);
+	}
+}

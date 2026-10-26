@@ -5,11 +5,14 @@
 #include "hosthid.h"
 #include "mdtusbmidi.h"
 #include "zynmcp.h"
+#include "virtual_input.h"
 #include "Arduino.h"
 #include "TeensyTimerTool.h"
 #include <circle/logger.h>
 #include <circle/multicore.h>
+#include <mutex>
 #include <thread>
+#include <vector>
 #include <unistd.h>
 
 LOGMODULE ("mdt");
@@ -24,6 +27,57 @@ static CMDTInput s_Input (&s_MCP);
 // MIDI devices (hostmidi.h) as on the Pi; created in host_app_initialize():
 // CMDTUSBMIDI collects the sketch's static MIDIDevice objects
 static CMDTUSBMIDI *s_pUSBMIDI;
+
+// on-screen controls waiting for the sketch's loop
+struct TInputEvent
+{
+	enum { Turn, Push, LongPush, Shortcut } Type;
+	int nValue;		// encoder, steps or button
+	int nSteps;
+};
+static std::mutex s_InputLock;
+static std::vector<TInputEvent> s_InputEvents;
+
+static void PostInput (const TInputEvent &Event)
+{
+	std::lock_guard<std::mutex> Guard (s_InputLock);
+	s_InputEvents.push_back (Event);
+}
+
+void host_input_turn (THostEncoder Encoder, int nSteps)
+{
+	PostInput ({TInputEvent::Turn, Encoder, nSteps});
+}
+
+void host_input_push (THostEncoder Encoder, bool bLong)
+{
+	PostInput ({bLong ? TInputEvent::LongPush : TInputEvent::Push, Encoder, 0});
+}
+
+void host_input_shortcut (unsigned nButton)
+{
+	PostInput ({TInputEvent::Shortcut, (int) nButton, 0});
+}
+
+static void DeliverInput (void)
+{
+	std::vector<TInputEvent> Events;
+	{
+		std::lock_guard<std::mutex> Guard (s_InputLock);
+		Events.swap (s_InputEvents);
+	}
+
+	for (const TInputEvent &Event : Events)
+	{
+		switch (Event.Type)
+		{
+		case TInputEvent::Turn:		virtual_input_turn (Event.nValue, Event.nSteps);	break;
+		case TInputEvent::Push:		virtual_input_push (Event.nValue);			break;
+		case TInputEvent::LongPush:	virtual_input_push (Event.nValue, true);		break;
+		case TInputEvent::Shortcut:	virtual_input_shortcut (Event.nValue);			break;
+		}
+	}
+}
 
 static void IdleHandler (void)		// from yield() and delay() on core 0
 {
@@ -60,6 +114,7 @@ void host_app_start (void)
 		{
 			loop ();
 			CMDTInput::DeliverShortcut ();
+			DeliverInput ();
 			s_pUSBMIDI->Process ();
 			host_hid_process ();
 			yield ();

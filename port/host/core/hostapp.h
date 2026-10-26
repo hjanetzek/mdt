@@ -24,4 +24,11 @@ void host_app_start (void);
 CMDTInput *host_app_input (void);
 CHostAudio *host_app_audio (void);
 
+// on-screen controls (any thread), carried out by MDT's virtual input
+// (virtual_input.h) in the sketch's loop
+enum THostEncoder { HostEncoderRight = 0, HostEncoderLeft = 1 };	// = ENC_R, ENC_L
+void host_input_turn (THostEncoder Encoder, int nSteps);		// > 0: clockwise
+void host_input_push (THostEncoder Encoder, bool bLong);
+void host_input_shortcut (unsigned nButton);				// 1..4: S1..S4
+
 #endif

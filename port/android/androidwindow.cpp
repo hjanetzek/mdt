@@ -37,6 +37,7 @@ void CAndroidWindow::SetWindow (ANativeWindow *pWindow)
 	m_nOffsetX = (m_nBufferWidth - CanvasWidth) / 2;
 	m_nOffsetY = (m_nBufferHeight - CanvasHeight) / 2;
 
+	m_Controls.Layout (m_nBufferWidth, m_nBufferHeight, m_nOffsetX, CanvasWidth);
 	ANativeWindow_setBuffersGeometry (pWindow, m_nBufferWidth, m_nBufferHeight, WINDOW_FORMAT_RGB_565);
 	LOGNOTE ("Window %dx%d, buffer %dx%d", m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight);
 
@@ -53,7 +54,7 @@ void CAndroidWindow::Update (bool bForce)
 	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
 	unsigned nGeneration = pEmulator->GetGeneration ();
 	bool bDisplayOn = pEmulator->IsDisplayOn ();
-	if (!bForce && nGeneration == m_nGeneration && bDisplayOn == m_bDisplayOn)
+	if (!bForce && nGeneration == m_nGeneration && bDisplayOn == m_bDisplayOn && !m_Controls.IsDirty ())
 	{
 		return;
 	}
@@ -66,22 +67,34 @@ void CAndroidWindow::Update (bool bForce)
 	m_nGeneration = nGeneration;
 	m_bDisplayOn = bDisplayOn;
 
-	// the buffers rotate: every one gets its margins cleared
+	// the buffers rotate: every one gets the canvas and the margins
 	uint16_t *pPixels = static_cast<uint16_t *> (Buffer.bits);
+	if (Buffer.width != m_nBufferWidth || Buffer.height != m_nBufferHeight)
+	{
+		for (int y = 0; y < Buffer.height; y++)		// not the new geometry yet
+		{
+			memset (pPixels + y * Buffer.stride, 0, Buffer.width * sizeof (uint16_t));
+		}
+		ANativeWindow_unlockAndPost (m_pWindow);
+		m_nGeneration = ~0U;
+
+		return;
+	}
+
 	for (int y = 0; y < Buffer.height; y++)
 	{
-		uint16_t *pRow = pPixels + y * Buffer.stride;
+		uint16_t *pRow = pPixels + y * Buffer.stride + m_nOffsetX;
 		int nCanvasY = y - m_nOffsetY;
-		if (!bDisplayOn || nCanvasY < 0 || nCanvasY >= CanvasHeight || Buffer.width < m_nOffsetX + CanvasWidth)
+		if (!bDisplayOn || nCanvasY < 0 || nCanvasY >= CanvasHeight)
 		{
-			memset (pRow, 0, Buffer.width * sizeof (uint16_t));
-			continue;
+			memset (pRow, 0, CanvasWidth * sizeof (uint16_t));
 		}
-
-		memset (pRow, 0, m_nOffsetX * sizeof (uint16_t));
-		memcpy (pRow + m_nOffsetX, pEmulator->GetNativeRow (nCanvasY), CanvasWidth * sizeof (uint16_t));
-		memset (pRow + m_nOffsetX + CanvasWidth, 0, (Buffer.width - m_nOffsetX - CanvasWidth) * sizeof (uint16_t));
+		else
+		{
+			memcpy (pRow, pEmulator->GetNativeRow (nCanvasY), CanvasWidth * sizeof (uint16_t));
+		}
 	}
+	m_Controls.Draw (pPixels, Buffer.stride, Buffer.height);
 
 	ANativeWindow_unlockAndPost (m_pWindow);
 }
@@ -93,17 +106,76 @@ bool CAndroidWindow::HandleMotion (const AInputEvent *pEvent)
 		return false;
 	}
 
-	int nAction = AMotionEvent_getAction (pEvent) & AMOTION_EVENT_ACTION_MASK;
-	bool bPressed = nAction == AMOTION_EVENT_ACTION_DOWN || nAction == AMOTION_EVENT_ACTION_MOVE;
-	if (!bPressed && nAction != AMOTION_EVENT_ACTION_UP && nAction != AMOTION_EVENT_ACTION_CANCEL)
+	// window pixels -> buffer pixels
+	auto BufferX = [&] (size_t i) { return (int) (AMotionEvent_getX (pEvent, i) * m_nBufferWidth / m_nWindowWidth); };
+	auto BufferY = [&] (size_t i) { return (int) (AMotionEvent_getY (pEvent, i) * m_nBufferHeight / m_nWindowHeight); };
+
+	int32_t nAction = AMotionEvent_getAction (pEvent);
+	int nMasked = nAction & AMOTION_EVENT_ACTION_MASK;
+	size_t nIndex = (nAction & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+
+	switch (nMasked)
 	{
+	case AMOTION_EVENT_ACTION_DOWN:
+	case AMOTION_EVENT_ACTION_POINTER_DOWN: {
+		int nPointer = AMotionEvent_getPointerId (pEvent, nIndex);
+		int x = BufferX (nIndex), y = BufferY (nIndex);
+		if (!m_Controls.Down (nPointer, x, y) && m_nCanvasPointer < 0)
+		{
+			m_nCanvasPointer = nPointer;
+			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+		}
+		} break;
+
+	case AMOTION_EVENT_ACTION_MOVE:
+		for (size_t i = 0; i < AMotionEvent_getPointerCount (pEvent); i++)
+		{
+			int nPointer = AMotionEvent_getPointerId (pEvent, i);
+			int x = BufferX (i), y = BufferY (i);
+			if (nPointer == m_nCanvasPointer)
+			{
+				host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+			}
+			else
+			{
+				m_Controls.Move (nPointer, x, y);
+			}
+		}
+		break;
+
+	case AMOTION_EVENT_ACTION_UP:
+	case AMOTION_EVENT_ACTION_POINTER_UP:
+	case AMOTION_EVENT_ACTION_CANCEL: {
+		size_t nFirst = nMasked == AMOTION_EVENT_ACTION_POINTER_UP ? nIndex : 0;
+		size_t nLast = nMasked == AMOTION_EVENT_ACTION_POINTER_UP ? nIndex + 1 : AMotionEvent_getPointerCount (pEvent);
+		for (size_t i = nFirst; i < nLast; i++)
+		{
+			int nPointer = AMotionEvent_getPointerId (pEvent, i);
+			if (nPointer == m_nCanvasPointer)
+			{
+				m_nCanvasPointer = -1;
+				host_touch_set (false, 0, 0);
+			}
+			else
+			{
+				m_Controls.Up (nPointer);
+			}
+		}
+		} break;
+
+	default:
 		return false;
 	}
 
-	// window pixels -> buffer -> canvas
-	int x = (int) (AMotionEvent_getX (pEvent, 0) * m_nBufferWidth / m_nWindowWidth) - m_nOffsetX;
-	int y = (int) (AMotionEvent_getY (pEvent, 0) * m_nBufferHeight / m_nWindowHeight) - m_nOffsetY;
-	host_touch_set (bPressed, x, y);
+	if (m_Controls.IsDirty ())
+	{
+		Update (true);
+	}
 
 	return true;
+}
+
+void CAndroidWindow::Tick (void)
+{
+	m_Controls.Tick ();
 }

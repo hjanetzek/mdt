@@ -247,6 +247,7 @@ void android_main (android_app *pApp)
 		}
 
 		s_pAudioOut->Check ();
+		s_Window.Tick ();
 		s_Window.Update ();
 	}
 
