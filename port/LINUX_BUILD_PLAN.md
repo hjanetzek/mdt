@@ -53,7 +53,7 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 ## Steps
 1. **Build skeleton:** shims and stub platform until `setup()` runs headless (logs to stderr, no audio, display or SD). Done.
 2. **SDL display and input:** the UI is usable. Done.
-3. **Control port** and headless `uiwalk.py` (SDL's dummy video driver).
+3. **Control port** and headless `uiwalk.py`. Done.
 4. **Audio** (SDL2).
 5. **SD image** (FatFs on a file). Works, see the status; to do: test saving.
 6. **ALSA MIDI.**
@@ -67,6 +67,8 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 - **Step 2 done (2026-10-26): the SDL window.** `hostwindow.cpp` shows the canvas (scaled, resizable, aspect kept) and takes touch (mouse), encoders and S1–S4 (keys, see `mdt --help`), screenshots (F12, SIGUSR1). The input path is the Pi's: `mdtinput.cpp` and `zynmcp.cpp` compile unchanged on a virtual board (`hostboard.cpp`): the I2C shim answers as the MCP23017 at 0x20, with held keys as pressed inputs; turns use `CMDTInput::Inject()`. Test aid: `--replay F1,Down,Return,touch:X:Y`.
   - The SD image works too (step 5 mostly done): `tools/mksdimage.sh` makes `host/sd.img` from `MicroDexed-touch/addon/SD`. It must be at least 1 GB: `check_internal_sd_card()` computes the size in whole GB and treats 0 as no card. The default is a 2 GB sparse file (38 MB on disk). With it, the voice page and performance match the Pi.
   - CPU: the timer thread sleeps 50 µs between polls, the sketch thread 200 µs between `loop()` calls (both spin on the Pi); about 5 % per thread.
+
+- **Step 3 done (2026-10-26): the control port.** `hostcontrol.cpp` answers the Pi's UDP commands on 127.0.0.1:5000 (`--port`): `ping`, `uptime`, `quit`, `inject ...` (including `touch`), `inputs`, `touch`, `mdtstats`, `screenshot` (to the sender's port 5002). With `--headless` there is no window at all. `tools/uiwalk.py --host 127.0.0.1` screenshots all 56 pages in 1:48, the same pages as on the Pi.
 
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.

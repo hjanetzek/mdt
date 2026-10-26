@@ -33,6 +33,9 @@ make -C host -j16                               # -> host/build/mdt
 tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD
 host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
 make -C host -j16 BUILD=build-asan SANITIZE=1   # AddressSanitizer + UBSan
+host/build/mdt --headless --sd host/sd.img &    # no window; control port 127.0.0.1:5000
+.venv/bin/python tools/uiwalk.py OUTDIR --host 127.0.0.1   # every page, as on the Pi
+tools/mdtctl.py --host 127.0.0.1 quit
 ```
 Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot. No audio output yet.
 

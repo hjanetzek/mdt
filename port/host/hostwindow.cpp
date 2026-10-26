@@ -5,6 +5,7 @@
 #include "hostboard.h"
 #include "ili9341emu.h"
 #include "zynmcp.h"
+#include <Arduino.h>
 #include <circle/logger.h>
 #include <signal.h>
 #include <stdio.h>
@@ -24,6 +25,8 @@ const char CHostWindow::Help[] =
 
 // current touch for the sketch: packed (touched, x, y), see circle_touch_read()
 static volatile uint32_t s_nTouch = 0;
+static volatile uint32_t s_nInjectedTouch = 0;		// 0: none
+static volatile uint32_t s_nInjectedUntil = 0;		// millis()
 
 static volatile sig_atomic_t s_bScreenshotRequest = 0;
 
@@ -37,6 +40,12 @@ static void ScreenshotSignal (int nSignal)
 extern "C" int circle_touch_read (int *pX, int *pY)
 {
 	uint32_t nTouch = __atomic_load_n (&s_nTouch, __ATOMIC_ACQUIRE);
+	uint32_t nInjected = __atomic_load_n (&s_nInjectedTouch, __ATOMIC_ACQUIRE);
+	if (nInjected && (int32_t) (millis () - s_nInjectedUntil) < 0)
+	{
+		nTouch = nInjected;
+	}
+
 	if (!(nTouch & 0x80000000))
 	{
 		return 0;
@@ -46,6 +55,18 @@ extern "C" int circle_touch_read (int *pX, int *pY)
 	*pY = nTouch & 0xFFFF;
 
 	return 1;
+}
+
+void CHostWindow::InjectTouch (unsigned x, unsigned y, unsigned nMs)
+{
+	s_nInjectedUntil = millis () + nMs;
+	__atomic_store_n (&s_nInjectedTouch, 0x80000000 | (x & 0x7FFF) << 16 | (y & 0xFFFF), __ATOMIC_RELEASE);
+}
+
+void CHostWindow::SetPollHandler (void (*pHandler) (void *pParam), void *pParam)
+{
+	m_pPollParam = pParam;
+	m_pPollHandler = pHandler;
 }
 
 CHostWindow::CHostWindow (CMDTInput *pInput)
@@ -58,6 +79,8 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 	m_nScreenshots (0),
 	m_nReplayPos (0),
 	m_nReplayNext (0),
+	m_pPollHandler (nullptr),
+	m_pPollParam (nullptr),
 	m_ReplayKeyDown (SDLK_UNKNOWN),
 	m_bReplayHeld (false)
 {
@@ -172,6 +195,11 @@ void CHostWindow::Run (void)
 		}
 
 		Replay ();
+
+		if (m_pPollHandler)
+		{
+			(*m_pPollHandler) (m_pPollParam);
+		}
 
 		if (s_bScreenshotRequest)
 		{

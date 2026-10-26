@@ -14,7 +14,7 @@ include $(PORT)/addon/synthdexed/sources.mk
 
 # the host platform
 HOST_OBJS = main.o hostplatform.o platform_host.o arduino_time_host.o hostaudio.o \
-	    diskio_host.o ffsystem_host.o hostboard.o hostwindow.o
+	    diskio_host.o ffsystem_host.o hostboard.o hostwindow.o hostcontrol.o
 
 # portable port code (app/mdt, addon/arduino, addon/teensyaudio), FatFs
 PORT_OBJS = ili9341emu.o nativefont.o mdtinput.o zynmcp.o \

@@ -15,6 +15,8 @@
 #include <SDL.h>
 #include <string>
 
+extern "C" int circle_touch_read (int *pX, int *pY);
+
 class CHostWindow
 {
 public:
@@ -31,6 +33,12 @@ public:
 
 	// the canvas as PNG
 	static bool SaveScreenshot (const char *pFileName);
+
+	// test automation: a touch at sketch coordinates for nMs (any thread)
+	static void InjectTouch (unsigned x, unsigned y, unsigned nMs);
+
+	// called on every pass of Run(), e.g. the control port
+	void SetPollHandler (void (*pHandler) (void *pParam), void *pParam);
 
 	static const char Help[];
 
@@ -53,6 +61,9 @@ private:
 	std::string m_Replay;
 	size_t m_nReplayPos;
 	Uint32 m_nReplayNext;
+	void (*m_pPollHandler) (void *pParam);
+	void *m_pPollParam;
+
 	SDL_Keycode m_ReplayKeyDown;
 	bool m_bReplayHeld;
 };

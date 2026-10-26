@@ -8,11 +8,12 @@
 //   2  main thread: SDL window and events (hostwindow.h)
 //   3  timer service (TeensyTimerTool), input sampling (CMDTInput)
 //
-//   mdt [--sd IMAGE] [--scale N] [--headless] [--replay KEYS [--replay-delay MS]]
+//   mdt [--sd IMAGE] [--scale N] [--headless] [--port N] [--replay KEYS [--replay-delay MS]]
 //
 #include "Arduino.h"
 #include "TeensyTimerTool.h"
 #include "hostaudio.h"
+#include "hostcontrol.h"
 #include "hostwindow.h"
 #include "mdtinput.h"
 #include "zynmcp.h"
@@ -34,7 +35,8 @@ static CMDTInput s_Input (&s_MCP);
 
 static void Usage (const char *pProgram)
 {
-	fprintf (stderr, "usage: %s [--sd IMAGE] [--scale N] [--headless] [--replay KEYS [--replay-delay MS]]\n"
+	fprintf (stderr, "usage: %s [--sd IMAGE] [--scale N] [--headless] [--port N] [--replay KEYS [--replay-delay MS]]\n"
+		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
 		 "keys:\n%s", pProgram, CHostWindow::Help);
@@ -46,6 +48,7 @@ int main (int argc, char **argv)
 	bool bHeadless = false;
 	const char *pReplay = nullptr;
 	unsigned nReplayDelayMs = 5000;
+	unsigned nPort = 5000;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -59,6 +62,10 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--headless") == 0)
 		{
 			bHeadless = true;
+		}
+		else if (strcmp (argv[i], "--port") == 0 && i + 1 < argc)
+		{
+			nPort = atoi (argv[++i]);
 		}
 		else if (strcmp (argv[i], "--replay") == 0 && i + 1 < argc)
 		{
@@ -81,6 +88,12 @@ int main (int argc, char **argv)
 	if (!s_Input.Initialize ())
 	{
 		LOGERR ("No encoders and switches");
+	}
+
+	CHostControl Control (&s_Input, &s_Audio);
+	if (nPort)
+	{
+		Control.Initialize (nPort);
 	}
 
 	CHostWindow Window (&s_Input);
@@ -112,10 +125,12 @@ int main (int argc, char **argv)
 	{
 		while (true)
 		{
-			sleep (10);
-			LOGNOTE ("audio blocks=%u underruns=%u", s_Audio.GetBlocks (), s_Audio.GetUnderruns ());
+			Control.Poll ();
+			usleep (10000);
 		}
 	}
+
+	Window.SetPollHandler ([] (void *pParam) { static_cast<CHostControl *> (pParam)->Poll (); }, &Control);
 
 	if (pReplay)
 	{

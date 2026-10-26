@@ -1,0 +1,40 @@
+//
+// hostcontrol.h
+//
+// The control port of the Linux host build: the UDP commands of the Pi's
+// devkit (netdebug.cpp, kernel.cpp), so tools/mdtctl.py, screenshot.py and
+// uiwalk.py work with --host 127.0.0.1. Listens on 127.0.0.1 only.
+//   ping, uptime, quit
+//   inject enc|push|s|goto|touch ...   (see CMDTInput::Inject())
+//   inputs, touch, mdtstats
+//   screenshot      native canvas to the sender's UDP port 5002
+//
+#ifndef _hostcontrol_h
+#define _hostcontrol_h
+
+#include "mdtinput.h"
+#include "hostaudio.h"
+#include <string>
+
+class CHostControl
+{
+public:
+	CHostControl (CMDTInput *pInput, CHostAudio *pAudio);
+	~CHostControl (void);
+
+	bool Initialize (unsigned nPort);
+
+	// handles pending commands, on the main thread
+	void Poll (void);
+
+private:
+	void HandleCommand (const char *pCommand, std::string *pReply);
+	void SendScreenshot (const void *pSenderAddress);
+
+private:
+	CMDTInput *m_pInput;
+	CHostAudio *m_pAudio;
+	int m_hSocket;
+};
+
+#endif
