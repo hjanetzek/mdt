@@ -1,0 +1,46 @@
+# MicroDexed-touch on Circle (Raspberry Pi 4, Zynthian V4) and Linux
+
+MicroDexed-touch (MDT, a Teensy 4.1 synth) runs bare-metal on a Pi 4 with Zynthian V4 hardware (Circle) and as a Linux desktop program, from the same sources. Overall plan: `PORT_PLAN.md`; dev loop and setup: `port/README.md`.
+
+## The main rule: features in MDT, ports as hosts
+
+Plan: `port/MDT_FIRST_PLAN.md`.
+
+- **Feature code goes in `MicroDexed-touch/`** (submodule, branch `circle-port`), as Arduino C++ that also builds on the Teensy. This covers controllers (My Kontrol, Maschine Jam), UI and sound. The test: if MDT on a Teensy would need the code to have the feature, it belongs in MDT.
+- **The ports only provide the platform.** The Circle port (`port/app`, `port/hal`, `port/addon`) and the Linux build (`port/host`) implement the Teensy APIs MDT uses (Arduino core, USBHost_t36 `MIDIDevice` and HID, `ILI9341_t3n`, touch, SD, Audio), the board drivers (encoders, buttons, display, DAC) and the test tooling. Feature logic does not go there.
+- **Feature code in MDT** uses only Teensy APIs: no Circle types, no `MDT_CIRCLE`, no `MDT_HOST`. Optional features get a flag in `config.h` (like `APC`). `MDT_CIRCLE` in MDT marks only renderer and platform hooks. `MDT_HOST` never appears in MDT.
+- **Bug fixes the port finds** (64-bit addresses, undefined behaviour) are unconditional: no `#ifdef`.
+- **Check the Teensy build:** MDT changes must compile for the Teensy (PlatformIO; step 1 of the plan, still to do).
+- **Work in progress:** My Kontrol (`port/app/mdt/mdtnicontrol.*`, Circle `addon/nicontrol/mykontrol.*`) and the Jam (`port/app/mdt/mdtjam.*`) still live on the port side, with bridges in `MicroDexed-touch/MicroDexed-touch/circle_ni.cpp`. They move into MDT in steps 3 and 5 of the plan. Don't add new features to the port side; if a change is needed there before the move, keep the `.sim` tests passing.
+
+## Repositories
+
+`MicroDexed-touch`, `teensy-audio`, `teensy-variable-playback`, `circle-stdlib` (with `libs/circle` on branch `mdt-ni`) and `arduino_midi_library` are submodules, each on its own port branch. `circle/` and `teensy-cores/` are unversioned reference checkouts. `ni-usb/` holds the My Kontrol firmware and protocol (`ni-usb/my-kontrol/docs/protocol.md`).
+
+- **No patch files for MDT.** The branch history is the patch (`git -C MicroDexed-touch format-patch 3d5ea43c..circle-port`).
+- **Commit at every milestone in every touched repo**, split by kind (bug fix / port hook / feature), so an upstream PR is a cherry-pick. Commit the submodule first, then the parent.
+- **Don't push:** the submodule URLs point to upstream, and the forks are the user's call.
+
+## Build and test
+
+- **Desktop (fastest loop):** `make -C port/host -j16`, then `port/host/build/mdt --help`. Needs SDL2, zlib and ALSA; `--sd port/host/sd.img` comes from `port/tools/mksdimage.sh`.
+  - **Regression tests:** `port/tests/host/run.sh`. It runs `tests/host/*.sim` against a headless MDT on control port 5100.
+  - **Controller simulators:** `port/tools/mykontrol_sim.py` acts as a virtual USB MIDI device over the control port (`vmidi`).
+  - **Status and plan:** `port/LINUX_BUILD_PLAN.md`.
+- **Pi:**
+  - Toolchain: `toolchain/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf/bin` on `PATH`.
+  - Build: `make -C port/app/mdt`.
+  - Deploy: `port/tools/deploy.sh` (netboot; about 25 s reboot). `port/tools/bootmode.sh net|sd` switches netboot and SD boot; `port/tools/sd-install.sh` installs to the SD card.
+  - Control: `port/tools/mdtctl.py` (UDP 5000).
+  - Log: `python3 port/tools/syslog.py port/pi.log` (UDP 5514). Check whether one is already running before starting it.
+  - The Pi is at `root@192.168.178.91` (password `raspberry`; Zynthian OS card only). It is a dev device: any action on it or its SD card is allowed.
+- **Develop a feature:** edit MDT, then the desktop build and `tests/host`, then the Teensy compile, then the Pi with the real hardware, then the Teensy hardware before upstream.
+
+## Other plans
+
+- `port/MYKONTROL_UPSTREAM_PLAN.md`: My Kontrol into MDT and upstream.
+- `port/MASCHINE_JAM_PLAN.md`: the Jam as an APC mini mk2.
+- `port/NI_CONTROLLERS_PLAN.md`: NI controllers on the port.
+- `port/UI_NATIVE_PLAN.md`: native 480×320 UI.
+- `port/ESP32_DISPLAY_ANALYSIS.md`: whether MDT's ESP32 display mode is worth switching to.
+- Target hardware: `port/hal/zynthian_v4/HARDWARE.md`.
