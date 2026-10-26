@@ -79,7 +79,7 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
   - **`tests/host/run.sh`:** runs `tests/host/*.sim` against a headless MDT (own control port 5100, `--no-alsa`). `mykontrol.sim` covers the start target, knobs, Browser, transport and views.
   - The simulator found two bugs in `mdtnicontrol.cpp`, on the Pi too: before any instrument page the keyboard showed "DX1 / MIDI channel 1" while DX1 is on its configured channel (now `circle_default_target()` in `circle_ni.cpp`); and back from the Channel view on a page without an instrument, the Instrument view kept "Channel N" instead of the instrument followed last.
   - A real controller plugged into the PC works through ALSA if its client name contains what the code looks for ("My Kontrol" for the M32); not tried yet with the keyboard.
-- **Controller development loop:** edit the mapping (`mdtnicontrol.cpp`, `circle_ni.cpp`), `make -C host -j16` (seconds), `tests/host/run.sh` or the simulator interactively next to the window; then the Pi (or Teensy) with the real keyboard. The planned upstream module (`MYKONTROL_UPSTREAM_PLAN.md`) can be tested the same way: its USB host hooks see the virtual device like any USB MIDI device.
+- **Controller development loop:** edit the mapping (MDT `mykontrol.cpp`; before 2026-10-26 `mdtnicontrol.cpp`, `circle_ni.cpp`), `make -C host -j16` (seconds), `tests/host/run.sh` or the simulator interactively next to the window; then the Pi (or Teensy) with the real keyboard. The planned upstream module (`MYKONTROL_UPSTREAM_PLAN.md`) can be tested the same way: its USB host hooks see the virtual device like any USB MIDI device.
 
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.

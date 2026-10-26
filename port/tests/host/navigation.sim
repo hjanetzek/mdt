@@ -1,0 +1,42 @@
+# My Kontrol navigation: 4D and the page buttons drive MDT's menu like the
+# encoders (MDT's virtual input, virtual_input.cpp)
+# Undo = main menu; 4D push = right encoder push, 4D turn = right encoder
+button undo
+expect mdtpage menu
+# into the first submenu and back, then the next main menu entry
+button 4dpush
+button 4dleft
+4d 1
+button 4dpush
+expect mdtpage UI_func_epiano
+# the keyboard follows the page's instrument
+expect page EPIANO
+# 4D left = back (left encoder push)
+button 4dleft
+expect mdtpage menu
+4d 1
+button 4dpush
+expect mdtpage UI_func_microsynth
+expect page MS1
+# page buttons
+button loop
+expect mdtpage UI_func_seq_pattern_editor
+button quantize
+expect mdtpage UI_func_song
+button ideas
+expect mdtpage UI_func_livesequencer
+button metro
+expect mdtpage UI_func_mixer
+button rec
+expect mdtpage UI_func_arpeggio
+button mute
+expect mdtpage UI_func_seq_mute_matrix
+# Browser: the page of the instrument on the routed channel (the pattern
+# editor's drums were followed last)
+button undo
+button browser
+expect notify DRUMS
+expect mdtpage UI_func_drums
+# MDT quits: BYE, the keyboard returns to its own behaviour at once
+mdt quit
+expect connected no

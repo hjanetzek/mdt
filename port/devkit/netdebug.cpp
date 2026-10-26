@@ -27,7 +27,9 @@ CNetDebug::CNetDebug (CNetSubSystem *pNet, boolean bWatchdog)
 	m_bPreviousCrashed (FALSE),
 	m_pSocket (0),
 	m_pHandler (0),
-	m_pHandlerParam (0)
+	m_pHandlerParam (0),
+	m_pShutdownHandler (0),
+	m_pShutdownParam (0)
 {
 	assert (s_pThis == 0);
 	s_pThis = this;
@@ -84,6 +86,12 @@ void CNetDebug::RegisterCommandHandler (TNetDebugCommandHandler *pHandler, void 
 	m_pHandlerParam = pParam;
 }
 
+void CNetDebug::RegisterShutdownHandler (TNetDebugShutdownHandler *pHandler, void *pParam)
+{
+	m_pShutdownParam = pParam;
+	m_pShutdownHandler = pHandler;
+}
+
 void CNetDebug::Alive (void)
 {
 	CCrashLog::Heartbeat ();
@@ -137,7 +145,12 @@ void CNetDebug::HandleCommand (const char *pCommand, CString *pReply)
 	else if (strcmp (pCommand, "reboot") == 0)
 	{
 		CLogger::Get ()->Write (From, LogNotice, "Reboot requested");
-		CScheduler::Get ()->MsSleep (100);	// let the log message go out
+		if (m_pShutdownHandler != 0)
+		{
+			(*m_pShutdownHandler) (m_pShutdownParam);
+		}
+		CScheduler::Get ()->MsSleep (100);	// let the log message (and what the
+							// handler sent) go out
 
 		reboot ();
 	}

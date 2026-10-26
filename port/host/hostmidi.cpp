@@ -715,8 +715,6 @@ void host_midi_status (std::string *pStatus)
 
 CMDTUSBMIDI::CMDTUSBMIDI (CUSBHCIDevice *pUSBHCI)
 :	m_pUSBHCI (pUSBHCI),
-	m_pFilter (nullptr),
-	m_pFilterParam (nullptr),
 	m_nSlots (0),
 	m_nReceived (0),
 	m_nDropped (0)
@@ -744,78 +742,6 @@ void CMDTUSBMIDI::Process (void)
 			SendQueued (&m_Slots[i]);
 		}
 	}
-}
-
-void CMDTUSBMIDI::SetFilter (TMDTMIDIPacketFilter *pFilter, void *pParam)
-{
-	m_pFilterParam = pParam;
-	m_pFilter = pFilter;
-}
-
-CDevice *CMDTUSBMIDI::FindMIDIDevice (const CDevice *pFunction) const
-{
-	const char *pProduct = pFunction->GetProperty (CDevice::PropertyProduct);
-
-	for (unsigned i = 0; i < m_nSlots; i++)
-	{
-		CUSBMIDIDevice *pUSBDevice = m_Slots[i].pUSBDevice;
-		if (   pUSBDevice
-		    && strcmp (pUSBDevice->GetProperty (CDevice::PropertyProduct), pProduct) == 0)
-		{
-			return pUSBDevice;
-		}
-	}
-
-	return nullptr;
-}
-
-CDevice *CMDTUSBMIDI::FindMIDIDevice (const char *pProduct) const
-{
-	for (unsigned i = 0; i < m_nSlots; i++)
-	{
-		CUSBMIDIDevice *pUSBDevice = m_Slots[i].pUSBDevice;
-		if (   pUSBDevice
-		    && strstr (pUSBDevice->GetProperty (CDevice::PropertyProduct), pProduct) != nullptr)
-		{
-			return pUSBDevice;
-		}
-	}
-
-	return nullptr;
-}
-
-boolean CMDTUSBMIDI::InjectPacket (CDevice *pMIDIDevice, const u8 *pPacket)
-{
-	for (unsigned i = 0; i < m_nSlots; i++)
-	{
-		if (   m_Slots[i].pUSBDevice != nullptr
-		    && m_Slots[i].pUSBDevice == pMIDIDevice)
-		{
-			uint32_t nEventPacket =   pPacket[0] | pPacket[1] << 8
-						| pPacket[2] << 16 | (uint32_t) pPacket[3] << 24;
-
-			std::lock_guard<std::mutex> Guard (s_RxLock);
-
-			return m_Slots[i].pMIDIDevice->rxPacket (nEventPacket);
-		}
-	}
-
-	return FALSE;
-}
-
-boolean CMDTUSBMIDI::SendPackets (CDevice *pMIDIDevice, const u8 *pPackets, unsigned nLength)
-{
-	for (unsigned i = 0; i < m_nSlots; i++)
-	{
-		CUSBMIDIDevice *pUSBDevice = m_Slots[i].pUSBDevice;
-		if (   pUSBDevice != nullptr
-		    && pUSBDevice == pMIDIDevice)
-		{
-			return pUSBDevice->SendEventPackets (pPackets, nLength);
-		}
-	}
-
-	return FALSE;
 }
 
 unsigned CMDTUSBMIDI::GetConnected (void) const
@@ -911,14 +837,6 @@ void CMDTUSBMIDI::PacketHandler (unsigned nCable, u8 *pPacket, unsigned nLength,
 				 unsigned nDevice, void *pParam)
 {
 	TSlot *pSlot = static_cast<TSlot *> (pParam);
-
-	CMDTUSBMIDI *pThis = pSlot->pThis;
-	if (   pThis->m_pFilter != nullptr
-	    && pSlot->pUSBDevice != nullptr
-	    && !(*pThis->m_pFilter) (pSlot->pUSBDevice, pPacket - 1, pThis->m_pFilterParam))
-	{
-		return;
-	}
 
 	uint32_t nEventPacket =   pPacket[-1]
 				| (nLength > 0 ? pPacket[0] << 8 : 0)

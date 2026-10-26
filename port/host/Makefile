@@ -17,7 +17,7 @@ HOST_OBJS = main.o hostplatform.o platform_host.o arduino_time_host.o hostaudio.
 	    diskio_host.o ffsystem_host.o hostboard.o hostwindow.o hostcontrol.o hostmidi.o
 
 # portable port code (app/mdt, addon/arduino, addon/teensyaudio), FatFs
-PORT_OBJS = ili9341emu.o nativefont.o mdtinput.o zynmcp.o mdtnicontrol.o mykontrol.o \
+PORT_OBJS = ili9341emu.o nativefont.o mdtinput.o zynmcp.o \
 	    arduino_core.o sd.o wire.o timertool.o usbhost.o zeromalloc.o \
 	    Print.o Stream.o WString.o nonstd.o usb_midi.o EventResponder.o \
 	    AudioStream.o output_i2s.o \
@@ -27,8 +27,7 @@ OBJS = $(addprefix $(BUILD)/,$(HOST_OBJS) $(PORT_OBJS) $(TEENSYAUDIO_OBJS) $(SYN
 
 # the port's own directories first (AudioStream.cpp, usb_midi.cpp, ...)
 VPATH = . $(PORT)/app/mdt $(PORT)/hal/zynthian_v4 $(PORT)/addon/arduino $(PORT)/addon/arduino/teensycore $(PORT)/addon/teensyaudio \
-	$(TEENSYAUDIO) $(TEENSYAUDIO)/utility $(SYNTHDEXED) $(MDT_VPATH) $(CIRCLEHOME)/addon/fatfs \
-	$(CIRCLEHOME)/addon/nicontrol
+	$(TEENSYAUDIO) $(TEENSYAUDIO)/utility $(SYNTHDEXED) $(MDT_VPATH) $(CIRCLEHOME)/addon/fatfs
 
 DEFINES = $(MDT_DEFINES) -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP
 INCLUDES = -I shim -I . $(MDT_INCLUDE) -I $(PORT)/app/mdt -I $(PORT)/hal/zynthian_v4 \
@@ -40,7 +39,8 @@ CFLAGS = $(OPT) -g -fsigned-char -ffunction-sections -fdata-sections -MMD -MP \
 CXXFLAGS = $(CFLAGS) -std=gnu++17
 # like the Circle build: unused code is dropped (and may call undefined
 # functions); allocations are zeroed (addon/arduino/zeromalloc.cpp)
-LDFLAGS = -Wl,--gc-sections -Wl,--wrap=malloc -pthread
+LDFLAGS = -Wl,--gc-sections -Wl,--wrap=malloc -pthread \
+	  -Wl,--export-dynamic-symbol=_Z*UI_func_*
 LIBS = $(shell pkg-config --libs sdl2 zlib alsa)
 
 ifeq ($(SANITIZE),1)

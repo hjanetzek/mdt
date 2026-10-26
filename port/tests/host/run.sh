@@ -24,7 +24,7 @@ for test in "$@"; do
 		echo "FAIL $(basename "$test") (log: ${test%.sim}.log)"
 		failed=1
 	fi
-	"$PORT/tools/mdtctl.py" --host 127.0.0.1 --port $CONTROL quit >/dev/null || true
+	"$PORT/tools/mdtctl.py" --host 127.0.0.1 --port $CONTROL quit >/dev/null 2>&1 || true
 	wait
 done
 exit $failed

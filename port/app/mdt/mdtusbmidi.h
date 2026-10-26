@@ -18,32 +18,12 @@
 
 class MIDIDeviceBase;
 
-// sees every received USB MIDI event packet (header, 3 bytes) of the MIDI
-// device pMIDIDevice ("umidiN") before the sketch, may change it; FALSE
-// drops it (USB IRQ context)
-typedef boolean TMDTMIDIPacketFilter (CDevice *pMIDIDevice, u8 *pPacket, void *pParam);
-
 class CMDTUSBMIDI
 {
 public:
 	CMDTUSBMIDI (CUSBHCIDevice *pUSBHCI);
 
 	void Process (void);
-
-	void SetFilter (TMDTMIDIPacketFilter *pFilter, void *pParam);
-
-	// the connected MIDI device of the same USB device as pFunction (same
-	// vendor, product and serial number), 0 if none
-	CDevice *FindMIDIDevice (const CDevice *pFunction) const;
-	// the first connected MIDI device whose product name contains pProduct
-	CDevice *FindMIDIDevice (const char *pProduct) const;
-
-	// a USB MIDI event packet to the sketch as if pMIDIDevice had sent it
-	// (task level)
-	boolean InjectPacket (CDevice *pMIDIDevice, const u8 *pPacket);
-
-	// USB MIDI event packets to pMIDIDevice
-	boolean SendPackets (CDevice *pMIDIDevice, const u8 *pPackets, unsigned nLength);
 
 	unsigned GetConnected (void) const;
 	unsigned GetReceived (void) const	{ return m_nReceived; }
@@ -68,9 +48,6 @@ private:
 
 private:
 	CUSBHCIDevice *m_pUSBHCI;
-
-	TMDTMIDIPacketFilter *m_pFilter;
-	void *m_pFilterParam;
 
 	static const unsigned MaxSlots = 8;
 	TSlot m_Slots[MaxSlots];

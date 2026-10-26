@@ -21,7 +21,10 @@ Without -c: an interactive prompt. Commands:
   show                the keyboard's screen, lights and transport
   expect WHAT ...     wait up to 2 s for the keyboard state, else exit 1 (tests):
                         page TITLE [SUBTITLE] | value KNOB TEXT | notify TEXT |
-                        light BUTTON STATE | playing yes|no
+                        light BUTTON STATE | playing yes|no | connected yes|no |
+                        mdtpage NAME (MDT's open page, control command "page":
+                        e.g. UI_func_voice_select, or menu)
+  mdt COMMAND ...     a control port command to MDT (e.g. "mdt quit"), prints the reply
   log on|off          print each message from MDT
   buttons             list the button names
   quit
@@ -143,6 +146,9 @@ class Keyboard:
             self.connected = True
         elif name == "ping":
             pass
+        elif name == "bye":
+            self.say("BYE")
+            self.connected = False
         elif name == "modes":
             self.modes, pos = [], 1
             for _ in range(d[0]):
@@ -199,7 +205,7 @@ class Keyboard:
         self.send_command("hi")
 
     def detach(self):
-        self.control("vmidi detach")
+        self.sock.sendto(b"vmidi detach", self.addr)  # MDT may have quit ("mdt quit")
 
     def button(self, name, on):
         self.send_message(1, [(0x90 if on else 0x80) | CONTROL_CHANNEL, BUTTONS.index(name), 127 if on else 0])
@@ -238,6 +244,10 @@ class Keyboard:
                 return self.lights.get(a[1].lower(), "off") == a[2].lower()
             if what == "playing":
                 return self.transport.get("playing") == (a[1].lower() in ("yes", "1", "true"))
+            if what == "connected":
+                return self.connected == (a[1].lower() in ("yes", "1", "true"))
+        if what == "mdtpage":
+            return self.control("page") == a[1]
         raise SystemExit("expect: unknown " + what)
 
     def expect(self, a, timeout=2.0):
@@ -289,6 +299,10 @@ class Keyboard:
                     sys.exit("FAILED: expect " + " ".join(a))
                 if not self.quiet:
                     print("ok: expect " + " ".join(a))
+            elif c == "mdt":
+                reply = self.control(" ".join(a))
+                if not self.quiet:
+                    print(reply)
             elif c == "log":
                 self.log = a[0] == "on"
             elif c == "buttons":

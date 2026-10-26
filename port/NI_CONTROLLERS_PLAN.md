@@ -15,7 +15,8 @@ with its web installer). It is a plain USB MIDI device with a "Keys" and a
 names and values, lights, transport, lists, popups). This replaces the
 stock-firmware HID work below (sections 1–3 are kept as background):
 `CMyKontrolHost` in the Circle addon speaks the protocol, `app/mdt/mdtnicontrol`
-maps it to MDT. Views: "Instrument" (keys and knobs follow the edited
+maps it to MDT. (Since 2026-10-26 both are MDT's own: `mykontrol.cpp` and
+`mykontrol_protocol.cpp`, see `MDT_FIRST_PLAN.md`.) Views: "Instrument" (keys and knobs follow the edited
 instrument) and "Channel" (fixed channel, Preset ↑/↓).
 
 Open points:

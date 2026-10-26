@@ -4,6 +4,9 @@
 #include "hostcontrol.h"
 #include "hostwindow.h"
 #include "hostmidi.h"
+#include "mykontrol.h"
+#include <LCDMenuLib2.h>
+#include <dlfcn.h>
 #include "ili9341emu.h"
 #include <Audio.h>
 #include <circle/logger.h>
@@ -18,10 +21,9 @@
 
 LOGMODULE ("control");
 
-CHostControl::CHostControl (CMDTInput *pInput, CHostAudio *pAudio, CMDTNIControl *pNIControl)
+CHostControl::CHostControl (CMDTInput *pInput, CHostAudio *pAudio)
 :	m_pInput (pInput),
 	m_pAudio (pAudio),
-	m_pNIControl (pNIControl),
 	m_hSocket (-1)
 {
 }
@@ -105,9 +107,64 @@ void CHostControl::Poll (void)
 		if (strcmp (Buffer, "quit") == 0)
 		{
 			LOGNOTE ("quit");
+			mykontrol_bye ();	// sent by the sketch thread
+			usleep (100000);
 			_exit (0);
 		}
 	}
+}
+
+extern LCDMenuLib2 LCDML;
+
+// the menu element with the LCDML id nID below pMenu, nullptr if none
+static LCDMenuLib2_menu *FindMenu (LCDMenuLib2_menu *pMenu, unsigned nID)
+{
+	for (; pMenu != nullptr; pMenu = pMenu->getSibling (1))
+	{
+		if (pMenu->getID () == nID)
+		{
+			return pMenu;
+		}
+
+		LCDMenuLib2_menu *pFound = FindMenu (pMenu->getChild (0), nID);
+		if (pFound != nullptr)
+		{
+			return pFound;
+		}
+	}
+
+	return nullptr;
+}
+
+// the open MDT page: its function's name (e.g. "UI_func_voice_select", from
+// the dynamic symbols, see LDFLAGS) or "menu"; test aid, racy but harmless
+static std::string PageName (void)
+{
+	unsigned nID = LCDML.FUNC_getID ();
+	if (nID == 0xFF)
+	{
+		return "menu";
+	}
+
+	LCDMenuLib2_menu *pMenu = FindMenu (LCDML.MENU_getRootObj (), nID);
+	Dl_info Info;
+	if (   pMenu == nullptr
+	    || !dladdr ((void *) pMenu->getCbFunction (), &Info)
+	    || Info.dli_sname == nullptr)
+	{
+		return "id " + std::to_string (nID);
+	}
+
+	// _Z<length><name>h: void name (uint8_t)
+	const char *pName = Info.dli_sname;
+	if (pName[0] == '_' && pName[1] == 'Z')
+	{
+		char *pEnd;
+		unsigned long nLength = strtoul (pName + 2, &pEnd, 10);
+		return std::string (pEnd, nLength);
+	}
+
+	return pName;
 }
 
 void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
@@ -151,15 +208,18 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = circle_touch_read (&x, &y) ? (snprintf (Text, sizeof Text, "touched x=%d y=%d", x, y), Text)
 						      : "released";
 	}
+	else if (strcmp (pCommand, "page") == 0)
+	{
+		*pReply = PageName ();
+	}
 	else if (strcmp (pCommand, "midi") == 0)
 	{
 		host_midi_status (pReply);
 	}
 	else if (strcmp (pCommand, "mykontrol") == 0)
 	{
-		CString Status;
-		m_pNIControl->GetStatus (&Status);
-		*pReply = (const char *) Status;
+		mykontrol_status (Text, sizeof Text);
+		*pReply = Text;
 	}
 	else if (strcmp (pCommand, "mdtstats") == 0)
 	{

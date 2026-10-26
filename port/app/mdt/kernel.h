@@ -37,7 +37,6 @@
 #include "zyntouch.h"
 #include "mdttouch.h"
 #include "mdtusbmidi.h"
-#include "mdtnicontrol.h"
 #include "mdtjam.h"
 #include <circle/usb/usbhcidevice.h>
 #include <circle/spimaster.h>
@@ -66,6 +65,7 @@ public:
 private:
 	static void IdleHandler (void);
 	static boolean CommandHandler (const char *pCommand, CString *pReply, void *pParam);
+	static void ShutdownHandler (void *pParam);
 
 	void SendScreenshot (void);
 
@@ -99,7 +99,6 @@ private:
 	CSocket			*m_pScreenshotSocket;
 	CZynMCP23017		m_MCP;
 	CMDTInput		m_Input;
-	CMDTNIControl		m_NIControl;
 	CMDTJam			m_Jam;
 	CEMMCDevice		*m_pEMMC;	// only with "sdcard=1" in cmdline.txt
 

@@ -2,6 +2,7 @@
 // kernel.cpp
 //
 #include "kernel.h"
+#include "mykontrol.h"
 #include <tftpfileserver/tftpfatfsfileserver.h>
 #include <fatfs/ff.h>
 #include "crashlog.h"
@@ -34,7 +35,6 @@ CKernel::CKernel (void)
 	m_pScreenshotSocket (nullptr),
 	m_MCP (&m_I2CMaster),
 	m_Input (&m_MCP),
-	m_NIControl (&m_Input, &m_USBMIDI),
 	m_pEMMC (nullptr)
 {
 	s_pThis = this;
@@ -83,11 +83,10 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		// the controller support (NI keyboards); left out after a crash, so
+		// the Maschine Jam adapter; left out after a crash, so
 		// it cannot prevent booting (and reporting the crash)
 		if (!m_NetDebug.PreviousBootCrashed ())
 		{
-			m_NIControl.Initialize ();
 			m_Jam.Initialize ();
 		}
 		bOK = m_USBHCI.Initialize ();
@@ -142,6 +141,7 @@ TShutdownMode CKernel::Run (void)
 	m_Logger.Write (FromKernel, LogNotice, "Compile time: " __DATE__ " " __TIME__);
 
 	m_NetDebug.RegisterCommandHandler (CommandHandler, this);
+	m_NetDebug.RegisterShutdownHandler (ShutdownHandler, this);
 	arduino_set_idle_handler (IdleHandler);
 
 	m_CPUThrottle.SetSpeed (CPUSpeedMaximum);
@@ -177,7 +177,6 @@ TShutdownMode CKernel::Run (void)
 	{
 		loop ();
 		m_USBMIDI.Process ();
-		m_NIControl.Process ();
 		m_Jam.Process ();
 		yield ();
 	}
@@ -215,6 +214,12 @@ void CKernel::IdleHandler (void)
 {
 	s_pThis->m_NetDebug.Alive ();
 	s_pThis->m_USBMIDI.Process ();
+}
+
+// before a requested reboot: a My Kontrol keyboard returns to its own behaviour
+void CKernel::ShutdownHandler (void *pParam)
+{
+	mykontrol_bye ();
 }
 
 boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pParam)
@@ -309,7 +314,9 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 
 	if (strcmp (pCommand, "mykontrol") == 0)
 	{
-		pThis->m_NIControl.GetStatus (pReply);
+		char Status[128];
+		mykontrol_status (Status, sizeof Status);
+		*pReply = Status;
 
 		return TRUE;
 	}

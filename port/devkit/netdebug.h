@@ -30,6 +30,9 @@ class CNetDebug;
 // handled; write the reply (may be empty) into *pReply.
 typedef boolean TNetDebugCommandHandler (const char *pCommand, CString *pReply, void *pParam);
 
+// called before a requested reboot (control task, core 0)
+typedef void TNetDebugShutdownHandler (void *pParam);
+
 class CNetDebug : public CTask
 {
 public:
@@ -46,6 +49,7 @@ public:
 	boolean PreviousBootCrashed (void) const	{ return m_bPreviousCrashed; }
 
 	void RegisterCommandHandler (TNetDebugCommandHandler *pHandler, void *pParam);
+	void RegisterShutdownHandler (TNetDebugShutdownHandler *pHandler, void *pParam);
 
 	// reset the watchdog timeout; called by the control task itself, but the
 	// application main loop should call it too, so a hung main loop reboots
@@ -67,6 +71,8 @@ private:
 
 	TNetDebugCommandHandler *m_pHandler;
 	void *m_pHandlerParam;
+	TNetDebugShutdownHandler *m_pShutdownHandler;
+	void *m_pShutdownParam;
 
 	static CNetDebug *s_pThis;
 };

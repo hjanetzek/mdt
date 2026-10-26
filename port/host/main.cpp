@@ -15,7 +15,6 @@
 #include "hostaudio.h"
 #include "hostcontrol.h"
 #include "hostmidi.h"
-#include "mdtnicontrol.h"
 #include "mdtusbmidi.h"
 #include "hostwindow.h"
 #include "mdtinput.h"
@@ -40,7 +39,6 @@ static CMDTInput s_Input (&s_MCP);
 // created in main(): CMDTUSBMIDI collects the sketch's static MIDIDevice
 // objects
 static CMDTUSBMIDI *s_pUSBMIDI;
-static CMDTNIControl *s_pNIControl;
 
 static void IdleHandler (void)		// from yield() and delay() on core 0
 {
@@ -139,14 +137,12 @@ int main (int argc, char **argv)
 	}
 
 	s_pUSBMIDI = new CMDTUSBMIDI (nullptr);
-	s_pNIControl = new CMDTNIControl (&s_Input, s_pUSBMIDI);
-	s_pNIControl->Initialize ();
 	if (bALSA)
 	{
 		host_midi_start (pMIDIConnect);
 	}
 
-	CHostControl Control (&s_Input, &s_Audio, s_pNIControl);
+	CHostControl Control (&s_Input, &s_Audio);
 	if (nPort)
 	{
 		Control.Initialize (nPort);
@@ -187,7 +183,6 @@ int main (int argc, char **argv)
 		{
 			loop ();
 			s_pUSBMIDI->Process ();
-			s_pNIControl->Process ();
 			yield ();
 			usleep (200);	// the sketch polls, spare the desktop's CPU
 		}

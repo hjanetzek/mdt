@@ -119,13 +119,16 @@ The S1–S4 shortcuts of the Circle port (`circle_take_shortcut`) are board spec
 
 ## 4. Steps
 
-1. [ ] `mykontrol.{h,cpp}` in MDT: the protocol class (port of `CMyKontrolHost`) with a host-side unit test on the PC: feed recorded HI/IDENT/control messages, check the generated HELLO/PAGE/VALUE bytes against the Circle version's output.
-2. [ ] Device and cable recognition (`usb_midi_current`, `product()`, `getCable()`), handlers for all three `midi_usb_N`.
-3. [ ] `mykontrol_filter()` and the SysEx hook in `midi_devices.cpp`.
-4. [ ] Mapping: move `mdtnicontrol.cpp` and `circle_ni.cpp` into the module; knob CCs via `handle_generic`.
-5. [ ] Virtual encoders and page jumps in `UI.cpp` / `mykontrol_loop()`.
-6. [ ] Circle port: shim `product()`, remove the old adapter, build with `MY_KONTROL`, test on the Pi (section 5). Commit.
-7. [ ] Teensy build: PlatformIO (`pip install platformio`), `env:psram-*`, with and without `MY_KONTROL`; check RAM/flash.
+Steps 1–7 done 2026-10-26 (`MDT_FIRST_PLAN.md` step 3). Differences from the design above: the protocol class is `mykontrol_protocol.{h,cpp}` (`MyKontrolProtocol`), the mapping `mykontrol.{h,cpp}`; navigation goes through MDT's generic `virtual_input.{h,cpp}` (turns into the encoder positions, pushes through the hardware button's edge detection), not RA-panel style flags; knob CCs go through the USB host CC handler; the step 1 unit test is the desktop `.sim` tests (`tests/host/mykontrol.sim`, `navigation.sim`) instead of byte comparisons.
+
+
+1. [x] `mykontrol.{h,cpp}` in MDT: the protocol class (port of `CMyKontrolHost`) with a host-side unit test on the PC: feed recorded HI/IDENT/control messages, check the generated HELLO/PAGE/VALUE bytes against the Circle version's output.
+2. [x] Device and cable recognition (`usb_midi_current`, `product()`, `getCable()`), handlers for all three `midi_usb_N`.
+3. [x] `mykontrol_filter()` and the SysEx hook in `midi_devices.cpp`.
+4. [x] Mapping: move `mdtnicontrol.cpp` and `circle_ni.cpp` into the module; knob CCs via `handle_generic`.
+5. [x] Virtual encoders and page jumps in `UI.cpp` / `mykontrol_loop()`.
+6. [x] Circle port: shim `product()`, remove the old adapter, build with `MY_KONTROL`, test on the Pi (section 5). Commit.
+7. [x] Teensy build: PlatformIO (`pip install platformio`), `env:psram-*`, with and without `MY_KONTROL`; check RAM/flash (`tools/teensy-build.sh`, numbers in `MDT_FIRST_PLAN.md` step 3).
 8. [ ] Teensy test on a real MDT (section 5).
 9. [ ] Upstream: ask the maintainers (Codeberg issue) whether they want it and how (flag default, menu option). Then a PR with only the generic parts: `mykontrol.*`, the hooks, config flag, a short doc (wiring nothing: USB host port; firmware link; button table). Keep `MDT_CIRCLE` patches out of it.
 

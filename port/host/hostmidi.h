@@ -5,7 +5,7 @@
 // (app/mdt/mdtusbmidi.h, implemented in hostmidi.cpp): each device is a
 // "USB MIDI device" exchanging USB MIDI event packets, so the sketch's
 // MIDIDevice objects (midi_usb_1..3) and controller code such as
-// CMDTNIControl (My Kontrol) work as on the Pi.
+// MDT's My Kontrol support (mykontrol.cpp) work as on the Pi.
 //  - ALSA sequencer clients: a client is a device, its ports are the cables
 //    (a USB MIDI device's ports are its cables, in order). Hardware clients
 //    are connected automatically, others whose name contains one of the
