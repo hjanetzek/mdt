@@ -6,10 +6,26 @@
 // (USBHost_t36/midi.cpp, Copyright 2017 Paul Stoffregen, MIT license).
 //
 #include "USBHost_t36.h"
+#include <string.h>
 
 static const unsigned MaxDevices = 8;
 static MIDIDeviceBase *s_pDevices[MaxDevices];
 static unsigned s_nDevices = 0;
+
+void USBDriver::setDeviceInfo(const char *pManufacturer, const char *pProduct,
+			      const char *pSerial, uint16_t usVendor, uint16_t usProduct)
+{
+	has_info = false;
+	if (!pProduct) return;
+	const char *pStrings[STR_COUNT] = { pManufacturer, pProduct, pSerial };
+	for (unsigned i = 0; i < STR_COUNT; i++) {
+		strncpy((char *) strings[i], pStrings[i] ? pStrings[i] : "", STR_LEN - 1);
+		strings[i][STR_LEN - 1] = 0;
+	}
+	vid = usVendor;
+	pid = usProduct;
+	has_info = true;
+}
 
 MIDIDeviceBase::MIDIDeviceBase(USBHost &host)
 {

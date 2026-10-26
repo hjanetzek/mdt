@@ -700,6 +700,15 @@ void host_midi_status (std::string *pStatus)
 	{
 		*pStatus = "no devices";
 	}
+
+	// what the sketch sees (USBHost_t36 API)
+	MIDIDeviceBase *pMIDIDevice;
+	for (unsigned i = 0; (pMIDIDevice = MIDIDeviceBase::get (i)) != nullptr; i++)
+	{
+		const uint8_t *pProduct = pMIDIDevice->product ();
+		*pStatus += "\nmidi_usb_" + std::to_string (i + 1) + ": "
+			  + (pProduct ? std::string ("\"") + (const char *) pProduct + "\"" : "-");
+	}
 }
 
 // ---- CMDTUSBMIDI (mdtusbmidi.h) on the host devices -------------------------------
@@ -863,6 +872,9 @@ void CMDTUSBMIDI::ScanDevices (void)
 		pFree->nDeviceNumber = nIndex + 1;
 		pFree->hRemoved = pDevice->RegisterRemovedHandler (DeviceRemovedHandler, pFree);
 		pDevice->RegisterPacketHandler (PacketHandler, pFree);
+		pFree->pMIDIDevice->setDeviceInfo (pDevice->GetProperty (CDevice::PropertyVendor),
+						   pDevice->GetProperty (CDevice::PropertyProduct),
+						   pDevice->GetProperty (CDevice::PropertySerialNumber));
 		pFree->pMIDIDevice->setConnected (true);
 
 		LOGNOTE ("\"%s\" connected as MIDIDevice %u", pDevice->GetName (), (unsigned) (pFree - m_Slots) + 1);
@@ -929,6 +941,7 @@ void CMDTUSBMIDI::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 	TSlot *pSlot = static_cast<TSlot *> (pContext);
 
 	pSlot->pMIDIDevice->setConnected (false);
+	pSlot->pMIDIDevice->setDeviceInfo (nullptr, nullptr, nullptr);
 	pSlot->pUSBDevice = nullptr;
 
 	LOGNOTE ("\"%s\" disconnected", pDevice->GetProperty (CDevice::PropertyProduct));

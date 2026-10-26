@@ -60,7 +60,10 @@ After the move `app/mdt/` holds only the kernel, display, touch, input, USB MIDI
    | `progmem_capacitive` | 657 892 + 4 253 072 | 216 512 + 233 864, **45 632** | 266 272, 258 016 |
 
    RAM1 (stack and local variables) is the tight one: new feature buffers go in `DMAMEM` (RAM2) or are allocated.
-2. [ ] **Platform gaps:** `MIDIDeviceBase::product()` and `manufacturer()` in the shim (Circle: device properties; Linux: ALSA client name); `usb_midi_current` in `checkAllUSBMIDI()` and handlers for all three `midi_usb_N` (MDT). Plain USB MIDI keeps working (`tests/host`, Pi).
+2. [x] **Platform gaps** (2026-10-26):
+   - Shim (`addon/arduino`): `USBDriver::manufacturer()`, `product()`, `serialNumber()` as on the Teensy (`nullptr` while disconnected), set by the ports on connect with `setDeviceInfo()`: Circle from the USB MIDI device's properties, Linux from the ALSA client or virtual device name. `idVendor()`/`idProduct()` stay 0 (Circle's `CUSBMIDIDevice` doesn't expose them; MDT only needs the product name).
+   - MDT (`midi_devices.cpp`, commit 33f08eca): `usb_midi_current` and `usb_midi_current_device()` give the device a handler's message is from; AfterTouchPoly is now registered on all three devices like the other channel messages. Realtime and system common messages stay on `midi_usb_1`, as upstream.
+   - Checked: the desktop `midi` command lists `midi_usb_N: "product"` through the shim (virtual "My Kontrol M32": set on attach, cleared on detach); `tests/host` passes; the Pi with the M32 and the Jam connected; the Teensy builds (+24 bytes of code).
 3. [ ] **My Kontrol into MDT:** `MYKONTROL_UPSTREAM_PLAN.md` steps 1–6 (protocol class with `BYE`, recognition, `mykontrol_filter()`, mapping, virtual encoders). `tests/host/mykontrol.sim` passes unchanged before and after; then the Pi. Remove `mdtnicontrol.*` and the My Kontrol parts of `circle_ni.cpp`.
 4. [ ] **Page jumps:** `ui_jump()` in MDT; My Kontrol and the S1–S4 shortcuts use it; `circle_take_shortcut` goes.
 5. [ ] **Maschine Jam into MDT:**

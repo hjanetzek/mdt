@@ -185,6 +185,9 @@ void CMDTUSBMIDI::ScanDevices (void)
 		pFree->nDeviceNumber = nNumber;
 		pFree->hRemoved = pUSBDevice->RegisterRemovedHandler (DeviceRemovedHandler, pFree);
 		pUSBDevice->RegisterPacketHandler (PacketHandler, pFree);
+		pFree->pMIDIDevice->setDeviceInfo (pUSBDevice->GetProperty (CDevice::PropertyVendor),
+						   pUSBDevice->GetProperty (CDevice::PropertyProduct),
+						   pUSBDevice->GetProperty (CDevice::PropertySerialNumber));
 		pFree->pMIDIDevice->setConnected (true);
 
 		CLogger::Get ()->Write (From, LogNotice, "%s connected as MIDIDevice %u",
@@ -254,6 +257,7 @@ void CMDTUSBMIDI::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 	TSlot *pSlot = static_cast<TSlot *> (pContext);
 
 	pSlot->pMIDIDevice->setConnected (false);
+	pSlot->pMIDIDevice->setDeviceInfo (nullptr, nullptr, nullptr);
 	pSlot->pUSBDevice = nullptr;
 
 	CLogger::Get ()->Write (From, LogNotice, "umidi%u disconnected", pSlot->nDeviceNumber);
