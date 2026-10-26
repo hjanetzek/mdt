@@ -133,9 +133,13 @@ class Keyboard:
             host, pos = get_string(d, 3)
             hver, _ = get_string(d, pos)
             self.say("HELLO from %s %s (protocol %d, features 0x%X)" % (host, hver, version, features))
-            # IDENT: protocol, board, firmware x.y.z, keys, 0, 0, current mode
-            threading.Thread(target=self.send_command,
-                             args=("ident", [2, 1, 0, 1, 0, 32, 0, 0, self.mode]), daemon=True).start()
+            # IDENT (protocol.md): proto 2, board 1 (M32), firmware x.y.z, 32 keys,
+            # 8 knobs, caps (touch strips, knob touch, 4D), view, max_rx (u14),
+            # list rows / cache, msg_chars (u14), key labels / chars, screen
+            # (monochrome), lights (levels), light guide (none)
+            ident = [2, 1, 0, 1, 0, 32, 8, 0x07, self.mode, 256 >> 7, 256 & 0x7F,
+                     2, 8, 160 >> 7, 160 & 0x7F, 16, 8, 1, 1, 0]
+            threading.Thread(target=self.send_command, args=("ident", ident), daemon=True).start()
             self.connected = True
         elif name == "ping":
             pass
