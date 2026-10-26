@@ -1,7 +1,7 @@
 From 60aed7b07e1717e41341902f06313ead1c4d31da Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Sun, 25 Oct 2026 21:23:25 +0100
-Subject: [PATCH 1/4] Circle port: hooks for external controllers (follow
+Subject: [PATCH 1/5] Circle port: hooks for external controllers (follow
  target, transport, page ids)
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -123,7 +123,7 @@ index 00000000..ce9f8952
 From 8d27d9891d6a1f5d848a683445fff2249d3bdee4 Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Sun, 25 Oct 2026 22:45:25 +0100
-Subject: [PATCH 2/4] Circle port: tempo, record state and pattern editor hooks
+Subject: [PATCH 2/5] Circle port: tempo, record state and pattern editor hooks
  for controllers
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -167,7 +167,7 @@ index ce9f8952..8b212158 100644
 From d985a9dfac69549dd4c689cdc3ae34564bf7b56a Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Sun, 25 Oct 2026 22:48:59 +0100
-Subject: [PATCH 3/4] Circle port: controller hook to step the selected Dexed
+Subject: [PATCH 3/5] Circle port: controller hook to step the selected Dexed
  voice
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
@@ -231,7 +231,7 @@ index 8b212158..0d166237 100644
 From 435511acd4f3810c9fc904463667b8704f29d7a7 Mon Sep 17 00:00:00 2001
 From: Hannes Janetzek <hannes.janetzek@gmail.com>
 Date: Mon, 26 Oct 2026 12:18:02 +0100
-Subject: [PATCH 4/4] Circle port: controller preset steps for braids and
+Subject: [PATCH 4/5] Circle port: controller preset steps for braids and
  microsynth
 
 Braids: its presets in /BRAIDS. Microsynth (no presets of its own): the
@@ -386,6 +386,74 @@ index 0d166237..350a04e5 100644
 +  case TargetBraids:     return braids_step(dir, name);
 +  default:               return 0;
 +  }
++}
++
+ // 0: start/stop, 1: stop
+ extern "C" void circle_transport(int command)
+ {
+-- 
+2.56.0
+
+
+From d67fd5209f40a84c5712698210c1baa698a1722e Mon Sep 17 00:00:00 2001
+From: Hannes Janetzek <hannes.janetzek@gmail.com>
+Date: Mon, 26 Oct 2026 12:36:11 +0100
+Subject: [PATCH 5/5] Circle port: controller hook to open the page of the
+ instrument on a channel
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ MicroDexed-touch/circle_ni.cpp | 42 ++++++++++++++++++++++++++++++++++
+ 1 file changed, 42 insertions(+)
+
+diff --git a/MicroDexed-touch/circle_ni.cpp b/MicroDexed-touch/circle_ni.cpp
+index 350a04e5..6e1d9d8f 100644
+--- a/MicroDexed-touch/circle_ni.cpp
++++ b/MicroDexed-touch/circle_ni.cpp
+@@ -183,6 +183,48 @@ extern "C" int circle_preset_step(int dir, const char** name)
+   }
+ }
+ 
++// The page of an instrument on MIDI channel 1..16 (exact match, omni
++// instruments only if none matches); repeated calls for the same channel
++// cycle through all of them. Selects the instance (Dexed, microsynth) and
++// returns the page's LCDML id and the instrument's name, or -1.
++extern "C" int circle_instrument_page(int channel, const char** name)
++{
++  struct Instrument { uint8_t channel; LCDML_FuncPtr_pu8 page; int instance; const char* name; };
++  static const char* const dexed_names[] = { "DX1", "DX2", "DX3", "DX4" };
++  Instrument list[NUM_DEXED + NUM_MICROSYNTH + 3];
++  int count = 0;
++  for (int i = 0; i < NUM_DEXED; i++)
++    list[count++] = { configuration.dexed[i].midi_channel, UI_func_voice_select, i, dexed_names[i & 3] };
++  for (int i = 0; i < NUM_MICROSYNTH; i++)
++    list[count++] = { microsynth[i].midi_channel, UI_func_microsynth, i, i ? "MS2" : "MS1" };
++  list[count++] = { braids_osc.midi_channel, UI_func_braids, 0, "BRAIDS" };
++  list[count++] = { configuration.epiano.midi_channel, UI_func_epiano, 0, "EPIANO" };
++  list[count++] = { drum_midi_channel, UI_func_drums, 0, "DRUMS" };
++
++  int matches[sizeof list / sizeof list[0]];
++  int nmatches = 0;
++  for (int pass = 0; pass < 2 && nmatches == 0; pass++)
++    for (int i = 0; i < count; i++)
++      if (list[i].channel == (pass == 0 ? channel : MIDI_CHANNEL_OMNI))
++        matches[nmatches++] = i;
++  if (nmatches == 0)
++    return -1;
++
++  static int last_channel = -1;
++  static int next = 0;
++  if (channel != last_channel)
++    next = 0;
++  last_channel = channel;
++  const Instrument& found = list[matches[next++ % nmatches]];
++
++  if (found.page == UI_func_voice_select)
++    selected_instance_id = found.instance;
++  else if (found.page == UI_func_microsynth)
++    microsynth_selected_instance = found.instance;
++  *name = found.name;
++  return LCDML.OTHER_getIDFromFunction(found.page);
 +}
 +
  // 0: start/stop, 1: stop

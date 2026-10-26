@@ -18,6 +18,7 @@ extern "C" int circle_is_recording (void);
 extern "C" int circle_tempo (void);
 extern "C" int circle_page_id (const char *pPage);
 extern "C" int circle_preset_step (int nDir, const char **ppName);
+extern "C" int circle_instrument_page (int nChannel, const char **ppName);
 
 static const unsigned ModeFollow = MK::ModeInstrument;
 static const unsigned ModeChannel = MK::ModeHost;
@@ -250,7 +251,20 @@ void CMDTNIControl::HandleButton (unsigned nControl)
 	case MK::ControlStop:	circle_transport (1);		break;
 
 	case MK::ControlUndo:		Inject ("s 1");		break;	// main menu
-	case MK::ControlBrowser:	Inject ("s 2");		break;	// voice select
+	case MK::ControlBrowser: {	// the page of the instrument on the routed channel
+		const char *pName;
+		int nID = circle_instrument_page (m_nOutChannel + 1, &pName);
+		if (nID >= 0)
+		{
+			CMDTInput::PostShortcut (1000 + nID);
+		}
+		else
+		{
+			CString Channel;
+			Channel.Format ("Channel %u", m_nOutChannel + 1);
+			m_Host.SendNotify (Channel, "no instrument");
+		}
+		} break;
 	case MK::ControlLoop:		Inject ("s 3");		break;	// pattern editor
 	case MK::ControlQuantize:	Inject ("s 4");		break;	// song
 

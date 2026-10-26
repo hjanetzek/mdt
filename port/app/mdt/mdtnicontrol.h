@@ -13,7 +13,8 @@
 //    values on the keyboard's screen
 //  - 4D: turn = right encoder (Shift: left), push = right push, left =
 //    back (left push), right = right push, up / down = left encoder
-//  - buttons: Undo = main menu, Browser = voice select, Loop = pattern
+//  - buttons: Undo = main menu, Browser = the page of the instrument on the
+//    routed channel (again: the next one on that channel), Loop = pattern
 //    editor, Quantize = song, Ideas = live sequencer, Metro = mixer,
 //    Rec = arpeggiator, Play / Stop = sequencer, Shift + Mute = mute matrix,
 //    Preset up / down = previous / next preset of the instrument (Dexed
