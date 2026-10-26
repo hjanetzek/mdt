@@ -38,7 +38,7 @@ The high-level calls show where the MDT authors already pulled out widget meanin
 - `drawPianoRollBackgroundRegion` and `drawPianoRollKeys`;
 - `drawLocalBitmap` (bitmap by index), which matches the special characters (21–24, 30, 31) that are still block-scaled.
 
-This is a small patch in the same style as the `drawChar` hook (`patches/microdexed-touch-circle-native-text.patch`), not a switch of display mode.
+This is a small patch in the same style as the `drawChar` hook (MDT commit 42fc6ce3), not a switch of display mode.
 
 ## When it would make sense
 Only for an external 800×480 ESP32 panel as a second display, or for BLE-MIDI. Neither applies to the ZynScreen setup.

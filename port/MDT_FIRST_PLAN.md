@@ -1,0 +1,78 @@
+# Features in MicroDexed-touch, ports as hosts: plan
+
+Goal: all feature development happens in the MicroDexed-touch tree (submodule `../MicroDexed-touch`, branch `circle-port`), as plain Arduino C++ that also builds and runs on the Teensy 4.1. The Circle port (`app/`, `hal/`, `addon/`) and the Linux build (`host/`) only provide the platform: the Teensy APIs MDT already uses, board drivers and test tooling. A feature written once works on Teensy, Pi and desktop, and the desktop build becomes the fast loop for developing it.
+
+Today most controller work (My Kontrol, Maschine Jam) lives on the port side, with MDT reached through `extern "C"` bridges (`circle_ni.cpp`). This plan moves it and sets the rules for new work.
+
+## 1. Rules
+
+1. **Feature or platform?** If an MDT on the Teensy would need the code to have the feature, it belongs in MDT. The port only implements what the Teensy gets from its core and libraries (Arduino core, USBHost_t36, ILI9341_t3n, SD, Audio) and what is specific to the board (Zynthian encoders and buttons, the ZynScreen, the PCM5242).
+2. **Feature code in MDT** uses only APIs that exist on the Teensy. No Circle types, no `MDT_CIRCLE` or `MDT_HOST`. Optional features get a flag in `config.h`, like `APC` (`MY_KONTROL`, `MASCHINE_JAM`).
+3. **`MDT_CIRCLE` in MDT** marks only port hooks of the renderer and the platform: native drawing in `ILI9341_t3n`, touch, system tests, the zeroed heap assumptions. `MDT_HOST` never appears in MDT; the two ports differ only below the Teensy API.
+4. **Bug fixes found by the port** (64-bit addresses, undefined behaviour, out-of-bounds reads) are unconditional, with no `#ifdef`, and are upstream candidates.
+5. **No patch files.** Each repository is a submodule on its own branch; `git log` and `git format-patch` give the patches when needed, e.g. `git -C ../MicroDexed-touch format-patch 3d5ea43c..circle-port -- MicroDexed-touch/mykontrol.cpp`. Commits stay split by kind (bug fix / port hook / feature), so an upstream PR is a cherry-pick.
+6. **Every MDT change compiles for the Teensy** (PlatformIO, step 1) before it is committed, with the feature flags on and off.
+
+## 2. The boundary: what the ports provide
+
+| Teensy API used by MDT | Circle port | Linux build | Missing for the move |
+|---|---|---|---|
+| Arduino core, `millis()`, `Serial`, `EEPROM` | `addon/arduino` | same, `host/` shims | |
+| Audio library (`AudioStream`, I2S out) | `addon/teensyaudio`, I2S DMA | SDL2 audio or null output | |
+| `ILI9341_t3n` drawing, `XPT2046` touch | `ili9341emu`, native hooks; ZynScreen touch | SDL window; mouse = touch | |
+| SD (`SD.h`, FatFs) | SD card | FatFs on a card image | |
+| USBHost_t36 `MIDIDevice` (`midi_usb_1..3`) | `CMDTUSBMIDI` on Circle's USB MIDI | `hostmidi`: ALSA clients, virtual devices | `product()`, `manufacturer()`; handlers for all three devices (MDT side) |
+| USBHost_t36 HID (`USBHIDInput`, raw reports) | — (today: `CNIMaschineJam` decodes in the Circle addon) | — | a raw HID device: input reports in, output reports out (step 5) |
+| Board encoders and buttons | `mdtinput`, `zynmcp` (MCP23017) | `hostboard` (virtual MCP23017), keys | |
+
+Stays on the port side, as test tooling, not features: the control port (`inject`, `screenshot`, `mdtstats`, `vmidi`, ...), `tools/uiwalk.py`, `tools/mykontrol_sim.py`, `tests/host/`, the crash safe mode, netboot and SD install.
+
+## 3. What moves
+
+| Today (port side) | Lines | After |
+|---|---|---|
+| `addon/nicontrol/mykontrol.{h,cpp}` in Circle (`CMyKontrolHost`): protocol, handshake, keepalive | 600 | MDT `mykontrol.{h,cpp}`, protocol class (plain C++), plus `BYE` on shutdown |
+| `app/mdt/mdtnicontrol.{h,cpp}`: mapping (note routing, knobs, buttons, 4D, presets, Browser) | 560 | MDT `mykontrol.cpp`, mapping part |
+| MDT `circle_ni.cpp`: `circle_*` bridges (target, presets, transport, pages, APC hooks) | 490 | merged into the modules as direct calls; the file disappears |
+| `app/mdt/mdtjam.{h,cpp}`: Jam as APC mini mk2 (pads, scenes, strips as faders, palette, blink) | 500 | MDT `maschine_jam.{h,cpp}`, next to `apc.cpp` |
+| Circle `addon/nicontrol/nimaschinejam.cpp`: Jam report decoding and LED reports | 380 | MDT `maschine_jam.cpp`; the port gives raw reports only |
+| `CMDTUSBMIDI` packet filter and `InjectPacket`, `CMDTInput::PostShortcut` | | removed once unused; MDT's USB host handlers see the controller directly |
+| Zynthian S1–S4 shortcuts (`circle_take_shortcut` in `UI.cpp`) | | MDT gets a generic page jump (`ui_jump()`, used by My Kontrol, the Jam and the shortcuts); the board code only reports the button |
+| Circle `addon/nicontrol/nikkm32.cpp` (M32 HID, NI stock firmware) | | not used by MDT; dropped from the MDT build, kept on the `mdt-ni` branch |
+
+After the move `app/mdt/` holds only the kernel, display, touch, input, USB MIDI and HID transports; `circle_ni.cpp` is gone; and the `MDT_CIRCLE` hooks in MDT are the renderer and platform hooks of rule 3.
+
+## 4. Development loop (new features)
+
+1. Edit MDT (feature code) → `make -C host -j16` (seconds) → `tests/host/run.sh`, or the window together with a simulator (`tools/mykontrol_sim.py`; for HID devices a `vhid` counterpart of `vmidi`, step 5).
+2. Teensy compile check (step 1).
+3. Pi with the real controller (`tools/deploy.sh`).
+4. Teensy with the real controller, before an upstream PR.
+
+## 5. Steps
+
+0. [x] Stop writing MDT patch files; removed the `patches/microdexed-touch-*.patch` exports (the history is in the `circle-port` branch).
+1. [ ] **Teensy build** of the `circle-port` branch: PlatformIO (`env:psram-*`), with and without the new flags; RAM and flash numbers in this file. `tools/teensy-build.sh` for rule 6.
+2. [ ] **Platform gaps:** `MIDIDeviceBase::product()` and `manufacturer()` in the shim (Circle: device properties; Linux: ALSA client name); `usb_midi_current` in `checkAllUSBMIDI()` and handlers for all three `midi_usb_N` (MDT). Plain USB MIDI keeps working (`tests/host`, Pi).
+3. [ ] **My Kontrol into MDT:** `MYKONTROL_UPSTREAM_PLAN.md` steps 1–6 (protocol class with `BYE`, recognition, `mykontrol_filter()`, mapping, virtual encoders). `tests/host/mykontrol.sim` passes unchanged before and after; then the Pi. Remove `mdtnicontrol.*` and the My Kontrol parts of `circle_ni.cpp`.
+4. [ ] **Page jumps:** `ui_jump()` in MDT; My Kontrol and the S1–S4 shortcuts use it; `circle_take_shortcut` goes.
+5. [ ] **Maschine Jam into MDT:**
+   - MDT `maschine_jam.cpp`: report decoding, the APC translation and the LEDs, behind a raw HID interface (`begin()`, input report callback, `sendReport(id, data, len)`).
+   - Circle: a raw HID driver for 17cc:1500 in `addon/nicontrol` (claim, input reports to a ring buffer, async output), replacing `CNIMaschineJam`'s decoding.
+   - Linux: `hidraw` for a real Jam; `vhid attach/send` on the control port and `tools/jam_sim.py` for tests, plus `tests/host/jam.sim`.
+   - Teensy: a `USBHIDInput` driver claiming the Jam's vendor collection (open question below).
+   - Remove `mdtjam.*` and the rest of `circle_ni.cpp`.
+6. [ ] **Clean-up:** the `MDT_CIRCLE` hooks left in MDT match rule 3; `README.md` and the other plans point here.
+7. [ ] **Teensy hardware test** (`MYKONTROL_UPSTREAM_PLAN.md` section 5; a Jam test table), then the upstream questions and PRs (one per feature, plus the bug fixes).
+
+Each step is a milestone with commits in all touched repos (MDT, port, Circle).
+
+## 6. Coordination
+
+The My Kontrol and Jam mappings are still being worked on (separate sessions). Until steps 3 and 5, mapping changes on the port side continue; each move starts from the current state and keeps the `.sim` tests green, so it also checks that nothing was lost. After a move, mapping changes go to MDT only.
+
+## 7. Open questions
+
+- **Jam on the Teensy:** can USBHost_t36 claim the Jam's HID interface (vendor-defined usage page) with `USBHIDInput` or `RawHIDController`, and do its output reports (0x80–0x82, up to 89 bytes) fit? Probe with a Teensy before step 5's Teensy part.
+- **Teensy RAM:** the protocol buffers and LED state are small (about 1 KB each), but MDT's RAM1 is tight; step 1 gives the baseline.
+- **Upstream interest:** My Kontrol and the Jam as default-off flags, or on by default like APC?

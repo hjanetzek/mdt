@@ -8,7 +8,7 @@ pull request to https://codeberg.org/positionhigh/MicroDexed-touch.
 
 Today the feature lives in the Circle port (see `NI_CONTROLLERS_PLAN.md`,
 section 0). This plan moves it into MDT. Circle-specific code stays only
-where the platforms differ.
+where the platforms differ. It is step 3 of `MDT_FIRST_PLAN.md` (features in MDT, ports as hosts).
 
 ## 1. What exists now (Circle port)
 
