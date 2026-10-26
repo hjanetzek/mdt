@@ -7384,11 +7384,8 @@ FLASHMEM uint8_t check_internal_sd_card(void)
     LOG.print(F("Volume size (GB) : "));
     LOG.println(volumesize);
 #endif
-#ifdef MDT_CIRCLE
+
     snprintf_P(sd_string + 5, sizeof(sd_string) - 5, PSTR("FAT %2d %02dGB"), volume_internal.fatType(), int(volumesize));
-#else
-    snprintf_P(sd_string + 5, sizeof(sd_string), PSTR("FAT %2d %02dGB"), volume_internal.fatType(), int(volumesize));
-#endif
   }
 
 #ifdef DEBUG
