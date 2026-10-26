@@ -3919,6 +3919,8 @@ FLASHMEM void processIncomingSerial() {
 
 extern bool livemod_touch_state;
 
+#include "virtual_input.h"
+
 #ifdef MDT_CIRCLE
 extern "C" int circle_take_shortcut(void); // port/app/mdt/mdtinput.cpp
 #endif
@@ -4085,6 +4087,9 @@ FLASHMEM void lcdml_menu_control(void)
     if (ra_panel_virt_left) { ra_panel_virt_left = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = 4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = 4; }
   }
 #endif
+  // external controllers (My Kontrol, ...): turns, pushes, page jumps
+  virtual_input_menu_control(g_LCDML_CONTROL_Encoder_position, button);
+
 #ifdef MDT_CIRCLE
   // Circle port: extra buttons of the board (Zynthian V4: S1..S4), and
   // menu jumps for test automation (1000 + LCDML id)

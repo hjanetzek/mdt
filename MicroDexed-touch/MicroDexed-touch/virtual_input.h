@@ -1,0 +1,43 @@
+/*
+   MicroDexed-touch
+
+   Virtual input for external controllers (My Kontrol keyboards, ...):
+   encoder turns, encoder pushes and page jumps, carried out by
+   lcdml_menu_control() exactly like the two hardware encoders.
+   - turns go into the encoder positions, one detent per pass, so fast
+     turns are spent like a real encoder's
+   - pushes hold the encoder button down for a short press, through the
+     same edge detection as the hardware button (back, enter, the volume
+     page, the live sequencer's grid editor, ...)
+   - jumps open a page from the menu control, not from inside a page
+
+   Call from the loop context (where the UI runs).
+
+   This program is free software; you can redistribute it and/or modify
+   it under the terms of the GNU General Public License as published by
+   the Free Software Foundation; either version 3 of the License, or
+   (at your option) any later version.
+*/
+
+#ifndef VIRTUAL_INPUT_H
+#define VIRTUAL_INPUT_H
+
+#include <stdint.h>
+#include "LCDMenuLib2_typedef.h"
+
+// encoder ENC_L or ENC_R (UI.h); steps > 0 turn clockwise
+void virtual_input_turn(uint8_t encoder, int steps);
+// a short push of encoder ENC_L (back) or ENC_R (enter)
+void virtual_input_push(uint8_t encoder);
+
+void virtual_input_jump_root(void);                   // the main menu
+void virtual_input_jump_func(LCDML_FuncPtr_pu8 func); // a page by its function
+void virtual_input_jump_id(uint8_t id);               // a page by its LCDML id
+// the unified sequencer's page on a tab: 0 SONG, 1 CHAIN, 2 PATT, 3 LIVE,
+// 4 TRACK, 5 MORE (useq_open_page())
+void virtual_input_jump_sequencer(uint8_t tab);
+
+// from lcdml_menu_control(), after the hardware encoders and buttons were read
+void virtual_input_menu_control(int8_t* encoder_position, bool* button);
+
+#endif

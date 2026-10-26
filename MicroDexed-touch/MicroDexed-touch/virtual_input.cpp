@@ -1,0 +1,114 @@
+/*
+   MicroDexed-touch
+
+   Virtual input for external controllers, see virtual_input.h.
+
+   This program is free software; you can redistribute it and/or modify
+   it under the terms of the GNU General Public License as published by
+   the Free Software Foundation; either version 3 of the License, or
+   (at your option) any later version.
+*/
+
+#include <Arduino.h>
+#include "config.h"
+#include "UI.h"
+#include "LCDMenuLib2.h"
+#include "virtual_input.h"
+#include "sequencer/unified_sequencer.h" // useq_open_page()
+
+extern LCDMenuLib2 LCDML;
+
+static const uint32_t PUSH_MS = 80;    // a short press (BUT_DEBOUNCE_MS .. LONG_BUTTON_PRESS)
+static const uint32_t RELEASE_MS = 80; // between two pushes
+
+static int virtual_turns[NUM_ENCODER];
+static uint8_t virtual_pushes[NUM_ENCODER];
+static bool virtual_pressed[NUM_ENCODER];
+static uint32_t virtual_push_until[NUM_ENCODER];
+
+enum { JUMP_NONE, JUMP_ROOT, JUMP_FUNC, JUMP_ID, JUMP_SEQUENCER };
+static uint8_t jump_kind = JUMP_NONE;
+static LCDML_FuncPtr_pu8 jump_func;
+static uint8_t jump_id;
+static uint8_t jump_tab;
+
+void virtual_input_turn(uint8_t encoder, int steps)
+{
+  if (encoder < NUM_ENCODER)
+    virtual_turns[encoder] += steps;
+}
+
+void virtual_input_push(uint8_t encoder)
+{
+  if (encoder < NUM_ENCODER && virtual_pushes[encoder] < 255)
+    virtual_pushes[encoder]++;
+}
+
+void virtual_input_jump_root(void)
+{
+  jump_kind = JUMP_ROOT;
+}
+
+void virtual_input_jump_func(LCDML_FuncPtr_pu8 func)
+{
+  jump_func = func;
+  jump_kind = JUMP_FUNC;
+}
+
+void virtual_input_jump_id(uint8_t id)
+{
+  jump_id = id;
+  jump_kind = JUMP_ID;
+}
+
+void virtual_input_jump_sequencer(uint8_t tab)
+{
+  jump_tab = tab;
+  jump_kind = JUMP_SEQUENCER;
+}
+
+FLASHMEM void virtual_input_menu_control(int8_t* encoder_position, bool* button)
+{
+  const uint32_t now = millis();
+
+  for (uint8_t i = 0; i < NUM_ENCODER; i++)
+  {
+    // one detent per pass (4 counts; clockwise counts down), unless the
+    // hardware encoder moved
+    if (virtual_turns[i] != 0 && encoder_position[i] == 0)
+    {
+      const int dir = virtual_turns[i] > 0 ? 1 : -1;
+      encoder_position[i] = -4 * dir;
+      virtual_turns[i] -= dir;
+    }
+
+    // button: false = pressed
+    if (virtual_pressed[i])
+    {
+      if ((int32_t)(now - virtual_push_until[i]) >= 0)
+      {
+        virtual_pressed[i] = false;
+        virtual_push_until[i] = now + RELEASE_MS;
+      }
+      else
+        button[i] = false;
+    }
+    else if (virtual_pushes[i] > 0 && (int32_t)(now - virtual_push_until[i]) >= 0)
+    {
+      virtual_pushes[i]--;
+      virtual_pressed[i] = true;
+      virtual_push_until[i] = now + PUSH_MS;
+      button[i] = false;
+    }
+  }
+
+  switch (jump_kind)
+  {
+  case JUMP_ROOT: LCDML.MENU_goRoot(); break;
+  case JUMP_FUNC: LCDML.OTHER_jumpToFunc(jump_func); break;
+  case JUMP_ID:   LCDML.OTHER_jumpToID(jump_id); break;
+  case JUMP_SEQUENCER: useq_open_page(jump_tab); break;
+  default: break;
+  }
+  jump_kind = JUMP_NONE;
+}

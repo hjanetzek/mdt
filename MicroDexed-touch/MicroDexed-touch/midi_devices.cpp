@@ -22,6 +22,9 @@
 */
 
 #include "midi_devices.h"
+#ifdef MY_KONTROL
+#include "mykontrol.h"
+#endif
 
 #ifdef MIDI_DEVICE_USB_HOST
 #include <USBHost_t36.h>
@@ -1085,43 +1088,64 @@ FLASHMEM void handleSystemReset_MIDI_DEVICE_DIN(void)
      MIDI_DEVICE_USB_HOST
    *****************************************/
 #ifdef MIDI_DEVICE_USB_HOST
+#ifdef MY_KONTROL
+// a My Kontrol keyboard: its DAW cable carries the protocol, its keys play
+// the routed channel (mykontrol.cpp)
+#define MY_KONTROL_FILTER(type, data1, data2) \
+  if (!mykontrol_filter(type, &inChannel, data1, data2)) \
+    return
+#else
+#define MY_KONTROL_FILTER(type, data1, data2)
+#endif
+
 FLASHMEM void handleNoteOn_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
+  MY_KONTROL_FILTER(midi::NoteOn, inNoteNumber, inVelocity);
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB_HOST, midi::NoteOn);
 }
 
 FLASHMEM void handleNoteOff_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
+  MY_KONTROL_FILTER(midi::NoteOff, inNoteNumber, inVelocity);
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB_HOST, midi::NoteOff);
 }
 
 FLASHMEM void handleControlChange_MIDI_DEVICE_USB_HOST(byte inChannel, byte inData1, byte inData2)
 {
+  MY_KONTROL_FILTER(midi::ControlChange, inData1, inData2);
   handle_generic(inChannel, inData1, inData2, MIDI_BY_USB_HOST, midi::ControlChange);
 }
 
 FLASHMEM void handleAfterTouch_MIDI_DEVICE_USB_HOST(byte inChannel, byte inPressure)
 {
+  MY_KONTROL_FILTER(midi::AfterTouchChannel, inPressure, 0);
   handle_generic(inChannel, inPressure, '\0', MIDI_BY_USB_HOST, midi::AfterTouchChannel);
 }
 
 FLASHMEM void handlePitchBend_MIDI_DEVICE_USB_HOST(byte inChannel, int inPitch)
 {
+  MY_KONTROL_FILTER(midi::PitchBend, (inPitch + 8192) & 0x7F, ((inPitch + 8192) >> 7) & 0x7F);
   handle_generic_by_pitch(inChannel, inPitch, MIDI_BY_USB_HOST, midi::PitchBend);
 }
 
 FLASHMEM void handleProgramChange_MIDI_DEVICE_USB_HOST(byte inChannel, byte inPrg)
 {
+  MY_KONTROL_FILTER(midi::ProgramChange, inPrg, 0);
   handle_generic(inChannel, inPrg, '\0', MIDI_BY_USB_HOST, midi::ProgramChange);
 }
 
 FLASHMEM void handleAfterTouchPoly_MIDI_DEVICE_USB_HOST(byte inChannel, byte inNoteNumber, byte inVelocity)
 {
+  MY_KONTROL_FILTER(midi::AfterTouchPoly, inNoteNumber, inVelocity);
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB_HOST, midi::AfterTouchPoly);
 }
 
 FLASHMEM void handleSystemExclusive_MIDI_DEVICE_USB_HOST(byte* data, uint len)
 {
+#ifdef MY_KONTROL
+  if (mykontrol_sysex(data, len))
+    return;
+#endif
   handleSystemExclusive_generic(data, len, MIDI_BY_USB_HOST);
 }
 
@@ -1582,6 +1606,9 @@ FLASHMEM void check_midi_devices(void)
   usb_host.Task();
   // midi_usb.read();
   checkAllUSBMIDI();  // Check all USB MIDI devices
+#ifdef MY_KONTROL
+  mykontrol_loop();
+#endif
 #endif
 
 #ifdef MIDI_ACTIVITY_LIGHTS
