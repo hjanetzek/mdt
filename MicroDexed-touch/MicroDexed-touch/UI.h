@@ -159,10 +159,8 @@ void update_seq_speed();
 void mb_set_master();
 bool load_performance_and_check_midi(uint8_t perf);
 void setup_screensaver(void);
-#ifdef MDT_CIRCLE
 // the screensaver is showing (e.g. a port lets the display sleep then)
 bool ui_screensaver_running(void);
-#endif
 void print_voice_settings_in_dexed_voice_select(bool fullrefresh_text, bool fullrefresh_values);
 void print_voice_select_fav_search_button();
 void sub_touchscreen_test_page_init();

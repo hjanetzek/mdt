@@ -25841,11 +25841,9 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 // The parameter list is midi_cc_params.h.
 #include "midi_cc_mapping.h"
 
-#ifdef MDT_CIRCLE
 bool ui_screensaver_running(void)
 {
   const uint8_t id = LCDML.FUNC_getID(); // 0xff: the menu
   return id != 0xff && id == LCDML.OTHER_getIDFromFunction(mFunc_screensaver);
 }
-#endif
 
