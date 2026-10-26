@@ -80,23 +80,32 @@ font scroller in `ILI9341_t3n.cpp` / `esp32.cpp`.
    `apc(pad, colour, 11 / 6)` was presumably intended. Report it upstream; it
    doesn't concern the Jam adapter.
 
-## 3. Maschine Jam hardware and protocol (from cabl)
+## 3. Maschine Jam hardware and protocol (from cabl, checked 2026-10-26)
+
+Everything below was checked on the device with `tools/niprobe.py --dev jam`
+(hidraw), unless marked otherwise.
 
 **USB:**
-- HID, interrupt IN `0x84`, interrupt OUT `0x01`.
-- No init message: cabl only writes LEDs and reads reports.
-- No class-compliant MIDI interface. The Jam's MIDI mode is made by NI's
-  Hardware Agent on the PC. Verify with `lsusb -v` in Phase 0.
+- Interface 0: HID (vendor page `0xFF01`), interrupt IN `0x81` and OUT
+  `0x01`, 64 byte packets, 1 ms. cabl's `0x84` is wrong; hidapi ignores it.
+- Interface 1: DFU. **No MIDI interface:** the Jam's MIDI mode is made by NI's
+  Hardware Agent on the PC.
+- MaxPower 480 mA. On a weak laptop port the LEDs stopped updating.
+- No init needed: the reports arrive and LED writes work straight away.
+- Feature reports: `0xD9` = the serial number as ASCII; `0xDA`–`0xDD` look
+  like strip calibration. Not needed.
+- Input report `0x40` (24 bytes) is in the descriptor but was never sent.
 
-**Input report `0x01`** (17 bytes):
-- Byte 1: main encoder, a 4-bit absolute counter (0x0..0xF, wraps).
+**Input report `0x01`** (16 bytes after the ID):
+- Byte 1: main encoder, the low nibble counts +1 per click to the right
+  (0x0..0xF, wraps). Touch and push are button bits.
 - Bytes 2..16: one bit per button, in cabl's `MaschineJam::Button` order:
   - 0 Song ("Arrange");
   - 1–8 scene buttons ("DisplayButton1..8");
   - 9 Step, 10 Pad Mode, 11 Clear, 12 Duplicate;
   - 13–16 D-pad (up, left, right, down);
   - 17 Note Repeat ("Arp");
-  - 18–81 pads 1–64;
+  - 18–81 pads 1–64, pad 1 at the top left, row major;
   - 82–89 groups A–H;
   - 90 Mst, 91 Grp, 92 In, 93 Cue, 94 Browse, 95 Macro, 96 Level, 97 Aux,
     98 Control, 99 Auto, 100 Perform, 101 Variation, 102 Lock, 103 Tune,
@@ -106,22 +115,29 @@ font scroller in `ILI9341_t3n.cpp` / `esp32.cpp`.
   - 115 encoder touch, 116 encoder push.
 
 **Input report `0x02`** (touch strips):
-- 8 × 6 bytes: time (u16 LE), position (u16 LE, 0..~1023, 0 = not touched),
-  and 2 unknown bytes (second finger?).
+- 8 × 6 bytes, strips left to right: time (u16 LE), finger 1 (u16 LE),
+  finger 2 (u16 LE).
+- Position 0x000..0x3FF from the bottom to the top; 0 means not touched (the
+  release is a report with 0).
+- Reports come about every 10 ms while a strip is touched.
 
 **Output reports** (report ID + data):
 - `0x80` buttons, 53 bytes, one brightness byte per mono LED, in cabl's
   `MaschineJam::Led` order. It includes the two 8-LED level meters
-  (LevelLeft/Right 1–8).
+  (LevelLeft/Right 1–8, bottom to top). Brightness is graded (0x04 still
+  visible, 0x7F full).
 - `0x81` RGB pads, 80 bytes, one palette index per LED:
   - 0–7: scene buttons;
   - 8–71: pads, row major from the top left;
   - 72–79: groups A–H.
-- `0x82` strips, 88 bytes: 8 strips × 11 LEDs, palette index.
-- The Jam palette (72 entries): index = hue × 4 + level.
-  - Hues 1–16 (red … pink) at indices 4..67, white at 68..71.
-  - Within a hue: dim, medium, full, and full pale.
-  - cabl's `kJam_colors` has the RGB values.
+- `0x82` strips, 88 bytes: 8 strips × 11 LEDs (LED 0 at the bottom), palette
+  index.
+- The palette: index = hue × 4 + level, level 0..3 = dim, medium, full,
+  full pale.
+  - 0..3: off.
+  - Hues 1–16 (red … pink) at indices 4..67.
+  - 68..127: white in the same 4 levels.
+  - cabl's `kJam_colors` has the RGB values for 0..71.
 
 **Weaknesses in cabl's Jam code** (avoid them in ours):
 - `processButtons` returns after the **first** changed button, so a second
@@ -129,7 +145,9 @@ font scroller in `ILI9341_t3n.cpp` / `esp32.cpp`.
   Shift + pad can be lost.
 - The colour cache in `toLedColor` is a local `std::map`, rebuilt on every
   call.
-- A strip value of 0 is ignored, so releases are not reported.
+- A strip value of 0 is ignored, so releases are not reported. Finger 2 is
+  not read.
+- The IN endpoint constant (`0x84`) is wrong.
 - `tick()` keeps its state in a function-level `static`, shared by every
   device instance.
 - The embedded drivers (`MAX3421E`, `SAM3X8E`) are empty stubs.
@@ -208,16 +226,10 @@ runs the pattern editor and mute matrix.
 
 ## 6. Steps
 
-- [ ] **0. Probe (Linux, hidraw).** Generalize `tools/m32probe.py` into
-      `tools/niprobe.py --pid 1500` and check every assumption in section 3:
-  - the descriptor and report lengths;
-  - that no MIDI interface and no init are needed, and whether there is an
-    idle animation or a timeout without a host;
-  - the pad bit order (pad 1 at the top left?) and the strip range;
-  - the second strip value;
-  - the brightness range of report `0x80`;
-  - the palette and its 4 levels;
-  - the bus current with all LEDs on (needed for the Teensy host port).
+- [x] **0. Probe (Linux, hidraw)**, `tools/niprobe.py --dev jam` (was
+      `m32probe.py`). Results are in section 3.
+  - Still open: the bus current with all LEDs on (480 mA declared), needed for
+    the Teensy host port.
 - [ ] **1. Circle driver** `addon/nicontrol/nimaschinejam.{h,cpp}`, factory for
       `ven17cc-1500`. Control-port test: `jam pad <i> <colour>` and an event log.
       Commit in circle (`mdt-ni`) and refresh `patches/circle-nicontrol.patch`.

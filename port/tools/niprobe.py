@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Probe the HID interface of a Native Instruments Komplete Kontrol M32 (stock
-firmware) on a Linux host through /dev/hidrawN, no libraries needed.
+"""Probe the HID interface of a Native Instruments controller on a Linux host
+through /dev/hidrawN, no libraries needed. Devices: m32 = Komplete Kontrol M32
+(stock firmware, default), jam = Maschine Jam; select with --dev jam.
 
-  tools/m32probe.py desc            parse the HID report descriptor (report IDs, sizes)
-  tools/m32probe.py watch           print changes of the input reports (named bits)
-  tools/m32probe.py out HEX         send one output report (first byte = report ID)
-  tools/m32probe.py feature ID      read a feature report
-  tools/m32probe.py oled TEXT       draw TEXT on the OLED (needs Pillow, e.g. port/.venv)
+  tools/niprobe.py [--dev D] desc         parse the HID report descriptor (report IDs, sizes)
+  tools/niprobe.py [--dev D] watch        print changes of the input reports (named bits)
+  tools/niprobe.py [--dev D] out HEX      send one output report (first byte = report ID)
+  tools/niprobe.py [--dev D] feature ID   read a feature report
+  tools/niprobe.py oled TEXT              draw TEXT on the M32 OLED (needs Pillow, e.g. port/.venv)
 
 Findings (stock firmware): LEDs = output report 0x80, 21 brightness bytes in
 panel order. OLED = output report 0xE0: header x, page, width, pages (4 x u16
@@ -15,29 +16,46 @@ LSB at the top), bit set = dark pixel; 256 bytes per report, so 128 x 32 takes
 two reports (pages 0-1 and 2-3). The OLED only takes host images while the
 M32's MIDI port is being read (e.g. "amidi -p hw:N,0,0 -d"), otherwise the
 firmware shows its own "MIDI Mode" screen.
-  tools/m32probe.py ledscan ID LEN  light one byte of output report ID at a time
+  tools/niprobe.py [--dev D] ledscan ID LEN [VALUE]  light one byte of output report ID at a time
 
 Access: run as root, or add a udev rule:
   KERNEL=="hidraw*", ATTRS{idVendor}=="17cc", MODE="0666"
 """
 import fcntl, glob, os, struct, sys, time
 
-VID, PID = 0x17CC, 0x1860
+VID = 0x17CC
 
-# report 1, bit n of bytes 1.. (from ni-usb/free-m32, hid-info)
-BUTTONS = ["shift", "scale", "arp", "undo", "quantize", "ideas", "loop", "metro",
+# M32 report 1, bit n of bytes 1.. (from ni-usb/free-m32, hid-info)
+M32_BUTTONS = ["shift", "scale", "arp", "undo", "quantize", "ideas", "loop", "metro",
            "tempo", "play", "rec", "stop", "preset_up", "preset_down", "left_m", "right_s",
            "browser", "plugin", "track", "octave_down", "octave_up", "unk15", "unk16", "unk17",
            "unk18", "touch1", "touch2", "touch3", "touch4", "touch5", "touch6", "touch7",
            "touch8", "joy_click", "unk22", "unk23", "unk24", "unk25", "unk26", "unk27"]
 
+# Maschine Jam report 1, bit n of bytes 2.. (byte 1 = encoder), from
+# ni-usb/cabl MaschineJam::Button
+JAM_BUTTONS = (["song"] + ["scene%d" % i for i in range(1, 9)] +
+               ["step", "padmode", "clear", "duplicate", "up", "left", "right", "down", "noterepeat"] +
+               ["pad%d" % i for i in range(1, 65)] + ["group" + c for c in "ABCDEFGH"] +
+               ["mst", "grp", "in", "cue", "browse", "macro", "level", "aux", "control", "auto",
+                "perform", "variation", "lock", "tune", "swing", "shift", "play", "rec",
+                "pageleft", "pageright", "tempo", "grid", "solo", "mute", "select",
+                "enc_touch", "enc_push"])
+
+DEVICES = {
+    "m32": (0x1860, M32_BUTTONS, 1, 5),     # PID, names, first button byte, bytes
+    "jam": (0x1500, JAM_BUTTONS, 2, 15),
+}
+DEV = "m32"
+
 
 def find():
+    PID = DEVICES[DEV][0]
     for dev in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
         uevent = open(os.path.join(dev, "device", "uevent")).read()
         if "HID_ID=0003:%08X:%08X" % (VID, PID) in uevent:
             return "/dev/" + os.path.basename(dev), os.path.join(dev, "device", "report_descriptor")
-    sys.exit("no M32 found (is it plugged into this machine?)")
+    sys.exit("no %s found (is it plugged into this machine?)" % DEV)
 
 
 def desc(path):
@@ -78,6 +96,7 @@ def desc(path):
 
 
 def watch(dev):
+    names, first, count = DEVICES[DEV][1:]
     fd = os.open(dev, os.O_RDWR)
     last = {}
     print("press buttons, turn knobs (ctrl-c to stop)")
@@ -95,11 +114,14 @@ def watch(dev):
         for k in range(len(body)):
             if body[k] == prev[k]:
                 continue
-            if rid == 1 and k < 5:
+            n = k + 1 - first                   # button byte index
+            if rid == 1 and 0 <= n < count:
                 for bit in range(8):
                     m = 1 << bit
                     if (body[k] ^ prev[k]) & m:
-                        out.append("%s %s" % (BUTTONS[k * 8 + bit], "down" if body[k] & m else "up"))
+                        b = n * 8 + bit
+                        name = names[b] if b < len(names) else "bit%d" % b
+                        out.append("%s %s" % (name, "down" if body[k] & m else "up"))
             else:
                 out.append("[%d] %02x->%02x" % (k, prev[k], body[k]))
         print("%.3f r%d  %s" % (time.time() % 1000, rid, "  ".join(out)), flush=True)
@@ -147,12 +169,12 @@ def oled(dev, text):
         os.write(fd, bytes([0xE0]) + struct.pack("<4H", 0, page0, 128, 2) + bytes(data))
 
 
-def ledscan(dev, rid, length):
+def ledscan(dev, rid, length, value=0x7F):
     fd = os.open(dev, os.O_RDWR)
     for k in range(length):
         buf = bytearray(length + 1)
         buf[0] = rid
-        buf[1 + k] = 0x7F
+        buf[1 + k] = value
         try:
             os.write(fd, bytes(buf))
         except OSError as e:
@@ -162,6 +184,12 @@ def ledscan(dev, rid, length):
 
 
 def main():
+    global DEV
+    if len(sys.argv) > 2 and sys.argv[1] == "--dev":
+        DEV = sys.argv[2]
+        del sys.argv[1:3]
+        if DEV not in DEVICES:
+            sys.exit("unknown device %s (%s)" % (DEV, ", ".join(DEVICES)))
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     dev, rdesc = find()
@@ -178,7 +206,8 @@ def main():
     elif cmd == "oled":
         oled(dev, " ".join(sys.argv[2:]))
     elif cmd == "ledscan":
-        ledscan(dev, int(sys.argv[2], 0), int(sys.argv[3], 0))
+        ledscan(dev, int(sys.argv[2], 0), int(sys.argv[3], 0),
+                int(sys.argv[4], 0) if len(sys.argv) > 4 else 0x7F)
     else:
         sys.exit(__doc__)
 

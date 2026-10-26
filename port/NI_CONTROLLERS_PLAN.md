@@ -57,7 +57,7 @@ Report ID 1. Byte 0 is the ID; offsets below count from byte 1 (as in free-m32's
 | 24–35 | not decoded (touch strips?) |
 | 36 | lowest key note: **the firmware applies Octave ± itself** |
 
-### M32 HID descriptor and output (probed with `tools/m32probe.py`, 2026-10-25)
+### M32 HID descriptor and output (probed with `tools/niprobe.py`, then `m32probe.py`, 2026-10-25)
 
 | report | size | content |
 |---|---|---|
