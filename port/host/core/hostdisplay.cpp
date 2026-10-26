@@ -16,10 +16,22 @@ static volatile uint32_t s_nTouch = 0;
 static volatile uint32_t s_nInjectedTouch = 0;		// 0: none
 static volatile uint32_t s_nInjectedUntil = 0;		// millis()
 
+// a touch lasts at least this long for the sketch, which polls it (a quick
+// tap, e.g. Android's "input tap", would be missed)
+static const uint32_t MinTouchMs = 80;
+static volatile uint32_t s_nPressedAt;			// millis()
+static volatile bool s_bReleasePending;
+
 // MicroDexed-touch "C" linkage hook (XPT2046_Touchscreen.cpp): the touch in
 // sketch coordinates
 extern "C" int circle_touch_read (int *pX, int *pY)
 {
+	if (s_bReleasePending && millis () - s_nPressedAt >= MinTouchMs)
+	{
+		s_bReleasePending = false;
+		__atomic_store_n (&s_nTouch, 0, __ATOMIC_RELEASE);
+	}
+
 	uint32_t nTouch = __atomic_load_n (&s_nTouch, __ATOMIC_ACQUIRE);
 	uint32_t nInjected = __atomic_load_n (&s_nInjectedTouch, __ATOMIC_ACQUIRE);
 	if (nInjected && (int32_t) (millis () - s_nInjectedUntil) < 0)
@@ -49,7 +61,14 @@ void host_touch_set (bool bTouched, int nCanvasX, int nCanvasY)
 {
 	if (!bTouched)
 	{
-		__atomic_store_n (&s_nTouch, 0, __ATOMIC_RELEASE);
+		if (millis () - s_nPressedAt < MinTouchMs)
+		{
+			s_bReleasePending = true;	// released by circle_touch_read()
+		}
+		else
+		{
+			__atomic_store_n (&s_nTouch, 0, __ATOMIC_RELEASE);
+		}
 
 		return;
 	}
@@ -63,6 +82,11 @@ void host_touch_set (bool bTouched, int nCanvasX, int nCanvasY)
 	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
 	uint32_t x = nCanvasX * pEmulator->GetWidth () / CILI9341Emulator::NativeWidth;
 	uint32_t y = nCanvasY * pEmulator->GetHeight () / CILI9341Emulator::NativeHeight;
+	if (!(s_nTouch & 0x80000000))
+	{
+		s_nPressedAt = millis ();
+	}
+	s_bReleasePending = false;
 	__atomic_store_n (&s_nTouch, 0x80000000 | x << 16 | y, __ATOMIC_RELEASE);
 }
 

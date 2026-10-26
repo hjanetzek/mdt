@@ -29,6 +29,14 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 ```
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@192.168.178.91`).
 
+## Android build (`android/`, in progress)
+Plan and status: `ANDROID_PORT_PLAN.md`. Needs the Android SDK (`~/Android/Sdk`: NDK, build tools, a platform) and CMake, Ninja, zip, Java (apksigner).
+```sh
+tools/android-build.sh [arm64-v8a x86_64] [--install]   # -> android/build/mdt.apk
+adb logcat -s mdt                                        # MDT's log
+adb shell "echo mdtstats | timeout 2 nc -u 127.0.0.1 5000"   # control port in the device
+```
+
 ## Linux desktop build (`host/`, in progress)
 Plan and status: `LINUX_BUILD_PLAN.md`. CMake (`host/CMakeLists.txt`, shared part `host/core/HostCore.cmake`; the source lists are the Circle build's `*.mk`). Needs CMake, Ninja, SDL2, zlib, ALSA and (for the SD image) dosfstools and mtools.
 ```sh

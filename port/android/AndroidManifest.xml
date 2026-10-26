@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MicroDexed-touch on Android: a NativeActivity (libmdt.so), no Java code -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+	package="org.mdtport.microdexedtouch"
+	android:versionCode="1"
+	android:versionName="0.1">
+
+	<!-- the control port on 127.0.0.1 (test automation) -->
+	<uses-permission android:name="android.permission.INTERNET" />
+
+	<application
+		android:label="MicroDexed-touch"
+		android:hasCode="false"
+		android:extractNativeLibs="false"
+		android:enableOnBackInvokedCallback="false">
+		<!-- Back as a key event (the left encoder push), not predictive back -->
+		<activity
+			android:name="android.app.NativeActivity"
+			android:exported="true"
+			android:screenOrientation="sensorLandscape"
+			android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+			android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+			<meta-data android:name="android.app.lib_name" android:value="mdt" />
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN" />
+				<category android:name="android.intent.category.LAUNCHER" />
+			</intent-filter>
+		</activity>
+	</application>
+</manifest>
