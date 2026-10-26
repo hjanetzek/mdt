@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MicroDexed-touch on Android: MDTActivity, a NativeActivity (libmdt.so)
      with USB MIDI and full screen in Java -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-	package="org.mdtport.microdexedtouch"
-	android:versionCode="1"
-	android:versionName="0.1">
+<!-- the package (org.mdtport.microdexedtouch) and version come from the
+     builds: tools/android-build.sh, android/build.gradle.kts -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
 	<!-- the control port on 127.0.0.1 (test automation) -->
 	<uses-permission android:name="android.permission.INTERNET" />
@@ -17,7 +16,6 @@
 		android:label="MicroDexed-touch"
 		android:icon="@mipmap/ic_launcher"
 		android:hasCode="true"
-		android:extractNativeLibs="false"
 		android:enableOnBackInvokedCallback="false">
 		<!-- Back as a key event (the left encoder push), not predictive back -->
 		<activity

@@ -34,6 +34,10 @@ Plan and status: `ANDROID_PORT_PLAN.md`. Needs the Android SDK (`~/Android/Sdk`:
 ```sh
 tools/android-build.sh [arm64-v8a x86_64] [--install] [--symbols]   # -> android/build/mdt.apk
 # release signature: MDT_KEYSTORE=... MDT_KEY_ALIAS=... MDT_KEYSTORE_PASS=... tools/android-build.sh
+(cd android && ./gradlew assembleDebug)                  # the same with Gradle -> android/build/gradle/outputs/apk
+```
+Android Studio: open `port/android` (Gradle: `android/build.gradle.kts` wraps the same `CMakeLists.txt`, Java, resources and manifest; generated icon and SD image by a Gradle task). `tools/android-build.sh` needs no Gradle.
+```sh
 adb logcat -s mdt                                        # MDT's log
 adb shell "echo mdtstats | timeout 2 nc -u 127.0.0.1 5000"   # control port in the device
 ```

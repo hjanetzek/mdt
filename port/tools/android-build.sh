@@ -7,9 +7,7 @@
 # stripped (the unstripped ones stay in android/build/ABI/ for ndk-stack),
 # resources from android/res and the generated icon (tools/android-icon.py),
 # the version from MDT's firmware version and the commit count.
-# The SD card content goes in as assets/sd.img: the image of
-# tools/mksdimage.sh (2 GB, sparse) without its empty end; the app restores
-# the full size on its first start (android/main.cpp).
+# The SD card content goes in as assets/sd.img (tools/android-sdimage.sh).
 #
 #   tools/android-build.sh [ABI ...]     default: arm64-v8a x86_64 (emulator)
 #   tools/android-build.sh --install     also adb install -r (needs a device)
@@ -68,29 +66,7 @@ javac -d "$OUT/java/classes" --release 11 -classpath "$PLATFORM/android.jar" \
 	$(find "$OUT/java/classes" -name '*.class')
 
 # the SD card image, without its empty end (only when the content changed)
-SD="$PORT/../MicroDexed-touch/addon/SD"
-mkdir -p "$OUT/assets"
-if [ ! -f "$OUT/assets/sd.img" ] || [ -n "$(find "$SD" -newer "$OUT/assets/sd.img" | head -1)" ]; then
-	echo "== assets/sd.img"
-	"$PORT/tools/mksdimage.sh" "$OUT/sd-full.img" 2048 >/dev/null
-	python3 - "$OUT/sd-full.img" <<'PY'
-import os, sys
-# the end of the last data extent of the sparse file, in whole MB
-fd = os.open(sys.argv[1], os.O_RDWR)
-size = os.fstat(fd).st_size
-end, pos = 0, 0
-while pos < size:
-    try:
-        data = os.lseek(fd, pos, os.SEEK_DATA)
-    except OSError:
-        break
-    pos = os.lseek(fd, data, os.SEEK_HOLE)
-    end = pos
-os.ftruncate(fd, (end + (1 << 20) - 1) >> 20 << 20)
-os.close(fd)
-PY
-	mv "$OUT/sd-full.img" "$OUT/assets/sd.img"
-fi
+"$PORT/tools/android-sdimage.sh" "$OUT/assets/sd.img"
 
 # resources: android/res and the icon
 echo "== resources"
@@ -103,8 +79,13 @@ python3 "$PORT/tools/android-icon.py" "$OUT/res"
 VERSION_NAME="$(sed -n 's/^firmware_version *= *//p' "$PORT/../MicroDexed-touch/platformio.ini" | head -1)-android"
 VERSION_CODE="$(git -C "$PORT" rev-list --count HEAD)"
 
+# the manifest has no package (the Gradle build has it as namespace) and
+# leaves extractNativeLibs to the build (libraries mapped from the APK)
+sed 's|<manifest |<manifest package="org.mdtport.microdexedtouch" |; s|<application|<application android:extractNativeLibs="false"|' \
+	"$PORT/android/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
+
 echo "== mdt.apk ($VERSION_NAME, $VERSION_CODE)"
-"$TOOLS/aapt2" link -o "$OUT/base.apk" --manifest "$PORT/android/AndroidManifest.xml" \
+"$TOOLS/aapt2" link -o "$OUT/base.apk" --manifest "$OUT/AndroidManifest.xml" \
 	-I "$PLATFORM/android.jar" --min-sdk-version $MIN_SDK -A "$OUT/assets" -R "$OUT/res.zip" \
 	--target-sdk-version $TARGET_SDK --version-name "$VERSION_NAME" --version-code "$VERSION_CODE" \
 	--replace-version --auto-add-overlay

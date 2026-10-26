@@ -73,6 +73,7 @@ MDT needs its two encoders and S1–S4; touch alone does not reach every page.
 7. [x] **Packaging** (2026-10-26): `tools/android-build.sh` strips the libraries (2.9 MB instead of 23 MB per ABI; `--symbols` keeps them, the unstripped ones stay in `android/build/ABI/` for `ndk-stack`), compiles resources (`android/res`, the icon of `tools/android-icon.py`), sets the version (MDT's `firmware_version` + `-android`, the port's commit count; `--replace-version`), signs with the debug key or a release key from `MDT_KEYSTORE`, `MDT_KEY_ALIAS`, `MDT_KEYSTORE_PASS` (`MDT_KEY_PASS`). APK: 28 MB with both ABIs (22 MB of it the SD image), 25 MB arm64 only.
    - The Jam: a USB device filter (`res/xml/device_filter.xml`) starts MDT (`singleTask`) when it is plugged in, and Android can remember the permission.
    - The screen stays on (`AWINDOW_FLAG_KEEP_SCREEN_ON`), except while MDT's screensaver shows (`ui_screensaver_running()`, MDT).
+   - Android Studio (2026-10-26): `android/settings.gradle.kts`, `build.gradle.kts` (AGP 9.4.1, Gradle 9.8.2 wrapper) wrap the same `CMakeLists.txt` (built `RelWithDebInfo` also for debug: real time audio), `java/`, `res/`, manifest; a task generates the icon and the SD image (`tools/android-sdimage.sh`, shared with the script). Output in `android/build/gradle`. The manifest has no `package` (AGP's namespace), the script adds it to its copy. Tested: `./gradlew assembleDebug` runs on the Pixel.
    - Open: a CI build; a release key (the user's).
 
 Each step is a milestone with commits in all touched repositories.
