@@ -56,7 +56,7 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 3. **Control port** and headless `uiwalk.py`. Done.
 4. **Audio** (SDL2). Done.
 5. **SD image** (FatFs on a file). Works, see the status; to do: test saving.
-6. **ALSA MIDI.**
+6. **ALSA MIDI.** Done, with virtual devices and a controller simulator.
 7. Optional: sanitizer build target, CI screenshot job.
 
 ## Status
@@ -71,6 +71,15 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 - **Step 3 done (2026-10-26): the control port.** `hostcontrol.cpp` answers the Pi's UDP commands on 127.0.0.1:5000 (`--port`): `ping`, `uptime`, `quit`, `inject ...` (including `touch`), `inputs`, `touch`, `mdtstats`, `screenshot` (to the sender's port 5002). With `--headless` there is no window at all. `tools/uiwalk.py --host 127.0.0.1` screenshots all 56 pages in 1:48, the same pages as on the Pi.
 
 - **Step 4 done (2026-10-26): audio output.** `hostaudio.cpp` renders in SDL2's audio callback (PipeWire here), 256 frames per buffer by default (`--audio-buffer`), and SDL's audio thread becomes "core" 1. Without a window, or with `--no-audio`, the null output renders in real time as before. `--record FILE.wav` records the output, a test aid: starting the sequencer from the main menu (`inject touch 293 142`) records the drum pattern at 102 BPM (beats every 585 ms, sixteenths every 150 ms). SDL's dummy audio driver runs about 6 % fast, so use the null output for timing tests.
+
+- **Step 6 done (2026-10-26): MIDI and controller development.** `hostmidi.cpp` implements the Pi's `CMDTUSBMIDI` (`app/mdt/mdtusbmidi.h`) on desktop MIDI devices, so the sketch's `midi_usb_1..3` and `CMDTNIControl` (My Kontrol, `mdtnicontrol.cpp` and Circle's `CMyKontrolHost`, both unchanged) work as on the Pi:
+  - **ALSA sequencer:** client "MicroDexed-touch". A client is one "USB device", its ports are the cables in order (as snd-usb-audio exposes a USB MIDI device). Hardware clients are connected automatically (with hotplug), others by name with `--midi-connect PATTERNS`, or by hand to `MicroDexed-touch:in`. Tested with a Python rtmidi port playing Dexed instance 1.
+  - **Virtual devices** over the control port (`vmidi attach NAME`, `vmidi send HEX`, packets back as `vmidi HEX`): no ALSA needed, deterministic, works headless.
+  - **`tools/mykontrol_sim.py`:** a simulated M32 with My Kontrol firmware (handshake, buttons, knobs, 4D, views, keys; shows the page, knob values, lights, transport and popups MDT sends). Interactive, or scripted with `-c` and `expect` checks.
+  - **`tests/host/run.sh`:** runs `tests/host/*.sim` against a headless MDT (own control port 5100, `--no-alsa`). `mykontrol.sim` covers the start target, knobs, Browser, transport and views.
+  - The simulator found two bugs in `mdtnicontrol.cpp`, on the Pi too: before any instrument page the keyboard showed "DX1 / MIDI channel 1" while DX1 is on its configured channel (now `circle_default_target()` in `circle_ni.cpp`); and back from the Channel view on a page without an instrument, the Instrument view kept "Channel N" instead of the instrument followed last.
+  - A real controller plugged into the PC works through ALSA if its client name contains what the code looks for ("My Kontrol" for the M32); not tried yet with the keyboard.
+- **Controller development loop:** edit the mapping (`mdtnicontrol.cpp`, `circle_ni.cpp`), `make -C host -j16` (seconds), `tests/host/run.sh` or the simulator interactively next to the window; then the Pi (or Teensy) with the real keyboard. The planned upstream module (`MYKONTROL_UPSTREAM_PLAN.md`) can be tested the same way: its USB host hooks see the virtual device like any USB MIDI device.
 
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.

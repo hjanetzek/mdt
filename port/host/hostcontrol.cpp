@@ -3,6 +3,7 @@
 //
 #include "hostcontrol.h"
 #include "hostwindow.h"
+#include "hostmidi.h"
 #include "ili9341emu.h"
 #include <Audio.h>
 #include <circle/logger.h>
@@ -17,9 +18,10 @@
 
 LOGMODULE ("control");
 
-CHostControl::CHostControl (CMDTInput *pInput, CHostAudio *pAudio)
+CHostControl::CHostControl (CMDTInput *pInput, CHostAudio *pAudio, CMDTNIControl *pNIControl)
 :	m_pInput (pInput),
 	m_pAudio (pAudio),
+	m_pNIControl (pNIControl),
 	m_hSocket (-1)
 {
 }
@@ -89,6 +91,10 @@ void CHostControl::Poll (void)
 			SendScreenshot (&Sender);
 			Reply = "ok";
 		}
+		else if (strncmp (Buffer, "vmidi ", 6) == 0)
+		{
+			host_vmidi_command (Buffer + 6, Sender, m_hSocket, &Reply);
+		}
 		else
 		{
 			HandleCommand (Buffer, &Reply);
@@ -144,6 +150,16 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		int x, y;
 		*pReply = circle_touch_read (&x, &y) ? (snprintf (Text, sizeof Text, "touched x=%d y=%d", x, y), Text)
 						      : "released";
+	}
+	else if (strcmp (pCommand, "midi") == 0)
+	{
+		host_midi_status (pReply);
+	}
+	else if (strcmp (pCommand, "mykontrol") == 0)
+	{
+		CString Status;
+		m_pNIControl->GetStatus (&Status);
+		*pReply = (const char *) Status;
 	}
 	else if (strcmp (pCommand, "mdtstats") == 0)
 	{

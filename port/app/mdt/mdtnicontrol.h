@@ -76,6 +76,9 @@ private:
 	unsigned m_nChannel;			// Channel view: 0..15
 	volatile unsigned m_nOutChannel;	// routed channel 0..15
 	CString m_TargetName;
+	boolean m_bHaveTarget;			// from a page, not the default
+	CString m_FollowName;			// Instrument view: the instrument
+	unsigned m_nFollowChannel;		//   followed last
 	unsigned m_nNextTarget;			// ticks
 	unsigned m_nShownChannel;		// of the page sent, -1: none
 	CString m_ShownName;

@@ -8,18 +8,22 @@
 //   inject enc|push|s|goto|touch ...   (see CMDTInput::Inject())
 //   inputs, touch, mdtstats
 //   screenshot      native canvas to the sender's UDP port 5002
+//   midi            the MIDI devices (hostmidi.h)
+//   vmidi ...       virtual MIDI devices (hostmidi.h)
+//   mykontrol       status of the My Kontrol support (CMDTNIControl)
 //
 #ifndef _hostcontrol_h
 #define _hostcontrol_h
 
 #include "mdtinput.h"
 #include "hostaudio.h"
+#include "mdtnicontrol.h"
 #include <string>
 
 class CHostControl
 {
 public:
-	CHostControl (CMDTInput *pInput, CHostAudio *pAudio);
+	CHostControl (CMDTInput *pInput, CHostAudio *pAudio, CMDTNIControl *pNIControl);
 	~CHostControl (void);
 
 	bool Initialize (unsigned nPort);
@@ -34,6 +38,7 @@ private:
 private:
 	CMDTInput *m_pInput;
 	CHostAudio *m_pAudio;
+	CMDTNIControl *m_pNIControl;
 	int m_hSocket;
 };
 

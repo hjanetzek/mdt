@@ -37,7 +37,13 @@ host/build/mdt --headless --sd host/sd.img &    # no window; control port 127.0.
 .venv/bin/python tools/uiwalk.py OUTDIR --host 127.0.0.1   # every page, as on the Pi
 tools/mdtctl.py --host 127.0.0.1 quit
 ```
-Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot. Audio goes to the default SDL2 device (`--no-audio`, `--audio-buffer N`, `--record FILE.wav`); MIDI input is still missing.
+Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot. Audio goes to the default SDL2 device (`--no-audio`, `--audio-buffer N`, `--record FILE.wav`).
+
+MIDI: ALSA hardware clients are connected automatically (others: `--midi-connect NAME`, or `aconnect X MicroDexed-touch:in`); each client is a USB MIDI device for the sketch, its ports are the cables. Controllers without the hardware:
+```sh
+python3 tools/mykontrol_sim.py                  # a simulated M32 with My Kontrol firmware (interactive)
+tests/host/run.sh                               # controller regression tests (tests/host/*.sim)
+```
 
 ## Standalone (SD boot)
 ```sh

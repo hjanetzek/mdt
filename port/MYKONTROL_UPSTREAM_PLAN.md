@@ -145,6 +145,10 @@ The S1–S4 shortcuts of the Circle port (`circle_take_shortcut`) are board spec
 | Without the keyboard | MDT unchanged, no extra CPU load worth mentioning |
 | Teensy only: RAM / flash use, USB host stability over an hour of playing | within limits, no hangs |
 
+### Desktop tests (Linux host build)
+
+`tools/mykontrol_sim.py` simulates the keyboard (device side of the protocol) as a virtual USB MIDI device of `host/build/mdt`; `tests/host/mykontrol.sim` is a regression test of the mapping (`tests/host/run.sh`). Use it for each step above before the Pi or Teensy test, and extend the `.sim` tests with the table rows that can be checked from the keyboard side (page, values, lights, transport, popups).
+
 ## 6. Open questions
 
 - Is upstream interested, and should it be on by default?

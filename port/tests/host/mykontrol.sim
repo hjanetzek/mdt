@@ -1,0 +1,24 @@
+# My Kontrol (Komplete Kontrol M32) support, mapping of NI_CONTROLLERS_PLAN.md
+# before any instrument page: Dexed instance 1 on its channel (6 by default)
+expect page DX1 "MIDI channel 6"
+# knobs: CC values on the routed channel, shown on the keyboard
+knob 1 -5
+expect value 1 95
+knob 1 5
+expect value 1 100
+# Browser: the page of the instrument on the routed channel
+button browser
+expect notify DX1
+# S2 (voice select) via the main menu and back
+button undo
+# transport
+button play
+expect playing yes
+expect light play on
+button stop
+expect playing no
+# Channel view
+view channel
+expect page "Channel 1"
+view instrument
+expect page DX1 "MIDI channel 6"

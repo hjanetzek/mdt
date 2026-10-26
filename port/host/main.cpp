@@ -14,6 +14,9 @@
 #include "TeensyTimerTool.h"
 #include "hostaudio.h"
 #include "hostcontrol.h"
+#include "hostmidi.h"
+#include "mdtnicontrol.h"
+#include "mdtusbmidi.h"
 #include "hostwindow.h"
 #include "mdtinput.h"
 #include "zynmcp.h"
@@ -33,6 +36,17 @@ static CI2CMaster s_I2CMaster (1);
 static CZynMCP23017 s_MCP (&s_I2CMaster);
 static CMDTInput s_Input (&s_MCP);
 
+// MIDI devices (hostmidi.h) and the My Kontrol support, as on the Pi;
+// created in main(): CMDTUSBMIDI collects the sketch's static MIDIDevice
+// objects
+static CMDTUSBMIDI *s_pUSBMIDI;
+static CMDTNIControl *s_pNIControl;
+
+static void IdleHandler (void)		// from yield() and delay() on core 0
+{
+	s_pUSBMIDI->Process ();
+}
+
 static void Usage (const char *pProgram)
 {
 	fprintf (stderr, "usage: %s [options]\n"
@@ -43,6 +57,9 @@ static void Usage (const char *pProgram)
 		 "  --audio-buffer N     frames per SDL audio buffer (default 256)\n"
 		 "  --record FILE   test aid: write the audio output to a WAV file\n"
 		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
+		 "  --midi-connect PATTERNS  also connect ALSA clients whose name contains one of\n"
+		 "                  these comma separated patterns (default: hardware only)\n"
+		 "  --no-alsa       no ALSA sequencer (virtual MIDI devices only)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
 		 "keys:\n%s", pProgram, CHostWindow::Help);
@@ -58,6 +75,8 @@ int main (int argc, char **argv)
 	int nAudio = -1;		// -1: default
 	unsigned nAudioBuffer = 256;
 	const char *pRecord = nullptr;
+	const char *pMIDIConnect = nullptr;
+	bool bALSA = true;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -83,6 +102,14 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--record") == 0 && i + 1 < argc)
 		{
 			pRecord = argv[++i];
+		}
+		else if (strcmp (argv[i], "--midi-connect") == 0 && i + 1 < argc)
+		{
+			pMIDIConnect = argv[++i];
+		}
+		else if (strcmp (argv[i], "--no-alsa") == 0)
+		{
+			bALSA = false;
 		}
 		else if (strcmp (argv[i], "--port") == 0 && i + 1 < argc)
 		{
@@ -111,7 +138,15 @@ int main (int argc, char **argv)
 		LOGERR ("No encoders and switches");
 	}
 
-	CHostControl Control (&s_Input, &s_Audio);
+	s_pUSBMIDI = new CMDTUSBMIDI (nullptr);
+	s_pNIControl = new CMDTNIControl (&s_Input, s_pUSBMIDI);
+	s_pNIControl->Initialize ();
+	if (bALSA)
+	{
+		host_midi_start (pMIDIConnect);
+	}
+
+	CHostControl Control (&s_Input, &s_Audio, s_pNIControl);
 	if (nPort)
 	{
 		Control.Initialize (nPort);
@@ -142,6 +177,8 @@ int main (int argc, char **argv)
 	{
 		CMultiCoreSupport::SetThisCore (0);
 
+		arduino_set_idle_handler (IdleHandler);
+
 		LOGNOTE ("setup()");
 		setup ();
 		LOGNOTE ("loop()");
@@ -149,6 +186,8 @@ int main (int argc, char **argv)
 		while (true)
 		{
 			loop ();
+			s_pUSBMIDI->Process ();
+			s_pNIControl->Process ();
 			yield ();
 			usleep (200);	// the sketch polls, spare the desktop's CPU
 		}

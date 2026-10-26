@@ -12,6 +12,7 @@ static const char From[] = "mykontrol";
 
 // MicroDexed-touch (circle_ni.cpp)
 extern "C" int circle_follow_target (const char **ppName);
+extern "C" int circle_default_target (const char **ppName);
 extern "C" void circle_transport (int nCommand);
 extern "C" int circle_is_running (void);
 extern "C" int circle_is_recording (void);
@@ -56,6 +57,9 @@ CMDTNIControl::CMDTNIControl (CMDTInput *pInput, CMDTUSBMIDI *pUSBMIDI)
 	m_nChannel (0),
 	m_nOutChannel (0),
 	m_TargetName ("DX1"),
+	m_bHaveTarget (FALSE),
+	m_FollowName ("DX1"),
+	m_nFollowChannel (0),
 	m_nNextTarget (0),
 	m_nShownChannel (-1),
 	m_bWasRunning (FALSE),
@@ -341,7 +345,22 @@ void CMDTNIControl::UpdateTarget (void)
 	int nChannel = circle_follow_target (&pName);
 	if (nChannel < 0)
 	{
-		return;			// the page edits no instrument: keep the target
+		if (m_bHaveTarget)
+		{
+			// the page edits no instrument: keep the instrument followed
+			// last (also after the Channel view)
+			m_TargetName = m_FollowName;
+			m_nOutChannel = m_nFollowChannel;
+
+			return;
+		}
+
+		nChannel = circle_default_target (&pName);	// none yet: DX1 (its channel
+								// may still be loaded)
+	}
+	else
+	{
+		m_bHaveTarget = TRUE;
 	}
 
 	if (nChannel >= 1 && nChannel <= 16)
@@ -358,6 +377,9 @@ void CMDTNIControl::UpdateTarget (void)
 	{
 		m_TargetName.Format ("%s (off)", pName);
 	}
+
+	m_FollowName = m_TargetName;
+	m_nFollowChannel = m_nOutChannel;
 }
 
 void CMDTNIControl::Inject (const char *pCommand)
