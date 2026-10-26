@@ -58,6 +58,7 @@ static void Usage (const char *pProgram)
 		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
 		 "  --midi-connect PATTERNS  also connect ALSA clients whose name contains one of\n"
 		 "                  these comma separated patterns (default: hardware only)\n"
+		 "  --midi-trace    log the messages to and from ALSA MIDI devices\n"
 		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
@@ -101,6 +102,10 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--record") == 0 && i + 1 < argc)
 		{
 			pRecord = argv[++i];
+		}
+		else if (strcmp (argv[i], "--midi-trace") == 0)
+		{
+			host_midi_trace (true);
 		}
 		else if (strcmp (argv[i], "--midi-connect") == 0 && i + 1 < argc)
 		{

@@ -199,6 +199,30 @@ private:
 // ---- ALSA sequencer devices ----------------------------------------------------------
 
 static snd_seq_t *s_pSeq = nullptr;
+static bool s_bTrace = false;			// --midi-trace
+
+// "in"/"out" message of an ALSA device (clock and active sensing left out)
+static void Trace (const char *pDirection, const char *pName, unsigned nCable, const u8 *pMessage, long nLength)
+{
+	if (!s_bTrace || pMessage[0] == 0xF8 || pMessage[0] == 0xFE)
+	{
+		return;
+	}
+
+	std::string Hex;
+	char Byte[4];
+	for (long i = 0; i < nLength && i < 64; i++)
+	{
+		snprintf (Byte, sizeof Byte, " %02X", pMessage[i]);
+		Hex += Byte;
+	}
+	LOGNOTE ("%s \"%s\" cable %u:%s%s", pDirection, pName, nCable, Hex.c_str (), nLength > 64 ? " ..." : "");
+}
+
+void host_midi_trace (bool bOn)
+{
+	s_bTrace = bOn;
+}
 static std::mutex s_SeqLock;
 static int s_nInPort = -1;
 static int s_nOutPort = -1;
@@ -249,6 +273,7 @@ public:
 
 		if (nLength > 0)
 		{
+			Trace ("in ", GetName (), nCable, Buffer, nLength);
 			m_Encoder.Encode (nCable, Buffer, nLength, [this] (const u8 *pPacket) { Deliver (pPacket); });
 		}
 	}
@@ -263,6 +288,7 @@ public:
 			{
 				return;
 			}
+			Trace ("out", GetName (), nCable, pMessage, nBytes);
 
 			snd_seq_event_t Event;
 			snd_seq_ev_clear (&Event);
@@ -282,7 +308,11 @@ public:
 			snd_seq_ev_set_source (&Event, s_nOutPort);
 			snd_seq_ev_set_dest (&Event, m_nClient, m_OutPorts[nCable]);
 			snd_seq_ev_set_direct (&Event);
-			snd_seq_event_output_direct (s_pSeq, &Event);
+			int nResult = snd_seq_event_output_direct (s_pSeq, &Event);
+			if (nResult < 0)
+			{
+				LOGWARN ("\"%s\" cable %u: %s", GetName (), nCable, snd_strerror (nResult));
+			}
 		});
 
 		return TRUE;
@@ -413,6 +443,12 @@ static void ScanALSA (void)
 		for (int nPort : InPorts)
 		{
 			snd_seq_connect_from (s_pSeq, s_nInPort, nClient, nPort);
+		}
+		// a kernel client's port opens its device only while subscribed;
+		// messages are still sent to one port each (direct, with destination)
+		for (int nPort : OutPorts)
+		{
+			snd_seq_connect_to (s_pSeq, s_nOutPort, nClient, nPort);
 		}
 		pDevice->SetConnected (true);
 

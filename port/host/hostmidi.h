@@ -28,6 +28,9 @@
 // patterns of other clients to connect (nullptr: hardware only)
 bool host_midi_start (const char *pConnect);
 
+// log each message to and from ALSA devices (test aid)
+void host_midi_trace (bool bOn);
+
 // a "vmidi ..." command from the control port (without "vmidi ")
 void host_vmidi_command (const char *pArgs, const sockaddr_in &Sender, int hSocket, std::string *pReply);
 
