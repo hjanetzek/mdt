@@ -23428,14 +23428,8 @@ FLASHMEM void save_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
 
 FLASHMEM char* basename(const char* filename)
 {
-#ifdef MDT_CIRCLE
   const char* p = strrchr(filename, '/');
   return (char*)(p ? p + 1 : filename);
-#else
-  char* p = strrchr(filename, '/');
-  return p ? p + 1 : (char*)filename;
-#endif
-
 }
 
 #if defined COMPILE_FOR_PSRAM
