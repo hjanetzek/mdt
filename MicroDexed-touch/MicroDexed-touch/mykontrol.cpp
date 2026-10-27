@@ -125,9 +125,12 @@ static int shown_tempo = -1;
 enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetOther };
 static int target_kind = TargetDexed;
 
+// 0xff: no page open (the menu), or a function that is not in this build's
+// menu; never a match
 FLASHMEM static bool is_page(LCDML_FuncPtr_pu8 func)
 {
-  return LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(func);
+  const uint8_t id = LCDML.FUNC_getID();
+  return id != 0xff && id == LCDML.OTHER_getIDFromFunction(func);
 }
 
 // The instrument the current page edits, like the on-screen keyboard's
