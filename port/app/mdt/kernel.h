@@ -102,6 +102,9 @@ private:
 	CMDTJam			m_Jam;
 	CEMMCDevice		*m_pEMMC;	// only with "sdcard=1" in cmdline.txt
 
+	enum TBootStep {BootKernel, BootSetup, BootLoop, BootSteps};
+	unsigned		m_nBootTicks[BootSteps] = {};	// system timer (us)
+
 	static CKernel *s_pThis;
 };
 

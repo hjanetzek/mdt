@@ -52,6 +52,7 @@ boolean CKernel::Initialize (void)
 {
 	boolean bOK = TRUE;
 
+	m_nBootTicks[BootKernel] = CTimer::GetClockTicks ();
 	m_NetDebug.StartWatchdog ();
 
 	boolean bScreen = m_Screen.Initialize ();
@@ -158,6 +159,7 @@ TShutdownMode CKernel::Run (void)
 	}
 
 	m_Logger.Write (FromKernel, LogNotice, "setup()");
+	m_nBootTicks[BootSetup] = CTimer::GetClockTicks ();
 	setup ();
 
 	// SD card updates over the network (tools/sd-install.sh): TFTP writes
@@ -171,7 +173,8 @@ TShutdownMode CKernel::Run (void)
 		m_Logger.Write (FromKernel, LogNotice, "SD update (TFTP) enabled");
 	}
 
-	m_Logger.Write (FromKernel, LogNotice, "loop()");
+	m_nBootTicks[BootLoop] = CTimer::GetClockTicks ();
+	m_Logger.Write (FromKernel, LogNotice, "loop() at %u ms", m_nBootTicks[BootLoop] / 1000);
 
 	while (1)
 	{
@@ -244,6 +247,19 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		{
 			*pReply = pThis->m_Input.Inject (pCommand + 7) ? "ok" : "error";
 		}
+
+		return TRUE;
+	}
+
+	// boot times, ms since power-on (the system timer starts then; not
+	// reset by a watchdog reboot): kernel start (bootloader and firmware
+	// before), setup (), loop ()
+	if (strcmp (pCommand, "boottime") == 0)
+	{
+		pReply->Format ("kernel %u ms, setup %u ms, loop %u ms",
+				pThis->m_nBootTicks[BootKernel] / 1000,
+				pThis->m_nBootTicks[BootSetup] / 1000,
+				pThis->m_nBootTicks[BootLoop] / 1000);
 
 		return TRUE;
 	}

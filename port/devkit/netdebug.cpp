@@ -5,6 +5,8 @@
 #include "crashlog.h"
 #include <circle/net/syslogdaemon.h>
 #include <circle/koptions.h>
+#include <circle/machineinfo.h>
+#include <circle/devicetreeblob.h>
 #include <circle/netdevice.h>
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
@@ -48,14 +50,37 @@ CNetDebug::~CNetDebug (void)
 	s_pThis = 0;
 }
 
-// Wait for the network (CNetSubSystem::Initialize (FALSE)) only while it can
-// come up: the link within LinkWaitMs, DHCP within DHCPWaitMs. Without a
-// cable the kernel goes on (SD boot); the log is sent once DHCP is bound.
+// Wait for the network (CNetSubSystem::Initialize (FALSE)) only after a
+// netboot, and only while it can come up: the link within LinkWaitMs, DHCP
+// within DHCPWaitMs. After an SD boot the kernel goes on at once; the log is
+// sent once DHCP is bound (earlier messages are lost).
 static const unsigned LinkWaitMs = 3000;
 static const unsigned DHCPWaitMs = 10000;
 
+// the bootloader's boot mode (device tree /chosen/bootloader/boot-mode, as in
+// BOOT_ORDER: 1 SD, 2 network, ...), 0 if unknown
+static unsigned BootMode (void)
+{
+	const CDeviceTreeBlob *pDTB = CMachineInfo::Get ()->GetDTB ();
+	if (pDTB == 0)
+	{
+		return 0;
+	}
+	const TDeviceTreeNode *pNode = pDTB->FindNode ("/chosen/bootloader");
+	const TDeviceTreeProperty *pProperty = pNode ? pDTB->FindProperty (pNode, "boot-mode") : 0;
+	return pProperty && pDTB->GetPropertyValueLength (pProperty) >= 4
+		? pDTB->GetPropertyValueWord (pProperty, 0) : 0;
+}
+
 void CNetDebug::WaitForNet (void)
 {
+	const unsigned nBootMode = BootMode ();
+	CLogger::Get ()->Write (From, LogNotice, "Boot mode %u", nBootMode);
+	if (nBootMode == 1)
+	{
+		return;
+	}
+
 	const unsigned nStart = CTimer::Get ()->GetClockTicks ();
 	while (!m_pNet->IsRunning ())
 	{
@@ -180,6 +205,10 @@ void CNetDebug::HandleCommand (const char *pCommand, CString *pReply)
 	else if (strcmp (pCommand, "uptime") == 0)
 	{
 		pReply->Format ("%lu", (unsigned long) CTimer::Get ()->GetUptime ());
+	}
+	else if (strcmp (pCommand, "bootmode") == 0)
+	{
+		pReply->Format ("%u", BootMode ());
 	}
 	else if (strcmp (pCommand, "reboot") == 0)
 	{
