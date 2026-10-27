@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include <TeensyTimerTool.h>
 #include <Wire.h>
+#include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
 
@@ -322,6 +323,95 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		{
 			pReply->Format ("error %d", Result);
 		}
+
+		return TRUE;
+	}
+
+	// a USB drive (FatFs "USB:" = umsd1), for speedtest; the file system
+	// object holds a DMA buffer: on the heap (xHCI needs DMA buffers above
+	// the kernel image)
+	if (strcmp (pCommand, "usbmount") == 0)
+	{
+		static FATFS *s_pUSBFileSystem = new FATFS;
+		FRESULT Result = f_mount (s_pUSBFileSystem, "USB:", 1);
+		if (Result == FR_OK)
+		{
+			*pReply = "ok";
+		}
+		else
+		{
+			pReply->Format ("error %d", Result);
+		}
+
+		return TRUE;
+	}
+
+	// storage speed: write a file of MB megabytes to VOLUME (SD:, USB:),
+	// read it back, delete it; MB/s and the audio underruns meanwhile
+	unsigned nMB;
+	if (   sscanf (pCommand, "speedtest %15s %u", From, &nMB) == 2
+	    && nMB > 0 && nMB <= 1024)
+	{
+		static const unsigned ChunkSize = 64 * 1024;
+		static u8 *Chunk = new (HEAP_LOW) u8[ChunkSize];	// DMA: see usbmount
+		CString Path;
+		Path.Format ("%s/speedtest.bin", From);
+		const unsigned nChunks = nMB * 1024 * 1024 / ChunkSize;
+		const unsigned nUnderruns = pThis->m_AudioDevice.GetUnderruns ();
+
+		FIL File;
+		FRESULT Result = f_open (&File, Path, FA_WRITE | FA_CREATE_ALWAYS);
+		if (Result != FR_OK)
+		{
+			pReply->Format ("open: error %d", Result);
+
+			return TRUE;
+		}
+		for (unsigned i = 0; i < ChunkSize; i++)
+		{
+			Chunk[i] = (u8) i;
+		}
+		u64 nStart = CTimer::GetClockTicks64 ();
+		UINT nDone;
+		for (unsigned i = 0; i < nChunks && Result == FR_OK; i++)
+		{
+			Result = f_write (&File, Chunk, ChunkSize, &nDone);
+			pThis->m_NetDebug.Alive ();	// long tests: watchdog, hang monitor
+		}
+		if (Result == FR_OK)
+		{
+			Result = f_sync (&File);
+		}
+		u64 nWriteUs = CTimer::GetClockTicks64 () - nStart;
+		f_close (&File);
+
+		u64 nReadUs = 0;
+		if (Result == FR_OK)
+		{
+			Result = f_open (&File, Path, FA_READ);
+		}
+		if (Result == FR_OK)
+		{
+			nStart = CTimer::GetClockTicks64 ();
+			for (unsigned i = 0; i < nChunks && Result == FR_OK; i++)
+			{
+				Result = f_read (&File, Chunk, ChunkSize, &nDone);
+				pThis->m_NetDebug.Alive ();
+			}
+			nReadUs = CTimer::GetClockTicks64 () - nStart;
+			f_close (&File);
+		}
+		f_unlink (Path);
+
+		if (Result != FR_OK)
+		{
+			pReply->Format ("error %d", Result);
+
+			return TRUE;
+		}
+		pReply->Format ("%u MB: write %.1f MB/s, read %.1f MB/s, underruns %u",
+				nMB, nMB * 1e6 / nWriteUs, nMB * 1e6 / nReadUs,
+				pThis->m_AudioDevice.GetUnderruns () - nUnderruns);
 
 		return TRUE;
 	}

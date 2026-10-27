@@ -46,3 +46,28 @@ ram 2048 MB, heap low free 899540 KB, heap high free 1048576 KB
 - `tools/mdtctl.py mem` before and after loading samples: the high heap shrinks, the low heap does not.
 - Load more than 16 MB of custom samples, play them; audio underruns (`mdtstats`) do not rise.
 - Desktop build (`port/host`): `extmem_*` there stays `malloc()`.
+
+## Large libraries: loading, USB drives, streaming
+
+### Measured storage speed (2026-10-27, `speedtest VOL: MB`)
+
+The control command `speedtest SD:|USB: MB` writes a file in 64 KB chunks (FatFs), reads it back and deletes it; `usbmount` mounts the first USB drive as `USB:`. Both run on core 0, beside the audio core.
+
+| Storage | Read | Write | Underruns during the test |
+|---|---|---|---|
+| SD card (30 GB, Circle EMMC driver) | 15.2 MB/s | 4.7 MB/s | 0 |
+| USB 3 stick (SanDisk Ultra USB 3.0, 117 GB, SuperSpeed, FAT32), 64 MB | 66.8 MB/s | 24.9 MB/s | 0 |
+| the same stick, 256 MB | 60.0 MB/s | 19.8 MB/s | 0 |
+
+- Loading 1.8 GB would take about 2 minutes from the SD card and about 30 s from the stick. An SSD may be faster; how far Circle's mass storage driver (one bulk transfer at a time) gets is not measured.
+- Reading the card or the stick by itself causes no underruns: MDT's load dropouts (`port/README.md`, open issues) come from holding the audio lock (`AudioNoInterrupts()`) during its SD access, not from the reading.
+- Circle's xHCI driver needs DMA buffers above the kernel image: a `FATFS` or read buffer for a USB drive must be on the heap, not static (`assertion failed: (uintptr) pBuffer > MEM_KERNEL_END`).
+
+### Options
+
+1. **Load what is needed (today's model).** MDT loads the samples of the current performance or drum set. RAM limits one set, not the library; boot time grows only with that set. Keep this.
+2. **Don't block audio while loading.** Read the file without the audio lock (into a new buffer), take the lock only to swap the sample in. Fixes the existing load dropouts and allows loading in the background after boot (the UI is up, samples become playable as they arrive). In MDT (`PsramLoader`, `AudioNoInterrupts()` around SD access), so the Teensy gets it too.
+3. **A USB drive as sample store.** A second volume beside `SD:` in MDT's file layer (`USB:` on the Pi; on the Teensy USBHost_t36 has mass storage too), for the sample browser and loading. Loading is 4× faster than from the card.
+4. **Streaming** (only for libraries larger than RAM that must be playable at once): keep the first 100–500 ms of every sample in RAM, a reader on core 0 refills a ring buffer per playing voice, the audio core reads only RAM, a voice whose buffer runs dry drops out. Boot reads only the beginnings (2000 mono samples × 200 ms ≈ 35 MB, about 1 s from the stick). A new sample engine in MDT; TeensyVariablePlayback's streaming reads files inside the audio update, which on the Pi would mean file access from the audio core (not allowed: Circle's USB and FatFs run on core 0).
+
+Order: steps 1–2 above (budget, high heap), then option 2, then option 3; option 4 only if libraries outgrow the RAM.
