@@ -14,12 +14,15 @@ Without -c: an interactive prompt. Commands:
                       row major from the top left)
   hold NAME, release NAME
   strip N VALUE       touch strip 1..8 at VALUE 0..127, then release
+  turn STEPS          the main encoder, STEPS > 0 clockwise
   wait SECONDS
   show                the pads, scene, group and strip LEDs
   expect WHAT ...     wait up to 2 s for the device state, else exit 1 (tests):
                         pad N COLOUR | scene N COLOUR | group X COLOUR |
                         strip N LEDS | mono NAME VALUE | lit pads N |
-                        mdtpage NAME (control command "page")
+                        mdtpage NAME (control command "page") |
+                        jam KEY VALUE (control command "jam state": mode,
+                        pattern, bpm, running, recording)
                       COLOUR: Jam palette index (hue * 4 + level), "off" = 0,
                       "on" = not 0
   mdt COMMAND ...     a control port command to MDT, prints the reply
@@ -56,6 +59,7 @@ class Jam:
         self.replies = queue.Queue()
         self.lock = threading.Lock()
         self.buttons = [0] * 15
+        self.encoder = 0             # 4 bit counter
         self.mono = [0] * len(MONO)
         self.rgb = [0] * 80          # 0..7 scenes, 8..71 pads, 72..79 groups
         self.strips = [0] * (STRIPS * STRIP_LEDS)
@@ -107,7 +111,13 @@ class Jam:
             self.buttons[i // 8] |= 1 << (i % 8)
         else:
             self.buttons[i // 8] &= ~(1 << (i % 8))
-        self.send_report([1, 0] + self.buttons)
+        self.send_report([1, self.encoder] + self.buttons)
+
+    def turn(self, steps):
+        for _ in range(abs(steps)):
+            self.encoder = (self.encoder + (1 if steps > 0 else -1)) & 0x0F
+            self.send_report([1, self.encoder] + self.buttons)
+            time.sleep(0.02)
 
     def strip(self, n, value):
         def report(position):
@@ -158,6 +168,9 @@ class Jam:
                 return sum(1 for v in self.rgb[8:72] if v) == int(a[2])
         if what == "mdtpage":
             return self.control("page") == a[1]
+        if what == "jam":
+            state = dict(kv.split("=", 1) for kv in self.control("jam state").split())
+            return state.get(a[1]) == a[2]
         raise SystemExit("expect: unknown " + what)
 
     def expect(self, a, timeout=2.0):
@@ -187,6 +200,8 @@ class Jam:
                     self.button(name, False)
             elif c == "strip":
                 self.strip(int(a[0]) - 1, int(a[1]))
+            elif c == "turn":
+                self.turn(int(a[0]))
             elif c == "wait":
                 time.sleep(float(a[0]))
             elif c == "show":

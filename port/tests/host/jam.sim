@@ -22,3 +22,40 @@ hold shift
 expect mono shift 127
 release shift
 expect mono shift 0
+# the Jam's own controls: < > (bottom row) switch the pattern in the pattern
+# editor mode, Step / Song / Mute select the APC mode (their LEDs show it)
+expect jam mode 1
+expect mono step 127
+button pageright
+expect jam pattern 1
+button pageleft
+expect jam pattern 0
+button mute
+expect jam mode 3
+expect mono mute 127
+expect mono step 12
+button song
+expect jam mode 2
+button step
+expect jam mode 1
+# Play starts and stops the sequencer, Rec toggles recording
+button play
+expect jam running 1
+expect mono play 127
+button play
+expect jam running 0
+expect mono play 12
+button rec
+expect jam recording 1
+button rec
+expect jam recording 0
+# Tempo held + encoder: the tempo (the default performance: 102 BPM)
+hold tempo
+turn 3
+release tempo
+expect jam bpm 105
+# Browse: voice select; D-pad left: back, right: enter
+button browse
+expect mdtpage UI_func_voice_select
+button left
+expect mdtpage menu
