@@ -13,10 +13,10 @@ button scene4
 expect scene 4 30
 expect strip 1 10
 expect strip 6 0
-# strip 1 sets the velocity of step 1: its bar and its pad follow
+# strip 1 sets the velocity of step 1: its bar follows (read back from the
+# sequencer; MDT 2.0 no longer recolours the pad)
 strip 1 20
 expect strip 1 2
-expect pad 24 44
 # Shift lights while held
 hold shift
 expect mono shift 127

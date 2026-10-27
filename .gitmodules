@@ -1,6 +1,6 @@
 [submodule "MicroDexed-touch"]
 	path = MicroDexed-touch
-	url = https://codeberg.org/positionhigh/MicroDexed-touch.git
+	url = https://codeberg.org/hjanetzek/MicroDexed-touch.git
 	branch = circle-port
 [submodule "teensy-audio"]
 	path = teensy-audio

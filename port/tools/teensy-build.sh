@@ -22,6 +22,10 @@ if [ "$1" = "-f" ]; then
 fi
 [ $# -gt 0 ] || set -- psram-capacitive progmem_capacitive
 
+# MDT tracks its release firmware (release/*.hex), which the builds
+# overwrite: restored afterwards
+trap 'git -C "$MDT" checkout -q -- release 2>/dev/null || true' EXIT
+
 FAILED=
 for ENV in "$@"; do
 	LOG="$MDT/.pio/teensy-build-$ENV.log"

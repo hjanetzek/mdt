@@ -15,9 +15,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS ON)
 
 set(CIRCLEHOME "${PORT}/../circle-stdlib/libs/circle")
-set(SYNTHDEXED "${PORT}/../MicroDexed-touch/third-party/Synth_Dexed/src")
 
 mk_read("${PORT}/app/mdt/mdt-sources.mk")
+set(SYNTHDEXED "${MDT}/third-party/Synth_Dexed/src")
 mk_read("${PORT}/addon/teensyaudio/sources.mk")
 mk_read("${PORT}/addon/synthdexed/sources.mk")
 mk_read("${PORT}/host/core/sources.mk")
