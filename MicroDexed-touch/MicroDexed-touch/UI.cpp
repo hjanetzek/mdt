@@ -6480,7 +6480,7 @@ FLASHMEM void lcdml_menu_clear(void)
   prev_scroll = 0xFF;      // force scroll change detection
   prev_cursor = 0xFF;
   
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
    UI_bluetooth_status_cache_invalidate();
 #endif
 
@@ -6608,7 +6608,7 @@ FLASHMEM void lcdml_menu_display(void)
       LCDML.MENU_getCursorPosAbs(),
       CHAR_height);
   }
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
    UI_refresh_bluetooth_status();
 #endif
 
@@ -21925,7 +21925,7 @@ case 32:
 
 case 35:
           configuration.sys.bluetooth_enabled = !configuration.sys.bluetooth_enabled;
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
           xiao_midi_set_enabled(configuration.sys.bluetooth_enabled);
 #endif
           save_sys_flag = true;

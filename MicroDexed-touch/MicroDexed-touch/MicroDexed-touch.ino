@@ -1578,7 +1578,7 @@ FLASHMEM void setup()
   Serial4.begin(6000000, SERIAL_8N1);
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   xiao_midi_setup();
 #endif
 
@@ -2245,7 +2245,7 @@ create_audio_ambient_garden_chain();
   load_sd_noisemaker_json();
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   xiao_midi_set_enabled(configuration.sys.bluetooth_enabled);
 #endif
 
@@ -2466,108 +2466,7 @@ FLASHMEM void handle_touchscreen_midi_channel_page()
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 }
 
-// FLASHMEM void sub_step_recording(bool touchinput, uint8_t touchparam)
-// {
-//   if (seq.running == false && seq.step_recording)
-//   {
-//     if (touchinput && touchparam == 1) //rest step
-//     {
-//       seq.note_in = 0;
-//       seq.note_in_velocity = 0;
-//     }
-//     else if (touchinput && touchparam == 2 && seq.content_type[seq.active_pattern] != 0) //latch step
-//     {
-//       seq.note_in = 130;
-//       seq.note_in_velocity = 0;
-//     }
-//     if ((seq.recording == false && seq.note_in > 0 && seq.note_in_velocity > 0 && touchinput == false) ||
-//       (touchinput == true && seq.cycle_touch_element == 1 && touchparam == 1) ||
-//       (touchinput == true && seq.cycle_touch_element == 1 && touchparam == 2 && seq.content_type[seq.active_pattern] != 0))
 
-//     {
-//       uint8_t cur_step = 0;
-//       if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
-//       cur_step = (seq.menu >= 3) ? (seq.menu - 3) : 0;
-//         // cur_step = seq.menu - 3;
-
-
-//       if (cur_step < 16)
-//       {
-//         seq.note_data[seq.active_pattern][cur_step] = seq.note_in;
-
-//         if (touchparam == 0)
-//         {
-//           if (seq.content_type[seq.active_pattern] == 0 && get_sample_note(activeSample) > 209 && ts.virtual_keyboard_instrument != VK_DRUMS) // pitched sample
-//           {
-//             seq.vel[seq.active_pattern][cur_step] = get_sample_note(activeSample);
-//           }
-//           else
-//             seq.vel[seq.active_pattern][cur_step] = seq.note_in_velocity;
-//         }
-
-//         else if (touchinput && touchparam == 1)
-//         {
-//           seq.vel[seq.active_pattern][cur_step] = 0;
-//         }
-//         else if (touchinput && touchparam == 2)
-//         {
-//           seq.vel[seq.active_pattern][cur_step] = 0;
-//         }
-
-//         setCursor_textGrid(cur_step, 1);
-//         display.setTextSize(2);
-
-//         if (seq.auto_advance_step == 0)
-//           display.setTextColor(COLOR_SYSTEXT, RED);
-//         else
-//         {
-//           if (seq.vel[seq.active_pattern][cur_step] > 209)
-//             display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-//           else
-//             set_pattern_content_type_color(seq.active_pattern);
-//         }
-//         display.print(seq_find_shortname(cur_step)[0]);
-//        // seq_print_single_velocity_step(cur_step, GREY1);
-//         if (seq.cycle_touch_element != 1)
-//           print_track_steps_detailed_only_current_playing_note(0, CHAR_height * 4 + 3, cur_step);
-
-//         display.setTextSize(2);
-//         display.setTextColor(COLOR_SYSTEXT, RED);
-//         if (seq.auto_advance_step > 0)
-//         {
-//           if (cur_step < 15)
-//           {
-//             seq.menu = seq.menu + 1;
-//             setCursor_textGrid(cur_step + 1, 1);
-//             display.print(seq_find_shortname(cur_step + 1)[0]);
-//             if (seq.cycle_touch_element != 1)
-//               print_track_steps_detailed_only_current_playing_note(0, CHAR_height * 4 + 3, cur_step + 1);
-//           }
-//           else
-//           {
-//             if (seq.auto_advance_step == 1) // continue auto advance after last step on first step
-//             {
-//               seq.menu = seq.menu - 15;
-//               setCursor_textGrid(cur_step - 15, 1);
-//               display.print(seq_find_shortname(cur_step - 15)[0]);
-//               if (seq.cycle_touch_element != 1)
-//                 print_track_steps_detailed_only_current_playing_note(0, CHAR_height * 4 + 3, cur_step - 15);
-//             }
-//             else // stop at last step
-//             {
-//               // disable step record
-//               seq.step_recording = false;
-//               // handleStop
-//               draw_button_on_grid(36, 1, "STEP", "RECORD", 1); // print step recorder icon
-//             }
-//           }
-//         }
-//       }
-//       seq.note_in = 0;
-//       seq.note_in_velocity = 0;
-//     }
-//   }
-// }
 
 float pseudo_log_curve(float value)
 {
@@ -3722,7 +3621,7 @@ void loop()
   processIncomingSerial();
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   if (configuration.sys.bluetooth_enabled) {
     xiao_midi_loop();
   }
@@ -3777,7 +3676,7 @@ void loop()
 
   LCDML.loop();
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
 
   static uint8_t last_func_id = 254;
   const uint8_t cur_func_id = LCDML.FUNC_getID();
@@ -3903,13 +3802,7 @@ void loop()
       gate_state_old[1] = Gate[1]->get_state();
     }
   }
-  // else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) )
-  // { //old pattern editor
-  //   if (seq.running == false) {
-  //     sub_step_recording(false, 0);
-  //   }
-  // }
-
+  
 #if defined SMFPLAYER
   else if (!SMF.isEOF())
   {

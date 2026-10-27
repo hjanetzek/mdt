@@ -524,8 +524,6 @@ FLASHMEM void print_current_chord()
   }
 }
 
-// extern void sub_step_recording(bool touchinput, uint8_t touchparam); old pattern editor
-
 #if defined GLOW
 extern void remove_glow(void);
 #endif

@@ -259,8 +259,8 @@ static bool    mdt_preview_dirty = true;
 static bool    mdt_force_preview = false;
 static bool    mdt_cursor_moved = false;
 static uint8_t mdt_prev_cursor_row = 0xFF;
-static uint8_t mdt_prev_cursor_col = 0xFF;
-static bool    mdt_prev_edit_state = false;
+// static uint8_t mdt_prev_cursor_col = 0xFF;
+// static bool    mdt_prev_edit_state = false;
 
 static uint8_t mdt_pitch_buffer = 72;
 static uint8_t mdt_buf_note = 60;
@@ -2074,8 +2074,8 @@ static FLASHMEM void _mdt_step_rec_store(uint8_t kind)
       _mdt_draw_row(mdt_cursor_row, mdt_cursor_row, mdt_cursor_col, mdt_edit_state);
   }
   mdt_prev_cursor_row = mdt_cursor_row;
-  mdt_prev_cursor_col = mdt_cursor_col;
-  mdt_prev_edit_state = mdt_edit_state;
+  // mdt_prev_cursor_col = mdt_cursor_col;
+  // mdt_prev_edit_state = mdt_edit_state;
   mdt_cursor_moved = false;
 
   _mdt_status_cache_reset();
@@ -2201,8 +2201,8 @@ static FLASHMEM void _mdt_vk_redraw_top(void)
 
   mdt_view_changed = false;
   mdt_prev_cursor_row = mdt_cursor_row;
-  mdt_prev_cursor_col = mdt_cursor_col;
-  mdt_prev_edit_state = mdt_edit_state;
+  // mdt_prev_cursor_col = mdt_cursor_col;
+  // mdt_prev_edit_state = mdt_edit_state;
   mdt_cursor_moved = false;
   _mdt_update_oled_help();
 }
@@ -5137,8 +5137,8 @@ static FLASHMEM void  _mdt_touch_handler(void)
       _mdt_draw_pattern_preview(mdt_cursor_row);
       mdt_preview_dirty = false;
       mdt_prev_cursor_row = mdt_cursor_row;
-      mdt_prev_cursor_col = mdt_cursor_col;
-      mdt_prev_edit_state = mdt_edit_state;
+      // mdt_prev_cursor_col = mdt_cursor_col;
+      // mdt_prev_edit_state = mdt_edit_state;
       if (!mdt_edit_state) _mdt_preview_step(row);
     }
     return;
@@ -5161,8 +5161,8 @@ static FLASHMEM void  _mdt_touch_handler(void)
       bool is_pat = (mdt_cursor_col == MDT_COL_PATTERN);
       if (was_pat != is_pat) _mdt_draw_header();
       mdt_prev_cursor_row = mdt_cursor_row;
-      mdt_prev_cursor_col = mdt_cursor_col;
-      mdt_prev_edit_state = mdt_edit_state;
+      // mdt_prev_cursor_col = mdt_cursor_col;
+      // mdt_prev_edit_state = mdt_edit_state;
     }
     return;
   }
@@ -5191,8 +5191,8 @@ static FLASHMEM void _mdt_full_redraw_body(void)
   mdt_view_changed = false;
 
   mdt_prev_cursor_row = mdt_cursor_row;
-  mdt_prev_cursor_col = mdt_cursor_col;
-  mdt_prev_edit_state = mdt_edit_state;
+  // mdt_prev_cursor_col = mdt_cursor_col;
+  // mdt_prev_edit_state = mdt_edit_state;
   mdt_cursor_moved = false;
 
   _mdt_update_oled_help();
@@ -5207,8 +5207,8 @@ static FLASHMEM void _mdt_light_redraw_body(void)
   _mdt_draw_status(mdt_cursor_row, mdt_cursor_col, mdt_edit_state);
 
   mdt_prev_cursor_row = mdt_cursor_row;
-  mdt_prev_cursor_col = mdt_cursor_col;
-  mdt_prev_edit_state = mdt_edit_state;
+  // mdt_prev_cursor_col = mdt_cursor_col;
+  // mdt_prev_edit_state = mdt_edit_state;
   mdt_cursor_moved = false;
 }
 
@@ -5429,8 +5429,8 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
     mdt_force_preview = false;
     mdt_cursor_moved = false;
     mdt_prev_cursor_row = 0xFF;
-    mdt_prev_cursor_col = 0xFF;
-    mdt_prev_edit_state = false;
+    // mdt_prev_cursor_col = 0xFF;
+    // mdt_prev_edit_state = false;
 
     mdt_menu_state = MDT_MENU_OFF;
     mdt_menu_highlight = 0;
@@ -5488,7 +5488,6 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
         mdt_external_dirty_rows = 0;
       }
       // Velocity-only invalidation (only the VEL cell can change)
-           // Velocity-only invalidation (only the VEL cell can change)
       if (mdt_external_dirty_vel_rows) {
         const bool settled   = mdt_vel_last_edit_ms >= MDT_VEL_SETTLE_MS;
         const bool throttled = mdt_vel_paint_timer   >= MDT_VEL_REPAINT_MS;
@@ -5684,7 +5683,7 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
       if (nv >= MDT_COL_COUNT) nv = 0;
       mdt_cursor_col = (uint8_t)nv;
       if (old != mdt_cursor_col) {
-        mdt_prev_cursor_col = old;
+       // mdt_prev_cursor_col = old;
         mdt_prev_cursor_row = mdt_cursor_row;
         mdt_cursor_moved = true;
         bool was_pat = (old == MDT_COL_PATTERN);
@@ -5698,7 +5697,7 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
 
     if (eR.pressed) {
       if (mdt_cursor_col == MDT_COL_PATTERN) {
-        mdt_prev_cursor_col = mdt_cursor_col;
+       // mdt_prev_cursor_col = mdt_cursor_col;
         mdt_cursor_col = MDT_COL_NOTE;
         mdt_cursor_row = 0;
         mdt_view_offset = 0;
@@ -5725,8 +5724,8 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
 
         mdt_cursor_moved = true;
         mdt_prev_cursor_row = mdt_cursor_row;
-        mdt_prev_cursor_col = mdt_cursor_col;
-        mdt_prev_edit_state = mdt_edit_state;
+       // mdt_prev_cursor_col = mdt_cursor_col;
+       // mdt_prev_edit_state = mdt_edit_state;
       }
     }
 
@@ -5776,8 +5775,8 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
         mdt_view_changed = false;
         mdt_cursor_moved = false;
         mdt_prev_cursor_row = mdt_cursor_row;
-        mdt_prev_cursor_col = mdt_cursor_col;
-        mdt_prev_edit_state = mdt_edit_state;
+       // mdt_prev_cursor_col = mdt_cursor_col;
+       // mdt_prev_edit_state = mdt_edit_state;
       }
       if (mdt_cursor_moved) {
         if (mdt_prev_cursor_row < MDT_ROWS &&
@@ -5790,8 +5789,8 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
             mdt_cursor_col, mdt_edit_state);
         }
         mdt_prev_cursor_row = mdt_cursor_row;
-        mdt_prev_cursor_col = mdt_cursor_col;
-        mdt_prev_edit_state = mdt_edit_state;
+       // mdt_prev_cursor_col = mdt_cursor_col;
+       // mdt_prev_edit_state = mdt_edit_state;
         mdt_cursor_moved = false;
       }
 

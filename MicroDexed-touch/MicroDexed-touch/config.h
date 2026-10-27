@@ -79,7 +79,7 @@
 extern bool esp_draw;
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))  || !defined( ONBOARD_BUTTON_INTERFACE) 
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
 
 // -------- Serial port to the XIAO (identical to ESP_DISPLAY) --------
 #define XIAO_MIDI_SERIAL   Serial4

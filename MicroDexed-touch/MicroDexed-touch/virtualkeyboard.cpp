@@ -18,8 +18,8 @@
 extern void checkWebRemote();
 
 static constexpr float KEY_HEIGHT_WHITE = 74;
-static constexpr float KEY_LABEL_OFFSET = 9;
-static constexpr float KEY_HEIGHT_BLACK = 34;
+// static constexpr float KEY_LABEL_OFFSET = 9;
+// static constexpr float KEY_HEIGHT_BLACK = 34;
 
 extern LCDMenuLib2 LCDML;
 
