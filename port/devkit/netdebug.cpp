@@ -6,6 +6,7 @@
 #include <circle/net/syslogdaemon.h>
 #include <circle/koptions.h>
 #include <circle/machineinfo.h>
+#include <circle/memory.h>
 #include <circle/devicetreeblob.h>
 #include <circle/netdevice.h>
 #include <circle/sched/scheduler.h>
@@ -205,6 +206,14 @@ void CNetDebug::HandleCommand (const char *pCommand, CString *pReply)
 	else if (strcmp (pCommand, "uptime") == 0)
 	{
 		pReply->Format ("%lu", (unsigned long) CTimer::Get ()->GetUptime ());
+	}
+	else if (strcmp (pCommand, "mem") == 0)	// heaps: never allocated space
+	{
+		CMemorySystem *pMemory = CMemorySystem::Get ();
+		pReply->Format ("ram %u MB, heap low free %lu KB, heap high free %lu KB",
+				CMachineInfo::Get ()->GetRAMSize (),
+				(unsigned long) pMemory->GetHeapFreeSpace (HEAP_LOW) / 1024,
+				(unsigned long) pMemory->GetHeapFreeSpace (HEAP_HIGH) / 1024);
 	}
 	else if (strcmp (pCommand, "bootmode") == 0)
 	{
