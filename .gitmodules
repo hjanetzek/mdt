@@ -4,7 +4,7 @@
 	branch = circle-port
 [submodule "teensy-audio"]
 	path = teensy-audio
-	url = https://github.com/PaulStoffregen/Audio
+	url = https://github.com/hjanetzek/teensy-audio.git
 	branch = circle
 [submodule "teensy-variable-playback"]
 	path = teensy-variable-playback
