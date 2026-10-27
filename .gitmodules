@@ -8,7 +8,7 @@
 	branch = circle
 [submodule "teensy-variable-playback"]
 	path = teensy-variable-playback
-	url = https://github.com/newdigate/teensy-variable-playback.git
+	url = https://github.com/hjanetzek/teensy-variable-playback.git
 	branch = circle
 [submodule "circle-stdlib"]
 	path = circle-stdlib
