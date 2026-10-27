@@ -5,6 +5,7 @@ and check pitch, release and load via the loopback capture.
   port/.venv/bin/python port/tools/dexedtest.py
 """
 import argparse, importlib.util, os, socket, sys, time
+import devkit
 import mido
 import numpy as np
 
@@ -31,7 +32,7 @@ def note_freq(n):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--port", default="Scarlett")
     a = ap.parse_args()
 

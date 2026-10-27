@@ -10,6 +10,7 @@ change data (save, format, delete, ...) are skipped unless --all is given
 OUTDIR gets NN_id_name.png per page, sheet.png and index.txt.
 """
 import argparse, os, re, socket, sys, time
+import devkit  # noqa: E402  (tools/, devkit.conf)
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -129,7 +130,7 @@ def sheet(path, images, cols=6):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("outdir")
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--only", help="regex on the page name")
     ap.add_argument("--wait", type=float, default=1.5)
     ap.add_argument("--list", action="store_true", help="only list the pages")

@@ -2,9 +2,10 @@
 """Fetch the MicroDexed-touch display image (the sketch's 320x240 view) from
 the Pi and write it as PNG.
 
-  port/tools/screenshot.py [out.png] [--host 192.168.178.91]
+  port/tools/screenshot.py [out.png] [--host PI_HOST]
 """
 import argparse, socket, struct, sys, time, zlib
+import devkit
 
 
 def png(path, width, height, rgb565):
@@ -28,7 +29,7 @@ def png(path, width, height, rgb565):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", nargs="?", default="screenshot.png")
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     a = ap.parse_args()
 
     data = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

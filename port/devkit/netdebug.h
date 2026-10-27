@@ -2,8 +2,11 @@
 // netdebug.h
 //
 // Remote development support for the Zynthian/Circle port:
-//  - forwards the Circle log to a syslog listener on the dev host
-//  - UDP control port for test automation (built-in: ping, reboot, uptime)
+//  - forwards the Circle log to a syslog listener on the dev host, given in
+//    cmdline.txt as loghost=A.B.C.D (none: no syslog)
+//  - UDP control port for test automation (built-in: ping, reboot, uptime);
+//    data an application sends back for a command (screenshots, captures)
+//    goes to its requester (GetRequester())
 //  - hardware watchdog, petted by the control task, so hangs reboot into
 //    the newest netboot image
 //
@@ -18,9 +21,6 @@
 #include <circle/string.h>
 #include <circle/types.h>
 
-#ifndef DEVKIT_HOST_IP
-#define DEVKIT_HOST_IP		192, 168, 178, 90
-#endif
 #define DEVKIT_SYSLOG_PORT	5514
 #define DEVKIT_CONTROL_PORT	5000
 
@@ -59,6 +59,9 @@ public:
 
 	static CNetDebug *Get (void);
 
+	// the sender of the control command being handled (or handled last)
+	const CIPAddress &GetRequester (void) const	{ return m_Requester; }
+
 private:
 	void HandleCommand (const char *pCommand, CString *pReply);
 
@@ -68,6 +71,7 @@ private:
 	boolean m_bPreviousCrashed;
 	CBcmWatchdog m_Watchdog;
 	CSocket *m_pSocket;
+	CIPAddress m_Requester;
 
 	TNetDebugCommandHandler *m_pHandler;
 	void *m_pHandlerParam;

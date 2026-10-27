@@ -1,0 +1,21 @@
+# devkit.conf - the development setup of the Raspberry Pi build: copy to
+# devkit.conf (not in git) and adjust. Read by tools/devkit.sh (shell
+# tools, netboot) and tools/devkit.py (Python tools); MDT_<NAME> in the
+# environment overrides a value (e.g. MDT_PI_HOST=192.168.1.51).
+
+# the Pi: its address (control port UDP 5000, SD install over TFTP, ssh)
+PI_HOST=192.168.1.50
+# the last 8 hex digits of its serial number: its netboot directory
+# (netboot/tftp/SERIAL/; cat /proc/cpuinfo | grep Serial on the Pi)
+PI_SERIAL=12345678
+# its Ethernet MAC address: the netboot server answers only this device
+PI_MAC=dc:a6:32:00:00:00
+
+# this computer: the LAN interface and network for the netboot server
+# (proxy DHCP: the router keeps handing out the addresses)
+NET_INTERFACE=eth0
+NET_RANGE=192.168.1.0
+
+# the Pi sends its log here (syslog, UDP 5514, tools/syslog.py): add
+# loghost=<this address> to netboot/tftp/SERIAL/cmdline.txt
+LOG_HOST=192.168.1.10

@@ -24,6 +24,7 @@ The capture-side part is subtracted (CAPTURE_CORR_MS) so the onset time is
   port/.venv/bin/python port/tools/dac_latency.py [--notes 20] [--wav out.wav]
 """
 import argparse, ctypes as C, socket, statistics, sys, threading, time
+import devkit
 import numpy as np
 import mido
 
@@ -131,7 +132,7 @@ def ctl(host, cmd, timeout=3.0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--port", default="Scarlett")
     ap.add_argument("--notes", type=int, default=20)
     ap.add_argument("--note", type=int, default=81)

@@ -5,6 +5,7 @@ Needs the line-out -> line-in loopback cable. Run with the venv:
   port/.venv/bin/python port/tools/audiotest.py [--frames 88200] [--save capture.npz]
 """
 import argparse, socket, struct, sys, time
+import devkit
 import numpy as np
 
 FS = 44100
@@ -94,7 +95,7 @@ def analyze(x, name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--frames", type=int, default=2 * FS)
     ap.add_argument("--save")
     ap.add_argument("--max-thdn-in", type=float, default=-60.0, help="dB, loopback inputs")

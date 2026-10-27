@@ -186,8 +186,7 @@ void CAudioTestDevice::SendCapture (void)
 		m_pSocket = new CSocket (m_pNet, IPPROTO_UDP);
 	}
 
-	static const u8 HostIP[] = {DEVKIT_HOST_IP};
-	CIPAddress Host (HostIP);
+	CIPAddress Host (CNetDebug::Get ()->GetRequester ());	// who asked
 
 	const unsigned FramesPerPacket = 88;	// 88 * 16 bytes + header < 1472
 	unsigned nFrames = m_nCaptured;

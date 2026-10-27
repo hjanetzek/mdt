@@ -115,10 +115,10 @@ enable_uart=1
 hdmi_force_hotplug=1
 ```
 
-with `sdcard=1` in `cmdline.txt`. The development setup (netboot, syslog,
-control port, `tools/sd-install.sh`) is described in `port/README.md`; its
-addresses are those of the development network and need adjusting
-(`port/devkit/netdebug.h`, the tools).
+with `sdcard=1` in `cmdline.txt` (and `loghost=A.B.C.D` to send the log to
+`tools/syslog.py` on that computer). The development setup (netboot, syslog,
+control port, `tools/sd-install.sh`) is described in `port/README.md`; copy
+`port/devkit.conf.example` to `port/devkit.conf` and enter your addresses.
 
 ### Teensy 4.1
 

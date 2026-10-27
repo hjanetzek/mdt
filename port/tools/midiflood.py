@@ -6,6 +6,7 @@ network to provoke IRQ latency on core 0).
   port/.venv/bin/python port/tools/midiflood.py [--count 3000] [--netflood]
 """
 import argparse, socket, sys, threading, time
+import devkit
 import mido
 
 
@@ -22,7 +23,7 @@ def midistats(host):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--port", default="Scarlett")
     ap.add_argument("--count", type=int, default=3000)
     ap.add_argument("--netflood", action="store_true")

@@ -1,1 +1,3 @@
 /build/
+/devkit.conf
+/netboot/dnsmasq.conf

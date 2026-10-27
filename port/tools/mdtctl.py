@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Send a command to the devkit UDP control port on the Pi and print the reply."""
 import argparse, socket, sys
+import devkit
 
 ap = argparse.ArgumentParser()
 ap.add_argument("command", nargs="+")
-ap.add_argument("--host", default="192.168.178.91")
+ap.add_argument("--host", default=devkit.pi_host())
 ap.add_argument("--port", type=int, default=5000)
 ap.add_argument("--timeout", type=float, default=3.0)
 a = ap.parse_args()

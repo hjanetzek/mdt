@@ -7,6 +7,7 @@ cable. The 3 note-on bytes on the wire add 0.96 ms before reception.
   port/.venv/bin/python port/tools/latencytest.py [--runs 20]
 """
 import argparse, socket, statistics, sys, time
+import devkit
 import mido
 
 
@@ -19,7 +20,7 @@ def ctl(host, cmd, timeout=3.0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--port", default="Scarlett")
     ap.add_argument("--runs", type=int, default=20)
     a = ap.parse_args()

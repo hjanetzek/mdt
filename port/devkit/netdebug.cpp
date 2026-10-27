@@ -4,6 +4,8 @@
 #include "netdebug.h"
 #include "crashlog.h"
 #include <circle/net/syslogdaemon.h>
+#include <circle/koptions.h>
+#include <stdio.h>
 #include <circle/net/in.h>
 #include <circle/sched/scheduler.h>
 #include <circle/logger.h>
@@ -45,10 +47,15 @@ CNetDebug::~CNetDebug (void)
 
 boolean CNetDebug::Initialize (void)
 {
-	static const u8 HostIP[] = {DEVKIT_HOST_IP};
-	CIPAddress Host (HostIP);
-
-	new CSysLogDaemon (m_pNet, Host, DEVKIT_SYSLOG_PORT);
+	// cmdline.txt: loghost=A.B.C.D
+	const char *pLogHost = CKernelOptions::Get ()->GetAppOptionString ("loghost");
+	unsigned a, b, c, d;
+	if (pLogHost && sscanf (pLogHost, "%u.%u.%u.%u", &a, &b, &c, &d) == 4)
+	{
+		const u8 HostIP[] = {(u8) a, (u8) b, (u8) c, (u8) d};
+		CIPAddress Host (HostIP);
+		new CSysLogDaemon (m_pNet, Host, DEVKIT_SYSLOG_PORT);
+	}
 
 	m_bPreviousCrashed = CCrashLog::ReportPrevious ();
 
@@ -126,6 +133,7 @@ void CNetDebug::Run (void)
 		Buffer[nLength] = '\0';
 
 		CString Reply;
+		m_Requester.Set (Sender);
 		HandleCommand (Buffer, &Reply);
 
 		m_pSocket->SendTo ((const char *) Reply, Reply.GetLength (), 0, Sender, usSenderPort);

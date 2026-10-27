@@ -1,0 +1,16 @@
+# Proxy-DHCP + TFTP for netbooting the Zynthian RPi4 (Circle kernels).
+# The router keeps handing out addresses; we only add PXE boot info,
+# and only for the Pi's MAC, so other LAN clients are unaffected.
+# start.sh fills in the @NAME@ values (devkit.conf).
+port=0
+interface=@NET_INTERFACE@
+bind-interfaces
+dhcp-range=@NET_RANGE@,proxy
+dhcp-host=@PI_MAC@,set:mdt
+pxe-service=tag:mdt,0,"Raspberry Pi Boot"
+enable-tftp
+tftp-root=@TFTP_ROOT@
+user=@USER@
+group=@GROUP@
+log-dhcp
+log-facility=-

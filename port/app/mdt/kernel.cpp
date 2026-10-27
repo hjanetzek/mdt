@@ -365,8 +365,7 @@ void CKernel::SendScreenshot (void)
 		memcpy (pImage + y * nWidth, pEmulator->GetNativeRow (y), nWidth * 2);
 	}
 
-	static const u8 HostIP[] = {DEVKIT_HOST_IP};
-	CIPAddress Host (HostIP);
+	CIPAddress Host (CNetDebug::Get ()->GetRequester ());	// who asked
 
 	const unsigned PixelsPerPacket = 640;
 	u8 Packet[16 + PixelsPerPacket * 2];

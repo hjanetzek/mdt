@@ -6,6 +6,7 @@ needed): level while held, fundamental, level after the release.
   port/.venv/bin/python port/tools/channeltest.py [--channels 1-16] [--note 60]
 """
 import argparse, importlib.util, os, sys, threading, time
+import devkit
 import numpy as np
 import mido
 
@@ -43,7 +44,7 @@ def parse_channels(s):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="192.168.178.91")
+    ap.add_argument("--host", default=devkit.pi_host())
     ap.add_argument("--port", default="Scarlett")
     ap.add_argument("--channels", default="1-16")
     ap.add_argument("--note", type=int, default=60)

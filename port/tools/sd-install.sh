@@ -9,9 +9,10 @@
 # are uploaded as NAME.new by TFTP and renamed when all have arrived, so an
 # interrupted install leaves the previous files in place.
 set -e
-PORT="$(dirname "$(readlink -f "$0")")/.."
-BOOT="$PORT/netboot/tftp/25750cd1"
-HOST=192.168.178.91
+. "$(dirname "$(readlink -f "$0")")/devkit.sh"
+devkit_need PI_SERIAL
+BOOT="$PORT/netboot/tftp/$PI_SERIAL"
+HOST="$PI_HOST"
 FILES="start4.elf fixup4.dat bcm2711-rpi-4-b.dtb armstub8-rpi4.bin config.txt cmdline.txt"
 
 MOUNT=
@@ -32,6 +33,7 @@ if [ -n "$MOUNT" ]; then
 	exit 0
 fi
 
+devkit_need PI_HOST
 upload() {
 	curl -sS --fail -T "$1" "tftp://$HOST/$2.new"
 	echo "  $2 ($(stat -c %s "$1") bytes)"

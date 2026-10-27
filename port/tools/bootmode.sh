@@ -6,9 +6,10 @@
 # falls back to the card (install it first: tools/sd-install.sh). Without
 # the host (netboot server down or unplugged) the Pi always boots from SD.
 set -e
-PORT="$(dirname "$(readlink -f "$0")")/.."
+. "$(dirname "$(readlink -f "$0")")/devkit.sh"
+devkit_need PI_SERIAL
 TFTP="$PORT/netboot/tftp"
-DIR=25750cd1
+DIR="$PI_SERIAL"
 
 if [ -d "$TFTP/$DIR" ]; then current=net; else current=sd; fi
 
