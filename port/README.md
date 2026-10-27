@@ -5,6 +5,7 @@ Plan: `../PORT_PLAN.md`. Target hardware: `hal/zynthian_v4/HARDWARE.md`.
 Features are developed in MicroDexed-touch, the ports only provide the platform: `MDT_FIRST_PLAN.md`. MDT changes are commits on its `circle-port` branch, no patch files (`git -C ../MicroDexed-touch format-patch` when needed).
 
 ## One-time setup (done 2026-10-24)
+- **Universal Ctags** (`ctags --output-format=json`) for every build: `tools/ino2cpp.py` converts the sketch with it.
 - Submodules (2026-10-26): `MicroDexed-touch` (branch `circle-port`), `teensy-audio` and `teensy-variable-playback` (branch `circle`), `circle-stdlib` (with `libs/circle` on branch `mdt-ni`), `arduino_midi_library`. The URLs are the upstream repositories, which don't have the port's commits yet: a fresh clone needs them pushed to forks and the URLs in `.gitmodules` changed. `teensy-cores/` stays an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`).
 - Toolchain: `../toolchain/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf/bin` (add to `PATH`)
 - `../circle-stdlib` (same Circle 51.1.1 as `../circle`), configured with

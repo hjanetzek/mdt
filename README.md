@@ -50,10 +50,15 @@ submodules (newlib, mbedtls, ...) come with it.
 
 ## Building and running
 
+> **All builds need [Universal Ctags](https://ctags.io)** (`ctags` with JSON
+> output; packages `universal-ctags` or `ctags`, not Exuberant Ctags). It turns
+> MDT's Arduino sketch into C++ (`port/tools/ino2cpp.py`); without it the build
+> fails early. Check with `ctags --version` (it should say "Universal Ctags").
+
 ### Linux desktop (the easiest way to try)
 
-Needs CMake, Ninja, a C++17 compiler (GCC or clang), SDL2, zlib, ALSA,
-dosfstools, mtools, Python 3.
+Needs **Universal Ctags**, CMake, Ninja, a C++17 compiler (GCC or clang), SDL2,
+zlib, ALSA, dosfstools, mtools, Python 3.
 
 ```sh
 cd port
@@ -70,7 +75,8 @@ controller regression tests against a headless build.
 ### Android
 
 Needs the Android SDK (NDK 30, build tools, a platform; default location
-`~/Android/Sdk`), CMake, Ninja, Python 3, dosfstools, mtools, a JDK.
+`~/Android/Sdk`), **Universal Ctags**, CMake, Ninja, Python 3, dosfstools,
+mtools, a JDK.
 
 ```sh
 cd port
@@ -86,7 +92,8 @@ USB OTG.
 ### Raspberry Pi 4 + Zynthian V4
 
 Needs the AArch64 bare-metal toolchain (`aarch64-none-elf-`, Arm GNU
-Toolchain 15.2 is used here) and Circle via circle-stdlib.
+Toolchain 15.2 is used here), **Universal Ctags**, Python 3 and Circle via
+circle-stdlib.
 
 ```sh
 cd circle-stdlib
