@@ -73,7 +73,7 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		bOK = m_Net.Initialize ();
+		bOK = m_Net.Initialize (FALSE);	// CNetDebug waits (bounded)
 	}
 
 	if (bOK)

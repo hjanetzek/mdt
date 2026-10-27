@@ -63,6 +63,7 @@ public:
 	const CIPAddress &GetRequester (void) const	{ return m_Requester; }
 
 private:
+	void WaitForNet (void);
 	void HandleCommand (const char *pCommand, CString *pReply);
 
 private:

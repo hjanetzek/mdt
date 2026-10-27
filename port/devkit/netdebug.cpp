@@ -5,6 +5,9 @@
 #include "crashlog.h"
 #include <circle/net/syslogdaemon.h>
 #include <circle/koptions.h>
+#include <circle/netdevice.h>
+#include <circle/sched/scheduler.h>
+#include <circle/timer.h>
 #include <stdio.h>
 #include <circle/net/in.h>
 #include <circle/sched/scheduler.h>
@@ -45,8 +48,36 @@ CNetDebug::~CNetDebug (void)
 	s_pThis = 0;
 }
 
+// Wait for the network (CNetSubSystem::Initialize (FALSE)) only while it can
+// come up: the link within LinkWaitMs, DHCP within DHCPWaitMs. Without a
+// cable the kernel goes on (SD boot); the log is sent once DHCP is bound.
+static const unsigned LinkWaitMs = 3000;
+static const unsigned DHCPWaitMs = 10000;
+
+void CNetDebug::WaitForNet (void)
+{
+	const unsigned nStart = CTimer::Get ()->GetClockTicks ();
+	while (!m_pNet->IsRunning ())
+	{
+		const unsigned nMs = (CTimer::Get ()->GetClockTicks () - nStart) / (CLOCKHZ / 1000);
+		CNetDevice *pDevice = CNetDevice::GetNetDevice (NetDeviceTypeEthernet);
+		const boolean bLinkUp = pDevice != 0 && pDevice->IsLinkUp ();
+		if (   (!bLinkUp && nMs >= LinkWaitMs)
+		    || nMs >= DHCPWaitMs)
+		{
+			CLogger::Get ()->Write (From, LogWarning, "No network (%s), going on without",
+						bLinkUp ? "no DHCP" : "link down");
+			return;
+		}
+
+		CScheduler::Get ()->MsSleep (10);
+	}
+}
+
 boolean CNetDebug::Initialize (void)
 {
+	WaitForNet ();
+
 	// cmdline.txt: loghost=A.B.C.D
 	const char *pLogHost = CKernelOptions::Get ()->GetAppOptionString ("loghost");
 	unsigned a, b, c, d;
