@@ -12,7 +12,7 @@
 	branch = circle
 [submodule "circle-stdlib"]
 	path = circle-stdlib
-	url = https://github.com/smuehlst/circle-stdlib.git
+	url = https://github.com/hjanetzek/circle-stdlib.git
 	branch = master
 [submodule "arduino_midi_library"]
 	path = arduino_midi_library
