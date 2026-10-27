@@ -59,3 +59,32 @@ button browse
 expect mdtpage UI_func_voice_select
 button left
 expect mdtpage menu
+# song mode (the default song: 3 song steps): two pads set the loop range,
+# rows from the top; the sequencer stays inside it (sequencer.cpp's loop cases)
+button song
+expect jam mode 2
+hold pad8
+button pad16
+release pad8
+expect jam loop_start 1
+expect jam loop_end 2
+# steps outside the loop are dimmed (track 2: Jam colour 9 -> 8)
+expect pad 1 8
+expect pad 9 9
+# (a song step of the default song takes about 6 s)
+button play
+expect jam song_step 1
+expect jam song_step 2 within 10
+expect jam song_step 1 within 10
+button play
+# a pad held alone: that step only; Shift + pad: no loop
+hold pad0
+wait 0.7
+release pad0
+expect jam loop_start 0
+expect jam loop_end 0
+hold shift
+button pad0
+release shift
+expect jam loop_start 99
+expect jam loop_end 99

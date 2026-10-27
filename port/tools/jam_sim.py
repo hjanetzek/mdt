@@ -17,7 +17,9 @@ Without -c: an interactive prompt. Commands:
   turn STEPS          the main encoder, STEPS > 0 clockwise
   wait SECONDS
   show                the pads, scene, group and strip LEDs
-  expect WHAT ...     wait up to 2 s for the device state, else exit 1 (tests):
+  expect WHAT ... [within SECONDS]
+                      wait up to 2 s (or SECONDS) for the device state, else
+                      exit 1 (tests):
                         pad N COLOUR | scene N COLOUR | group X COLOUR |
                         strip N LEDS | mono NAME VALUE | lit pads N |
                         mdtpage NAME (control command "page") |
@@ -207,7 +209,10 @@ class Jam:
             elif c == "show":
                 self.show()
             elif c == "expect":
-                if not self.expect(a):
+                timeout = 2.0
+                if len(a) > 2 and a[-2] == "within":
+                    timeout, a = float(a[-1]), a[:-2]
+                if not self.expect(a, timeout):
                     self.show()
                     sys.exit("FAILED: expect " + " ".join(a))
                 if not self.quiet:
