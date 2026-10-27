@@ -144,6 +144,16 @@ void CCrashLog::Heartbeat (void)
 	__atomic_add_fetch (&s_nHeartbeat, 1, __ATOMIC_RELAXED);
 }
 
+// a delay that sleeps (wfe) instead of spinning; needs the timer event stream
+static void SleepMs (unsigned nMs)
+{
+	const u64 nEnd = CTimer::GetClockTicks64 () + (u64) nMs * (CLOCKHZ / 1000);
+	while (CTimer::GetClockTicks64 () < nEnd)
+	{
+		WaitForEvent ();
+	}
+}
+
 void CCrashLog::MonitorRun (unsigned nTimeoutMs, void (*pPoll) (void *pParam), void *pParam)
 {
 	// wait for the first heartbeat, init may take long (DHCP)
@@ -154,7 +164,7 @@ void CCrashLog::MonitorRun (unsigned nTimeoutMs, void (*pPoll) (void *pParam), v
 			(*pPoll) (pParam);
 		}
 
-		CTimer::SimpleMsDelay (10);
+		SleepMs (10);
 	}
 
 	u64 nLast = 0;
@@ -166,7 +176,7 @@ void CCrashLog::MonitorRun (unsigned nTimeoutMs, void (*pPoll) (void *pParam), v
 			(*pPoll) (pParam);
 		}
 
-		CTimer::SimpleMsDelay (10);
+		SleepMs (10);
 
 		u64 nNow = __atomic_load_n (&s_nHeartbeat, __ATOMIC_RELAXED);
 		u64 nTicks = CTimer::GetClockTicks64 ();

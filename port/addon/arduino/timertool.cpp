@@ -6,6 +6,7 @@
 #include "TeensyTimerTool.h"
 #include "teensyaudio_platform.h"
 #include <circle/multicore.h>
+#include <circle/synchronize.h>
 #include <circle/logger.h>
 #include <assert.h>
 #ifdef MDT_HOST
@@ -271,6 +272,8 @@ void arduino_timer_run (void)
 
 #ifdef MDT_HOST
 		usleep (50);		// Linux host build: no core of its own
+#else
+		WaitForEvent ();	// the next timer event stream tick (~19 us)
 #endif
 	}
 }

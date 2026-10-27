@@ -14,6 +14,21 @@
 
 static const char FromKernel[] = "mdt";
 
+// Generate an event on this core every 1024 counter ticks (about 19 us at
+// 54 MHz): waiting cores sleep with wfe (WaitForEvent ()) instead of
+// spinning, and wake at the latest on the next tick (interrupts and sev
+// wake them earlier). CNTKCTL_EL1: EVNTEN (bit 2), EVNTI (bits 7:4) = 9,
+// i.e. the 0 to 1 transitions of counter bit 9.
+static void EnableEventStream (void)
+{
+	u64 nValue;
+	asm volatile ("mrs %0, cntkctl_el1" : "=r" (nValue));
+	nValue &= ~(0xFUL << 4 | 1UL << 3);
+	nValue |= 9UL << 4 | 1UL << 2;
+	asm volatile ("msr cntkctl_el1, %0" : : "r" (nValue));
+	asm volatile ("isb");
+}
+
 CKernel *CKernel::s_pThis = nullptr;
 
 CKernel::CKernel (void)
@@ -53,6 +68,7 @@ boolean CKernel::Initialize (void)
 	boolean bOK = TRUE;
 
 	m_nBootTicks[BootKernel] = CTimer::GetClockTicks ();
+	EnableEventStream ();
 	m_NetDebug.StartWatchdog ();
 
 	boolean bScreen = m_Screen.Initialize ();
@@ -183,6 +199,7 @@ TShutdownMode CKernel::Run (void)
 		m_USBMIDI.Process ();
 		m_Jam.Process ();
 		yield ();
+		WaitForEvent ();	// sleep until an interrupt or the next event stream tick
 	}
 
 	return ShutdownHalt;
@@ -190,6 +207,8 @@ TShutdownMode CKernel::Run (void)
 
 void CKernel::Run (unsigned nCore)
 {
+	EnableEventStream ();
+
 	switch (nCore)
 	{
 	case 1:

@@ -283,9 +283,11 @@ void CTeensyAudioDevice::AudioCoreRun (void)
 	static s32 Input[TEENSY_AUDIO_WORDS];
 	static s32 Output[TEENSY_AUDIO_WORDS];
 
+	// the waits sleep until the next event (wfe): the kernel enables the
+	// timer's event stream (about every 19 us) on this core
 	while (!__atomic_load_n (&m_bStarted, __ATOMIC_ACQUIRE))
 	{
-		asm volatile ("yield");
+		WaitForEvent ();
 	}
 
 	unsigned nLastTX, nLastRX;
@@ -302,7 +304,7 @@ void CTeensyAudioDevice::AudioCoreRun (void)
 		unsigned nTX = GetCurrentBlock (m_nTXChannel, m_pTXCB);
 		if (nTX >= Buffers || nTX == nLastTX)
 		{
-			asm volatile ("yield");
+			WaitForEvent ();
 
 			continue;
 		}
