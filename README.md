@@ -14,7 +14,7 @@ repository runs the same MDT sources on other platforms:
 |---|---|---|
 | **Raspberry Pi 4** with [Zynthian V4](https://zynthian.org) hardware, bare metal ([Circle](https://github.com/rsta2/circle)) | runs, daily testing | display and touch (ZynScreen, MDT drawn at the native 480×320), encoders and S1–S4, audio (PCM5242), USB MIDI, SD card, netboot or SD boot |
 | **Linux desktop** (SDL2, ALSA) | runs | window with mouse as touch, keys as encoders, audio, ALSA MIDI, Maschine Jam via hidraw, controller simulators and regression tests |
-| **Android** (NDK, Android 10+) | runs on a Pixel 9 Pro and a Pixel 3 | full screen, touch, on-screen encoders and S1–S4, low-latency audio (AAudio), SD card image, USB MIDI (AMidi), Maschine Jam (USB HID) |
+| **Android** (NDK, Android 10+) | runs on a Pixel 9 Pro, a Pixel 3 and a Pixel 2 (16:9 and wider screens) | full screen, touch, on-screen encoders and S1–S4, low-latency audio (AAudio), SD card image, USB MIDI (AMidi), Maschine Jam (USB HID) |
 | **Teensy 4.1** (upstream hardware) | builds | the new features (below) compile for it; not yet tested on a real Teensy |
 
 Controllers, written once in MDT so they work on every platform:
