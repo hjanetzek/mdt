@@ -13,7 +13,7 @@ Features are developed in MicroDexed-touch, the ports only provide the platform:
   Build `make -C ../circle-stdlib/libs/circle/addon/tftpfileserver` once (for `sdupdate`).
 - `../teensy-audio`: branch `circle` = `patches/teensy-audio-generic-dsp.patch`.
 - `../circle-stdlib/libs/circle`: branch `mdt-ni` = `patches/circle-nicontrol.patch`: `CUSBDeviceFactory::RegisterFactory()` (USB driver factories from outside Circle; the port's Jam transport `app/mdt/mdtjam.cpp` uses it) and `addon/nicontrol` (NI controllers for other Circle projects; MDT no longer links it: My Kontrol and the Jam are MDT's own). Build `make -C ../circle-stdlib/libs/circle/lib/usb`.
-- Pi EEPROM: `BOOT_ORDER=0xf12` (network, then SD), `DHCP_TIMEOUT=20000`. The original config is in `/root/bootconf.orig.txt` on the Zynthian SD.
+- Pi EEPROM (bootloader 2022-03-10): `DHCP_TIMEOUT=20000`, boot order set remotely with `tools/eeprom-update.sh net|sd` (`0xf12` network first for development, `0xf21` SD first for standalone; an update from the SD card through `recovery.bin`, needs a running MDT kernel with `sdupdate=1`, takes effect at the next reboot). The original config is in `/root/bootconf.orig.txt` on the Zynthian SD.
 - `devkit.conf` (from `devkit.conf.example`, not in git): the Pi's address, serial (netboot directory) and MAC, this host's interface, network and syslog address. The shell tools (`tools/devkit.sh`) and the Python tools (`tools/devkit.py`, default `--host`) read it; `MDT_<NAME>` in the environment overrides a value. The Pi sends its syslog to `loghost=A.B.C.D` from its `cmdline.txt` (none: no syslog); screenshots, audio captures and control replies go to whoever asked.
 - Host: `sudo tools/netboot/host-setup.sh` (ufw) and `sudo tools/netboot/start.sh` (dnsmasq proxy-DHCP + TFTP, unit `mdt-netboot`; `netboot/dnsmasq.conf` is generated from `tools/netboot/dnsmasq.conf.in`). It only answers the Pi's MAC.
 - Analysis venv: `python3 -m venv .venv && .venv/bin/pip install numpy`
@@ -69,7 +69,10 @@ tests/host/run.sh                               # controller regression tests (t
 tools/sd-install.sh [kernel.img]             # boot files + kernel to the Pi's SD, over the network (~45 s)
 tools/sd-install.sh --mount DIR [kernel.img] # the same, to a card mounted on this host
 tools/bootmode.sh [net|sd] [--reboot]        # boot from TFTP or from the SD card; no argument: show the mode
+tools/eeprom-update.sh sd|net                # EEPROM boot order: SD first (fast standalone boot) or network first
+tools/mdtctl.py bootmode | boottime          # 1 SD, 2 network; kernel/setup/loop times
 ```
+- With network first, an SD boot waits for the failed network try (about 50 s in all), and afterwards the Pi's Ethernet sends duplicate frames (TFTP installs stall). With `eeprom-update.sh sd` the Pi boots from the card directly and the network is fine; switch back with `eeprom-update.sh net` for netboot (`bootmode.sh` then has no effect while SD comes first).
 - The network install needs a running MDT kernel with `sdupdate=1` on its cmdline. That option starts a TFTP server that writes to the card (Circle's `CTFTPFatFsFileServer`); the control port adds `sdmv FROM TO` and `sdrm PATH`. Files are uploaded as `NAME.new` and renamed at the end. Anyone on the LAN can write the card, which is fine for a dev device.
 - The boot files, `config.txt` and `cmdline.txt` (`loglevel=4 sdcard=1 sdupdate=1 loghost=...`) are copied from `netboot/tftp/PI_SERIAL/`, which is not in git.
 - `bootmode.sh sd` renames that directory to `PI_SERIAL.sd`. The bootloader's TFTP requests then fail and it boots from the card (~37 s to `setup()`). `deploy.sh` refuses to run in this mode.
