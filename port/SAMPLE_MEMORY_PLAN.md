@@ -70,4 +70,11 @@ The control command `speedtest SD:|USB: MB` writes a file in 64 KB chunks (FatFs
 3. **A USB drive as sample store.** A second volume beside `SD:` in MDT's file layer (`USB:` on the Pi; on the Teensy USBHost_t36 has mass storage too), for the sample browser and loading. Loading is 4× faster than from the card.
 4. **Streaming** (only for libraries larger than RAM that must be playable at once): keep the first 100–500 ms of every sample in RAM, a reader on core 0 refills a ring buffer per playing voice, the audio core reads only RAM, a voice whose buffer runs dry drops out. Boot reads only the beginnings (2000 mono samples × 200 ms ≈ 35 MB, about 1 s from the stick). A new sample engine in MDT; TeensyVariablePlayback's streaming reads files inside the audio update, which on the Pi would mean file access from the audio core (not allowed: Circle's USB and FatFs run on core 0).
 
+### Caches
+
+- **DMA:** samples are read by the CPU only, so they need no cache maintenance; buffers a Circle driver reads or writes (USB, SD) only have to be on the heap (see above), the driver cleans and invalidates them. Our own DMA (I2S audio, `teensyaudiodevice.cpp`) uses `HEAP_DMA30`, 64 byte aligned buffers of whole cache lines, invalidate before reading RX, clean after writing TX.
+- **Cache pollution (options 2 and 4):** all memory is normal write-back cacheable (Circle's default page tables). Many voices reading large samples pass a lot of data through the 1 MB L2 cache, which all four cores share; that can evict the audio graph's working set and raise the audio core's render time. Not seen so far: the audio core runs at about 12 %, 0 underruns during the storage tests.
+- **Measure before changing anything:** maximum render time (`mdtstats`) with many sample voices playing long samples, compared with short ones.
+- **If it shows:** first prefetch and non-temporal loads (`PRFM PLDL1STRM`, `LDNP`) in the sample player; a non-cacheable region (Circle's translation tables) only as a last resort, since every uncached access is much slower.
+
 Order: steps 1–2 above (budget, high heap), then option 2, then option 3; option 4 only if libraries outgrow the RAM.
