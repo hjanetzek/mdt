@@ -19,6 +19,8 @@
 class CAndroidControls
 {
 public:
+	static const int MinMargin = 48;	// buffer pixels for the controls
+
 	// the buffer and the canvas in it; no controls if the margins are too narrow
 	void Layout (int nBufferWidth, int nBufferHeight, int nCanvasX, int nCanvasWidth);
 
@@ -56,7 +58,8 @@ private:
 	TControl Find (int x, int y) const;
 	TFinger *GetFinger (int nPointer);
 	void FillRect (uint16_t *pPixels, int nStride, const TRect &Rect, uint16_t usColor);
-	void DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor);
+	void DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor,
+		       const struct TNativeFont &Font);
 
 private:
 	bool m_bEnabled = false;

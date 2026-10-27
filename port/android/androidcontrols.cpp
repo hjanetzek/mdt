@@ -7,7 +7,6 @@
 #include <Arduino.h>
 #include <string.h>
 
-static const int MinMargin = 48;		// buffer pixels for the controls
 static const int Gap = 6;
 static const int DetentPixels = 12;		// drag per encoder detent
 static const int MoveSlop = 6;			// a tap moves less
@@ -235,9 +234,9 @@ void CAndroidControls::FillRect (uint16_t *pPixels, int nStride, const TRect &Re
 	}
 }
 
-void CAndroidControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor)
+void CAndroidControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor,
+				  const TNativeFont &Font)
 {
-	const TNativeFont &Font = NativeFont2;
 	for (; *pText; pText++, x += Font.nWidth)
 	{
 		const uint32_t *pGlyph = Font.Glyph (*pText);
@@ -295,8 +294,14 @@ void CAndroidControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
 			}
 		}
 
-		int nText = strlen (Labels[i]) * NativeFont2.nWidth;
-		DrawText (pPixels, nStride, Rect.x + (Rect.w - nText) / 2, Rect.y + (Rect.h - NativeFont2.nHeight) / 2,
-			  Labels[i], ColorLabel);
+		// the small font if the large one does not fit (narrow margins)
+		const TNativeFont *pFont = &NativeFont2;
+		if ((int) strlen (Labels[i]) * pFont->nWidth > Rect.w - 4)
+		{
+			pFont = &NativeFont1;
+		}
+		int nText = strlen (Labels[i]) * pFont->nWidth;
+		DrawText (pPixels, nStride, Rect.x + (Rect.w - nText) / 2, Rect.y + (Rect.h - pFont->nHeight) / 2,
+			  Labels[i], ColorLabel, *pFont);
 	}
 }
