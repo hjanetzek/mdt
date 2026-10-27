@@ -7,6 +7,7 @@ port/pi.log
 *.img
 *.lst
 *.map
+!port/android/exports.map
 teensy-cores/
 port/.venv/
 *.a

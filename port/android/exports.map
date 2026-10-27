@@ -1,0 +1,6 @@
+/* only the NativeActivity entry and MDTActivity's native methods are
+   exported, so unused code can be dropped */
+{
+	global: ANativeActivity_onCreate; Java_org_mdtport_microdexedtouch_*;
+	local: *;
+};
