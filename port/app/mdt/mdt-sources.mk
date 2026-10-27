@@ -1,14 +1,13 @@
 #
 # mdt-sources.mk - MicroDexed-touch sources of the port, shared by the Circle
 # build (app/mdt/Makefile) and the host builds (CMake, cmake/MakeVars.cmake).
-# Expects PORT; defines MDT, MDTSRC, TP, TEENSYAUDIO, VARPLAY, MDT_OBJS,
+# Expects PORT; defines MDT, MDTSRC, TP, TEENSYAUDIO, MDT_OBJS,
 # MDT_VPATH, MDT_DEFINES and MDT_INCLUDE.
 #
 MDT ?= $(PORT)/../MicroDexed-touch
 MDTSRC = $(MDT)/MicroDexed-touch
 TP = $(MDT)/third-party
 TEENSYAUDIO ?= $(PORT)/../teensy-audio
-VARPLAY = $(PORT)/../teensy-variable-playback/src
 
 # the sketch, converted by tools/ino2cpp.py
 MDT_OBJS = sketch.o
@@ -36,5 +35,5 @@ MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensyco
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \
 	   -I $(MDTSRC) -I $(TP)/Synth_Dexed/src -I $(TP)/Synth_MDA_EPiano/src -I $(TP)/Synth_Braids \
 	   -I $(TP)/LCDMenuLib2/src -I $(TP)/ArduinoJson/src -I $(TP)/Regexp/src -I $(TP)/Bounce2/src \
-	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(VARPLAY)
+	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src
 

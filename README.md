@@ -41,7 +41,6 @@ The submodules are forks on port branches:
 |---|---|
 | `MicroDexed-touch` | `circle-port` |
 | `teensy-audio` | `circle` |
-| `teensy-variable-playback` | `circle` |
 | `circle-stdlib` (with `libs/circle` on `mdt-ni`) | `master` |
 | `arduino_midi_library` | upstream `master` |
 

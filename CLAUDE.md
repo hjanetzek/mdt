@@ -15,7 +15,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 
 ## Repositories
 
-`MicroDexed-touch`, `teensy-audio`, `teensy-variable-playback`, `circle-stdlib` (with `libs/circle` on branch `mdt-ni`) and `arduino_midi_library` are submodules, each on its own port branch. `teensy-cores/` is an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`). `ni-usb/` holds the My Kontrol firmware and protocol (`ni-usb/my-kontrol/docs/protocol.md`).
+`MicroDexed-touch`, `teensy-audio`, `circle-stdlib` (with `libs/circle` on branch `mdt-ni`) and `arduino_midi_library` are submodules, each on its own port branch. `teensy-cores/` is an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`). `ni-usb/` holds the My Kontrol firmware and protocol (`ni-usb/my-kontrol/docs/protocol.md`).
 
 - **No patch files for MDT.** The branch history is the patch (`git -C MicroDexed-touch format-patch 3d5ea43c..circle-port`).
 - **Commit at every milestone in every touched repo**, split by kind (bug fix / port hook / feature), so an upstream PR is a cherry-pick. Commit the submodule first, then the parent.

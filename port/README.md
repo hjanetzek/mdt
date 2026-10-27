@@ -6,7 +6,7 @@ Features are developed in MicroDexed-touch, the ports only provide the platform:
 
 ## One-time setup (done 2026-10-24)
 - **Universal Ctags** (`ctags --output-format=json`) for every build: `tools/ino2cpp.py` converts the sketch with it.
-- Submodules (2026-10-26): `MicroDexed-touch` (branch `circle-port`), `teensy-audio` and `teensy-variable-playback` (branch `circle`), `circle-stdlib` (with `libs/circle` on branch `mdt-ni`), `arduino_midi_library`. The URLs are the upstream repositories, which don't have the port's commits yet: a fresh clone needs them pushed to forks and the URLs in `.gitmodules` changed. `teensy-cores/` stays an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`).
+- Submodules (2026-10-26): `MicroDexed-touch` (branch `circle-port`), `teensy-audio` (branch `circle`), `circle-stdlib` (with `libs/circle` on branch `mdt-ni`), `arduino_midi_library`. The URLs are the upstream repositories, which don't have the port's commits yet: a fresh clone needs them pushed to forks and the URLs in `.gitmodules` changed. `teensy-cores/` stays an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`).
 - Toolchain: `../toolchain/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf/bin` (add to `PATH`)
 - `../circle-stdlib` (same Circle 51.1.1 as `../circle`), configured with
   `./configure -r 4 -p aarch64-none-elf- -o ARM_ALLOW_MULTI_CORE -o SAVE_VFP_REGS_ON_IRQ --kernel-max-size 32`

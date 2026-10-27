@@ -6,10 +6,6 @@
 	path = teensy-audio
 	url = https://github.com/hjanetzek/teensy-audio.git
 	branch = circle
-[submodule "teensy-variable-playback"]
-	path = teensy-variable-playback
-	url = https://github.com/hjanetzek/teensy-variable-playback.git
-	branch = circle
 [submodule "circle-stdlib"]
 	path = circle-stdlib
 	url = https://github.com/hjanetzek/circle-stdlib.git
