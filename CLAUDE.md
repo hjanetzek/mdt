@@ -41,6 +41,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 
 - `port/MYKONTROL_UPSTREAM_PLAN.md`: My Kontrol into MDT and upstream.
 - `port/MASCHINE_JAM_PLAN.md`: the Jam as an APC mini mk2.
+- `port/MASCHINE_JAM_WORKFLOW_PLAN.md`: Maschine workflows as a Jam-native control (reference: `port/MASCHINE_JAM_WORKFLOWS.md`).
 - `port/NI_CONTROLLERS_PLAN.md`: NI controllers on the port.
 - `port/UI_NATIVE_PLAN.md`: native 480×320 UI.
 - `port/ESP32_DISPLAY_ANALYSIS.md`: whether MDT's ESP32 display mode is worth switching to.
