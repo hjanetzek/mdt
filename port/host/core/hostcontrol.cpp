@@ -7,6 +7,7 @@
 #include "mykontrol.h"
 #include "hosthid.h"
 #include "maschine_jam.h"
+#include "virtual_input.h"
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -222,6 +223,23 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strcmp (pCommand, "page") == 0)
 	{
 		*pReply = PageName ();
+	}
+	else if (strncmp (pCommand, "go ", 3) == 0)
+	{
+		// open a page by its function's name, as "page" prints it (test aid):
+		// the dynamic symbol _Z<length><name>h, void name (uint8_t)
+		std::string Name = pCommand + 3;
+		std::string Symbol = "_Z" + std::to_string (Name.size ()) + Name + "h";
+		void *pFunc = dlsym (RTLD_DEFAULT, Symbol.c_str ());
+		if (pFunc != nullptr)
+		{
+			virtual_input_jump_func ((LCDML_FuncPtr_pu8) pFunc);	// from the loop
+			*pReply = "ok";
+		}
+		else
+		{
+			*pReply = "no page " + Name;
+		}
 	}
 	else if (strcmp (pCommand, "midi") == 0)
 	{
