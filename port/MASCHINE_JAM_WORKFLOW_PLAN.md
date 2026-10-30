@@ -306,7 +306,18 @@ MASCHINE_JAM"` (no `APC` needed any more).
    up/down by 8 notes (Shift: 1); GENERATE runs the tracker's generator
    (`mdtracker_generate_next()`, next variant with the form's settings)
    instead of moving it to `seq_ops.cpp`.
-5. **Pad / keyboard view** through the input path; recording.
+5. **Done:** **Pad / keyboard view** through the input path; recording.
+   Differences from §4.5: the keyboard is Maschine's (chromatic, 8 notes a
+   row, C white; D-pad: an octave, Shift: a note), the drum pads start at
+   the first sample played by a note (the pitched ones are not);
+   `seq_track_output()` gives the selected track's channel and device:
+   internal instruments through `handle_generic()` (source `MIDI_BY_JAM`),
+   external outputs to `handleNoteOn()` directly. **Recording is the Jam's
+   own** (REC while playing writes a pad's note at the nearest step of the
+   pattern shown, also from the Step view's sample pads): MDT's live
+   recording is switched off upstream (`seq_live_recording()` is not
+   called), and `seq.recording` makes `handleNoteOn()` skip Dexed for the
+   incoming note, so the Jam no longer sets it. Note Repeat: later.
 6. **Live views:** layers, record with count-in, merge / delete / clear,
    quantize; grid song.
 7. Later: strips modes, note repeat, mute snapshots (LOCK), save.

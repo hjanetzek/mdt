@@ -319,3 +319,51 @@ expect jam requested 2
 expect jam song_step 2 within 5
 expect jam requested 99
 button play
+# PAD MODE: the selected track's instrument played; a drum track: 16 samples
+# on the bottom right 4 x 4, pad 1 bottom left (from sample 7, the first one
+# played by a note), lit while held
+button padmode
+expect jam view pad
+expect mono padmode 127
+expect jam keyboard 0
+expect jam drum_first 6
+expect pad 60 56
+hold pad60
+expect pad 60 58
+release pad60
+expect pad 60 56
+# Shift + PAD MODE: a chromatic keyboard, 8 notes a row, C white; D-pad up:
+# an octave higher
+hold shift
+button padmode
+release shift
+expect jam keyboard 1
+expect pad 56 68
+button up
+expect jam key_low 48
+button down
+hold shift
+button padmode
+release shift
+expect jam keyboard 0
+# an instrument track (group C): the keyboard
+button groupc
+expect jam keyboard 1
+button groupa
+expect jam keyboard 0
+# REC while playing: the pads into the pattern shown (pattern 1 cleared
+# first with CLEAR + STEP)
+button step
+hold clear
+button step
+release clear
+expect jam notes 0
+button padmode
+button play
+button rec
+expect jam recording 1
+expect mono rec 127
+button pad61
+button rec
+button play
+expect jam notes 1
