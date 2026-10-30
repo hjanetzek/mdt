@@ -2,8 +2,53 @@
 # Maschine Jam (maschine_jam.cpp driver, jam_control.cpp workflows,
 # MASCHINE_JAM_WORKFLOW_PLAN.md)
 mdt jam
-# attached on the main menu: the Arrange view (song steps x tracks, the
-# default song: 3 song steps; chain colours, track 2 = chain 3, green)
+# attached on the main menu: the Scene view (Maschine's project view): scene
+# buttons = song steps (focused: white, used: dim white; the default song has
+# 3), columns = tracks, rows = chains (bright: played at the focused step,
+# dim: the chain has patterns)
+expect jam view scene
+expect scene 1 70
+expect scene 2 68
+expect scene 4 off
+expect pad 0 6
+expect pad 8 8
+# a scene button focuses that song step
+button scene2
+expect jam focus 1
+expect scene 2 70
+# a pad on an empty chain (chain 8, the bottom row): track 7 plays it at the
+# focused step, the chain gets the pattern shown (pale red); again: not
+button pad62
+expect pad 62 7
+button pad62
+expect pad 62 4
+# CLEAR + scene: the song step empty; Shift + scene 1: undo
+hold clear
+button scene3
+release clear
+expect scene 3 off
+hold shift
+button scene1
+release shift
+expect scene 3 68
+# DUPLICATE + scene 1, then scene 5: song step 1 copied to 5
+hold duplicate
+button scene1
+button scene5
+release duplicate
+expect scene 5 68
+# D-pad up / down: the chains, left / right: the song steps by 8
+button down
+expect jam chains 8
+button up
+expect jam chains 0
+button right
+expect jam scenes 8
+button left
+expect jam scenes 0
+# SONG: the Arrange view (song steps x tracks, chain colours, track 2 =
+# chain 3, green)
+button song
 expect jam view arrange
 expect mono song 127
 expect pad 0 6
@@ -103,6 +148,8 @@ expect jam view arrange
 mdt go UI_func_mdtracker_pattern_editor
 expect jam view step
 button song
+expect jam view scene
+button song
 expect jam view arrange
 # Play starts and stops the sequencer, Rec toggles recording
 button play
@@ -195,3 +242,13 @@ button pad0
 release shift
 expect jam loop_start 99
 expect jam loop_end 99
+# Scene view while playing: a scene button goes to that song step when the
+# playing one ends
+button song
+expect jam view scene
+button play
+button scene3
+expect jam requested 2
+expect jam song_step 2 within 5
+expect jam requested 99
+button play

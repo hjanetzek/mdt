@@ -171,8 +171,8 @@ chain colours, the playing step pulsing, steps outside the loop dimmed.
 ### 4.2 Scene view (SONG; Maschine's project view)
 
 Columns = tracks 1–8 (group buttons below), rows = 8 chains (D-pad up/down:
-chains 9–16, 17–24, 25–32). Scene buttons = 8 song steps (Shift + scene or
-D-pad left/right: the next 8).
+chains 9–16, 17–24, 25–32). Scene buttons = 8 song steps (D-pad left/right:
+the 8 before / after; Shift + scene stays UNDO / REDO as printed).
 
 - Pad colours: bright = the chain this song step plays on that track,
   dim = a chain with content, off = empty chain. The focused song step's scene
@@ -291,9 +291,11 @@ MASCHINE_JAM"` (no `APC` needed any more).
    Solo in MDT (sequencer and touch mute matrix) as its own feature commit.
    Left for later: Shift + MUTE (choke) needs an all-instruments panic in MDT;
    Shift + < (metronome) waits for the Live views.
-2. **`seq_ops.cpp`** (bug-fix-neutral refactor commit), queued song step jump,
-   undo buffer, `seq_data_changed()`.
-3. **Scene view** with duplicate / clear of song steps and chains; arranger
+2. **Done:** **`seq_ops.cpp`** (bug-fix-neutral refactor commit), queued song step jump,
+   undo buffer, `ui_seq_data_changed()` (a function in UI.cpp that redraws the
+   open page: the song page only redraws on its own events, so a flag would
+   not be seen). The generator moves in step 4, with its first Jam use.
+3. **Done:** **Scene view** with duplicate / clear of song steps and chains; arranger
    parts on the Arrange view's scene buttons.
 4. **Step view** (drum) with chain positions and follow, transposes, clear /
    duplicate; then **piano roll** and GENERATE.
