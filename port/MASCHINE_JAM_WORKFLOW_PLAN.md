@@ -135,12 +135,22 @@ Jam, ❌ missing in MDT (new feature or left out).
 ## 4. Views and mappings
 
 Common to all views: PLAY, Shift + PLAY restart, REC, TEMPO + encoder,
-Shift + TEMPO tap, Shift + > loop on/off, BROWSE, level meters, encoder =
-MDT's right encoder (push = enter, Shift + push = long push). **The D-pad**
-belongs to the view where the view needs it (chain banks, piano roll); there,
-Shift + D-pad is MDT navigation (as the D-pad is today). Group buttons = track
-select unless a modifier is held. Mode LEDs: Song, Step, Pad Mode lit for the
-current view; Mute / Solo lit while held or pinned.
+Shift + TEMPO tap, Shift + > loop on/off, Shift + SONG song / pattern loop
+(`seq.play_mode`), level meters. Group buttons = track select unless a
+modifier is held. Mode LEDs: Song, Step, Pad Mode lit for the current view;
+Mute / Solo lit while held or pinned.
+
+**D-pad and encoder as on the Jam (decided):** they work the Jam's views only
+and no longer act as MDT's encoders and buttons (today's `virtual_input`
+mapping goes). The D-pad scrolls what the view shows (song steps, chain
+banks, sample banks, piano roll steps and octaves); the encoder changes the
+value in focus (SELECT + pad, a held scene, TEMPO, GRID), and Shift + encoder
+in finer steps. BROWSE stays a page shortcut (voice select) without
+navigation. MDT's screen is used with its own encoders and touch.
+
+**The Jam follows the screen (decided):** opening a page switches the Jam's
+view (§3), so the screen and the Jam show the same thing; the Jam's mode
+buttons switch its view without changing the page.
 
 ### 4.1 Arrange view (SONG pressed again; follows the song page)
 
@@ -151,7 +161,8 @@ chain colours, the playing step pulsing, steps outside the loop dimmed.
   clears (as now).
 - SELECT + pad, then the encoder: change that cell's chain (99 = empty).
   CLEAR + pad: empty the cell.
-- D-pad up/down (or the encoder with nothing held): scroll the 64 steps by 8.
+- D-pad up/down: scroll the 64 steps by 8 (the encoder with nothing held:
+  by 1).
 - **Scene buttons = arranger parts 1–8** (lit when defined, bright for the
   playing part, blinking when queued): press = request that part
   (`song_arranger_requested_part`), the arranger switches at the next pattern
@@ -251,8 +262,11 @@ press another: `gridPlaybackStart/EndStep`; Shift + >: `gridLoopEnabled`.
   matrix (track activity). MUTE + scene 1–3: mute timing real time / next
   pattern / song step (`mute_mode`). In Live: the layers view.
 - **SOLO held:** group = solo that track (all others muted, the old mutes
-  saved); again: restore. A solo state in MDT (`seq.solo_track`) so that the
-  mute matrix page shows it too.
+  saved); again: restore. Solo is MDT state (`seq.solo_track`, 99 = none,
+  in `sequencer.cpp`, not Jam code), and the **touch mute matrix page gets
+  solo too (decided):** a SOLO mode button next to REAL TIME / NEXT PATTRN /
+  SONG STEP; with it on, touching a track solos it. The APC mute matrix shows
+  it as well. Solo follows `mute_mode` timing like mutes.
 - **Shift + MUTE:** all notes off (choke / panic).
 - **Strips** (later): LEVEL = the 8 track volumes (through the track's
   instrument volume), Shift + LEVEL = pan, AUX = reverb send; in the Step view
@@ -267,9 +281,11 @@ modifiers), desktop test with the real Jam, `teensy-build.sh -f "-D
 MASCHINE_JAM"` (no `APC` needed any more).
 
 1. **Split driver and control:** `jam_control.cpp`, view table, modifiers,
-   pinning, native Arrange view (port of the APC song view and loop
-   selection), Mute / Solo / Select / Group, transport extras (Shift + PLAY,
-   tap, loop toggle, choke). The Jam stops depending on `APC`.
+   pinning, following page opens, native Arrange view (port of the APC song
+   view and loop selection), Mute / Select / Group, transport extras
+   (Shift + PLAY, tap, loop toggle, Shift + SONG, choke). D-pad and encoder
+   leave `virtual_input`. The Jam stops depending on `APC`.
+   Solo in MDT (sequencer and touch mute matrix) as its own feature commit.
 2. **`seq_ops.cpp`** (bug-fix-neutral refactor commit), queued song step jump,
    undo buffer, `seq_data_changed()`.
 3. **Scene view** with duplicate / clear of song steps and chains; arranger
@@ -281,15 +297,19 @@ MASCHINE_JAM"` (no `APC` needed any more).
    quantize; grid song.
 7. Later: strips modes, note repeat, mute snapshots (LOCK), save.
 
-## 6. Open questions
+## 6. Decisions (2026-10-30)
 
-- **D-pad:** grid navigation in the views that need it with Shift + D-pad for
-  MDT navigation (proposed), or keep the D-pad for MDT everywhere and scroll
-  with Shift + scene / the encoder?
-- **Follow page opens:** should the Jam switch views when the screen changes
-  page (like the APC), or only on its own buttons?
-- **Scene view's empty chain slot:** fill it with the shown pattern (proposed),
-  or with the next unused pattern?
-- **Song vs. pattern loop** (`seq.play_mode`): needs a button; Shift + SONG is
-  free if pinning uses mode + SONG only.
-- **Solo** is new MDT state; is it wanted on the touch mute matrix as well?
+- **D-pad and encoder:** as close to the Jam / Maschine as possible; no
+  emulation of MDT's encoders and buttons for now (§4).
+- **Follow the screen:** yes, for now, to keep the Jam and the screen in sync.
+- **Empty chain slot in the Scene view:** gets the shown pattern, for quick
+  variations (then DUPLICATE + pad for a copy to edit separately).
+- **Song vs. pattern loop:** Shift + SONG (pinning is mode button + SONG).
+- **Solo:** also on the touch mute matrix page (§4.7).
+
+## 7. Open questions
+
+- Without MDT navigation on the Jam, the screen needs its own encoders or
+  touch for anything outside the Jam's views (the Jam was usable alone on the
+  desktop before). Revisit after step 3: Maschine's BROWSE overlay (encoder +
+  D-pad navigate it) would be the Jam-like place for it.
