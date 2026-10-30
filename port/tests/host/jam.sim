@@ -82,29 +82,96 @@ hold shift
 button groupa
 release shift
 expect jam follow 1
-# Step: MDT's APC pattern editor (pattern 1 of the default performance: drum
-# steps in the top rows, velocities below)
+# Step: the pattern shown (pattern 1 of the default performance, drums):
+# rows 1, 2 the 16 steps in their samples' colours, 3, 4 the velocities
+# (blue, 3 levels), 5..8 the kit's samples
 button step
 expect jam view step
-expect jam mode 1
+expect jam apc 0
 expect mono step 127
-expect pad 0 6
-expect pad 3 19
-expect pad 24 46
-# scene 4 (APC right button 4): step velocities 1..8 on the faders, the
-# strips show them as blue bars
-button scene4
-expect scene 4 30
+expect pad 0 47
+expect pad 16 46
+expect pad 32 6
+# a sample pad makes it the active one (pulsing); a step pad inserts it, the
+# same sample again clears the step (sample 11: pale green; samples 1..6 are
+# pitched, their velocity pads cyan)
+button pad42
+expect jam sample 10
+button pad1
+expect pad 1 31
+expect pad 17 46
+button pad1
+expect pad 1 off
+# a velocity pad: 127, 96, 64, 32 (step 1: 120 -> 64); Shift + scene 1: undo
+button pad16
+expect pad 16 45
+hold shift
+button scene1
+release shift
+expect pad 16 46
+# the strips: velocities of steps 1..8
 expect strip 1 10
-expect strip 6 0
-# strip 1 sets the velocity of step 1: its bar follows
 strip 1 20
 expect strip 1 2
+expect pad 16 44
 # < > switch the pattern
 button pageright
 expect jam pattern 1
 button pageleft
 expect jam pattern 0
+# group C: track 3 and its pattern (an instrument pattern: the piano roll,
+# a note green, C dim blue, notes above the rows orange at the top)
+button groupc
+expect jam track 2
+expect jam pattern 6
+expect pad 22 30
+expect pad 56 44
+expect pad 0 8
+# D-pad down: 8 notes lower; a pad: the step's note
+button down
+expect jam roll_low 40
+button pad1
+expect pad 1 30
+# CLEAR + STEP: the pattern cleared; undo
+hold clear
+button step
+release clear
+expect pad 1 off
+hold shift
+button scene1
+release shift
+expect pad 1 30
+button groupa
+expect jam pattern 0
+# Shift + STEP: MDT's APC pattern editor (drum steps in the top rows,
+# velocities below; step 1's set to 20 by the strip above)
+hold shift
+button step
+release shift
+expect jam apc 1
+expect jam mode 1
+expect pad 0 6
+expect pad 3 19
+expect pad 24 44
+expect pad 26 46
+# scene 4 (APC right button 4): step velocities 1..8 on the faders, the
+# strips show them as blue bars
+button scene4
+expect scene 4 30
+expect strip 1 2
+expect strip 6 0
+# strip 2 sets the velocity of step 2 (not set: no bar)
+strip 4 30
+expect strip 4 3
+# < > switch the pattern
+button pageright
+expect jam pattern 1
+button pageleft
+expect jam pattern 0
+hold shift
+button step
+release shift
+expect jam apc 0
 # Shift lights while held
 hold shift
 expect mono shift 127

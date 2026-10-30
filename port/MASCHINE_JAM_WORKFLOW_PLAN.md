@@ -297,8 +297,15 @@ MASCHINE_JAM"` (no `APC` needed any more).
    not be seen). The generator moves in step 4, with its first Jam use.
 3. **Done:** **Scene view** with duplicate / clear of song steps and chains; arranger
    parts on the Arrange view's scene buttons.
-4. **Step view** (drum) with chain positions and follow, transposes, clear /
-   duplicate; then **piano roll** and GENERATE.
+4. **Done:** **Step view** (drum) with chain positions and follow, transposes,
+   clear / duplicate; **piano roll** and GENERATE. Differences from §4.3/4.4:
+   the view picks drums or piano roll by the pattern's content type (no
+   Shift + STEP for it); Shift + STEP opens MDT's APC pattern editor (APC
+   built) until the strip modes replace its fader modes; velocity pads cycle
+   127 / 96 / 64 / 32; the piano roll is chromatic (C rows dim blue), D-pad
+   up/down by 8 notes (Shift: 1); GENERATE runs the tracker's generator
+   (`mdtracker_generate_next()`, next variant with the form's settings)
+   instead of moving it to `seq_ops.cpp`.
 5. **Pad / keyboard view** through the input path; recording.
 6. **Live views:** layers, record with count-in, merge / delete / clear,
    quantize; grid song.
