@@ -31,11 +31,12 @@ Without -c: an interactive prompt. Commands:
                       COLOUR: Jam palette index (hue * 4 + level), "off" = 0,
                       "on" = not 0
   mdt COMMAND ...     a control port command to MDT, prints the reply
+  shot FILE.png       a screenshot of MDT's screen (tools/screenshot.py)
   log on|off          print each report from MDT
   buttons             list the button names
   quit
 """
-import argparse, queue, shlex, socket, sys, threading, time
+import argparse, os, queue, shlex, socket, subprocess, sys, threading, time
 
 # input report 1, bits from byte 2 (nimaschinejam.h / maschine_jam.cpp)
 BUTTONS = (["song"] + ["scene%d" % i for i in range(1, 9)] +
@@ -227,6 +228,10 @@ class Jam:
                 reply = self.control(" ".join(a))
                 if not self.quiet:
                     print(reply)
+            elif c == "shot":
+                subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshot.py"),
+                                a[0], "--host", self.addr[0], "--port", str(self.addr[1])],
+                               stdout=subprocess.DEVNULL, check=False)
             elif c == "log":
                 self.log = a[0] == "on"
             elif c == "buttons":

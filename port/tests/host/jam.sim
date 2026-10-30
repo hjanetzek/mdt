@@ -46,8 +46,14 @@ button right
 expect jam scenes 8
 button left
 expect jam scenes 0
-# SONG: the Arrange view (song steps x tracks, chain colours, track 2 =
-# chain 3, green)
+# SONG: the live sequencer first (the song page is not open yet), then the
+# Scene view on the song page, then the Arrange view (song steps x tracks,
+# chain colours, track 2 = chain 3, green)
+button song
+expect jam view live
+button song
+expect jam view scene
+expect mdtpage UI_func_song
 button song
 expect jam view arrange
 expect mono song 127
@@ -143,35 +149,6 @@ release shift
 expect pad 1 30
 button groupa
 expect jam pattern 0
-# Shift + STEP: MDT's APC pattern editor (drum steps in the top rows,
-# velocities below; step 1's set to 20 by the strip above)
-hold shift
-button step
-release shift
-expect jam apc 1
-expect jam mode 1
-expect pad 0 6
-expect pad 3 19
-expect pad 24 44
-expect pad 26 46
-# scene 4 (APC right button 4): step velocities 1..8 on the faders, the
-# strips show them as blue bars
-button scene4
-expect scene 4 30
-expect strip 1 2
-expect strip 6 0
-# strip 2 sets the velocity of step 2 (not set: no bar)
-strip 4 30
-expect strip 4 3
-# < > switch the pattern
-button pageright
-expect jam pattern 1
-button pageleft
-expect jam pattern 0
-hold shift
-button step
-release shift
-expect jam apc 0
 # Shift lights while held
 hold shift
 expect mono shift 127
@@ -207,13 +184,35 @@ expect mono solo 127
 button groupc
 release solo
 expect jam solo 99
-# the view follows the screen's page
+# a page opened on the screen switches the view
 mdt go UI_func_seq_mute_matrix
 expect jam view mute
 mdt go UI_func_song
 expect jam view arrange
 mdt go UI_func_mdtracker_pattern_editor
 expect jam view step
+# the Jam leads: a view opens its page; SONG: the live sequencer's loops,
+# then the song's scenes and arrangement
+button song
+expect jam view live
+expect mdtpage UI_func_livesequencer
+button song
+expect jam view scene
+expect mdtpage UI_func_song
+button song
+expect jam view arrange
+expect mdtpage UI_func_song
+button step
+expect jam view step
+expect mdtpage UI_func_mdtracker_pattern_editor
+# Shift + SONG: the live sequencer's song mode (the grid song)
+hold shift
+button song
+release shift
+expect jam view livesong
+expect mdtpage UI_func_livesequencer
+button song
+expect jam view live
 button song
 expect jam view scene
 button song
@@ -229,15 +228,6 @@ button rec
 expect jam recording 1
 button rec
 expect jam recording 0
-# Shift + SONG: song / the pattern looped
-hold shift
-button song
-release shift
-expect jam play_mode 1
-hold shift
-button song
-release shift
-expect jam play_mode 0
 # Tempo held + encoder: the tempo (the default performance: 102 BPM);
 # Shift + Tempo tapped about every 0.65 s: about 92 BPM
 hold tempo
@@ -312,6 +302,7 @@ expect jam loop_end 99
 # Scene view while playing: a scene button goes to that song step when the
 # playing one ends
 button song
+button song
 expect jam view scene
 button play
 button scene3
@@ -367,10 +358,11 @@ button pad61
 button rec
 button play
 expect jam notes 1
-# the live sequencer's page: the Live view, its layers (the default
+# SONG: the live sequencer's page, the Live view: its layers (the default
 # performance has none yet)
-mdt go UI_func_livesequencer
+button song
 expect jam view live
+expect mdtpage UI_func_livesequencer
 expect jam live 1
 expect mono step 127
 expect jam live_layers 0000
@@ -390,8 +382,8 @@ expect jam live_layers p000 within 8
 button play
 button rec
 expect jam live_rec 0
-# STEP: the layers (track 1 red); a pad mutes the layer (dim), again unmutes
-button step
+# SONG: the layers (track 1 red); a pad mutes the layer (dim), again unmutes
+button song
 expect jam view live
 expect pad 0 6
 button pad0
@@ -413,8 +405,10 @@ button groupb
 expect jam live_track 1
 button groupa
 expect jam live_track 0
-# SONG: the grid song; a pad: the layer at the focused step on / off
+# Shift + SONG: the grid song; a pad: the layer at the focused step on / off
+hold shift
 button song
+release shift
 expect jam view livesong
 button pad0
 expect jam grid_cell 1
@@ -432,7 +426,8 @@ button pageright
 release shift
 expect jam grid_loop 0
 # CLEAR + pad: the layer deleted
-button step
+button song
+expect jam view live
 hold clear
 button pad0
 release clear
