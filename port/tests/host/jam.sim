@@ -367,3 +367,73 @@ button pad61
 button rec
 button play
 expect jam notes 1
+# the live sequencer's page: the Live view, its layers (the default
+# performance has none yet)
+mdt go UI_func_livesequencer
+expect jam view live
+expect jam live 1
+expect mono step 127
+expect jam live_layers 0000
+# PAD MODE plays its active track (track 1: drums); Shift + REC starts
+# recording with a count-in; the notes become layer 1 at the pattern's end
+# (4 bars, 4 s at 240 BPM)
+button padmode
+expect jam view pad
+hold shift
+button rec
+release shift
+expect jam live_rec 1
+expect jam running 1 within 3
+button pad60
+button pad61
+expect jam live_layers p000 within 8
+button play
+button rec
+expect jam live_rec 0
+# STEP: the layers (track 1 red); a pad mutes the layer (dim), again unmutes
+button step
+expect jam view live
+expect pad 0 6
+button pad0
+expect jam live_layers m000
+expect pad 0 4
+button pad0
+expect jam live_layers p000
+# GRID + scene: the active track's quantize (3: 1/8T, 4: 1/16)
+hold grid
+button scene3
+release grid
+expect jam quantize 12
+hold grid
+button scene4
+release grid
+expect jam quantize 16
+# group B: track 2 active
+button groupb
+expect jam live_track 1
+button groupa
+expect jam live_track 0
+# SONG: the grid song; a pad: the layer at the focused step on / off
+button song
+expect jam view livesong
+button pad0
+expect jam grid_cell 1
+expect pad 0 6
+button pad0
+expect jam grid_cell 0
+# two scene buttons: the playback range; Shift + >: its loop off
+hold scene2
+button scene4
+release scene2
+expect jam grid_start 1
+expect jam grid_end 3
+hold shift
+button pageright
+release shift
+expect jam grid_loop 0
+# CLEAR + pad: the layer deleted
+button step
+hold clear
+button pad0
+release clear
+expect jam live_layers 0000

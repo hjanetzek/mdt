@@ -318,8 +318,15 @@ MASCHINE_JAM"` (no `APC` needed any more).
    recording is switched off upstream (`seq_live_recording()` is not
    called), and `seq.recording` makes `handleNoteOn()` skip Dexed for the
    incoming note, so the Jam no longer sets it. Note Repeat: later.
-6. **Live views:** layers, record with count-in, merge / delete / clear,
-   quantize; grid song.
+6. **Done:** **Live views:** layers, record with count-in, merge / delete /
+   clear, quantize; grid song. The Live views apply while the live
+   sequencer has the input (its page): STEP shows the layers, SONG toggles
+   layers / grid song, PAD MODE plays its active track (no channel needed:
+   it takes all input). Differences from §4.6: layer actions work without
+   REC (the touch screen wants REC and the active track); Shift + CLEAR
+   clears CC and pitch bend together; Shift + scene 3 (quantize the layer
+   now) is not mapped, the piano roll's layer selection is not reachable;
+   the screen redraws through `LiveSequencer::notifyControllerChanged()`.
 7. Later: strips modes, note repeat, mute snapshots (LOCK), save.
 
 ## 6. Decisions (2026-10-30)
