@@ -258,15 +258,18 @@ press another: `gridPlaybackStart/EndStep`; Shift + >: `gridLoopEnabled`.
 ### 4.7 Mute, solo, strips
 
 - **MUTE held** (or pinned with + SONG): group buttons show and toggle
-  `track_mute` (full = audible, dim = muted), the grid shows today's mute
-  matrix (track activity). MUTE + scene 1–3: mute timing real time / next
-  pattern / song step (`mute_mode`). In Live: the layers view.
-- **SOLO held:** group = solo that track (all others muted, the old mutes
-  saved); again: restore. Solo is MDT state (`seq.solo_track`, 99 = none,
-  in `sequencer.cpp`, not Jam code), and the **touch mute matrix page gets
-  solo too (decided):** a SOLO mode button next to REAL TIME / NEXT PATTRN /
-  SONG STEP; with it on, touching a track solos it. The APC mute matrix shows
-  it as well. Solo follows `mute_mode` timing like mutes.
+  `track_mute` (full = audible, dim = muted); the grid: a column per track
+  in its colour (pads mute too), the top row lights on the track's notes.
+  In Live: the layers view.
+- **SOLO held:** group = solo that track; again: off. Solo is MDT state
+  (`seq.solo_track`, 99 = none, `seq_track_audible()` in `sequencer.cpp`):
+  the solo overrides the mutes, which stay as they are. The **touch mute
+  matrix page has solo too (decided):** a SOLO mode button left of REAL
+  TIME / NEXT PATTRN / SONG STEP; with it on, touching a track solos it.
+  The APC mute matrix shows it as well.
+- **Mute timing:** `seq.mute_mode` (real time / next pattern / song step) is
+  only shown on the page; the sequencer does not use it (mutes act at once).
+  Not mapped until MDT implements it.
 - **Shift + MUTE:** all notes off (choke / panic).
 - **Strips** (later): LEVEL = the 8 track volumes (through the track's
   instrument volume), Shift + LEVEL = pan, AUX = reverb send; in the Step view
@@ -280,12 +283,14 @@ Each step: MDT feature commit(s), `port/tests/host/jam.sim` rows with
 modifiers), desktop test with the real Jam, `teensy-build.sh -f "-D
 MASCHINE_JAM"` (no `APC` needed any more).
 
-1. **Split driver and control:** `jam_control.cpp`, view table, modifiers,
+1. **Done (2026-10-30):** **Split driver and control:** `jam_control.cpp`, view table, modifiers,
    pinning, following page opens, native Arrange view (port of the APC song
    view and loop selection), Mute / Select / Group, transport extras
    (Shift + PLAY, tap, loop toggle, Shift + SONG, choke). D-pad and encoder
    leave `virtual_input`. The Jam stops depending on `APC`.
    Solo in MDT (sequencer and touch mute matrix) as its own feature commit.
+   Left for later: Shift + MUTE (choke) needs an all-instruments panic in MDT;
+   Shift + < (metronome) waits for the Live views.
 2. **`seq_ops.cpp`** (bug-fix-neutral refactor commit), queued song step jump,
    undo buffer, `seq_data_changed()`.
 3. **Scene view** with duplicate / clear of song steps and chains; arranger

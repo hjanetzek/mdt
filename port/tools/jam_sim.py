@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A simulated Native Instruments Maschine Jam (17cc:1500, HID only), for
-developing and testing MicroDexed-touch's Jam support (maschine_jam.cpp: the
-Jam as an APC mini mk2) without the device: attached to the Linux host build
+developing and testing MicroDexed-touch's Jam support (maschine_jam.cpp,
+jam_control.cpp) without the device: attached to the Linux host build
 (host/build/mdt) as a virtual HID device over its control port ("vhid",
 host/hosthid.h). It sends input reports 1 (buttons, encoder) and 2 (touch
 strips) and keeps the LEDs MDT sets with output reports 0x80 (mono), 0x81
@@ -23,8 +23,11 @@ Without -c: an interactive prompt. Commands:
                         pad N COLOUR | scene N COLOUR | group X COLOUR |
                         strip N LEDS | mono NAME VALUE | lit pads N |
                         mdtpage NAME (control command "page") |
-                        jam KEY VALUE (control command "jam state": mode,
-                        pattern, bpm, running, recording)
+                        jam KEY VALUE (control command "jam state": view,
+                        pinned, mode, pattern, bpm, running, recording,
+                        play_mode, song_step, loop_start, loop_end, first,
+                        follow, track, mutes, solo; VALUE may be a range
+                        LOW..HIGH)
                       COLOUR: Jam palette index (hue * 4 + level), "off" = 0,
                       "on" = not 0
   mdt COMMAND ...     a control port command to MDT, prints the reply
@@ -172,6 +175,9 @@ class Jam:
             return self.control("page") == a[1]
         if what == "jam":
             state = dict(kv.split("=", 1) for kv in self.control("jam state").split())
+            if ".." in a[2] and state.get(a[1], "").lstrip("-").isdigit():  # a range
+                lo, hi = a[2].split("..")
+                return int(lo) <= int(state[a[1]]) <= int(hi)
             return state.get(a[1]) == a[2]
         raise SystemExit("expect: unknown " + what)
 

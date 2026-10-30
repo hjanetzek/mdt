@@ -1,9 +1,48 @@
 # simulator: jam_sim.py
-# Maschine Jam as MDT's APC mini mk2 (maschine_jam.cpp, MASCHINE_JAM_PLAN.md)
+# Maschine Jam (maschine_jam.cpp driver, jam_control.cpp workflows,
+# MASCHINE_JAM_WORKFLOW_PLAN.md)
 mdt jam
-# attached: the welcome scroller, then the pattern editor mode (pattern 1 of
-# the default performance: drum steps in the top rows, velocities below)
-wait 6
+# attached on the main menu: the Arrange view (song steps x tracks, the
+# default song: 3 song steps; chain colours, track 2 = chain 3, green)
+expect jam view arrange
+expect mono song 127
+expect pad 0 6
+expect pad 1 30
+expect pad 24 off
+# SELECT + pad + encoder: that cell's chain (track 1, step 1: chain 0 -> 1,
+# red -> orange), CLEAR + pad: empty
+hold select
+button pad0
+turn 1
+release select
+expect pad 0 10
+hold select
+button pad0
+turn -1
+release select
+expect pad 0 6
+hold clear
+button pad16
+release clear
+expect pad 16 off
+# D-pad: 8 song steps down / up (no longer following the song page)
+button down
+expect jam first 8
+expect jam follow 0
+expect pad 0 off
+button up
+expect jam first 0
+# Shift + group A: follow again
+hold shift
+button groupa
+release shift
+expect jam follow 1
+# Step: MDT's APC pattern editor (pattern 1 of the default performance: drum
+# steps in the top rows, velocities below)
+button step
+expect jam view step
+expect jam mode 1
+expect mono step 127
 expect pad 0 6
 expect pad 3 19
 expect pad 24 46
@@ -13,31 +52,58 @@ button scene4
 expect scene 4 30
 expect strip 1 10
 expect strip 6 0
-# strip 1 sets the velocity of step 1: its bar follows (read back from the
-# sequencer; MDT 2.0 no longer recolours the pad)
+# strip 1 sets the velocity of step 1: its bar follows
 strip 1 20
 expect strip 1 2
+# < > switch the pattern
+button pageright
+expect jam pattern 1
+button pageleft
+expect jam pattern 0
 # Shift lights while held
 hold shift
 expect mono shift 127
 release shift
 expect mono shift 0
-# the Jam's own controls: < > (bottom row) switch the pattern in the pattern
-# editor mode, Step / Song / Mute select the APC mode (their LEDs show it)
-expect jam mode 1
-expect mono step 127
-button pageright
-expect jam pattern 1
-button pageleft
-expect jam pattern 0
-button mute
-expect jam mode 3
-expect mono mute 127
-expect mono step 12
+# MUTE held: the Mute view (a column per track), pads mute; released: back
+hold mute
+expect jam view mute
+expect pad 9 10
+button pad9
+expect jam mutes 01000000
+expect pad 9 8
+release mute
+expect jam view step
+# pinned with MUTE + SONG, MUTE again: unpinned
+hold mute
 button song
-expect jam mode 2
-button step
-expect jam mode 1
+release mute
+expect jam pinned mute
+expect jam view mute
+button groupb
+expect jam mutes 00000000
+button mute
+expect jam pinned none
+expect jam view step
+# SOLO held + group: solo (pale), the others dim; again: off
+hold solo
+button groupc
+expect jam solo 2
+expect group c 23
+expect group a 4
+expect mono solo 127
+button groupc
+release solo
+expect jam solo 99
+# the view follows the screen's page
+mdt go UI_func_seq_mute_matrix
+expect jam view mute
+mdt go UI_func_song
+expect jam view arrange
+mdt go UI_func_mdtracker_pattern_editor
+expect jam view step
+button song
+expect jam view arrange
 # Play starts and stops the sequencer, Rec toggles recording
 button play
 expect jam running 1
@@ -49,33 +115,74 @@ button rec
 expect jam recording 1
 button rec
 expect jam recording 0
-# Tempo held + encoder: the tempo (the default performance: 102 BPM)
+# Shift + SONG: song / the pattern looped
+hold shift
+button song
+release shift
+expect jam play_mode 1
+hold shift
+button song
+release shift
+expect jam play_mode 0
+# Tempo held + encoder: the tempo (the default performance: 102 BPM);
+# Shift + Tempo tapped about every 0.65 s: about 92 BPM
 hold tempo
 turn 3
 release tempo
 expect jam bpm 105
-# Browse: voice select; D-pad left: back, right: enter
+hold shift
+button tempo
+wait 0.3
+button tempo
+wait 0.3
+button tempo
+wait 0.3
+button tempo
+release shift
+expect jam bpm 80..105
+# Browse: voice select (the view stays)
 button browse
 expect mdtpage UI_func_voice_select
-button left
-expect mdtpage menu
-# song mode (the default song: 3 song steps): two pads set the loop range,
-# rows from the top; the sequencer stays inside it (sequencer.cpp's loop cases)
-button song
-expect jam mode 2
+expect jam view arrange
+# loop: two pads (rows from the top) set the range; the sequencer stays
+# inside it (sequencer.cpp's loop cases)
 hold pad8
 button pad16
 release pad8
 expect jam loop_start 1
 expect jam loop_end 2
-# steps outside the loop are dimmed (track 2: Jam colour 9 -> 8)
-expect pad 1 8
-expect pad 9 9
-# (a song step of the default song takes about 6 s)
+# steps outside the loop are dimmed (track 2: green 30 -> 28), empty cells
+# inside are dim white
+expect pad 1 28
+expect pad 9 30
+expect pad 13 68
+# Shift + >: the loop off, again: on
+hold shift
+button pageright
+release shift
+expect jam loop_start 99
+hold shift
+button pageright
+release shift
+expect jam loop_start 1
+expect jam loop_end 2
+# a song step lasts as long as its longest chain: 4 patterns in the default
+# song, 4 bars; at 240 BPM 4 s
+hold tempo
+turn 150
+release tempo
+expect jam bpm 240
 button play
 expect jam song_step 1
-expect jam song_step 2 within 10
-expect jam song_step 1 within 10
+expect jam song_step 2 within 5
+expect jam song_step 1 within 5
+# Shift + Play: restart at the loop start
+expect jam song_step 2 within 5
+hold shift
+button play
+release shift
+expect jam running 1
+expect jam song_step 1 within 2
 button play
 # a pad held alone: that step only; Shift + pad: no loop
 hold pad0
