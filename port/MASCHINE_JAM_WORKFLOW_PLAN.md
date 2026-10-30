@@ -329,17 +329,66 @@ MASCHINE_JAM"` (no `APC` needed any more).
    the screen redraws through `LiveSequencer::notifyControllerChanged()`.
 7. Later: strips modes, note repeat, mute snapshots (LOCK), save.
 
-## 6. Decisions (2026-10-30)
+## 6. Song workflow walkthrough (2026-10-30, headless, jam_sim)
+
+**The Jam leads** (decided after step 6): a view opens its page. SONG: the
+live sequencer's loops, then the song's Scene and Arrange views (the loops
+first if the screen does not show the view's page); Shift + SONG: the live
+sequencer's song mode with the grid editor (grid song mode set); STEP: the
+pattern editor; MUTE / SOLO pinned: the mute matrix. Screen pages still
+switch the Jam's view (the Pad view stays).
+
+**Live sequencer, default performance:** SONG → loops page; PAD MODE +
+Shift + REC records track 1 (drums) from the pads with a count-in; group D
+→ keyboard for track 4 (DX2), REC → layers; SONG → layers (mute etc.);
+Shift + SONG → grid song: cells and the playback range show in the grid
+editor on screen; PLAY plays it. Works.
+
+**Classic sequencer, empty project (Clear ALL):** STEP → pattern 0: kick and
+snare (one sample per step), pattern 1: hi-hats; SONG twice → Scene view:
+track 1 → chain 0 (pattern 0), track 2 → chain 1 (pattern 1); DUPLICATE
+scene 1 → 2, intro without hats; Arrange; PLAY at 240 BPM: 0, 1, 0, ...
+Works.
+
+**Missing / friction found:**
+1. No new melodic pattern from the Jam: an empty pattern is a drum pattern
+   (content type 0); the type is screen only. Idea: an empty pattern takes
+   the selected track's type (or SELECT + STEP cycles DRM / INS / CHD).
+2. Track types and instruments are screen only; after Clear ALL every
+   classic track is DRM. Live sequencer tracks: device / instrument screen
+   only.
+3. Sounds and kits: no browsing from the Jam (voice select opens, no
+   navigation); samples are found by scrolling the Step view's sample rows,
+   without names.
+4. Live sequencer REC: every loop pass with REC on records a layer, and the
+   Jam shows no loop position; a take quickly fills the 4 layers. Idea: the
+   loop's bar / beat on the scene buttons or the strips while recording;
+   REC off at the loop's end.
+5. SONG from the Step view goes through the live sequencer before the Scene
+   view (two presses) - awkward in a classic-only session.
+6. Scene view: an empty chain gets the pattern shown, so building a scene
+   means STEP (choose a pattern), SONG, SONG, pad, for every track.
+7. Live song mode "live record" (tape tracks, mute automation) is not
+   reachable (Shift + SONG sets grid mode); pattern length in bars is screen
+   only; Shift + SONG no longer toggles the classic song / pattern loop
+   (`seq.play_mode` unmapped).
+8. The APC fallback (Shift + STEP) misbehaves with the pattern editor page
+   open (lazy velocity redraw, right buttons, pattern paging); STEP now
+   always opens that page.
+9. No mixing (strip modes), no save, no undo for live sequencer actions.
+
+## 7. Decisions (2026-10-30)
 
 - **D-pad and encoder:** as close to the Jam / Maschine as possible; no
   emulation of MDT's encoders and buttons for now (§4).
-- **Follow the screen:** yes, for now, to keep the Jam and the screen in sync.
+- **Follow the screen:** first yes; then (after step 6) the Jam leads: its
+  views open their pages, the screen reflects the Jam (§6).
 - **Empty chain slot in the Scene view:** gets the shown pattern, for quick
   variations (then DUPLICATE + pad for a copy to edit separately).
 - **Song vs. pattern loop:** Shift + SONG (pinning is mode button + SONG).
 - **Solo:** also on the touch mute matrix page (§4.7).
 
-## 7. Open questions
+## 8. Open questions
 
 - Without MDT navigation on the Jam, the screen needs its own encoders or
   touch for anything outside the Jam's views (the Jam was usable alone on the
