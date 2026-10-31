@@ -40,11 +40,18 @@ FLASHMEM void psram_test()
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   if (size == 0)
     return;
+#ifdef MDT_CIRCLE
+  // no PSRAM chip: "PSRAM" is ordinary RAM, 0x70000000 is not ours to test
+  display.print(" (RAM)");
+  fill_up_with_spaces_psram();
+  return;
+#else
   const float clocks[4] = { 396.0f, 720.0f, 664.62f, 528.0f };
   const float frequency = clocks[(CCM_CBCMR >> 8) & 3] / (float)(((CCM_CBCMR >> 29) & 7) + 1);
   sprintf(text1, " (%03d MHz)", (int)frequency);
   display.print(text1);
   fill_up_with_spaces_psram();
+#endif
   memory_begin = (uint32_t*)(0x70000000);
   memory_end = (uint32_t*)(0x70000000 + size * 1048576);
   msec = 0;
@@ -188,7 +195,12 @@ FLASHMEM bool psram_fail_message(volatile uint32_t* location, uint32_t actual, u
   psram_test_dline++;
   setCursor_textGrid_small(2, psram_test_dline);
   display.setTextColor(RED, COLOR_BACKGROUND);
-  sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)location, actual, expected);
+#ifdef MDT_CIRCLE
+  sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)(uintptr_t)location, actual, expected);
+#else
+sprintf(text1, "Error at %lu, read %lu but expected %lu", (uint32_t)location, actual, expected);
+#endif
+
   display.print(text1);
   fill_up_with_spaces_psram();
   psram_test_dline++;
@@ -210,7 +222,12 @@ FLASHMEM bool psram_check_fixed_pattern(uint32_t pattern)
   {
     *p = pattern;
   }
-  arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
+#ifdef MDT_CIRCLE
+  arm_dcache_flush_delete((void*)memory_begin, (uintptr_t)memory_end - (uintptr_t)memory_begin);
+#else
+arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
+#endif
+
   for (p = memory_begin; p < memory_end; p++)
   {
     uint32_t actual = *p;
@@ -250,7 +267,12 @@ FLASHMEM bool psram_check_lfsr_pattern(uint32_t seed)
       }
     }
   }
-  arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
+#ifdef MDT_CIRCLE
+  arm_dcache_flush_delete((void*)memory_begin, (uintptr_t)memory_end - (uintptr_t)memory_begin);
+#else
+arm_dcache_flush_delete((void*)memory_begin, (uint32_t)memory_end - (uint32_t)memory_begin);
+#endif
+
   reg = seed;
   for (p = memory_begin; p < memory_end; p++)
   {

@@ -66,6 +66,19 @@ private:
   typename std::vector<T>::iterator it;
 };
 
+#ifdef MDT_CIRCLE
+extern template class EditableValue<uint16_t>;
+extern template class EditableValue<uint8_t>;
+extern template class EditableValue<int8_t>;
+
+extern template class EditableValueVector<uint16_t>;
+extern template class EditableValueVector<uint8_t>;
+extern template class EditableValueVector<int8_t>;
+
+extern template class EditableValueRange<uint16_t>;
+extern template class EditableValueRange<uint8_t>;
+extern template class EditableValueRange<int8_t>;
+#else
 template class EditableValue<uint16_t>;
 template class EditableValue<uint8_t>;
 template class EditableValue<int8_t>;
@@ -77,5 +90,6 @@ template class EditableValueVector<int8_t>;
 template class EditableValueRange<uint16_t>;
 template class EditableValueRange<uint8_t>;
 template class EditableValueRange<int8_t>;
+#endif
 
 #endif //EDITABLEVALUE_H

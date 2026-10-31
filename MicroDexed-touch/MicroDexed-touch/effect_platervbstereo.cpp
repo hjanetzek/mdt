@@ -305,7 +305,7 @@ void AudioEffectPlateReverb::update()
 {
   const audio_block_t *blockL, *blockR;
 
-#if defined(__ARM_ARCH_7EM__)
+#if defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
   audio_block_t *outblockL;
   audio_block_t *outblockR;
   int i;

@@ -1444,3 +1444,10 @@ typedef struct analog_s {
     uint8_t sidechain_send;
     char    name[FILENAME_MAX_LEN];
 } analog_t;
+
+
+// Analog Synths page: on-screen keyboard toggle button
+#define AS_KB_BTN_X 144
+#define AS_KB_BTN_Y 2
+#define AS_KB_BTN_W 52
+#define AS_KB_BTN_H 28

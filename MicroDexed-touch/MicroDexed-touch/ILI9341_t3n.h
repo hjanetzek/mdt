@@ -40,6 +40,9 @@
 #ifdef __cplusplus
 #include "Arduino.h"
 #include <DMAChannel.h>
+#ifdef MDT_CIRCLE
+#include "ili9341emu.h"
+#endif
 #include <SPI.h>
 #include <stdint.h>
 
@@ -298,7 +301,9 @@ public:
 
 protected:
   SPIClass* _pspi = nullptr;
+#ifndef MDT_CIRCLE
   SPIClass::SPI_Hardware_t* _spi_hardware;
+#endif
 
   uint8_t _spi_num;         // Which buss is this spi on?
   uint32_t _SPI_CLOCK;      // #define ILI9341_SPICLOCK 30000000
@@ -306,7 +311,9 @@ protected:
   uint32_t _SPI_CLOCK_READ; // #define ILI9341_SPICLOCK_READ 2000000
 #endif
 
+#ifndef MDT_CIRCLE
   IMXRT_LPSPI_t* _pimxrt_spi;
+#endif
 
   int16_t _width, _height; // Display w/h as modified by current rotation
   int16_t cursor_x, cursor_y;
@@ -355,7 +362,11 @@ protected:
   //////////////////////////////
 
   // add support to allow only one hardware CS (used for dc)
-#if defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
+#if defined(MDT_CIRCLE)
+  // Circle port: no CS pin, the controller is emulated (ili9341emu.h)
+  uint32_t _cspinmask;
+  volatile uint32_t* _csport;
+#elif defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
   uint32_t _cspinmask;
   volatile uint32_t* _csport;
   uint32_t _spi_tcr_current;
@@ -393,6 +404,16 @@ protected:
   }
 #endif
 
+#if defined(MDT_CIRCLE)
+  void beginSPITransaction(uint32_t clock) __attribute__((always_inline)) {}
+  void endSPITransaction() __attribute__((always_inline)) {}
+  void writecommand_cont(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Command(c); }
+  void writedata8_cont(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data8(c); }
+  void writedata16_cont(uint16_t d) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data16(d); }
+  void writecommand_last(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Command(c); }
+  void writedata8_last(uint8_t c) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data8(c); }
+  void writedata16_last(uint16_t d) __attribute__((always_inline)) { CILI9341Emulator::Get()->Data16(d); }
+#else
   void beginSPITransaction(uint32_t clock) __attribute__((always_inline))
   {
     _pspi->beginTransaction(SPISettings(clock, MSBFIRST, SPI_MODE0));
@@ -421,6 +442,7 @@ protected:
     }
     _pspi->endTransaction();
   }
+#endif // MDT_CIRCLE
 
 #if defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
 #define TCR_MASK \

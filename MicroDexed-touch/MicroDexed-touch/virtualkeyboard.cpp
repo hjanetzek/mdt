@@ -96,7 +96,7 @@ struct KeyboardLayout {
   float    blackH;
 };
 
-static void calculateKeyboardLayout(KeyboardLayout& layout) {
+FLASHMEM static void calculateKeyboardLayout(KeyboardLayout& layout) {
   uint8_t mode = ts.virtual_keyboard_view_mode;
   const KeyboardParams& p = keyParams[mode];
   layout.numWhite = p.numWhite;

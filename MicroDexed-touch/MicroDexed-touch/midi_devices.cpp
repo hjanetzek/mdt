@@ -40,8 +40,6 @@ struct MicroDexedSettings : public midi::DefaultSettings
 MIDI_CREATE_CUSTOM_INSTANCE(HardwareSerial, MIDI_DEVICE_DIN, midi_serial, MicroDexedSettings);
 #endif
 
-#define MAX_USB_MIDI_DEVICES 3
-
 #ifdef MIDI_DEVICE_USB_HOST
 USBHost usb_host;
 
@@ -134,13 +132,21 @@ FLASHMEM void midiSendToAllUSB(midi::MidiType event) {
   }
 }
 
+int8_t usb_midi_current = -1;
+
+MIDIDevice* usb_midi_current_device(void) {
+  return usb_midi_current >= 0 ? midi_usb_devices[usb_midi_current] : nullptr;
+}
+
 // Helper to check all USB MIDI devices
 FLASHMEM void checkAllUSBMIDI() {
   for (int i = 0; i < MAX_USB_MIDI_DEVICES; i++) {
     if (midi_usb_devices[i]) {
+      usb_midi_current = i;
       midi_usb_devices[i]->read();
     }
   }
+  usb_midi_current = -1;
 }
 #endif
 

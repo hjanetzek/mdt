@@ -21,7 +21,7 @@
 
 #include "utility/dspinst.h"
 
-#if defined(KINETISK) || (__ARM_ARCH_7EM__)
+#if defined(KINETISK) || (__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
 #define MULTI_UNITYGAIN 65536
 
 static void applyGain(int16_t *data, int32_t mult) {
@@ -123,7 +123,7 @@ void AudioEffectGate::update(void) {
     }
 
     if (currentGain != 1.0f) {
-#if defined(KINETISK) || (__ARM_ARCH_7EM__)
+#if defined(KINETISK) || (__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
       applyGain(blocka->data, currentGain * 65536.0f);
 #elif defined(KINETISL)
       applyGain(blocka->data, currentGain * 256.0f);

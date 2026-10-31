@@ -34,7 +34,7 @@
 
 #define AudioMixer4 AudioMixer<4>
 
-#if defined(__ARM_ARCH_7EM__)
+#if defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
 
 #define MULTI_UNITYGAIN 65536
 #define MULTI_UNITYGAIN_F 65536.0f
@@ -54,7 +54,7 @@
 
 // because of the template use applyGain and applyGainThenAdd functions
 // must be in this file and NOT in cpp file
-#if defined(__ARM_ARCH_7EM__)
+#if defined(__ARM_ARCH_7EM__) || defined(TEENSY_AUDIO_GENERIC_DSP)
 
 FLASHMEM static void applyGain(int16_t *data, int32_t mult)
 {

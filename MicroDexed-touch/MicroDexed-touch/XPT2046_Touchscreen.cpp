@@ -27,6 +27,13 @@
 
 #define SPI_SETTING SPISettings(2000000, MSBFIRST, SPI_MODE0)
 
+#ifdef MDT_CIRCLE
+// Circle port: the board reads the touch controller (port/app/mdt/mdttouch.cpp)
+// and delivers display coordinates; they are turned back into the raw range
+// that updateTouchScreen() (touch.cpp) maps to the display
+extern "C" int circle_touch_read(int *pX, int *pY);
+#endif
+
 
 FLASHMEM bool XPT2046_Touchscreen::begin(SPIClass &wspi)
 {
@@ -79,6 +86,18 @@ FLASHMEM bool XPT2046_Touchscreen::touched()
 
 FLASHMEM void XPT2046_Touchscreen::update()
 {
+#ifdef MDT_CIRCLE
+  int x, y;
+  if (circle_touch_read(&x, &y)) {
+    // inverse of touch.cpp: map(xraw, 205, 3860, 0, TFT_HEIGHT), map(yraw, 310, 3720, 0, TFT_WIDTH)
+    xraw = 205 + (x * (3860 - 205) + TFT_HEIGHT / 2) / TFT_HEIGHT;
+    yraw = 310 + (y * (3720 - 310) + TFT_WIDTH / 2) / TFT_WIDTH;
+    zraw = Z_THRESHOLD + 1000;
+  } else {
+    zraw = 0;
+  }
+  return;
+#endif
   if (_pspi) {
     _pspi->beginTransaction(SPI_SETTING);
     digitalWrite(csPin, LOW);

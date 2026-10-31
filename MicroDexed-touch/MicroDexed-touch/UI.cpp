@@ -4335,11 +4335,12 @@ public:
 #endif
 
   bool instance_select_flag;
+  uint8_t editorCount() const { return num_editors; }
 
   // clear, but dont reset this UI.
   // this can be called for massive refreshs without loosing the current selection.
   // All UI elements must be defined again afterwards.
-   void clear()
+void clear()
   {
     display.fillScreen(COLOR_BACKGROUND);
 
@@ -4399,7 +4400,7 @@ public:
 
 
   // add a custom editor providing its own getter, setter and renderer function.
- void addCustomEditor(const char* const name, int16_t limit_min, int16_t limit_max,
+void addCustomEditor(const char* const name, int16_t limit_min, int16_t limit_max,
     void* const valuePtr,
     int16_t(* const getter)(Editor* param),
     void (* const setter)(Editor* param, int16_t value),
@@ -8249,16 +8250,105 @@ FLASHMEM static void as_draw_adsr(int16_t x0, int16_t y0, int16_t w, int16_t h,
     display.drawLine(x3, sus_lvl, x4, ybot, color);         /* release  */
 }
 
+
+
+
+
+
+ /* ============================================================================
+ *  Analog Synths page - state (RAM-lean)
+ * ==========================================================================*/
+
+// Engine-facing activity state (names unchanged, set from the note-on code)
+int8_t  as_trio_act   = 0;
+int8_t  as_analog_act = 0;
+volatile uint8_t as_trio_noteon_pulse   = 0;
+volatile uint8_t as_analog_noteon_pulse = 0;
+
+// Complete page state in ONE byte
+enum : uint8_t {
+    AS_KB_OPEN   = 0x01,   // on-screen keyboard visible
+    AS_VIEW_TRIO = 0x02,   // keyboard open: upper half shows TRIO (else ANALOG)
+    AS_DIRTY_AN  = 0x04,   // ANALOG envelope graph needs redraw
+    AS_DIRTY_TRI = 0x08    // TRIO envelope graph needs redraw
+};
+static uint8_t as_state = AS_DIRTY_AN | AS_DIRTY_TRI;
+
+// Preset indices (editor value pointers, must stay in RAM)
+static uint8_t as_analog_preset_idx = 0;
+static uint8_t as_trio_preset_idx   = 0;
+
+// Layout - enums take no storage
+enum {
+    AS_ANALOG_TOP  = 1,     // header row of the upper synth
+    AS_TRIO_TOP    = 12,    // header row of TRIO in the dual view
+    AS_ENV_X       = 210,
+    AS_ENV_W       = 104,
+    AS_ENV_H       = 20,
+    AS_ENV_Y_UPPER = 10,
+    AS_ENV_Y_LOWER = 120,
+    AS_ACT_X       = 202,
+    AS_ACT_W       = 5,
+    AS_UPPER_ROWS  = 12     // text rows 0..11 = upper half while keyboard is open
+};
+
+// Editor names + format in flash, shared by ANALOG and TRIO
+static const char AS_S_WAVE[]    PROGMEM = "WAVE";
+static const char AS_S_DTN[]     PROGMEM = "DTN";
+static const char AS_S_MIX[]     PROGMEM = "MIX";
+static const char AS_S_NOIS[]    PROGMEM = "NOIS";
+static const char AS_S_ENVPW[]   PROGMEM = "ENV>PW";
+static const char AS_S_ENVCUT[]  PROGMEM = "ENV>CUT";
+static const char AS_S_CUT[]     PROGMEM = "CUT";
+static const char AS_S_RES[]     PROGMEM = "RES";
+static const char AS_S_DRV[]     PROGMEM = "DRV";
+static const char AS_S_KTR[]     PROGMEM = "KTR";
+static const char AS_S_ATK[]     PROGMEM = "ATK";
+static const char AS_S_DEC[]     PROGMEM = "DEC";
+static const char AS_S_SUS[]     PROGMEM = "SUS";
+static const char AS_S_REL[]     PROGMEM = "REL";
+static const char AS_S_TRANSP[]  PROGMEM = "TRANSP";
+static const char AS_S_LEVEL[]   PROGMEM = "LEVEL";
+static const char AS_S_REV[]     PROGMEM = "REV";
+static const char AS_S_DLY1[]    PROGMEM = "DLY1";
+static const char AS_S_DLY2[]    PROGMEM = "DLY2";
+static const char AS_S_PAN[]     PROGMEM = "PAN";
+static const char AS_S_CHANNEL[] PROGMEM = "CHANNEL";
+static const char AS_S_INT2[]    PROGMEM = "INT2";
+static const char AS_S_INT3[]    PROGMEM = "INT3";
+static const char AS_S_PW[]      PROGMEM = "PW";
+static const char AS_S_MODE[]    PROGMEM = "MODE";
+static const char AS_S_EMPTY[]   PROGMEM = "";
+static const char AS_S_PRESETFMT[] PROGMEM = "PRESET: %-12.12s";
+
+FLASHMEM static bool    as_is_open()    { return as_state & AS_KB_OPEN; }
+FLASHMEM static bool    as_view_trio()  { return as_state & AS_VIEW_TRIO; }
+FLASHMEM static bool    as_analog_visible() { return !as_is_open() || !as_view_trio(); }
+FLASHMEM static bool    as_trio_visible()   { return !as_is_open() ||  as_view_trio(); }
+FLASHMEM static int16_t as_trio_env_y() { return as_is_open() ? AS_ENV_Y_UPPER : AS_ENV_Y_LOWER; }
+
+/* ANALOG and TRIO have the same number of editors (preset + 21 params),
+ * so the TRIO offset in the dual view is computed instead of stored. */
+FLASHMEM static uint8_t as_editors_per_synth()
+{
+    return as_is_open() ? ui.editorCount() : ui.editorCount() / 2;
+}
+
+// for the touch handler in touch.cpp
+FLASHMEM bool analog_synths_kb_open() { return as_is_open(); }
+
 /* --- Setter helpers: write the value THEN push it to the engine --------- */
 FLASHMEM static void as_analog_u8_set(Editor* e, int16_t v)
 {
     *((uint8_t*)e->value) = (uint8_t)v;
     analog_update_all_settings();
+    as_state |= AS_DIRTY_AN;
 }
 FLASHMEM static void as_trio_u8_set(Editor* e, int16_t v)
 {
     *((uint8_t*)e->value) = (uint8_t)v;
     trio_update_all_settings();
+    as_state |= AS_DIRTY_TRI;
 }
 FLASHMEM static int16_t as_trio_i8_get(Editor* e)
 {
@@ -8272,12 +8362,10 @@ FLASHMEM static void as_trio_i8_set(Editor* e, int16_t v)
 
 /* Transpose is read from the struct at every note-on inside handleNoteOn(),
  * so no engine refresh is required when it changes. */
-static int16_t as_transpose_i8_get(Editor* e) { return *((int8_t*)e->value); }
-static void    as_transpose_i8_set(Editor* e, int16_t v) { *((int8_t*)e->value) = (int8_t)v; }
+FLASHMEM static int16_t as_transpose_i8_get(Editor* e) { return *((int8_t*)e->value); }
+FLASHMEM static void    as_transpose_i8_set(Editor* e, int16_t v) { *((int8_t*)e->value) = (int8_t)v; }
 
-
-/* --- Preset loaders: copy the preset's e[], env[], fx[] into the osc_t
- *     struct, clamp to the parameter's range, push to the engine --------- */
+/* --- Preset loaders --------------------------------------------------- */
 FLASHMEM void as_apply_analog_preset(uint8_t idx)
 {
     if (idx >= ANALOG_NPRESETS) return;
@@ -8294,7 +8382,7 @@ FLASHMEM void as_apply_analog_preset(uint8_t idx)
     analog_osc.env_decay   = (uint8_t)constrain((int)pr->env[1], 0, 127);
     analog_osc.env_sustain = (uint8_t)constrain((int)pr->env[2], 0, 127);
     analog_osc.env_release = (uint8_t)constrain((int)pr->env[3], 0, 127);
-        analog_osc.env_to_cut  = (uint8_t)constrain((int)pr->fenv, 0, 127);
+    analog_osc.env_to_cut  = (uint8_t)constrain((int)pr->fenv, 0, 127);
     analog_osc.env_to_pw   = (uint8_t)constrain((int)pr->fenv / 2, 0, 127);
     analog_osc.delay_send_1 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
     analog_osc.delay_send_2 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
@@ -8302,6 +8390,7 @@ FLASHMEM void as_apply_analog_preset(uint8_t idx)
     strncpy(analog_osc.name, pr->name, FILENAME_MAX_LEN - 1);
     analog_osc.name[FILENAME_MAX_LEN - 1] = '\0';
     analog_update_all_settings();
+    as_state |= AS_DIRTY_AN;
 }
 
 FLASHMEM void as_apply_trio_preset(uint8_t idx)
@@ -8320,35 +8409,310 @@ FLASHMEM void as_apply_trio_preset(uint8_t idx)
     trio_osc.env_decay   = (uint8_t)constrain((int)pr->env[1], 0, 127);
     trio_osc.env_sustain = (uint8_t)constrain((int)pr->env[2], 0, 127);
     trio_osc.env_release = (uint8_t)constrain((int)pr->env[3], 0, 127);
-    trio_osc.env_to_cut  = (uint8_t)constrain((int)pr->fenv,  0, 127);     // NEW
-    trio_osc.env_to_pw   = 0;                                              // NEW: no preset yet uses it
+    trio_osc.env_to_cut  = (uint8_t)constrain((int)pr->fenv,  0, 127);
+    trio_osc.env_to_pw   = 0;
     trio_osc.delay_send_1 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
     trio_osc.delay_send_2 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
     trio_osc.rev_send     = (uint8_t)constrain((int)pr->fx[3], 0, 100);
     strncpy(trio_osc.name, pr->name, FILENAME_MAX_LEN - 1);
     trio_osc.name[FILENAME_MAX_LEN - 1] = '\0';
     trio_update_all_settings();
+    as_state |= AS_DIRTY_TRI;
 }
 
- 
+/* --- Editor callbacks (named FLASHMEM functions instead of lambdas) ---- */
+FLASHMEM static void as_print_preset(Editor* e, const char* name)
+{
+    display.setTextSize(1);
+    setModeColor(e->select_id);
+    setCursor_textGrid_small(e->x, e->y);
+    ui.setCursor(e->x, e->y);
+    char buf[24];
+    snprintf(buf, sizeof buf, AS_S_PRESETFMT, name);
+    display.print(buf);
+}
+FLASHMEM static void as_analog_preset_renderer(Editor* e, bool refresh)
+{
+    const uint8_t idx = *((uint8_t*)e->value);
+    as_print_preset(e, idx < ANALOG_NPRESETS ? ANALOG_PRESETS[idx].name : AS_S_EMPTY);
+}
+FLASHMEM static void as_trio_preset_renderer(Editor* e, bool refresh)
+{
+    const uint8_t idx = *((uint8_t*)e->value);
+    as_print_preset(e, idx < TRIO_NPRESETS ? TRIO_PRESETS[idx].name : AS_S_EMPTY);
+}
+FLASHMEM static void as_analog_preset_set(Editor* e, int16_t v)
+{
+    *((uint8_t*)e->value) = (uint8_t)v;
+    as_apply_analog_preset((uint8_t)v);
+    ui.draw_editors(true);
+}
+FLASHMEM static void as_trio_preset_set(Editor* e, int16_t v)
+{
+    *((uint8_t*)e->value) = (uint8_t)v;
+    as_apply_trio_preset((uint8_t)v);
+    ui.draw_editors(true);
+}
+FLASHMEM static void as_analog_wave_renderer(Editor* e, bool refresh)
+{
+    prepare_multi_options(e, refresh);
+    display.printf("%-4s", N_ANALOG_WAVE[e->get()]);
+}
+FLASHMEM static void as_trio_wave_renderer(Editor* e, bool refresh)
+{
+    prepare_multi_options(e, refresh);
+    display.printf("%-5s", N_TRIO_WAVE[e->get()]);
+}
+FLASHMEM static void as_trio_mode_renderer(Editor* e, bool refresh)
+{
+    prepare_multi_options(e, refresh);
+    display.printf("[%s]", N_TRIO_MODE[e->get()]);
+}
 
-// ============================================================================
-//  Analog Synths page: module-level activity state and helpers
-// ============================================================================
+/* --- Drawing helpers --------------------------------------------------- */
+FLASHMEM static void as_draw_env_graph(bool trio)
+{
+    const int16_t y = trio ? as_trio_env_y() : (int16_t)AS_ENV_Y_UPPER;
 
-// Activity decay counters (0..8). Incremented by the note-on pulse,
-// decremented once per 50 ms control-rate tick.
- int8_t  as_trio_act   = 0;
- int8_t  as_analog_act = 0;
+    if (trio)
+        as_draw_adsr(AS_ENV_X, y, AS_ENV_W, AS_ENV_H,
+                     trio_osc.env_attack, trio_osc.env_decay,
+                     trio_osc.env_sustain, trio_osc.env_release, RED);
+    else
+        as_draw_adsr(AS_ENV_X, y, AS_ENV_W, AS_ENV_H,
+                     analog_osc.env_attack, analog_osc.env_decay,
+                     analog_osc.env_sustain, analog_osc.env_release, RED);
 
-// Cached envelope values (used to detect edits so graphs redraw only on change)
-static uint8_t as_prev_an[4]  = { 255, 255, 255, 255 };
-static uint8_t as_prev_tri[4] = { 255, 255, 255, 255 };
+    checkWebRemote();
+    display.drawRect(AS_ENV_X - 1, y - 1, AS_ENV_W + 2, AS_ENV_H + 2, GREY3);
+    display.console = false;
 
-volatile uint8_t as_trio_noteon_pulse   = 0;
-volatile uint8_t as_analog_noteon_pulse = 0;
+    as_state &= trio ? (uint8_t)~AS_DIRTY_TRI : (uint8_t)~AS_DIRTY_AN;
+}
 
+FLASHMEM static void as_draw_kb_button()
+{
+    const uint16_t x = AS_KB_BTN_X;
+    const uint16_t y = AS_KB_BTN_Y;
+    const uint16_t stripColor = as_is_open() ? RED : GREY3;
+    const uint16_t textColor  = as_is_open() ? COLOR_SYSTEXT : GREY1;
+    const uint8_t  stripH = 12;
+    const uint8_t  keysH  = AS_KB_BTN_H - stripH - 1;
 
+    checkWebRemote();
+    display.fillRect(x, y, AS_KB_BTN_W, stripH, stripColor);
+    display.fillRect(x, y + stripH, AS_KB_BTN_W, AS_KB_BTN_H - stripH, COLOR_BACKGROUND);
+
+    display.setTextSize(1);
+    display.setTextColor(textColor, stripColor);
+    display.setCursor(x + (AS_KB_BTN_W - 6 * CHAR_width_small) / 2, y + 2);
+    display.print(as_is_open() ? F("CLOSE ") : F("V.KEYB"));
+
+    for (uint8_t i = 0; i < 7; i++)
+        display.fillRect(x + 2 + 7 * i, y + stripH + 1, 6, keysH, COLOR_SYSTEXT);
+    for (uint8_t i = 0; i < 6; i++)
+        if (i != 2)
+            display.fillRect(x + 6 + 7 * i, y + stripH + 1, 5, keysH / 2, COLOR_BACKGROUND);
+
+    display.console = false;
+}
+
+/* --- Editor builders. top = header row; preset at top+2, params from top+3 --- */
+FLASHMEM static void as_build_analog_editors(uint8_t top)
+{
+    display.setTextSize(1);
+    display.setTextColor(RED, COLOR_BACKGROUND);
+    setCursor_textGrid_small(1, top);
+    display.print(F("ANALOG"));
+
+    ui.setCursor(1, top + 2);
+    ui.addEditor(AS_S_EMPTY, 0, ANALOG_NPRESETS - 1, &as_analog_preset_idx,
+        NULL, &as_analog_preset_set, &as_analog_preset_renderer);
+
+    ui.setCursor(1, top + 3);
+    ui.addEditor(AS_S_WAVE,   0, 4,   &analog_osc.wave,       NULL, &as_analog_u8_set, &as_analog_wave_renderer);
+    ui.addEditor(AS_S_DTN,    0, 127, &analog_osc.dtn,        NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_MIX,    0, 127, &analog_osc.mix,        NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_NOIS,   0, 127, &analog_osc.nois,       NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_ENVPW,  0, 127, &analog_osc.env_to_pw,  NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_ENVCUT, 0, 127, &analog_osc.env_to_cut, NULL, &as_analog_u8_set);
+
+    ui.setCursor(19, top + 3);
+    ui.addEditor(AS_S_CUT, 0, 127, &analog_osc.cut,         NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_RES, 0, 127, &analog_osc.res,         NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_DRV, 0, 127, &analog_osc.drv,         NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_KTR, 0, 127, &analog_osc.ktr,         NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_ATK, 0, 127, &analog_osc.env_attack,  NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_DEC, 0, 127, &analog_osc.env_decay,   NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_SUS, 0, 127, &analog_osc.env_sustain, NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_REL, 0, 127, &analog_osc.env_release, NULL, &as_analog_u8_set);
+
+    ui.setCursor(35, top + 3);
+    ui.addCustomEditor(AS_S_TRANSP, -24, 24, &analog_osc.transpose,
+        &as_transpose_i8_get, &as_transpose_i8_set, NULL);
+    ui.addEditor(AS_S_LEVEL, 0, 100, &analog_osc.sound_intensity, NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_REV,   0, 100, &analog_osc.rev_send,        NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_DLY1,  0, 100, &analog_osc.delay_send_1,    NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_DLY2,  0, 100, &analog_osc.delay_send_2,    NULL, &as_analog_u8_set);
+    ui.addEditor(AS_S_PAN, PANORAMA_MIN, PANORAMA_MAX, &analog_osc.pan,
+        NULL, &as_analog_u8_set, &synth_pan_renderer);
+    ui.addEditor(AS_S_CHANNEL, MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
+        &analog_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
+}
+
+FLASHMEM static void as_build_trio_editors(uint8_t top)
+{
+    display.setTextSize(1);
+    display.setTextColor(RED, COLOR_BACKGROUND);
+    setCursor_textGrid_small(1, top);
+    display.print(F("TRIO"));
+
+    ui.setCursor(1, top + 2);
+    ui.addEditor(AS_S_EMPTY, 0, TRIO_NPRESETS - 1, &as_trio_preset_idx,
+        NULL, &as_trio_preset_set, &as_trio_preset_renderer);
+
+    ui.setCursor(1, top + 3);
+    ui.addEditor(AS_S_WAVE, 0, 15, &trio_osc.wave, NULL, &as_trio_u8_set, &as_trio_wave_renderer);
+    ui.addCustomEditor(AS_S_INT2, -24, 24, (void*)&trio_osc.int2, &as_trio_i8_get, &as_trio_i8_set, NULL);
+    ui.addCustomEditor(AS_S_INT3, -24, 24, (void*)&trio_osc.int3, &as_trio_i8_get, &as_trio_i8_set, NULL);
+    ui.addEditor(AS_S_DTN,    0, 50,  &trio_osc.dtn,        NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_PW,     0, 127, &trio_osc.pw,         NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_ENVPW,  0, 127, &trio_osc.env_to_pw,  NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_ENVCUT, 0, 127, &trio_osc.env_to_cut, NULL, &as_trio_u8_set);
+
+    ui.setCursor(19, top + 3);
+    ui.addEditor(AS_S_MODE, 0, 3,   &trio_osc.mode,        NULL, &as_trio_u8_set, &as_trio_mode_renderer);
+    ui.addEditor(AS_S_CUT,  0, 127, &trio_osc.cut,         NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_RES,  0, 127, &trio_osc.res,         NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_ATK,  0, 127, &trio_osc.env_attack,  NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_DEC,  0, 127, &trio_osc.env_decay,   NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_SUS,  0, 127, &trio_osc.env_sustain, NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_REL,  0, 127, &trio_osc.env_release, NULL, &as_trio_u8_set);
+
+    ui.setCursor(35, top + 3);
+    ui.addCustomEditor(AS_S_TRANSP, -24, 24, &trio_osc.transpose,
+        &as_transpose_i8_get, &as_transpose_i8_set, NULL);
+    ui.addEditor(AS_S_LEVEL, 0, 100, &trio_osc.sound_intensity, NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_REV,   0, 100, &trio_osc.rev_send,        NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_DLY1,  0, 100, &trio_osc.delay_send_1,    NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_DLY2,  0, 100, &trio_osc.delay_send_2,    NULL, &as_trio_u8_set);
+    ui.addEditor(AS_S_PAN, PANORAMA_MIN, PANORAMA_MAX, &trio_osc.pan,
+        NULL, &as_trio_u8_set, &synth_pan_renderer);
+    ui.addEditor(AS_S_CHANNEL, MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
+        &trio_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
+}
+
+/* --- Page building ------------------------------------------------------ */
+FLASHMEM static void as_clamp_selection()
+{
+    const uint8_t n = ui.editorCount();
+    if (n > 0 && generic_temp_select_menu >= n) {
+        generic_temp_select_menu = n - 1;
+        ui.draw_editors(true);
+    }
+}
+
+FLASHMEM static void as_draw_page_extras()
+{
+    if (as_analog_visible()) {
+        as_draw_env_graph(false);
+        as_draw_activity(AS_ACT_X, AS_ENV_Y_UPPER, AS_ACT_W, AS_ENV_H, as_analog_act, 8, RED);
+    }
+    if (as_trio_visible()) {
+        as_draw_env_graph(true);
+        as_draw_activity(AS_ACT_X, as_trio_env_y(), AS_ACT_W, AS_ENV_H, as_trio_act, 8, RED);
+    }
+    as_draw_kb_button();
+}
+
+FLASHMEM static void as_build_upper_synth()
+{
+    if (as_view_trio()) as_build_trio_editors(AS_ANALOG_TOP);
+    else                as_build_analog_editors(AS_ANALOG_TOP);
+}
+
+FLASHMEM static void as_build_page()
+{
+    ui.clear();   // clears screen + editors, keeps selection and edit state
+
+    if (as_is_open()) {
+        as_build_upper_synth();
+    }
+    else {
+        as_build_analog_editors(AS_ANALOG_TOP);
+        as_build_trio_editors(AS_TRIO_TOP);
+        helptext_l(back_text);
+        helptext_r(F("EDIT VALUE"));
+    }
+
+    as_clamp_selection();
+    as_draw_page_extras();
+
+    if (as_is_open()) {
+        ts.current_virtual_keyboard_display_mode = 0;
+        drawVirtualKeyboard(VK_DRAW_ALL);
+    }
+}
+
+FLASHMEM static void as_rebuild_upper_half()
+{
+    checkWebRemote();
+    display.fillRect(0, 0, DISPLAY_WIDTH, AS_UPPER_ROWS * CHAR_height_small, COLOR_BACKGROUND);
+    display.console = false;
+
+    ui.clear_noisemaker();   // drops the editors only - screen and selection untouched
+    as_build_upper_synth();
+    as_clamp_selection();
+    as_draw_page_extras();
+}
+
+/* --- Called from handle_touchscreen_analog_synths() --------------------- */
+FLASHMEM void analog_synths_toggle_keyboard()
+{
+    const uint8_t perSynth = as_editors_per_synth();   // based on the view still on screen
+
+    if (!as_is_open()) {
+        // open on the synth whose parameter is currently selected
+        if (generic_temp_select_menu >= perSynth) {
+            as_state |= AS_VIEW_TRIO;
+            generic_temp_select_menu -= perSynth;
+        }
+        else {
+            as_state &= (uint8_t)~AS_VIEW_TRIO;
+        }
+        ts.virtual_keyboard_instrument = as_view_trio() ? VK_TRIO : VK_ANALOG;
+        as_state |= AS_KB_OPEN;
+    }
+    else {
+        // back to the dual view, same parameter stays selected
+        if (as_view_trio())
+            generic_temp_select_menu += perSynth;
+        as_state &= (uint8_t)~AS_KB_OPEN;
+    }
+    as_build_page();
+}
+
+extern void virtual_keyboard_print_current_instrument(bool drawName);
+
+FLASHMEM void analog_synths_check_kb_instrument()
+{
+    if (!as_is_open()) return;
+
+    // keep the keyboard's MIDI channel in sync if CHANNEL is edited while open
+    virtual_keyboard_print_current_instrument(false);
+
+    const uint8_t inst = ts.virtual_keyboard_instrument;
+    if (inst != VK_ANALOG && inst != VK_TRIO) return;
+
+    const bool wantTrio = (inst == VK_TRIO);
+    if (wantTrio != as_view_trio()) {
+        if (wantTrio) as_state |= AS_VIEW_TRIO;
+        else          as_state &= (uint8_t)~AS_VIEW_TRIO;
+        as_rebuild_upper_half();
+    }
+}
+
+/* --- 50 ms control-rate update ------------------------------------------ */
 FLASHMEM void update_analog_synths_activity()
 {
     // ---- Activity decay: always runs, page-agnostic ----
@@ -8370,57 +8734,28 @@ FLASHMEM void update_analog_synths_activity()
     if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_analog_synths))
         return;
 
-    // ---- Full-height bars aligned with the ADSR content rect ----
-    //   ANALOG ADSR is drawn at (210, 10, 104, 20)
-    //   TRIO   ADSR is drawn at (210, 120, 104, 20)
-    as_draw_activity(202, 10,  5, 20, as_analog_act, 8, RED);
-    as_draw_activity(202, 120, 5, 20, as_trio_act,   8, RED);
-
-    // ---- Envelope redraw on value change ----
-    if (analog_osc.env_attack  != as_prev_an[0]  ||
-        analog_osc.env_decay   != as_prev_an[1]  ||
-        analog_osc.env_sustain != as_prev_an[2]  ||
-        analog_osc.env_release != as_prev_an[3]) {
-        as_draw_adsr(210, 10, 104, 20,
-                     analog_osc.env_attack, analog_osc.env_decay,
-                     analog_osc.env_sustain, analog_osc.env_release, RED);
-        checkWebRemote();
-        display.drawRect(209, 9, 106, 22, GREY3);
-        display.console = false;
-        as_prev_an[0] = analog_osc.env_attack;
-        as_prev_an[1] = analog_osc.env_decay;
-        as_prev_an[2] = analog_osc.env_sustain;
-        as_prev_an[3] = analog_osc.env_release;
+    if (as_analog_visible()) {
+        as_draw_activity(AS_ACT_X, AS_ENV_Y_UPPER, AS_ACT_W, AS_ENV_H, as_analog_act, 8, RED);
+        if (as_state & AS_DIRTY_AN)
+            as_draw_env_graph(false);
     }
 
-    if (trio_osc.env_attack  != as_prev_tri[0] ||
-        trio_osc.env_decay   != as_prev_tri[1] ||
-        trio_osc.env_sustain != as_prev_tri[2] ||
-        trio_osc.env_release != as_prev_tri[3]) {
-        as_draw_adsr(210, 120, 104, 20,
-                     trio_osc.env_attack, trio_osc.env_decay,
-                     trio_osc.env_sustain, trio_osc.env_release, RED);
-        checkWebRemote();
-        display.drawRect(209, 119, 106, 22, GREY3);
-        display.console = false;
-        as_prev_tri[0] = trio_osc.env_attack;
-        as_prev_tri[1] = trio_osc.env_decay;
-        as_prev_tri[2] = trio_osc.env_sustain;
-        as_prev_tri[3] = trio_osc.env_release;
+    if (as_trio_visible()) {
+        as_draw_activity(AS_ACT_X, as_trio_env_y(), AS_ACT_W, AS_ENV_H, as_trio_act, 8, RED);
+        if (as_state & AS_DIRTY_TRI)
+            as_draw_env_graph(true);
     }
 }
 
+/* --- Page ----------------------------------------------------------------- */
+extern void handle_touchscreen_analog_synths();
+
 FLASHMEM void UI_func_analog_synths(uint8_t param)
 {
-    // Per-page setup index caches. The preset indices must persist across
-    // page entry/exit, so they stay function-local and static.
-    static uint8_t as_analog_preset_idx = 0;
-    static uint8_t as_trio_preset_idx   = 0;
-
     if (LCDML.FUNC_setup())
     {
+        registerTouchHandler(handle_touchscreen_analog_synths);
         encoderDir[ENC_R].reset();
-        ui.reset();
         display.setTextSize(1);
 
         /* Apply the indexed preset if the ADSR is still empty. */
@@ -8433,195 +8768,36 @@ FLASHMEM void UI_func_analog_synths(uint8_t param)
             as_apply_trio_preset(as_trio_preset_idx);
         }
 
-        /* Reset module-level activity state on page entry. */
+        /* Reset activity state on page entry. */
         as_trio_act = as_analog_act = 0;
-        as_prev_an[0]  = as_prev_an[1]  = as_prev_an[2]  = as_prev_an[3]  = 255;
-        as_prev_tri[0] = as_prev_tri[1] = as_prev_tri[2] = as_prev_tri[3] = 255;
         as_trio_noteon_pulse   = 0;
         as_analog_noteon_pulse = 0;
 
-        /* ============================================================
-         *  ANALOG — top half
-         * ============================================================ */
-        display.setTextColor(RED, COLOR_BACKGROUND);
-        setCursor_textGrid_small(1, 1);
-        display.print(F("ANALOG"));
+        /* Fresh entry starts in the dual view; returning from the volume
+         * overlay / screensaver keeps the keyboard open. */
+        if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) &&
+            LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+            as_state &= (uint8_t)~AS_KB_OPEN;
+        }
 
-        ui.setCursor(1, 3);
-        ui.addEditor("", 0, ANALOG_NPRESETS - 1, &as_analog_preset_idx,
-            NULL,
-            [](Editor* e, int16_t v) {
-                *((uint8_t*)e->value) = (uint8_t)v;
-                as_apply_analog_preset((uint8_t)v);
-                ui.draw_editors(true);
-            },
-            [](Editor* e, bool refresh) {
-                display.setTextSize(1);
-                setModeColor(e->select_id);
-                setCursor_textGrid_small(e->x, e->y);
-                ui.setCursor(e->x, e->y);
-                char buf[24];
-                uint8_t idx = *((uint8_t*)e->value);
-                snprintf(buf, sizeof buf, "PRESET: %-12.12s",
-                         idx < ANALOG_NPRESETS ? ANALOG_PRESETS[idx].name : "");
-                display.print(buf);
-            });
+        /* same as ui.reset(), as_build_page() does the screen clear */
+        seq.edit_state = 0;
+        generic_temp_select_menu = 0;
 
-        /* ---- Column 1: oscillator (5 params) ---- */
-        ui.setCursor(1, 4);
-        ui.addEditor("WAVE", 0, 4, &analog_osc.wave,
-            NULL, &as_analog_u8_set,
-            [](Editor* e, bool refresh) {
-                prepare_multi_options(e, refresh);
-                display.printf("%-4s", N_ANALOG_WAVE[e->get()]);
-            });
-        ui.addEditor("DTN",  0, 127, &analog_osc.dtn,  NULL, &as_analog_u8_set);
-        ui.addEditor("MIX",  0, 127, &analog_osc.mix,  NULL, &as_analog_u8_set);
-                ui.addEditor("NOIS", 0, 127, &analog_osc.nois, NULL, &as_analog_u8_set);
-        ui.addEditor("ENV>PW", 0, 127, &analog_osc.env_to_pw, NULL, &as_analog_u8_set);
-        ui.addEditor("ENV>CUT", 0, 127, &analog_osc.env_to_cut, NULL, &as_analog_u8_set);
-
-        /* ---- Column 19: FILTER + ENVELOPE (6 params) ---- */
-        ui.setCursor(19, 4);
-        ui.addEditor("CUT",  0, 127, &analog_osc.cut,  NULL, &as_analog_u8_set);
-        ui.addEditor("RES",  0, 127, &analog_osc.res,  NULL, &as_analog_u8_set);
-        ui.addEditor("DRV", 0, 127, &analog_osc.drv, NULL, &as_analog_u8_set);
-        ui.addEditor("KTR", 0, 127, &analog_osc.ktr, NULL, &as_analog_u8_set);
-        ui.addEditor("ATK", 0, 127, &analog_osc.env_attack,  NULL, &as_analog_u8_set);
-        ui.addEditor("DEC", 0, 127, &analog_osc.env_decay,   NULL, &as_analog_u8_set);
- ui.addEditor("SUS", 0, 127, &analog_osc.env_sustain, NULL, &as_analog_u8_set);
-        ui.addEditor("REL", 0, 127, &analog_osc.env_release, NULL, &as_analog_u8_set);
-        /* ---- Column 35: envelope release + output (8 params) ---- */
-        ui.setCursor(35, 4);
-       
-       ui.addCustomEditor("TRANSP", -24, 24, &analog_osc.transpose,   
-            &as_transpose_i8_get, &as_transpose_i8_set, NULL);
-        ui.addEditor("LEVEL", 0, 100, &analog_osc.sound_intensity, NULL, &as_analog_u8_set);
-        ui.addEditor("REV",   0, 100, &analog_osc.rev_send,        NULL, &as_analog_u8_set);
-        ui.addEditor("DLY1",  0, 100, &analog_osc.delay_send_1,    NULL, &as_analog_u8_set);
-        ui.addEditor("DLY2",  0, 100, &analog_osc.delay_send_2,    NULL, &as_analog_u8_set);
-        ui.addEditor("PAN", PANORAMA_MIN, PANORAMA_MAX, &analog_osc.pan, NULL, &as_analog_u8_set, &synth_pan_renderer);
-        ui.addEditor("CHANNEL", MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
-            &analog_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
-
-        /* ============================================================
-         *  TRIO — bottom half
-         * ============================================================ */
-        display.setTextColor(RED, COLOR_BACKGROUND);
-        setCursor_textGrid_small(1, 12);
-        display.print(F("TRIO"));
-      
-        ui.setCursor(1, 14);
-        ui.addEditor("", 0, TRIO_NPRESETS - 1, &as_trio_preset_idx,
-            NULL,
-            [](Editor* e, int16_t v) {
-                *((uint8_t*)e->value) = (uint8_t)v;
-                as_apply_trio_preset((uint8_t)v);
-                ui.draw_editors(true);
-            },
-            [](Editor* e, bool refresh) {
-                display.setTextSize(1);
-                setModeColor(e->select_id);
-                setCursor_textGrid_small(e->x, e->y);
-                ui.setCursor(e->x, e->y);
-                char buf[24];
-                uint8_t idx = *((uint8_t*)e->value);
-                snprintf(buf, sizeof buf, "PRESET: %-12.12s",
-                         idx < TRIO_NPRESETS ? TRIO_PRESETS[idx].name : "");
-                display.print(buf);
-            });
-
-        /* ---- Column 1: oscillator (6 params) ---- */
-        ui.setCursor(1, 15);
-        ui.addEditor("WAVE", 0, 15, &trio_osc.wave,
-            NULL, &as_trio_u8_set,
-            [](Editor* e, bool refresh) {
-                prepare_multi_options(e, refresh);
-                display.printf("%-5s", N_TRIO_WAVE[e->get()]);
-            });
-        ui.addCustomEditor("INT2", -24, 24, (void*)&trio_osc.int2,
-            &as_trio_i8_get, &as_trio_i8_set, NULL);
-        ui.addCustomEditor("INT3", -24, 24, (void*)&trio_osc.int3,
-            &as_trio_i8_get, &as_trio_i8_set, NULL);
-        ui.addEditor("DTN",  0, 50, &trio_osc.dtn,  NULL, &as_trio_u8_set);
-                ui.addEditor("PW",  0, 127, &trio_osc.pw,  NULL, &as_trio_u8_set);
-        ui.addEditor("ENV>PW", 0, 127, &trio_osc.env_to_pw, NULL, &as_trio_u8_set);
-        ui.addEditor("ENV>CUT", 0, 127, &trio_osc.env_to_cut, NULL, &as_trio_u8_set);
-
-        /* ---- Column 19: FILTER + ENVELOPE (7 params) ---- */
-        ui.setCursor(19, 15);
-        ui.addEditor("MODE", 0, 3,  &trio_osc.mode, NULL, &as_trio_u8_set,
-            [](Editor* e, bool refresh) {
-                prepare_multi_options(e, refresh);
-                display.printf("[%s]", N_TRIO_MODE[e->get()]);
-            });
-        ui.addEditor("CUT", 0, 127, &trio_osc.cut, NULL, &as_trio_u8_set);
-        ui.addEditor("RES", 0, 127, &trio_osc.res, NULL, &as_trio_u8_set);
-        ui.addEditor("ATK", 0, 127, &trio_osc.env_attack,  NULL, &as_trio_u8_set);
-        ui.addEditor("DEC", 0, 127, &trio_osc.env_decay,   NULL, &as_trio_u8_set);
-        ui.addEditor("SUS", 0, 127, &trio_osc.env_sustain, NULL, &as_trio_u8_set);
-        ui.addEditor("REL", 0, 127, &trio_osc.env_release, NULL, &as_trio_u8_set);
-
-        /* ---- Column 35: output (6 params) ---- */
-
-        ui.setCursor(35, 15);
-        ui.addCustomEditor("TRANSP", -24, 24, &trio_osc.transpose,   // NEW (row 21)
-            &as_transpose_i8_get, &as_transpose_i8_set, NULL);
-        ui.addEditor("LEVEL", 0, 100, &trio_osc.sound_intensity, NULL, &as_trio_u8_set);
-        ui.addEditor("REV",   0, 100, &trio_osc.rev_send,        NULL, &as_trio_u8_set);
-        ui.addEditor("DLY1",  0, 100, &trio_osc.delay_send_1,    NULL, &as_trio_u8_set);
-        ui.addEditor("DLY2",  0, 100, &trio_osc.delay_send_2,    NULL, &as_trio_u8_set);
-        ui.addEditor("PAN", PANORAMA_MIN, PANORAMA_MAX, &trio_osc.pan, NULL, &as_trio_u8_set, &synth_pan_renderer);
-        ui.addEditor("CHANNEL", MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
-            &trio_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
-
-        helptext_l(back_text);
-        helptext_r(F("EDIT VALUE"));
-
-        /* --- envelope graphs on first entry --- */
-        as_draw_adsr(210, 10, 104, 20,
-                     analog_osc.env_attack, analog_osc.env_decay,
-                     analog_osc.env_sustain, analog_osc.env_release, RED);
-        as_draw_adsr(210, 120, 104, 20,
-                     trio_osc.env_attack, trio_osc.env_decay,
-                     trio_osc.env_sustain, trio_osc.env_release, RED);
-
-        checkWebRemote();
-        display.drawRect(209, 9, 106, 22, GREY3);
-        display.console = false;
-        checkWebRemote();
-        display.drawRect(209, 119, 106, 22, GREY3);
-        display.console = false;
-
-        /* --- initial activity bars (empty) --- */
-        as_draw_activity(202, 10,  5, 20, 0, 8, RED);
-        as_draw_activity(202, 120, 5, 20, 0, 8, RED);
-
-        /* --- seed change-detection cache --- */
-        as_prev_an[0]  = analog_osc.env_attack;
-        as_prev_an[1]  = analog_osc.env_decay;
-        as_prev_an[2]  = analog_osc.env_sustain;
-        as_prev_an[3]  = analog_osc.env_release;
-        as_prev_tri[0] = trio_osc.env_attack;
-        as_prev_tri[1] = trio_osc.env_decay;
-        as_prev_tri[2] = trio_osc.env_sustain;
-        as_prev_tri[3] = trio_osc.env_release;
+        as_build_page();
     }
 
     if (LCDML.FUNC_loop())
     {
-        /* Only encoder / touch interaction is handled here. Activity bars and
-         * envelope graphs are refreshed from update_analog_synths_activity(),
-         * called by the main loop every 50 ms via the control-rate branch. */
         ui.handle_input();
     }
 
     if (LCDML.FUNC_close())
     {
+        unregisterTouchHandler();
         ui.clear();
     }
 }
-
 
 FLASHMEM void addSampleParameterEditor(const char* name, int16_t limit_min, int16_t limit_max, int16_t* valuePtr, void (* const renderer)(Editor* param, bool refresh))
 {
@@ -27207,8 +27383,14 @@ FLASHMEM void save_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
 
 FLASHMEM char* basename(const char* filename)
 {
-  char* p = strrchr(filename, '/');
+#ifdef MDT_CIRCLE
+  const char* p = strrchr(filename, '/');
+  return (char*)(p ? p + 1 : filename);
+#else
+ char* p = strrchr(filename, '/');
   return p ? p + 1 : (char*)filename;
+#endif
+
 }
 
 #if defined COMPILE_FOR_PSRAM
@@ -29656,3 +29838,12 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 #endif
 
 #include "ambient_garden_impl.h"
+
+#ifdef MDT_CIRCLE
+bool ui_screensaver_running(void)
+{
+  const uint8_t id = LCDML.FUNC_getID(); // 0xff: the menu
+  return id != 0xff && id == LCDML.OTHER_getIDFromFunction(mFunc_screensaver);
+}
+#endif
+

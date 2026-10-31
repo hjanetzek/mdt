@@ -662,6 +662,7 @@ FLASHMEM void ILI9341_t3n::begin(uint32_t spi_clock)
   _SPI_CLOCK_READ = spi_clock_read; // #define ILI9341_SPICLOCK_READ 2000000
 #endif
 
+#ifndef MDT_CIRCLE
   _pspi = &SPI1;
   _spi_num = 1; // Which buss is this spi on?
   _pimxrt_spi = &IMXRT_LPSPI3_S; // Could hack our way to grab this from SPI
@@ -712,6 +713,10 @@ FLASHMEM void ILI9341_t3n::begin(uint32_t spi_clock)
     _tcr_dc_not_assert = LPSPI_TCR_PCS(1);
   }
   maybeUpdateTCR(_tcr_dc_not_assert | LPSPI_TCR_FRAMESZ(7));
+#else
+  _pspi = &SPI1;
+  _spi_num = 1;
+#endif // MDT_CIRCLE
 
   // toggle RST low to reset
   if (_rst < 255)
@@ -791,6 +796,11 @@ FLASHMEM void ILI9341_t3n::begin(uint32_t spi_clock)
 FLASHMEM void ILI9341_t3n::drawCircle(int16_t x0, int16_t y0, int16_t r,
   uint16_t color)
 {
+#ifdef MDT_CIRCLE
+  CILI9341Emulator::Get()->DrawCircle(x0 + _originx, y0 + _originy, r, color, false,
+    _displayclipx1, _displayclipy1, _displayclipx2, _displayclipy2);
+  return;
+#endif
   int16_t f = 1 - r;
   int16_t ddF_x = 1;
   int16_t ddF_y = -2 * r;
@@ -908,6 +918,11 @@ FLASHMEM void ILI9341_t3n::fillCircle(int16_t x0, int16_t y0, int16_t r,
     console = false;
   }
 
+#ifdef MDT_CIRCLE
+  CILI9341Emulator::Get()->DrawCircle(x0 + _originx, y0 + _originy, r, color, true,
+    _displayclipx1, _displayclipy1, _displayclipx2, _displayclipy2);
+  return;
+#endif
   drawFastVLine(x0, y0 - r, 2 * r + 1, color);
   fillCircleHelper(x0, y0, r, 3, 0, color);
 }
@@ -1120,6 +1135,12 @@ void ILI9341_t3n::drawLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1,
     return;
   }
 
+#ifdef MDT_CIRCLE
+  CILI9341Emulator::Get()->DrawLine(x0 + _originx, y0 + _originy, x1 + _originx, y1 + _originy, color,
+    _displayclipx1, _displayclipy1, _displayclipx2, _displayclipy2);
+  return;
+#endif
+
   bool steep = abs(y1 - y0) > abs(x1 - x0);
   if (steep)
   {
@@ -1293,6 +1314,15 @@ FLASHMEM void ILI9341_t3n::drawChar(int16_t x, int16_t y, unsigned char c,
     ((x + 6 * size_x - 1) < 0) || // Clip left  TODO: is this correct?
     ((y + 8 * size_y - 1) < 0))   // Clip top   TODO: is this correct?
     return;
+
+#ifdef MDT_CIRCLE
+  // Circle port: text at the panel's native resolution (real fonts);
+  // spaces, other sizes and codes fall through to the code below
+  if (c != 32 &&
+      CILI9341Emulator::Get()->DrawChar(x + _originx, y + _originy, c, fgcolor, bgcolor, size_x, size_y,
+        _displayclipx1, _displayclipy1, _displayclipx2, _displayclipy2))
+    return;
+#endif
 
   if (c == 32)
   {
@@ -1599,6 +1629,7 @@ int16_t ILI9341_t3n::drawString(const char string[], int16_t len, int poX, int p
 
 //////////////////////////////////////////////////////
 
+#ifndef MDT_CIRCLE
 void ILI9341_t3n::waitFifoNotFull(void)
 {
   uint32_t tmp __attribute__((unused));
@@ -1665,6 +1696,7 @@ void ILI9341_t3n::waitTransmitComplete(uint32_t mcr)
   // BUGBUG:: figure out if needed...
   waitTransmitComplete();
 }
+#endif // MDT_CIRCLE
 
 // send sysex bundled.
 FLASHMEM void ILI9341_t3n::flushSysEx() {

@@ -1662,7 +1662,7 @@ FLASHMEM void draw_chord_arranger_indicators() {
 
 uint8_t prev_chord_key_state[128] = { 0 };
 
-void draw_chord_arranger_keyboard_range(uint8_t startNote, uint8_t endNote, int y) {
+FLASHMEM void draw_chord_arranger_keyboard_range(uint8_t startNote, uint8_t endNote, int y) {
   if (startNote > 95) startNote = 95;
   if (endNote > 95) endNote = 95;
   if (startNote > endNote) return;
@@ -2588,5 +2588,24 @@ FLASHMEM void handle_touchscreen_song_arranger() {
   if (TouchButton::isPressed(GRID.X[5], GRID.Y[0])) {
     LCDML.OTHER_jumpToFunc(UI_func_chord_arranger);
     return;
+  }
+}
+
+
+extern bool analog_synths_kb_open();
+extern void analog_synths_toggle_keyboard();
+extern void analog_synths_check_kb_instrument();
+
+FLASHMEM void handle_touchscreen_analog_synths()
+{
+  // keyboard first, so held keys get their note-off before a possible toggle
+  if (analog_synths_kb_open()) {
+    handleTouchVirtualKeyboard();
+    analog_synths_check_kb_instrument();
+  }
+
+  // V.KEYB / CLOSE toggle button
+  if (TouchButton::isAreaPressed(AS_KB_BTN_X, AS_KB_BTN_Y, AS_KB_BTN_W, AS_KB_BTN_H)) {
+    analog_synths_toggle_keyboard();
   }
 }

@@ -350,14 +350,29 @@ static elapsedMillis ag_sw_req_age;
 // so a concurrent purge cannot corrupt a partially-read slot.
 // ============================================================================
 #define AG_MIDI_Q 256
+
+// save the interrupt state and disable / restore it (PRIMASK on the Teensy;
+// on Circle __disable_irq() is the cross-core audio lock, see Arduino.h)
+#ifdef MDT_CIRCLE
+#define AG_IRQ_SAVE_DISABLE(primask) do { (primask) = (audio_lock_flags() & AUDIO_LOCK_IRQOFF) ? 1u : 0u; __disable_irq(); } while (0)
+#define AG_IRQ_RESTORE(primask) do { if (!((primask) & 1u)) __enable_irq(); } while (0)
+#else
+#define AG_IRQ_SAVE_DISABLE(primask) do { \
+    __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory"); \
+    __asm__ volatile("cpsid i" ::: "memory"); } while (0)
+#define AG_IRQ_RESTORE(primask) do { if (!((primask) & 1u)) __asm__ volatile("cpsie i" ::: "memory"); } while (0)
+#endif
+
+//  __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
+//  __asm__ volatile("cpsid i" ::: "memory");
+
 static volatile uint32_t ag_mq_w = 0, ag_mq_r = 0;
 static uint8_t ag_mq_data[AG_MIDI_Q][3];    /* 768 bytes */
 
 extern "C" void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
 {
     uint32_t primask;
-    __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
-    __asm__ volatile("cpsid i" ::: "memory");
+    AG_IRQ_SAVE_DISABLE(primask);
 
     const uint32_t w = ag_mq_w;
     const uint32_t r = ag_mq_r;
@@ -395,8 +410,11 @@ extern "C" void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2)
     // periodic ambient_garden_tick() drain this is effectively
     // unreachable in normal play.
 
-    if (!(primask & 1u))
-        __asm__ volatile("cpsie i" ::: "memory");
+    AG_IRQ_RESTORE(primask);
+
+// if (!(primask & 1u))
+    //    __asm__ volatile("cpsie i" ::: "memory");
+
 }
 
 FLASHMEM static void ag_drain_midi_out(void)
@@ -410,13 +428,15 @@ FLASHMEM static void ag_drain_midi_out(void)
         // en_midi_out() cannot corrupt a slot we are about to process.
         {
             uint32_t primask;
-            __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
-            __asm__ volatile("cpsid i" ::: "memory");
+            AG_IRQ_SAVE_DISABLE(primask);
+ // __asm__ volatile("mrs %0, primask" : "=r"(primask) :: "memory");
+ //    __asm__ volatile("cpsid i" ::: "memory");
 
             const uint32_t r = ag_mq_r;
             if (r == ag_mq_w) {
-                if (!(primask & 1u))
-                    __asm__ volatile("cpsie i" ::: "memory");
+                AG_IRQ_RESTORE(primask);
+ //if (!(primask & 1u))
+// __asm__ volatile("cpsie i" ::: "memory");
                 break;
             }
             const uint32_t idx = r % AG_MIDI_Q;
@@ -426,8 +446,9 @@ FLASHMEM static void ag_drain_midi_out(void)
             __asm__ volatile("" ::: "memory");
             ag_mq_r = r + 1;
 
-            if (!(primask & 1u))
-                __asm__ volatile("cpsie i" ::: "memory");
+            AG_IRQ_RESTORE(primask);
+// if (!(primask & 1u))
+// __asm__ volatile("cpsie i" ::: "memory");
         }
 
         const uint32_t status = st & 0xF0u;
