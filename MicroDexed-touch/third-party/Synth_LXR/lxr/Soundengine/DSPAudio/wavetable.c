@@ -543,7 +543,7 @@ waveform size
 1024
 */
 
-const int16_t sawTable[11][1024] =
+LXR_FLASH_TABLE const int16_t sawTable[11][1024] =
 {
 
 //---- Table 0 ----
@@ -2861,7 +2861,7 @@ waveform size
 1024
 */
 
- const int16_t recTable[11][1024] =
+LXR_FLASH_TABLE const int16_t recTable[11][1024] =
 {
 
 //---- Table 0 ----
@@ -5179,7 +5179,7 @@ number of tables
 waveform size
 1024*/
 
-const int16_t triTable[11][1024] =
+LXR_FLASH_TABLE const int16_t triTable[11][1024] =
 {
 
 //---- Table 0 ----

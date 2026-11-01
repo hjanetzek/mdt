@@ -71,7 +71,8 @@
 
 #define SYNTH_FS 			I2S_AUDIOFREQ_44K		  	// the requested I2S samplerate => 44.1 kHz
 
-#define REAL_FS				(float)44140.f//((float)44002.7573529412f) 	// since the prescaler wont allow for accurate 44.1kHz
+// MDT: the Teensy Audio rate (the LXR runs at 44140 Hz: its I2S prescaler)
+#define REAL_FS				(float)44100.f
 #define REAL_FS2			(REAL_FS/2.f)
 													  	// this is the real sample rate our system is running
 //the number of drum voices (bd tom1 tom2)
@@ -84,11 +85,20 @@
 //typedef  uint8_t bool;
 
 // Helper to declare variable in CCM memory, pre-loaded from flash at startup
-#define INDTCM __attribute__ ((section(".dtcm")))
+// MDT: no TCM sections: the default sections (on the Teensy 4: DTCM and ITCM)
+#define INDTCM
 
 // Helper to declare variable in CCM memory that is zeroed at startup
-#define INDTCMZ __attribute__ ((section(".dtcmz")))
+#define INDTCMZ
 
-#define IN_ITCM_RAM __attribute__((section(".itcm_text")))
+#define IN_ITCM_RAM
+
+// MDT: the large tables (wavetables, transient samples) in flash on the
+// Teensy 4, whose const data is in RAM otherwise (PROGMEM)
+#if defined(__IMXRT1062__)
+#define LXR_FLASH_TABLE __attribute__((section(".progmem")))
+#else
+#define LXR_FLASH_TABLE
+#endif
 
 #endif /* CONFIG_H_ */

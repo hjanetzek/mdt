@@ -17,7 +17,7 @@
 
 #include "stm32f7xx_hal.h"
 #include "Oscillator.h"
-#include "config.h"
+#include "Soundengine/config.h"	// MDT: was "config.h" (front panel config, unused)
 #include "ResonantFilter.h"
 #include "SlopeEg2.h"
 #include "random.h"
