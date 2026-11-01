@@ -2111,15 +2111,6 @@ FLASHMEM void handle_touchscreen_menu()
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 }
 
-FLASHMEM void toggle_generic_active_function()
-{
-  if (generic_active_function == 0)
-    generic_active_function = 1;
-  else
-    generic_active_function = 0;
-}
-
-
 FLASHMEM void handle_touchscreen_mixer()
 {
   draw_volmeters_mixer();

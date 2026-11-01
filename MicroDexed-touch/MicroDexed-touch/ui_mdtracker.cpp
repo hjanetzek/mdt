@@ -5448,7 +5448,14 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
     mdt_status_force_full = true;
     _mdt_preview_invalidate();
 
+    //seq.cycle_touch_element = 0;
+    // Preserve the entry cycle only when we came via the song shortcut so
+// that the song page restores its transpose-column state on return.
+// In every other case reset to 0 (default for a normal page entry).
+if (!seq.quicknav_song_to_pattern_jump){
     seq.cycle_touch_element = 0;
+}
+    
     seq.edit_state = false;
 
     seq.note_in = 0;
@@ -5676,24 +5683,64 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
       }
     }
 
-    if (eL.turned) {
-      const uint8_t old = mdt_cursor_col;
-      int16_t nv = (int16_t)mdt_cursor_col + eL.dir;
-      if (nv < 0)              nv = MDT_COL_COUNT - 1;
-      if (nv >= MDT_COL_COUNT) nv = 0;
-      mdt_cursor_col = (uint8_t)nv;
-      if (old != mdt_cursor_col) {
-       // mdt_prev_cursor_col = old;
-        mdt_prev_cursor_row = mdt_cursor_row;
-        mdt_cursor_moved = true;
-        bool was_pat = (old == MDT_COL_PATTERN);
-        bool is_pat = (mdt_cursor_col == MDT_COL_PATTERN);
-        if (was_pat != is_pat) _mdt_draw_header();
+    // if (eL.turned) {
+    //   const uint8_t old = mdt_cursor_col;
+    //   int16_t nv = (int16_t)mdt_cursor_col + eL.dir;
+    //   if (nv < 0)              nv = MDT_COL_COUNT - 1;
+    //   if (nv >= MDT_COL_COUNT) nv = 0;
+    //   mdt_cursor_col = (uint8_t)nv;
+    //   if (old != mdt_cursor_col) {
+    //    // mdt_prev_cursor_col = old;
+    //     mdt_prev_cursor_row = mdt_cursor_row;
+    //     mdt_cursor_moved = true;
+    //     bool was_pat = (old == MDT_COL_PATTERN);
+    //     bool is_pat = (mdt_cursor_col == MDT_COL_PATTERN);
+    //     if (was_pat != is_pat) _mdt_draw_header();
 
-        _mdt_draw_row(mdt_cursor_row, mdt_cursor_row,
-          mdt_cursor_col, mdt_edit_state);
-      }
-    }
+    //     _mdt_draw_row(mdt_cursor_row, mdt_cursor_row,
+    //       mdt_cursor_col, mdt_edit_state);
+    //   }
+    // }
+
+    if (eL.turned) {
+  // Reverse of the song -> MDTracker quick-jump.
+  // The forward jump was triggered by turning the left encoder LEFT
+  // on the song transpose column (see lcdml_menu_control()).
+    if (eL.dir < 0
+      && !mdt_edit_state
+      && mdt_menu_state == MDT_MENU_OFF
+      && mdt_cursor_col == 0
+      && seq.quicknav_song_to_pattern_jump)
+  {
+    seq.help_text_needs_refresh       = true;
+    // Do NOT set seq.edit_state here. It is already false (guaranteed by
+    // the !mdt_edit_state gate). Leaving it false makes UI_func_song land
+    // at cycle 8 in view mode — the transpose column is drawn as the
+    // "current focus" (COLOR_SYSTEXT, COLOR_BACKGROUND) with no row-level
+    // cursor, exactly like the old pattern editor did.
+    seq.quicknav_pattern_to_song_jump = true;
+    seq.quicknav_song_to_pattern_jump = false;
+    LCDML.OTHER_jumpToFunc(UI_func_song);
+    return;
+  }
+
+  const uint8_t old = mdt_cursor_col;
+  int16_t nv = (int16_t)mdt_cursor_col + eL.dir;
+  if (nv < 0)              nv = MDT_COL_COUNT - 1;
+  if (nv >= MDT_COL_COUNT) nv = 0;
+  mdt_cursor_col = (uint8_t)nv;
+  if (old != mdt_cursor_col) {
+   // mdt_prev_cursor_col = old;
+    mdt_prev_cursor_row = mdt_cursor_row;
+    mdt_cursor_moved = true;
+    bool was_pat = (old == MDT_COL_PATTERN);
+    bool is_pat = (mdt_cursor_col == MDT_COL_PATTERN);
+    if (was_pat != is_pat) _mdt_draw_header();
+
+    _mdt_draw_row(mdt_cursor_row, mdt_cursor_row,
+      mdt_cursor_col, mdt_edit_state);
+  }
+}
 
     if (eR.pressed) {
       if (mdt_cursor_col == MDT_COL_PATTERN) {
@@ -5822,10 +5869,15 @@ FLASHMEM void UI_func_mdtracker_pattern_editor(uint8_t param)
 #endif
     _mdt_preview_release_all();
     unregisterTouchHandler();
+   // seq.cycle_touch_element = 0;
+   if (seq.cycle_touch_element == 1)
+   {
     seq.cycle_touch_element = 0;
+  }
     seq.edit_state = false;
     seq.step_recording = false;
     mdt_step_recording = false;
+    seq.quicknav_song_to_pattern_jump = false;
     mdt_view_offset = 0;
     display.fillScreen(COLOR_BACKGROUND);
     helptext_l(back_text);

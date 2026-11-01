@@ -79,7 +79,7 @@
 extern bool esp_draw;
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
 
 // -------- Serial port to the XIAO (identical to ESP_DISPLAY) --------
 #define XIAO_MIDI_SERIAL   Serial4
@@ -562,7 +562,7 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 
 #define VOLUME_MIN 0
 #define VOLUME_MAX 100
-#define VOLUME_DEFAULT 80
+#define VOLUME_DEFAULT 100
 
 #define PANORAMA_MIN 0
 #define PANORAMA_MAX 40
@@ -1447,7 +1447,7 @@ typedef struct analog_s {
 
 
 // Analog Synths page: on-screen keyboard toggle button
-#define AS_KB_BTN_X 144
+#define AS_KB_BTN_X 141
 #define AS_KB_BTN_Y 2
 #define AS_KB_BTN_W 52
 #define AS_KB_BTN_H 28

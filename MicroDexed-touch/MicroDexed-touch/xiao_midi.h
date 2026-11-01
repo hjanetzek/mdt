@@ -2,7 +2,7 @@
 #define _XIAO_MIDI_H_
 
 
-#if defined(ESP_DISPLAY) || (!defined(OLED_DISPLAYS) && defined (MUSIKANDMORE)) || (!defined (MUSIKANDMORE) && defined( ONBOARD_BUTTON_INTERFACE)) || (defined (MUSIKANDMORE) && !defined RA_DISPLAY) 
+#if defined(ESP_DISPLAY) || defined (MDT_CIRCLE) || (!defined(OLED_DISPLAYS) && defined (MUSIKANDMORE)) || (!defined (MUSIKANDMORE) && defined( ONBOARD_BUTTON_INTERFACE)) || (defined (MUSIKANDMORE) && !defined RA_DISPLAY) 
 ;
 #elif (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))  || !defined( ONBOARD_BUTTON_INTERFACE)  
 

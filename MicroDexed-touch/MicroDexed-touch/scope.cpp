@@ -59,6 +59,7 @@ void Realtime_Scope::draw_scope(uint16_t x, int y, uint8_t w, uint8_t h)
     scopebuffer[i] = signFactor * log10f(1.0 + (9 * value / 32768.0)) + halfHeight; // log plot
   }
 
+#if defined ESP_DISPLAY
 //Check if the entire scope buffer is empty (no audio)
 bool allZero = true;
 for (uint16_t i = 0; i < w/2; i++) {
@@ -74,7 +75,6 @@ if (allZero) {
     return;
 }
 
-#if defined ESP_DISPLAY
   // Send Y‑values to ESP in a single packet
   uint8_t yvals[AUDIO_BLOCK_SAMPLES];
   for (uint16_t i = 0; i < w; i++) {

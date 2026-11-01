@@ -450,7 +450,6 @@ extern MD_MIDIFile SMF;
 #endif
 extern uint8_t activeSample;
 extern uint8_t generic_temp_select_menu;
-extern uint8_t generic_active_function;
 extern uint8_t generic_menu;
 extern bool generic_full_draw_required;
 extern uint8_t num_slices[2];
@@ -1117,7 +1116,7 @@ FLASHMEM void set_custom_enc_colors()
   mcp.write1(RGB_LED_L_GREEN, !bitRead(configuration.sys.rgb_enc_color_def, 1));
   mcp.write1(RGB_LED_L_BLUE, !bitRead(configuration.sys.rgb_enc_color_def, 2));
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) && generic_active_function)
+   if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) && seq.edit_state)
   {
     mcp.write1(RGB_LED_R_RED, !bitRead(configuration.sys.rgb_enc_color_sel, 0));
     mcp.write1(RGB_LED_R_GREEN, !bitRead(configuration.sys.rgb_enc_color_sel, 1));
@@ -1584,7 +1583,7 @@ FLASHMEM void setup()
   Serial4.begin(6000000, SERIAL_8N1);
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   xiao_midi_setup();
 #endif
 
@@ -2251,7 +2250,7 @@ create_audio_ambient_garden_chain();
   load_sd_noisemaker_json();
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   xiao_midi_set_enabled(configuration.sys.bluetooth_enabled);
 #endif
 
@@ -3627,7 +3626,7 @@ void loop()
   processIncomingSerial();
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   if (configuration.sys.bluetooth_enabled) {
     xiao_midi_loop();
   }
@@ -3682,7 +3681,7 @@ void loop()
 
   LCDML.loop();
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
 
   static uint8_t last_func_id = 254;
   const uint8_t cur_func_id = LCDML.FUNC_getID();
@@ -7637,6 +7636,12 @@ FLASHMEM  void check_external_sd_card(void)
 
 FLASHMEM void check_and_create_directories(void)
 {
+  #if defined (MDT_CIRCLE)
+  // the SD folder is filled by the user from the release package;
+  // do not create an empty directory tree in it
+  return;
+#endif
+
   if (sd_card_internal > 0)
   {
     uint8_t i;
