@@ -47,4 +47,5 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - `port/ESP32_DISPLAY_ANALYSIS.md`: whether MDT's ESP32 display mode is worth switching to.
 - `port/ANDROID_PORT_PLAN.md`: a lean Android (NDK) port.
 - `port/SAMPLE_MEMORY_PLAN.md`: more RAM for samples on the Pi (budget, high heap, MDT limits).
+- `port/LXR_DRUMS_PLAN.md`: the LXR V2 drum synth as an MDT drum engine.
 - Target hardware: `port/hal/zynthian_v4/HARDWARE.md`.

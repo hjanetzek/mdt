@@ -1,0 +1,84 @@
+# LXR drum synth in MDT: plan
+
+Status: not started (2026-11-01). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+
+Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
+
+## What the LXR has
+
+### Drum synth (the part worth porting)
+- 6 voices, 7 tracks: 3 drum voices (BD, Tom 1, Tom 2; `DrumVoice.c`), snare/clap (`Snare.c`), cymbal (`CymbalVoice.c`), hi-hat (`HiHat.c`; track 7 is the open hi-hat on the same voice, it chokes the closed one).
+- Drum voices: main and mod oscillator (sine, triangle, saw, square, noise, PWM; `Oscillator.c`, wavetables in `wavetable.c`), FM or mix of the two (`ENABLE_MIX_OSC`).
+- Snare: tone oscillator plus noise, with a mix. Cymbal: 3-operator FM plus noise.
+- Per voice: pitch envelope (`DecayEg`), click generator (`transientGenerator.c`, tables in `transientTables.c`), LFO, state-variable filter LP/HP/BP (`ResonantFilter.c`), distortion, sample-rate reduction, dither, pan.
+- Velocity modulation: 6 slots, velocity to any parameter (`modulationNode.c`).
+- Kit morphing: blends between two kits (`preset_morph_tick`, `presetManager.c`).
+- Samples: the sample oscillator code is disabled (`#if 0` in `Oscillator.c`); only the synth voices are live.
+- About 250 sound parameters (`ParameterArray.h`, up to `END_OF_SOUND_PARAMETERS`), set over MIDI CC/NRPN or the front panel (`MidiParser.c`, `ParameterArray.c`).
+
+What MDT gains: MDT's Noisemaker synthesizes drums too, but renders them once into samples; the LXR synthesizes on every hit, so parameters can change per step and per velocity.
+
+### FX bus (`FxBus.c`, `FX/`)
+One effect on a send bus: distortion, ring modulator, compressor, delay (normal or ping-pong, up to 0x7FFF samples, about 0.74 s, in an fp16 buffer). The reverb is compiled out (`USE_REVERB 0`). MDT already has plate reverb, delays, chorus, multiband compressor and gate; only the ring modulator and bus distortion are new. Not ported in the first steps.
+
+### Sequencer (`Sequencer/`)
+64 patterns × 7 tracks × up to 64 steps. Per step: velocity, probability, note, 2 parameter locks (`SeqStep.h`), flam ×2…×8 and a ±7 timing shift (`StepTiming`). Per track length, shuffle, Euclidean generator (`EuklidGenerator.c`), songs of 64 patterns, MIDI clock sync. The pattern set is about 230 KB of RAM. Not ported: MDT has its own sequencers; probability, flams, parameter locks and the Euclidean generator are ideas for MDT's drum sequencer (step 6).
+
+## Hardware
+
+| | LXR V2 (STM32F765VG) | Teensy 4.1 (i.MX RT1062) |
+|---|---|---|
+| CPU | Cortex-M7, 216 MHz, double precision FPU | Cortex-M7, 600 MHz, double precision FPU |
+| RAM | 512 KB (16 KB ITCM, 128 KB DTCM, 384 KB SRAM) | 1 MB (512 KB TCM) + 16 MB PSRAM on the MDT PCB |
+| Flash | 1 MB | 8 MB |
+| Audio | 44.1 kHz (44140 Hz real), 16 bit, 64 sample blocks, 2 stereo DACs | 44.1 kHz, 128 sample blocks |
+
+- The LXR engine is sized for its 216 MHz: the README says it needs `-O3`, hot code runs from ITCM (`IN_ITCM_RAM`), amp envelopes are per block (`AMP_EG_SYNC 0`) to save time.
+- Estimate (not measured): at 2.8× the clock the engine takes at most about a third of the Teensy's CPU. Whether that fits beside MDT's Dexed instances is the first thing to measure (step 2). On the Pi 4 the cost is negligible.
+
+## Steps
+
+### 1. The engine as a library (desktop first)
+- Copy the DSP code into MDT as a third-party library (`MicroDexed-touch/third-party/lxr/`, keeping the GPL headers and `NOTICE.md`): `DSPAudio/` without `Samples.c`, `wavetable.c`, `transientTables.c`, the voice files, `modulationNode.c`, `lfo.c`. Leave out sequencer, MIDI parser, preset manager, UI, HAL, USB.
+- Replace the STM32 parts: `stm32f7xx_hal.h` includes, `__QADD16`/`__SSAT` (CMSIS intrinsics: available on the Teensy, a portable fallback for the Pi/desktop, which build MDT for AArch64/x86), `INDTCM`/`IN_ITCM_RAM` (`DMAMEM`/`FASTRUN` on the Teensy, empty elsewhere), `REAL_FS` (44100).
+- Globals (`voiceArray`, `snareVoice`, `cymbalVoice`, `hatVoice`, `fxBus`): keep them for now (one engine instance), wrap them in step 2.
+- Check: compiles in the desktop build (`port/host`), the Pi build and `tools/teensy-build.sh`.
+
+### 2. An audio object and the CPU cost
+- `AudioSynthLXR : AudioStream` (stereo out): `update()` calls the LXR mixer (`mixer_calcNextSampleBlock (output, output2)`, interleaved stereo for its 2 DACs) twice per 128 sample block and sums or routes the two stereo pairs (the LXR mixer routes each voice to DAC 1 or 2; one stereo out in MDT); `noteOn (track, velocity, note)` calls `Drum_trigger`, `Snare_trigger`, `Cymbal_trigger`, `HiHat_trigger (vel, isOpen, note)` (`seq_triggerVoice` in `sequencer.c` shows the mapping, including the open/closed hi-hat choke).
+- Into MDT's graph beside the sample drums (`drum_mixer_l/r` in `MicroDexed-touch.ino`), behind a `config.h` flag (`LXR_DRUMS`), like `APC`.
+- Default kit: the LXR's init values (`initDrumVoice`, `Snare_init`, ...) or a kit converted from an LXR kit file.
+- Measure the render time: desktop and Pi (`mdtstats`, max render ticks), Teensy (`AudioProcessorUsage()` per object) with all 7 tracks playing, with and without Dexed. Decide here whether the Teensy gets it (all PSRAM builds, a lighter variant, or Pi/desktop only).
+
+### 3. Triggering from MDT
+- MIDI: notes on the drum channel map to the 7 tracks (a fixed note map; the LXR itself gives each voice its own MIDI channel, `midi_MidiChannels` in `MidiParser.c`).
+- MDT's drum sequencer: a drum slot can point at an LXR track instead of a sample (`drum_config`), so existing patterns play it.
+- Check: a `.sim` test (`port/tests/host`) that plays a pattern and checks the output level (`--record`).
+
+### 4. Parameters and kits
+- A parameter table on MDT's side: name, range, voice, setter (from `ParameterArray.h` and the LXR's `paramArray` setters, `ParameterArray.c`/`MidiParser.c`), so the UI, MIDI CC and the controllers share it.
+- Kits: save and load the parameter values as MDT files on the SD card (MDT's own format, like the drum set and performance files); optionally an importer for LXR kit files (`presetManager.c`, `preset_readDrumsetData`).
+- Velocity modulation (6 slots) and morphing between two kits: once the parameter table exists.
+
+### 5. UI
+- A drum synth page per voice (oscillator, envelopes, filter, distortion, LFO, mix), at 320×240 and the native 480×320 (`UI_NATIVE_PLAN.md`).
+- APC / Maschine Jam: pads trigger the tracks, encoders edit the selected voice.
+- This is most of the work.
+
+### 6. Sequencer ideas (MDT feature, optional)
+- Per-step probability, flams and parameter locks for LXR tracks in MDT's drum sequencer; a Euclidean generator. Each a separate MDT feature, Teensy-compatible.
+
+### 7. FX bus (optional)
+- Ring modulator and bus distortion as Teensy Audio objects, if MDT wants them.
+
+## Licence and naming
+- GPL-3.0-only; MDT is GPL-3 (with Apache-2 parts), so the code can go in. The section 7 terms in `NOTICE.md` travel with the code:
+  - The trademark term: "Erica Synths" and "LXR" not in a way that suggests endorsement. A truthful credit ("drum engine based on the LXR firmware by Erica Synths") is fine; the UI and flag names avoid "LXR" as a product name (e.g. "Synth drums").
+  - The marking term is written for modified LXR firmware; check with the MDT developers how they read it for MDT.
+- GPL-3.0-only (not "or later"): fine for MDT, which is GPL-3.
+- Ask the MDT developers before step 2 is proposed upstream.
+
+## Checks
+- Desktop and Pi build, `tools/teensy-build.sh`, `port/tests/host/run.sh`.
+- Sound against the LXR hardware, if one is available: the same kit, trigger and parameters; record both and compare.
+- No new audio underruns (`mdtstats`) with all tracks playing.
