@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #include <TeensyTimerTool.h>
 #include <Wire.h>
+#include <USBHost_t36.h>
 #include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
@@ -252,6 +253,27 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 
 	if (pThis->m_AudioDevice.HandleCommand (pCommand, pReply))	// stats, capture, ...
 	{
+		return TRUE;
+	}
+
+	// test aid: a USB MIDI event packet (4 hex bytes, e.g. "midiin 09 9C 24 64",
+	// note-on channel 13) into the sketch's first USB MIDIDevice, as if a USB
+	// MIDI device had sent it
+	if (strncmp (pCommand, "midiin ", 7) == 0)
+	{
+		unsigned b[4];
+		MIDIDeviceBase *pDevice = MIDIDeviceBase::get (0);
+		if (   pDevice
+		    && sscanf (pCommand + 7, "%x %x %x %x", &b[0], &b[1], &b[2], &b[3]) == 4
+		    && pDevice->rxPacket (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24))
+		{
+			*pReply = "ok";
+		}
+		else
+		{
+			*pReply = "error";
+		}
+
 		return TRUE;
 	}
 

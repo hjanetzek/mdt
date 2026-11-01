@@ -118,6 +118,9 @@ tools/mdtctl.py bootmode | boottime          # 1 SD, 2 network; kernel/setup/loo
 - UI automation: `inject` command (enc l|r <n>, push l|r [long], s <1-4>,
   goto <menu id>, touch x y [ms]); `tools/uiwalk.py OUTDIR` screenshots every
   page (contact sheet).
+- MIDI test input: `midiin` command, a USB MIDI event packet into the
+  sketch's first USB MIDIDevice (`midiin 09 9C 24 64`: note-on channel 13,
+  note 36, the synthesized bass drum, `LXR_DRUMS_PLAN.md`).
 - GCC 15 vs Teensy's GCC: undefined behaviour gets deleted (Braids read
   past its buffer; ARM-only dspinst.h without returns). Check new code for
   `-Wreturn-type` and functions without a final branch.

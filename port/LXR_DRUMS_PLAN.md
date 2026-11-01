@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status: not started (2026-11-01). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-02): steps 1 and 2 done, step 3 started (MIDI only). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -35,6 +35,32 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 
 - The LXR engine is sized for its 216 MHz: the README says it needs `-O3`, hot code runs from ITCM (`IN_ITCM_RAM`), amp envelopes are per block (`AMP_EG_SYNC 0`) to save time.
 - Estimate (not measured): at 2.8× the clock the engine takes at most about a third of the Teensy's CPU. Whether that fits beside MDT's Dexed instances is the first thing to measure (step 2). On the Pi 4 the cost is negligible.
+
+## Done (2026-11-02)
+
+- `MicroDexed-touch/third-party/Synth_LXR` (README.md there): the LXR voice sources, imported unchanged (commit `0481a525`), then the portability changes and fixes; `lxr_engine.c` (the voices as one unit, the block loop) and `AudioSynthLXR` (Teensy Audio object, stereo). Kits go through the LXR's own parameter setter (`midiParser_ccHandler()`, extracted to `MidiParserCC.c`); the default is the LXR's init kit.
+- Three out of bounds bugs in the LXR code, found by AddressSanitizer (README.md there). On the STM32 they read address 0 or memory beyond arrays without crashing.
+- MDT, flag `LXR_DRUMS` (on in the port's builds, `mdt-sources.mk`): `lxr_drums` on master mixer channel `MASTER_MIX_CH_LXR`; General MIDI drum notes on MIDI channel 13 (`LXR_DRUMS_MIDI_CHANNEL`; 11 is the granular synth's and multisample player 1's default).
+- Builds: desktop, Pi, Android, Teensy (`tools/teensy-build.sh -f "-D LXR_DRUMS"`, both default environments). On the Teensy the wavetables and transient samples (94 KB) had to go to flash (`LXR_FLASH_TABLE`): Teensy 4 const data is in RAM1 otherwise, which overflowed by 55 KB. RAM1 free for the stack: 35 KB (53 KB without the engine). The functions are in ITCM (+19.5 KB); the setter and init code could go to flash (`FLASHMEM`) if RAM1 gets short.
+- Pi test aid: control command `midiin` (a USB MIDI event packet into the sketch's first USB MIDIDevice), e.g. `tools/mdtctl.py midiin 09 9C 24 64` (note-on, channel 13, BD).
+
+### Measured
+
+| | audio CPU |
+|---|---|
+| Pi 4, before the engine (2026-10-27) | 12.2 % |
+| Pi 4, engine idle | 15.5 % |
+| Pi 4, all 7 tracks hit every 125 ms | 22.7 % |
+| desktop | 4–5 %, no difference within the noise |
+| standalone engine on the desktop (x86) | 0.6–0.8 % of a core |
+
+No new underruns. The engine renders all 6 voices in every block, also when silent (the LXR does the same); skipping silent voices would save most of the idle cost. Teensy hardware: not measured.
+
+## Open
+- Velocity and LFO modulation targets: the kit stores indices into the LXR's `modTargets` table (`menu/Cc2Text.c`), not yet translated (`lxr_engine_load_kit()` TODO).
+- LFO tempo sync uses 120 BPM (`seq_getBpm()` TODO: MDT's tempo).
+- Triggering from MDT's drum sequencer (step 3), kits from files (step 4), UI (step 5).
+- Teensy hardware: CPU (`AudioProcessorUsage()`), flash table reads in the audio interrupt.
 
 ## Steps
 

@@ -75,6 +75,13 @@ set_source_files_properties("${HOST_SKETCH}" PROPERTIES INCLUDE_DIRECTORIES "${M
 # warnings for the host code only (the rest is upstream code)
 set_source_files_properties(${HOST_PORT_SOURCES} "${HOST_SKETCH}" PROPERTIES COMPILE_OPTIONS "-w")
 set_source_files_properties(${HOST_CORE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wno-unused-parameter")
+# the LXR voice sources (lxr_engine.c includes them): their own include
+# directories, and C17 (C23 makes their "f()" declarations prototypes)
+mk_flag_values(LXR_INCLUDE_DIRS "-I" "${LXR_INCLUDE}")
+set(LXR_ENGINE_SOURCE ${HOST_PORT_SOURCES})
+list(FILTER LXR_ENGINE_SOURCE INCLUDE REGEX "/lxr_engine\\.c$")
+set_property(SOURCE ${LXR_ENGINE_SOURCE} APPEND PROPERTY INCLUDE_DIRECTORIES ${LXR_INCLUDE_DIRS})
+set_property(SOURCE ${LXR_ENGINE_SOURCE} APPEND PROPERTY COMPILE_OPTIONS "-std=gnu17")
 
 # link options of a front end, like the Circle build: unused code is dropped
 # (and may call undefined functions); allocations are zeroed
