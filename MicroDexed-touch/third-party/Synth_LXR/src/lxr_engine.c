@@ -41,6 +41,12 @@
 #include "Soundengine/DSPAudio/VoiceSlot.c"
 #include "Soundengine/DSPAudio/DjFilter.c"
 #include "Soundengine/DSPAudio/mixer.c"
+#include "Soundengine/DSPAudio/FX/FxRamBuffer.c"
+#include "Soundengine/DSPAudio/FX/Distortion.c"
+#include "Soundengine/DSPAudio/FX/Ringmod.c"
+#include "Soundengine/DSPAudio/FX/Compressor.c"
+#include "Soundengine/DSPAudio/FX/Delay.c"
+#include "Soundengine/FxBus.c"
 #include "Soundengine/MIDI/ParameterArray.c"
 #include "Soundengine/MIDI/MidiParserCC.c"
 #include "Preset/initKit.c"
@@ -54,7 +60,6 @@
 
 // ---- what the voices use from the rest of the LXR firmware (lxr_glue.h) ----
 
-FxBus fxBus;
 uint8_t activeParameters[NUM_PARAMS];
 uint8_t menu_activePage;
 PatternSet seq_patternSet;
@@ -147,47 +152,6 @@ void frontPanel_sendData (uint8_t status, uint8_t data1, uint8_t data2)
 	}
 }
 
-// the FX bus is not ported: as its FX_OFF (FxBus.c), the voices routed to it
-// go to the first output
-void FxBus_init (void)
-{
-	fxBus.fxType = FX_OFF;
-}
-
-void FxBus_process (int16_t *fxBuffer, int32_t *outL, int32_t *outR, int32_t *outL2, int32_t *outR2, uint32_t size)
-{
-	for (uint32_t i = 0; i < size * 2; i++)
-	{
-		outL[i] += fxBuffer[i];		// outL: interleaved L/R of the first DAC
-	}
-}
-
-void FxBus_setParameter (uint8_t idx, float value)
-{
-	if (idx < 4)
-	{
-		fxBus.parameter[idx] = value;
-	}
-}
-
-void FxBus_updateParameter (void)
-{
-}
-
-void FxBus_prepareFxChange (void)
-{
-}
-
-void Ringmod_setWave (Ringmod *rm, uint8_t w)
-{
-	rm->osc.waveform = w;
-}
-
-void Compressor_setRatio (Compressor *c, uint8_t r)
-{
-	c->ratio = r;
-}
-
 // ---- the engine ----
 
 static void initParamNames (void);
@@ -270,7 +234,7 @@ static uint8_t morphLoaded;
 static int isModTarget (uint16_t param);
 
 // the LXR's interpolate(): x 0..255, rounded
-static uint8_t interpolate (uint8_t a, uint8_t b, uint8_t x)
+static uint8_t morphInterpolate (uint8_t a, uint8_t b, uint8_t x)
 {
 	uint16_t fixedPointValue = (uint16_t) ((a * 256) + (b - a) * x);
 	uint8_t result = (uint8_t) (fixedPointValue / 256);
@@ -291,7 +255,7 @@ static uint8_t morphValue (uint16_t param)
 	{
 		return activeParameters[param];
 	}
-	return interpolate (activeParameters[param], morphKit[param], morph);
+	return morphInterpolate (activeParameters[param], morphKit[param], morph);
 }
 
 static void sendParameter (uint16_t param)
@@ -344,6 +308,21 @@ void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 
 	activeParameters[param] = value;
 	sendParameter (param);
+	if (param == PAR_FX_TYPE)
+	{
+		initParamNames ();	// P1-P4 mean other things
+	}
+}
+
+uint16_t lxr_engine_fx_param (uint8_t slot)
+{
+	if (slot >= 8)
+	{
+		return 0;
+	}
+	const Page *p = menu_getPage (FX_MODE_PAGE, fxBus.fxType);
+	const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
+	return bot[slot] != PAR_NONE ? bot[slot] : 0;
 }
 
 uint8_t lxr_engine_get_parameter (uint16_t param)
@@ -526,13 +505,16 @@ static void initParamNames (void)
 {
 	menu_updateVoicePages ();
 	memset (paramName, 0, sizeof paramName);
+	// the voices, the FX bus (its parameters P1-P4 named after the FX type's
+	// sub page first), then the globals
 	static const uint8_t pages[] = { VOICE1_PAGE, VOICE2_PAGE, VOICE3_PAGE, VOICE4_PAGE, VOICE5_PAGE, VOICE6_PAGE, VOICE7_PAGE,
-					 PERF_PAGE, MENU_MIDI_PAGE };	// the voices, then the globals
+					 FX_MODE_PAGE, PERF_PAGE, MENU_MIDI_PAGE };
 	for (uint8_t i = 0; i < sizeof pages; i++)
 	{
 		const uint8_t page = pages[i];
-		for (uint8_t sub = 0; sub < LXR_ENGINE_SUB_PAGES; sub++)
+		for (uint8_t s = 0; s < LXR_ENGINE_SUB_PAGES; s++)
 		{
+			const uint8_t sub = page == FX_MODE_PAGE ? (s + fxBus.fxType) % LXR_ENGINE_SUB_PAGES : s;
 			const Page *p = menu_getPage (page, sub);
 			const uint8_t top[8] = {p->top1, p->top2, p->top3, p->top4, p->top5, p->top6, p->top7, p->top8};
 			const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
@@ -735,9 +717,20 @@ void lxr_engine_render (int16_t *left, int16_t *right)
 	int16_t dac2[LXR_ENGINE_BLOCK * 2];
 	mixer_calcNextSampleBlock (dac1, dac2);
 
+	// the LXR's outputs are AC coupled: a DC blocker (one pole high pass,
+	// about 10 Hz) removes the DC some of its sounds have (the FX bus' tube
+	// and fold distortion, offsets)
+	static float x1[2], y1[2];
+	const float r = 1.f - 2.f * (float) M_PI * 10.f / REAL_FS;
 	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
 	{
-		left[i] = __SSAT (left[i] + dac1[2 * i] + dac2[2 * i], 16);
-		right[i] = __SSAT (right[i] + dac1[2 * i + 1] + dac2[2 * i + 1], 16);
+		for (int c = 0; c < 2; c++)
+		{
+			const float x = dac1[2 * i + c] + dac2[2 * i + c];
+			y1[c] = x - x1[c] + r * y1[c];
+			x1[c] = x;
+		}
+		left[i] = __SSAT (left[i] + (int32_t) y1[0], 16);
+		right[i] = __SSAT (right[i] + (int32_t) y1[1], 16);
 	}
 }

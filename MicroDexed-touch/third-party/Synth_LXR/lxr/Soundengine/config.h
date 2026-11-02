@@ -98,6 +98,28 @@
 
 #define IN_ITCM_RAM
 
+// MDT: __fp16 (the FX buffer) is ARM's; GCC has _Float16 elsewhere (the
+// Teensy builds with -mfp16-format=ieee: library.json)
+#if !defined(__arm__) && !defined(__aarch64__) && !defined(__clang__)
+#define __fp16 _Float16
+#endif
+
+// MDT: the FX buffer (64 KB) in RAM2 on the Teensy 4 (DMAMEM, not cleared at
+// startup: FxBus_init() clears it)
+#if defined(__IMXRT1062__)
+#define LXR_FX_RAM __attribute__((section(".dmabuffers"), used))
+#else
+#define LXR_FX_RAM
+#endif
+
+// MDT: the FX code in flash on the Teensy 4 (FLASHMEM), but for the FX bus
+// itself and the plain delay: RAM1 has no room for it (ITCM)
+#if defined(__IMXRT1062__)
+#define LXR_FX_FLASH __attribute__((section(".flashmem")))
+#else
+#define LXR_FX_FLASH
+#endif
+
 // MDT: the large tables (wavetables, transient samples) in flash on the
 // Teensy 4, whose const data is in RAM otherwise (PROGMEM)
 #if defined(__IMXRT1062__)

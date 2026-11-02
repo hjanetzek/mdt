@@ -30,7 +30,7 @@ enum
 
 static const double DC_OFFSET = 1.0E-25;
 
-void Compressor_init(Compressor *c)
+LXR_FX_FLASH void Compressor_init(Compressor *c)
 {
 	c->attack = 0.1;
 	c->release = 300;
@@ -55,27 +55,27 @@ static double dB2lin( double dB ) {
 }
 
 //att/release, time in ms to reach 63% of final value
-void Compressor_setAttack(Compressor *c, float a)
+LXR_FX_FLASH void Compressor_setAttack(Compressor *c, float a)
 {
 	c->attack = 0.03f + a *100.f; //[ms]
 	c->attack = exp( -1000.0 / ( c->attack * REAL_FS ) );
 }
-void Compressor_setTreshold(Compressor *c, float t)
+LXR_FX_FLASH void Compressor_setTreshold(Compressor *c, float t)
 {
 	c->tresh = -96 + t*96; //[-96:0]dB
 }
 
-void Compressor_setGain(Compressor *c, float g)
+LXR_FX_FLASH void Compressor_setGain(Compressor *c, float g)
 {
 	c->markupGain = 1.f + g*2;
 }
-void Compressor_setRelease(Compressor *c, float r)
+LXR_FX_FLASH void Compressor_setRelease(Compressor *c, float r)
 {
 	c->release = 25+r*175.f; //[ms]
 	c->release = exp( -1000.0 / ( c->release * REAL_FS ) );
 }
 
-void Compressor_setRatio(Compressor *c, uint8_t r)
+LXR_FX_FLASH void Compressor_setRatio(Compressor *c, uint8_t r)
 {
 	switch(r)
 	{
@@ -102,7 +102,7 @@ void Compressor_setRatio(Compressor *c, uint8_t r)
 	}
 }
 
-void Compressor_process(Compressor *c, int16_t *fxBuffer,int32_t* outL, int32_t* outR, uint16_t size,  uint8_t channels, float dryWet)
+LXR_FX_FLASH void Compressor_process(Compressor *c, int16_t *fxBuffer,int32_t* outL, int32_t* outR, uint16_t size,  uint8_t channels, float dryWet)
 {
 
 

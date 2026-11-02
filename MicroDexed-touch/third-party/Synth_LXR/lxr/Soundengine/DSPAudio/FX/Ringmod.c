@@ -16,7 +16,7 @@
 #include "Soundengine/DSPAudio/FX/Ringmod.h"
 #include "Soundengine/DSPAudio/mixer.h"
 
-void Ringmod_init(Ringmod *rm)
+LXR_FX_FLASH void Ringmod_init(Ringmod *rm)
 {
 	rm->freq = 0.5f;
 
@@ -29,7 +29,7 @@ void Ringmod_init(Ringmod *rm)
 	rm->osc.pitchMod = 1.0f;
 	osc_setFreq(&rm->osc);
 }
-void Ringmod_process(Ringmod *rm, int16_t *fxBuffer, int32_t* outL, int32_t* outR, uint16_t size,  uint8_t channels, float dryWet)
+LXR_FX_FLASH void Ringmod_process(Ringmod *rm, int16_t *fxBuffer, int32_t* outL, int32_t* outR, uint16_t size,  uint8_t channels, float dryWet)
 {
 	int16_t buf[size];
 	int32_t x;
@@ -77,17 +77,17 @@ void Ringmod_process(Ringmod *rm, int16_t *fxBuffer, int32_t* outL, int32_t* out
 		}
 	}
 }
-void Ringmod_setFreq(Ringmod *rm, float f)
+LXR_FX_FLASH void Ringmod_setFreq(Ringmod *rm, float f)
 {
 	rm->osc.freq = f*880.f;
 	osc_setFreq(&rm->osc);
 }
-void Ringmod_setWave(Ringmod *rm, uint8_t w)
+LXR_FX_FLASH void Ringmod_setWave(Ringmod *rm, uint8_t w)
 {
 	rm->osc.waveform = w;
 }
 
-void Ringmod_resetPhase(Ringmod* rm)
+LXR_FX_FLASH void Ringmod_resetPhase(Ringmod* rm)
 {
 	if(rm->osc.waveform == SINE)
 		rm->osc.phase = 1024 + ( (0x3ff<<20) - 1024);//voiceArray[voiceNr].osc.startPhase ;

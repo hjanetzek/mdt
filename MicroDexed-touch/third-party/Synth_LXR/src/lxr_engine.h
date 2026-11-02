@@ -51,6 +51,11 @@ void lxr_engine_load_morph_kit (const uint8_t *params, uint16_t count, const uin
 int lxr_engine_has_morph_kit (void);
 uint8_t lxr_engine_get_morphed_parameter (uint16_t param);	// the value the voice has
 
+// the FX bus (as the LXR's: distortion, ring modulator, compressor or delay;
+// the voices whose audio output is the FX bus go through it): the parameters
+// of its page for the current FX type, slot 0..7 (0: none; slot 0 the type)
+uint16_t lxr_engine_fx_param (uint8_t slot);
+
 // the engine of a slot (0 drum, 1 snare, 2 cymbal, 3 hi-hat); setting one
 // resets the slot's parameters to the engine's defaults (as the LXR)
 uint8_t lxr_engine_get_engine (uint8_t slot);

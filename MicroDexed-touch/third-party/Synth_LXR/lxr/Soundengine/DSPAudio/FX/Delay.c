@@ -16,7 +16,7 @@
 #include "Soundengine/DSPAudio/FX/Delay.h"
 #include "Soundengine/DSPAudio/mixer.h"
 
-void Delay_init(Delay* d)
+LXR_FX_FLASH void Delay_init(Delay* d)
 {
 
 
@@ -43,7 +43,7 @@ float interpolate_s16(float a, float b, float x)
 	return a*(1-x) + b*x;
 }
 
-void Delay_calcBufferPingPong(Delay* d, uint8_t bufferIdx)
+LXR_FX_FLASH void Delay_calcBufferPingPong(Delay* d, uint8_t bufferIdx)
 {
 	const uint32_t halfsize = FX_BUFFER_SIZE>>1;
 
@@ -91,7 +91,7 @@ void Delay_calcBuffer(Delay* d, uint8_t bufferIdx)
 }
 
 
-void Delay_processPingPong(Delay *d, int16_t *fxBuffer,int32_t* outL, int32_t* outR, uint16_t size,  uint8_t channels, float dryWet)
+LXR_FX_FLASH void Delay_processPingPong(Delay *d, int16_t *fxBuffer,int32_t* outL, int32_t* outR, uint16_t size,  uint8_t channels, float dryWet)
 {
 	//each ping-pong line uses half of the buffer. After switching from the normal
 	//delay the pointers can still be in the upper half, and the right line
@@ -280,7 +280,7 @@ float interpolate(float a, float b, float x)
 {
 	return a*(1-x) + b*x;
 }
-float calcDelayTime(Delay* d, float timeCv)
+LXR_FX_FLASH float calcDelayTime(Delay* d, float timeCv)
 {
 	if(d->delayType == DELAY_NORMAL)
 	{
@@ -297,7 +297,7 @@ float calcDelayTime(Delay* d, float timeCv)
 
 }
 
-void Delay_setDelayTime(Delay* d, float t)
+LXR_FX_FLASH void Delay_setDelayTime(Delay* d, float t)
 {
 
 
@@ -353,17 +353,17 @@ void Delay_setDelayTime(Delay* d, float t)
 
 }
 
-void Delay_setFeedback(Delay* d, float fb)
+LXR_FX_FLASH void Delay_setFeedback(Delay* d, float fb)
 {
 	d->feedback = fb;
 }
-void Delay_setRange(Delay* d, float r)
+LXR_FX_FLASH void Delay_setRange(Delay* d, float r)
 {
 	d->range = r;
 	Delay_setDelayTime(d, d->delayTime);
 
 }
-void Delay_setFilter(Delay* d, float f)
+LXR_FX_FLASH void Delay_setFilter(Delay* d, float f)
 {
 	setOnePoleCoef(&d->tone, f*f);
 	setOnePoleCoef(&d->tone2, f*f);

@@ -115,7 +115,7 @@ float clamp(float d, float min, float max) {
 }
 
 
-static float fnms(float a, float b, float c)
+LXR_FX_FLASH static float fnms(float a, float b, float c)
 {
 	return c - a*b;
 }
@@ -128,7 +128,7 @@ static float lerp(float a, float b, float t) {
 
 }
 
-float diode(float in)
+LXR_FX_FLASH float diode(float in)
 {
 
 	//slew state is limited to +/- 4.2
@@ -149,7 +149,7 @@ float diode(float in)
 
 }
 
-void Distortion_init(MasterDistortion *dist)
+LXR_FX_FLASH void Distortion_init(MasterDistortion *dist)
 {
 	dist->distortionType = DISTORTION_TUBE;
 	dist->drive = 1.0f;
@@ -182,26 +182,26 @@ void Distortion_init(MasterDistortion *dist)
 	dist->lp3_state[1] = 0.0;
 }
 
-IN_ITCM_RAM void Distortion_setDrive(MasterDistortion *dist,float d)
+LXR_FX_FLASH IN_ITCM_RAM void Distortion_setDrive(MasterDistortion *dist,float d)
 {
 	dist->drive = d;
 }
-IN_ITCM_RAM void Distortion_setParam1(MasterDistortion *dist,float p)
+LXR_FX_FLASH IN_ITCM_RAM void Distortion_setParam1(MasterDistortion *dist,float p)
 {
 	dist->p1 = p;
 }
 
-IN_ITCM_RAM void Distortion_setParam2(MasterDistortion *dist,float p)
+LXR_FX_FLASH IN_ITCM_RAM void Distortion_setParam2(MasterDistortion *dist,float p)
 {
 	dist->p2 = p;
 }
 
-IN_ITCM_RAM void Distortion_setParam3(MasterDistortion *dist,float p)
+LXR_FX_FLASH IN_ITCM_RAM void Distortion_setParam3(MasterDistortion *dist,float p)
 {
 	dist->p3 = p;
 }
 
-float foldback(float in, float threshold)
+LXR_FX_FLASH float foldback(float in, float threshold)
 {
   if (in>threshold || in<-threshold)
   {
@@ -210,7 +210,7 @@ float foldback(float in, float threshold)
   return in;
 }
 
-void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, int32_t* outL, int32_t* outR, uint16_t size, uint8_t channels, float dryWet)
+LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, int32_t* outL, int32_t* outR, uint16_t size, uint8_t channels, float dryWet)
 {
 	if(dist->distortionType == DISTORTION_TUBE)
 	{

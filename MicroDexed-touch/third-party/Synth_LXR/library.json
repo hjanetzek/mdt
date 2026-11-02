@@ -6,7 +6,7 @@
   "platforms": "*",
   "build": {
     "srcDir": "src",
-    "flags": ["-I lxr", "-I lxr/shim"],
+    "flags": ["-I lxr", "-I lxr/shim", "-mfp16-format=ieee"],
     "libArchive": false
   }
 }

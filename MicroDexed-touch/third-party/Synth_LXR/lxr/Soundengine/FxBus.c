@@ -14,12 +14,15 @@
 
 
 #include "Soundengine/FxBus.h"
+#include <string.h> //MDT: memset
 #include "Soundengine/DSPAudio/BufferTools.h"
 #include "Soundengine/DSPAudio/mixer.h"
 INDTCMZ FxBus fxBus;
 
-void FxBus_init()
+LXR_FX_FLASH void FxBus_init()
 {
+	//MDT: the FX buffer is not cleared at startup on the Teensy (LXR_FX_RAM)
+	memset(FX_BUFFER, 0, sizeof(FX_BUFFER));
 	fxBus.dryWet = 0;
 	fxBus.audioRouting = 0;
 	fxBus.fxType = FX_OFF;
@@ -126,13 +129,13 @@ IN_ITCM_RAM void FxBus_process(int16_t *fxBuffer, int32_t* outL,int32_t* outR,in
 
 }
 
-void FxBus_prepareFxChange()
+LXR_FX_FLASH void FxBus_prepareFxChange()
 {
 	//memset(FX_BUFFER, 0, FX_BUFFER_SIZE*sizeof(__fp16) );
 //	Ringmod_resetPhase(&fxBus.ringmod);
 }
 
-IN_ITCM_RAM void FxBus_updateParameter()
+LXR_FX_FLASH IN_ITCM_RAM void FxBus_updateParameter()
 {
 	switch(fxBus.fxType)
 	{
@@ -181,7 +184,7 @@ IN_ITCM_RAM void FxBus_updateParameter()
 	}
 }
 
-IN_ITCM_RAM void FxBus_setParameter(uint8_t idx, float value)
+LXR_FX_FLASH IN_ITCM_RAM void FxBus_setParameter(uint8_t idx, float value)
 {
 	fxBus.parameter[idx] = value;
 
