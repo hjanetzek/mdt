@@ -77,6 +77,14 @@ static inline uint32_t __PKHBT (uint32_t a, uint32_t b, unsigned shift)
 	return (a & 0xFFFF) | ((b << shift) & 0xFFFF0000);
 }
 
+// float to uint32_t as the Cortex-M7 converts (VCVT.U32.F32: saturating,
+// negative and NaN 0): a plain cast is undefined for negative values (x86
+// wraps them); the FM oscillators convert signed products (Oscillator.c)
+static inline uint32_t lxr_f2u (float x)
+{
+	return x > 0.f ? (x < 4294967296.f ? (uint32_t) x : 0xFFFFFFFFu) : 0;
+}
+
 static inline uint8_t __CLZ (uint32_t x)
 {
 	return x ? __builtin_clz (x) : 32;
