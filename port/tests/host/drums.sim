@@ -140,3 +140,28 @@ mdt drums midi 14 72 100
 expect control drums cymbal 2
 expect control drums tom1 1
 mdt drums notevoice 0
+# kit morph: the voices get values between the kit's and the morph kit's (a
+# kit slot); the kit's own values stay. Slot 8: the init kit with voice 1's
+# Coarse at 10 (init kit: 31)
+mdt drums load 6
+mdt drums set 8 10
+mdt drums saveslot 8
+mdt drums load 6
+expect control "drums morph 8" morph 8
+expect control "drums morphed 8" morphed 31
+mdt drums set 248 128
+expect control "drums morphed 8" morphed 21
+expect control "drums get 8" Coarse -29
+mdt drums set 248 255
+expect control "drums morphed 8" morphed 10
+# saved with the performance (morph kit and amount)
+mdt drums set 248 128
+mdt drums save 5
+mdt drums morph -1
+expect control "drums morphed 8" morphed 31
+mdt drums load 5
+expect control "drums morph" morph 8
+expect control "drums morphed 8" morphed 21
+mdt drums load 6
+expect control "drums morph" morph -1
+expect control "drums morphed 8" morphed 31
