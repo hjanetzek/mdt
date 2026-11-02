@@ -70,3 +70,15 @@ mdt drums savesnd /test.snd
 mdt drums load 6
 mdt drums loadsnd /test.snd
 expect control "drums get 8" Coarse -23
+# the Synth Drums page: editors KIT, VOICE, PAGE, PLAY, SAVE KIT, then voice
+# 1's oscillator (Coarse first); turning Coarse sets the engine's parameter
+mdt drums load 6
+mdt go UI_func_synth_drums
+expect mdtpage UI_func_synth_drums
+mdt inject enc r 5
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject enc r 1
+expect control "drums get 8" Coarse -31
+mdt inject push r

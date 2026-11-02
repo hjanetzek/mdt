@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-02): steps 1 to 4 done (morph open). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-02): steps 1 to 4 done (morph open), step 5 on the screen done (APC/Jam open). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -61,6 +61,14 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 - Teensy RAM1 free for the stack: 30 KB (psram-capacitive), 22 KB (progmem_capacitive); the menu tables cost 4.6 KB. If it gets short: the text tables to flash (`LXR_FLASH_TABLE`), the setter and init code to `FLASHMEM`.
 - Desktop CMake now re-runs when a `*.mk` source list changes (`cmake/MakeVars.cmake`).
 
+### Step 5: UI on the screen (2026-11-02)
+- Page "Synth Drums" (main menu, after Drums; `ui_synthdrums_impl.h`, included by `UI.cpp`): a voice at a time (VOICE: BD, Tom 1, Tom 2, Snare, Cymbal, HH cl, HH op), laid out as the LXR's voice pages, 4 of the 8 sub pages on screen (PAGE: oscillator, amp EG, modulation, FM / noise; or transient, filter, LFO, mix). One editor kind for every LXR parameter (the parameter number is the editor's value): bars for numbers (signed for the ±63 ones), on/off, texts for menu items and modulation targets ("1 coa"). PLAY or a long push plays the voice.
+- Kits: KIT selects a slot in `/SYNTHKITS` and loads it; SAVE KIT opens the save page (hidden menu entry "Save Synth Kit": slot, then the name with MDT's typewriter, as the other name pages). Slot files are named as the LXR names its kits (`NN-NAME.snd`: the slot, 5 characters of the name), so kits from an LXR card can be copied in.
+- Menu: the new entries are `LCDML_addAdvanced` with conditions (`COND_synth_drums`, `COND_hide`), so the numbering is the same with and without `LXR_DRUMS`; the ids, positions and parent names after them are renumbered, `_LCDML_DISP_cnt` +2. (Unchanged quirk: `LCDML_createMenu(_LCDML_DISP_cnt)` creates ids up to the count only, so the last hidden pattern editor entries are not created.)
+- Teensy: the LXR's menu tables in flash (`PROGMEM` = `LXR_FLASH_TABLE`), the page helpers `FLASHMEM`: RAM1 free for the stack 34 KB (psram-capacitive), 26 KB (progmem_capacitive).
+- Test: `drums.sim` opens the page and turns voice 1's Coarse; slots with `drums saveslot/loadslot/slotname`. Checked on the desktop (screenshots, save flow with the typewriter) and on the Pi.
+- Native 480×320 layout: the page is drawn on the 320×240 grid, scaled by the port (`UI_NATIVE_PLAN.md`).
+
 ### Measured
 
 | | audio CPU |
@@ -76,7 +84,7 @@ No new underruns. The engine renders all 6 voices in every block, also when sile
 ## Open
 - LFO tempo sync uses 120 BPM (`seq_getBpm()` TODO: MDT's tempo).
 - Morphing between two kits (`PAR_MORPH`, the LXR's `preset_morph_tick()` interpolates every parameter): not ported.
-- A kit browser for `.snd` files and naming kits: with the UI (step 5).
+- APC / Maschine Jam: pads trigger the tracks, encoders edit the selected voice (rest of step 5).
 - The sample settings' pitch for the synthesized drums (a per-step note or pitch to the LXR note).
 - Teensy hardware: CPU (`AudioProcessorUsage()`), flash table reads in the audio interrupt.
 
