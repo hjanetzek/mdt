@@ -41,6 +41,10 @@ typedef struct FxStruct
 
 extern FxBus fxBus;
 
+void FxBus_init (void);
+// as the LXR's FX_OFF: the FX bus (interleaved stereo) added to the output
+void FxBus_process (int16_t *fxBuffer, int32_t *outL, int32_t *outR, int32_t *outL2, int32_t *outR2, uint32_t size);
+
 // the setters the parameter setter calls (MidiParserCC.c); no effect yet
 void FxBus_setParameter (uint8_t idx, float value);
 void FxBus_updateParameter (void);

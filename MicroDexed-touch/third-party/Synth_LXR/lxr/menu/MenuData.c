@@ -6,13 +6,18 @@
  * Public License version 3, with the additional permission and terms in
  * NOTICE.md. See LICENSE and NOTICE.md in the root of the repository.
  *
- * MDT: the parameter tables of menu.c (names, data types) and its menu item
- * names (getMaxEntriesForMenu(), getMenuItemNameForValue(), numtostru()),
- * unchanged; the display, encoder, load/save and front panel parts of
- * menu.c are not ported.
+ * MDT: the parameter tables of menu.c (names, data types), the voice pages
+ * of slots with a non-stock engine (menu_updateVoicePages(), menu_getPage(),
+ * menu_paramDtype(), menu_isTuningParam()) and the menu item names
+ * (getMaxEntriesForMenu(), getMenuItemNameForValue(), numtostru(),
+ * numtostrpu_2Bytes()); the
+ * display, encoder, load/save and front panel parts of menu.c are not
+ * ported.
  */
 #include "menu/menu.h"
 #include "menu/MenuText.h"
+#include "menu/menuPages.h"
+#include "Preset/KitEngines.h"
 #include <string.h>
 
 uint8_t menu_numSamples = 0;
@@ -178,6 +183,9 @@ PROGMEM const Name valueNames[NUM_NAMES] =
 		{SHORT_P3, CAT_FX, LONG_P3},/*TEXT_FX_P3*/
 		{SHORT_P4, CAT_FX, LONG_P4},/*TEXT_FX_P4*/
 		{SHORT_KCM, CAT_GLOBAL, LONG_PATTERN_MODE},/*TEXT_AUTO_SWITCH_KIT*/
+		{SHORT_LIMITER, CAT_GLOBAL, LONG_LIMITER},/*TEXT_MIXER_LIMITER*/
+		{SHORT_DJ_FILTER, CAT_DJ_FILTER, LONG_DJ_FILTER},/*TEXT_DJ_FILTER*/
+		{SHORT_FIL_RESO, CAT_DJ_FILTER, LONG_DJ_RESO},/*TEXT_DJ_RESO*/
 
 
 };
@@ -457,8 +465,8 @@ const enum Datatypes PROGMEM parameter_dtypes[NUM_PARAMS] = {
 	    /*PAR_PATTERN_NEXT*/ 	DTYPE_MENU | (MENU_NEXT_PATTERN<<8),
 	    /*PAR_TRACK_LENGTH*/ 	DTYPE_1B64,
 	    /*PAR_GLO_SAT*/			DTYPE_0B127,
-	    /*PAR_POS_Y*/ 			DTYPE_0B127,
-	    /*PAR_FLUX*/ 			DTYPE_0B127,
+	    /*PAR_DJ_FILTER*/ 		DTYPE_PM63,
+	    /*PAR_DJ_RESO*/ 		DTYPE_0B127,
 	    /*PAR_SOM_FREQ*/ 		DTYPE_0B127,
 	    /*PAR_TRACK_ROTATION*/  DTYPE_1B16,  //**PATROT this is not shown in menu, but if it were it would really be 0 to 15
 		/*PAR_STEP_FLAM*/ 		DTYPE_MENU | (MENU_STEP_FLAM<<8),							//251
@@ -494,7 +502,99 @@ const enum Datatypes PROGMEM parameter_dtypes[NUM_PARAMS] = {
 	    /*PAR_MIDI_NOTE6*/		DTYPE_NOTE_NAME,
 	    /*PAR_MIDI_NOTE7*/		DTYPE_NOTE_NAME,
 		/*PAR_PATTERN_MODE*/ DTYPE_MENU | (MENU_PAT_MODE<<8),
+		/*PAR_MIXER_LIMITER*/	DTYPE_ON_OFF,
 };
+//---------------------------------------------------------------
+//Voice pages of slots that run a non-stock engine: built from the engine's stock
+//page, every parameter moved to the slot's parameter with the same function
+static Page menu_voicePages[VOICE7_PAGE-VOICE1_PAGE+1][NUM_SUB_PAGES];
+static uint8_t menu_voicePageBuilt[VOICE7_PAGE-VOICE1_PAGE+1];
+
+static uint16_t menu_trackPar(const uint16_t par, const uint8_t fromTrack, const uint8_t toTrack)
+{
+	static const uint16_t midiChan[7] = { PAR_MIDI_CHAN_1, PAR_MIDI_CHAN_2, PAR_MIDI_CHAN_3, PAR_MIDI_CHAN_4, PAR_MIDI_CHAN_5, PAR_MIDI_CHAN_6, PAR_MIDI_CHAN_7 };
+	if(par == midiChan[fromTrack])
+		return midiChan[toTrack];
+	if(par == PAR_MIDI_NOTE1 + fromTrack)
+		return PAR_MIDI_NOTE1 + toTrack;
+	return par;
+}
+
+void menu_updateVoicePages()
+{
+	for(uint8_t page=VOICE1_PAGE;page<=VOICE7_PAGE;page++)
+	{
+		//voice 7 is the 2nd trigger of slot 6
+		const uint8_t slot = page < NUM_VOICE_SLOTS ? page : NUM_VOICE_SLOTS-1;
+		const uint8_t engine = kitEngines[slot];
+		menu_voicePageBuilt[page] = engine != slot_stockEngine(slot);
+		if(!menu_voicePageBuilt[page])
+			continue;
+
+		const uint8_t stockSlot = kitEngines_stockSlot(engine);	//its page: VOICE1_PAGE + stockSlot
+		for(uint8_t sub=0;sub<NUM_SUB_PAGES;sub++)
+		{
+			Page* dst = &menu_voicePages[page][sub];
+			*dst = menuPages[VOICE1_PAGE + stockSlot][sub];
+			uint16_t* par = &dst->bot1;
+			uint8_t* text = &dst->top1;
+			for(uint8_t i=0;i<8;i++)
+			{
+				par[i] = menu_trackPar(par[i], stockSlot, page);
+				par[i] = kitEngines_mapParam(par[i], stockSlot, slot);
+				if(page == VOICE7_PAGE && par[i] == PAR_VELOD6_CLOSED)
+					par[i] = PAR_VELOD6_OPEN;	//decay B
+
+				//slot 6 has decay A (d1, voice 6) and B (d2, voice 7) whatever the
+				//engine, the other slots one decay (also for a hi-hat)
+				if(par[i] == PAR_VELOD6_CLOSED)
+					text[i] = TEXT_DECAY_CLOSED;
+				else if(par[i] == PAR_VELOD6_OPEN)
+					text[i] = TEXT_DECAY_OPEN;
+				else if(text[i] == TEXT_DECAY_CLOSED || text[i] == TEXT_DECAY_OPEN)
+					text[i] = TEXT_DECAY;
+			}
+		}
+	}
+}
+
+const Page* menu_getPage(const uint8_t page, const uint8_t sub)
+{
+	if(page <= VOICE7_PAGE && menu_voicePageBuilt[page])
+		return &menu_voicePages[page][sub];
+	return &menuPages[page][sub];
+}
+
+//for a sound parameter of a slot with a non-stock engine: the parameter with
+//the same function in the engine's stock slot (its type, display, ...)
+static uint16_t menu_stockParam(const uint16_t par)
+{
+	const uint8_t slot = kitEngines_slotOfParam(par);
+	if(slot < NUM_VOICE_SLOTS && kitEngines[slot] != slot_stockEngine(slot))
+	{
+		return kitEngines_mapParam(par, slot, kitEngines_stockSlot(kitEngines[slot]));
+	}
+	return par;
+}
+
+uint16_t menu_paramDtype(const uint16_t par)
+{
+	return parameter_dtypes[menu_stockParam(par)];
+}
+
+//tuning parameters show +-63 around 60 instead of 63
+static uint8_t menu_isTuningParam(const uint16_t parNr)
+{
+	switch(menu_stockParam(parNr))
+	{
+	case PAR_COARSE1: case PAR_COARSE2: case PAR_COARSE3: case PAR_COARSE4: case PAR_COARSE5: case PAR_COARSE6:
+	case PAR_FM_FREQ1: case PAR_FM_FREQ2: case PAR_FM_FREQ3:
+	case PAR_MOD_OSC_F1_CYM: case PAR_MOD_OSC_F2_CYM: case PAR_MOD_OSC_F1: case PAR_MOD_OSC_F2:
+		return 1;
+	default:
+		return 0;
+	}
+}
 
 static uint8_t getMaxEntriesForMenu(uint8_t menuId)
 {
@@ -570,104 +670,106 @@ static uint8_t getMaxEntriesForMenu(uint8_t menuId)
 // given a menu id, and a value returns the name from PROGMEM
 static void getMenuItemNameForValue(const uint8_t menuId, const uint8_t curParmVal, char *buf)
 {
+	//values from MIDI or old kits can be beyond a table's entries (count in its first entry)
+#define MENU_ITEM(table) (curParmVal < (uint8_t)(table)[0][0] ? (const void*)(table)[curParmVal + 1] : (const void*)menuText_dash)
 	const void *p=0;
 	switch(menuId)
 	{
 	case MENU_TRANS:
-		p = transientNames[curParmVal + 1];
+		p = MENU_ITEM(transientNames);
 		break;
 	case MENU_AUDIO_OUT:
-		p = outputNames[curParmVal + 1];
+		p = MENU_ITEM(outputNames);
 		break;
 
 	case MENU_AUDIO_OUT_FX:
-		p = outputNamesFx[curParmVal + 1];
+		p = MENU_ITEM(outputNamesFx);
 		break;
 	case MENU_FILTER:
-		p = filterTypes[curParmVal + 1];
+		p = MENU_ITEM(filterTypes);
 		break;
 	case MENU_WAVEFORM:
 		if(curParmVal < waveformNames[0][0])
 			p=waveformNames[curParmVal + 1];
 		else
 		{
+			//sample number: 2 digits (3 wrote one byte past the 3-character buffer)
 			buf[0]='s';
-			buf[2]=' ';
-			numtostru(&buf[1],(uint8_t)(curParmVal - waveformNames[0][0]));
+			numtostrpu_2Bytes(&buf[1],(uint8_t)(curParmVal - waveformNames[0][0]),' ');
 			return;
 		}
 		break;
 
 	case MENU_SYNC_RATES:
-		p=syncRateNames[curParmVal + 1];
+		p = MENU_ITEM(syncRateNames);
 		break;
 	case MENU_LFO_WAVES:
-		p=lfoWaveNames[curParmVal+1];
+		p = MENU_ITEM(lfoWaveNames);
 		break;
 	case MENU_RETRIGGER:
-		p=retriggerNames[curParmVal+1];
+		p = MENU_ITEM(retriggerNames);
 		break;
 	case MENU_FOLLOW:
-		p=followNames[curParmVal+1];
+		p = MENU_ITEM(followNames);
 		break;
 	case MENU_SEQ_QUANT:
-		p=quantisationNames[curParmVal+1];
+		p = MENU_ITEM(quantisationNames);
 		break;
 	case MENU_MIDI:
-		p=midiModes[curParmVal+1];
+		p = MENU_ITEM(midiModes);
 		break;
 	case MENU_NEXT_PATTERN:
-		p=nextPatternNames[curParmVal+1];
+		p = MENU_ITEM(nextPatternNames);
 		break;
 	case MENU_ROLL_RATES:
-		p=rollRateNames[curParmVal+1];
+		p = MENU_ITEM(rollRateNames);
 		break;
 	case MENU_MIDI_ROUTING:
-		p=midiRoutingNames[curParmVal+1];
+		p = MENU_ITEM(midiRoutingNames);
 		break;
 	case MENU_MIDI_FILTERING:
-		p=midiFilterNames[curParmVal+1];
+		p = MENU_ITEM(midiFilterNames);
 		break;
 	case MENU_PPQ_IN:
-		p=ppqInNames[curParmVal+1];
+		p = MENU_ITEM(ppqInNames);
 		break;
 	case MENU_PPQ_OUT:
-		p=ppqOutNames[curParmVal+1];
+		p = MENU_ITEM(ppqOutNames);
 		break;
 	case MENU_MIX_FM:
-		p=mixFmNames[curParmVal+1];
+		p = MENU_ITEM(mixFmNames);
 		break;
 
 	case MENU_FX:
-		p=fxNames[curParmVal+1];
+		p = MENU_ITEM(fxNames);
 		break;
 
 	case MENU_DIST:
-		p=distNames[curParmVal+1];
+		p = MENU_ITEM(distNames);
 		break;
 
 	case MENU_RATIO:
-		p=ratioNames[curParmVal+1];
+		p = MENU_ITEM(ratioNames);
 		break;
 
 	case MENU_DELAY:
-		p=delayNames[curParmVal+1];
+		p = MENU_ITEM(delayNames);
 		break;
 
 	case MENU_REVERB:
-		p=reverbNames[curParmVal+1];
+		p = MENU_ITEM(reverbNames);
 		break;
 
 	case MENU_PAT_MODE:
-		p=patModeNames[curParmVal+1];
+		p = MENU_ITEM(patModeNames);
 		break;
 
 	case MENU_STEP_FLAM:
-		p=stepFlamNames[curParmVal+1];
+		p = MENU_ITEM(stepFlamNames);
 		break;
 
 	case MENU_STEP_SHIFT:
-		p=stepShiftNames[curParmVal+1];
+		p = MENU_ITEM(stepShiftNames);
 		break;
 
 
@@ -676,6 +778,7 @@ static void getMenuItemNameForValue(const uint8_t menuId, const uint8_t curParmV
 		break;
 	}
 	memcpy(buf,p,3);
+#undef MENU_ITEM
 
 }
 
@@ -694,4 +797,24 @@ void numtostru(char *buf, uint8_t num)
         num %=10;
     }
     buf[b]=(char)('0'+num);
+}
+
+void numtostrpu_2Bytes(char *buf, uint8_t num, char pad)
+{
+    if(num > 99) {
+    	//not possible for 2 char number
+        buf[0]='>';
+        buf[1]='>';
+        return;
+    }
+
+    if(num > 9) {
+        buf[0]=(char)('0'+(num / 10));
+        num %=10;
+    }
+    else
+    {
+        buf[0]='0';
+    }
+    buf[1]=(char)('0'+num);
 }

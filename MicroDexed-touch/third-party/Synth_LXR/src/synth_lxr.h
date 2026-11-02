@@ -25,8 +25,13 @@ public:
 	// the LXR's sound parameters (PAR_*), values 0..127
 	void setParameter (uint16_t param, uint8_t value);
 	uint8_t getParameter (uint16_t param);
-	void loadKit (const uint8_t *params, uint16_t count);
+	// a kit: its parameters and the engine of each slot (NULL: the stock ones)
+	void loadKit (const uint8_t *params, uint16_t count, const uint8_t *engines = NULL);
 	void loadInitKit (void);
+
+	// the engine of a slot (lxr_engine_set_engine(): resets the slot's sound)
+	void setEngine (uint8_t slot, uint8_t engine);
+	uint8_t getEngine (uint8_t slot);
 
 	// a MIDI control change for the sound parameters (lxr_engine_midi_cc())
 	void midiCC (uint8_t cc, uint8_t value);

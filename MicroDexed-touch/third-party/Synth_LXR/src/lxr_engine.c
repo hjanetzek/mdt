@@ -1,17 +1,19 @@
 /*
- * lxr_engine.c - the LXR V2 drum voices (../lxr, see README.md) as an
- * engine: the voice sources are compiled here as one unit, the block loop
- * follows the LXR's mixer_calcNextSampleBlock() (mixer.c) with one stereo
- * output instead of two DACs and without the FX bus. Kits are parameter
- * values (0..127, the LXR's activeParameters), set through the LXR's
- * parameter setter (midiParser_ccHandler(), MidiParserCC.c) as the LXR's
- * preset_morph_tick() (presetManager.c) does; the velocity and LFO targets
- * as indices into the LXR's modTargets table (Cc2Text.c), as its front panel
- * (preset_sendDrumsetParameters(), CortexParser.c). Parameter names, ranges
- * and pages come from the LXR's menu tables (MenuData.c, menuPages.h).
+ * lxr_engine.c - the drum voices of OpenElixir-02 (the LXR V2 firmware with
+ * voice engines per slot; ../lxr, see README.md) as an engine. The sources
+ * are compiled here as one unit; a block is the LXR's
+ * mixer_calcNextSampleBlock() (mixer.c: the 6 voice slots, the 32-bit mix
+ * with its limiter, the DJ filter), its two DAC outputs summed to one stereo
+ * output, without the FX bus. Kits are parameter values (0..127, the LXR's
+ * activeParameters) and the engine of each slot; they are set as the LXR's
+ * front panel does (preset_sendDrumsetParameters(), presetManager.c: the
+ * engines first, then the parameters through its parameter setter
+ * midiParser_ccHandler(), MidiParserCC.c, the velocity and LFO targets as
+ * indices into its modTargets table, Cc2Text.c). Parameter names, ranges and
+ * pages come from the LXR's menu tables and follow the engines (MenuData.c).
  *
- * Copyright (C) 2012-2026 Erica Synths (the voices), MicroDexed-touch
- * contributors (this engine)
+ * Copyright (C) 2012-2026 Erica Synths, 2026 tunefish.at (the voices),
+ * MicroDexed-touch contributors (this engine)
  * SPDX-License-Identifier: GPL-3.0-only (see LICENSE and NOTICE.md)
  */
 
@@ -36,31 +38,32 @@
 #include "Soundengine/DSPAudio/transientGenerator.c"
 #include "Soundengine/DSPAudio/transientTables.c"
 #include "Soundengine/DSPAudio/wavetable.c"
+#include "Soundengine/DSPAudio/VoiceSlot.c"
+#include "Soundengine/DSPAudio/DjFilter.c"
+#include "Soundengine/DSPAudio/mixer.c"
 #include "Soundengine/MIDI/ParameterArray.c"
 #include "Soundengine/MIDI/MidiParserCC.c"
 #include "Preset/initKit.c"
+#include "Preset/KitEngines.c"
 #include "menu/MenuData.c"
 #include "menu/Cc2Text.c"
-#include "menu/menuPages.h"
 
 #include "lxr_engine.h"
 #include <stdio.h>
 #include <string.h>
-#include "Soundengine/DSPAudio/mixer.h"
-#include "Soundengine/FxBus.h"
 
 // ---- what the voices use from the rest of the LXR firmware (lxr_glue.h) ----
 
 FxBus fxBus;
 uint8_t activeParameters[NUM_PARAMS];
 uint8_t menu_activePage;
-static uint8_t mutedTracks;		// bit per track
-static uint8_t paramName[END_OF_SOUND_PARAMETERS];	// NamesEnum per parameter (0: none)
-static void initParamNames (void);
-static uint32_t triggers[LXR_ENGINE_TRACKS];
-float mixer_decimation_rate[7];
-uint8_t mixer_audioRouting[6];
+PatternSet seq_patternSet;
+GPIO_TypeDef lxr_gpio_plugged = { 0xFFFFFFFF };
 RNG_HandleTypeDef hrng;
+
+static uint8_t mutedTracks;		// bit per track
+static uint32_t triggers[LXR_ENGINE_TRACKS];
+static uint8_t paramName[END_OF_SOUND_PARAMETERS];	// NamesEnum per parameter (0: none)
 
 uint32_t HAL_RNG_GetRandomNumber (RNG_HandleTypeDef *rng)
 {
@@ -85,6 +88,14 @@ void seq_setMute (uint8_t trackNr, uint8_t isMuted)
 	}
 }
 
+void preset_touchTimer (PresetTimer type)
+{
+}
+
+void menu_repaint (void)
+{
+}
+
 uint8_t menu_getSubPage (void)
 {
 	return 0;
@@ -92,6 +103,61 @@ uint8_t menu_getSubPage (void)
 
 void menu_switchSubPage (uint8_t subPageNr, uint8_t toggle)
 {
+}
+
+float adc_getFaderVolume (uint8_t idx)
+{
+	return 1.f;
+}
+
+// the front panel's messages to the sound engine, as CortexParser.c
+void frontPanel_sendData (uint8_t status, uint8_t data1, uint8_t data2)
+{
+	MidiMsg msg = {0};
+	msg.status = status;
+	msg.data1 = data1;
+	msg.data2 = data2;
+	switch (status)
+	{
+	case MIDI_CC:
+		// the parameter number offset between the front panel and the
+		// sound engine
+		msg.data1 = (data1 + 1) & 0x7F;
+		midiParser_ccHandler (msg, 1, 0, 0.f);
+		break;
+
+	case CC_2:
+		midiParser_ccHandler (msg, 1, 0, 0.f);
+		break;
+
+	case CC_LFO_TARGET:
+	case CC_VELO_TARGET:
+		{
+			const uint8_t value = ((data1 & 0x01) << 7) | data2;
+			const uint8_t nr = (data1 & 0xFE) >> 1;
+			if (nr < NUM_VOICE_SLOTS)
+			{
+				modNode_setDestination (status == CC_LFO_TARGET ? &voiceSlots[nr].u.c.lfo.modTarget
+										: &velocityModulators[nr], value);
+			}
+		}
+		break;
+	}
+}
+
+// the FX bus is not ported: as its FX_OFF (FxBus.c), the voices routed to it
+// go to the first output
+void FxBus_init (void)
+{
+	fxBus.fxType = FX_OFF;
+}
+
+void FxBus_process (int16_t *fxBuffer, int32_t *outL, int32_t *outR, int32_t *outL2, int32_t *outR2, uint32_t size)
+{
+	for (uint32_t i = 0; i < size * 2; i++)
+	{
+		outL[i] += fxBuffer[i];		// outL: interleaved L/R of the first DAC
+	}
 }
 
 void FxBus_setParameter (uint8_t idx, float value)
@@ -120,44 +186,25 @@ void Compressor_setRatio (Compressor *c, uint8_t r)
 	c->ratio = r;
 }
 
-float adc_getFaderVolume (uint8_t idx)
-{
-	return 1.f;
-}
-
 // ---- the engine ----
 
-static float decimationCount[6];
-static int16_t decimationSample[6];
+static void initParamNames (void);
 
 void lxr_engine_init (void)
 {
-	for (int i = 0; i < 6; i++)
-	{
-		mixer_decimation_rate[i] = 1;
-		decimationCount[i] = 0;
-		decimationSample[i] = 0;
-		mixer_audioRouting[i] = MIXER_ROUTING_DAC1_STEREO;
-	}
-	mixer_decimation_rate[6] = 1;
-	fxBus.fxType = FX_OFF;
-
 	// as soundengine_init() (Soundengine.c)
+	mixer_init ();
 	parameterArray_init ();
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < NUM_VOICE_SLOTS; i++)
 	{
 		modNode_init (&velocityModulators[i]);
 	}
-	initDrumVoice ();
-	Snare_init ();
-	HiHat_init ();
-	Cymbal_init ();
+	slot_init ();
+	kitEngines_init ();
+	paramToModTargetInit ();
 
 	mutedTracks = 0;
 	memset (triggers, 0, sizeof triggers);
-
-	paramToModTargetInit ();
-	initParamNames ();
 
 	lxr_engine_load_init_kit ();
 }
@@ -165,16 +212,17 @@ void lxr_engine_init (void)
 // a velocity or LFO modulation target: value is an index into modTargets
 static int setModTarget (uint16_t param, uint8_t value)
 {
-	ModulationNode *node;
-	if (param >= PAR_VEL_DEST_1 && param < PAR_VEL_DEST_1 + 6)
+	uint8_t status;
+	uint8_t nr;
+	if (param >= PAR_VEL_DEST_1 && param < PAR_VEL_DEST_1 + NUM_VOICE_SLOTS)
 	{
-		node = &velocityModulators[param - PAR_VEL_DEST_1];
+		status = CC_VELO_TARGET;
+		nr = param - PAR_VEL_DEST_1;
 	}
-	else if (param >= PAR_TARGET_LFO1 && param < PAR_TARGET_LFO1 + 6)
+	else if (param >= PAR_TARGET_LFO1 && param < PAR_TARGET_LFO1 + NUM_VOICE_SLOTS)
 	{
-		static Lfo *const lfos[6] = {&voiceArray[0].lfo, &voiceArray[1].lfo, &voiceArray[2].lfo,
-					     &snareVoice.lfo, &cymbalVoice.lfo, &hatVoice.lfo};
-		node = &lfos[param - PAR_TARGET_LFO1]->modTarget;
+		status = CC_LFO_TARGET;
+		nr = param - PAR_TARGET_LFO1;
 	}
 	else
 	{
@@ -186,7 +234,9 @@ static int setModTarget (uint16_t param, uint8_t value)
 		value = 0;
 	}
 	activeParameters[param] = value;
-	modNode_setDestination (node, modTargets[value].param);
+	// as kitEngines_sendTarget() (KitEngines.c)
+	const uint8_t target = (uint8_t) modTargets[value].param;
+	frontPanel_sendData (status, (uint8_t) (((target & 0x80) >> 7) | (nr << 1)), target & 0x7F);
 
 	return 1;
 }
@@ -206,22 +256,7 @@ void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 	}
 
 	activeParameters[param] = value;
-
-	// as preset_morph_tick() (presetManager.c), with the parameter number
-	// offset between the LXR's front panel and its sound engine
-	MidiMsg msg = {0};
-	if (param < 128)
-	{
-		msg.status = MIDI_CC;
-		msg.data1 = (param + 1) & 0x7F;
-	}
-	else
-	{
-		msg.status = CC_2;
-		msg.data1 = param - 128;
-	}
-	msg.data2 = value;
-	midiParser_ccHandler (msg, 1, 0, 0.f);
+	frontPanel_sendData (param < 128 ? MIDI_CC : CC_2, param < 128 ? param : param - 128, value);
 }
 
 uint8_t lxr_engine_get_parameter (uint16_t param)
@@ -231,12 +266,20 @@ uint8_t lxr_engine_get_parameter (uint16_t param)
 
 static int isModTarget (uint16_t param)
 {
-	return    (param >= PAR_VEL_DEST_1 && param < PAR_VEL_DEST_1 + 6)
-	       || (param >= PAR_TARGET_LFO1 && param < PAR_TARGET_LFO1 + 6);
+	return    (param >= PAR_VEL_DEST_1 && param < PAR_VEL_DEST_1 + NUM_VOICE_SLOTS)
+	       || (param >= PAR_TARGET_LFO1 && param < PAR_TARGET_LFO1 + NUM_VOICE_SLOTS);
 }
 
-void lxr_engine_load_kit (const uint8_t *params, uint16_t count)
+void lxr_engine_load_kit_engines (const uint8_t *params, uint16_t count, const uint8_t *engines)
 {
+	// the kit's engines first: its parameters are for them
+	for (uint8_t slot = 0; slot < NUM_VOICE_SLOTS; slot++)
+	{
+		kitEngines[slot] = engines && engines[slot] < NUM_ENGINES ? engines[slot] : slot_stockEngine (slot);
+	}
+	kitEngines_apply ();
+	initParamNames ();
+
 	// the targets last: a target takes the value its parameter has then
 	// (modNode_setDestination()); missing parameters are 0 (as the LXR's
 	// preset_readDrumsetData())
@@ -250,6 +293,11 @@ void lxr_engine_load_kit (const uint8_t *params, uint16_t count)
 			}
 		}
 	}
+}
+
+void lxr_engine_load_kit (const uint8_t *params, uint16_t count)
+{
+	lxr_engine_load_kit_engines (params, count, NULL);
 }
 
 void lxr_engine_get_kit (uint8_t *params, uint16_t count)
@@ -271,11 +319,46 @@ void lxr_engine_load_init_kit (void)
 	lxr_engine_load_kit (initKit + 8, INIT_KIT_SIZE - 8);
 }
 
+uint8_t lxr_engine_get_engine (uint8_t slot)
+{
+	return slot < NUM_VOICE_SLOTS ? kitEngines[slot] : 0;
+}
+
+void lxr_engine_set_engine (uint8_t slot, uint8_t engine)
+{
+	// as the LXR's engine menu: the slot's parameters start from the
+	// engine's defaults (kitEngines_assign())
+	kitEngines_assign (slot, engine);
+	initParamNames ();
+}
+
+void lxr_engine_get_engines (uint8_t *engines)
+{
+	memcpy (engines, kitEngines, NUM_VOICE_SLOTS);
+}
+
+const char *lxr_engine_engine_name (uint8_t engine)
+{
+	static const char *const names[NUM_ENGINES] = { "drum", "snare", "cymbal", "hi-hat" };
+	return engine < NUM_ENGINES ? names[engine] : "";
+}
+
+uint8_t lxr_engine_encode_engines (const uint8_t *engines, uint8_t *block)
+{
+	return kitEngines_encode (engines, block);
+}
+
+void lxr_engine_decode_engines (const uint8_t *block, uint16_t size, uint8_t *engines)
+{
+	kitEngines_decode (block, size, engines);
+}
+
 void lxr_engine_midi_cc (uint8_t cc, uint8_t value)
 {
 	// as the LXR's MIDI implementation (midiParser_ccHandler()): CC n is the
 	// parameter n-1, NRPN n (CC 99, 98, then 6) the parameter 128+n; CC 0
-	// (bank select) and the mod wheel do not set parameters
+	// (bank select) and the mod wheel do not set parameters. NRPN 98: an
+	// engine (value = slot * 4 + engine, OpenElixir-02)
 	static uint16_t nrpn;
 	switch (cc)
 	{
@@ -288,7 +371,14 @@ void lxr_engine_midi_cc (uint8_t cc, uint8_t value)
 		break;
 
 	case NRPN_DATA_ENTRY_COARSE:
-		lxr_engine_set_parameter (128 + nrpn, value);
+		if (128 + nrpn == PAR_SLOT_ENGINE)
+		{
+			lxr_engine_set_engine (value / NUM_ENGINES, value % NUM_ENGINES);
+		}
+		else
+		{
+			lxr_engine_set_parameter (128 + nrpn, value);
+		}
 		break;
 
 	case CC_BANK_CHANGE:
@@ -301,17 +391,19 @@ void lxr_engine_midi_cc (uint8_t cc, uint8_t value)
 	}
 }
 
-// ---- parameter info, from the LXR's menu tables ----
+// ---- parameter info, from the LXR's menu tables (following the engines) ----
 
-// the name of each parameter: from the voice pages, then the mod targets
+// the name of each parameter: from the voice pages (menu_getPage(): the
+// pages of the engines the slots run), then the mod targets
 static void initParamNames (void)
 {
+	menu_updateVoicePages ();
 	memset (paramName, 0, sizeof paramName);
 	for (uint8_t page = 0; page < LXR_ENGINE_PAGES; page++)
 	{
 		for (uint8_t sub = 0; sub < LXR_ENGINE_SUB_PAGES; sub++)
 		{
-			const Page *p = &menuPages[page][sub];
+			const Page *p = menu_getPage (page, sub);
 			const uint8_t top[8] = {p->top1, p->top2, p->top3, p->top4, p->top5, p->top6, p->top7, p->top8};
 			const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
 			for (uint8_t slot = 0; slot < 8; slot++)
@@ -326,9 +418,10 @@ static void initParamNames (void)
 	}
 	for (uint8_t i = 1; i < getNumModTargets (); i++)
 	{
-		if (modTargets[i].param < END_OF_SOUND_PARAMETERS && !paramName[modTargets[i].param])
+		const uint8_t name = modTargetNameIdx (i);
+		if (modTargets[i].param < END_OF_SOUND_PARAMETERS && !paramName[modTargets[i].param] && name != MOD_TARGET_HIDDEN)
 		{
-			paramName[modTargets[i].param] = modTargets[i].nameIdx;
+			paramName[modTargets[i].param] = name;
 		}
 	}
 }
@@ -339,7 +432,7 @@ uint16_t lxr_engine_page_param (uint8_t page, uint8_t subPage, uint8_t slot)
 	{
 		return 0;
 	}
-	const Page *p = &menuPages[page][subPage];
+	const Page *p = menu_getPage (page, subPage);
 	const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
 	const uint8_t top[8] = {p->top1, p->top2, p->top3, p->top4, p->top5, p->top6, p->top7, p->top8};
 
@@ -371,7 +464,7 @@ void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max)
 		return;
 	}
 
-	const unsigned dtype = parameter_dtypes[param];
+	const unsigned dtype = menu_paramDtype (param);
 	switch (dtype & 0xFF)
 	{
 	case DTYPE_0B255:	*max = 255;	break;
@@ -401,7 +494,7 @@ uint8_t lxr_engine_param_kind (uint16_t param)
 	{
 		return LXR_KIND_NUMBER;
 	}
-	switch (parameter_dtypes[param] & 0xFF)
+	switch (menu_paramDtype (param) & 0xFF)
 	{
 	case DTYPE_PM63:		return LXR_KIND_SIGNED;
 	case DTYPE_ON_OFF:
@@ -413,6 +506,12 @@ uint8_t lxr_engine_param_kind (uint16_t param)
 	case DTYPE_AUTOM_TARGET:	return LXR_KIND_TEXT;
 	default:			return LXR_KIND_NUMBER;
 	}
+}
+
+uint8_t lxr_engine_param_center (uint16_t param)
+{
+	// the tuning parameters show +-63 around 60 (menu_repaintGeneric())
+	return menu_isTuningParam (param) ? 60 : 63;
 }
 
 void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned size)
@@ -427,7 +526,7 @@ void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned 
 	}
 
 	static const char *const notes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-	const unsigned dtype = parameter_dtypes[param];
+	const unsigned dtype = menu_paramDtype (param);
 	switch (dtype & 0xFF)
 	{
 	case DTYPE_MENU:
@@ -439,7 +538,7 @@ void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned 
 		break;
 
 	case DTYPE_PM63:
-		snprintf (text, size, "%+d", value - 63);
+		snprintf (text, size, "%+d", value - lxr_engine_param_center (param));
 		break;
 
 	case DTYPE_ON_OFF:
@@ -461,14 +560,16 @@ void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned 
 	case DTYPE_TARGET_SELECTION_VELO:
 	case DTYPE_TARGET_SELECTION_LFO:
 	case DTYPE_AUTOM_TARGET:
-		if (value == 0 || value >= getNumModTargets ())
 		{
-			snprintf (text, size, "off");
-		}
-		else
-		{
-			const Name *name = &valueNames[modTargets[value].nameIdx];
-			snprintf (text, size, "%u %s", voiceFromModTargValue (value), shortNames[name->shortName]);
+			const uint8_t name = value < getNumModTargets () ? modTargetNameIdx (value) : MOD_TARGET_HIDDEN;
+			if (value == 0 || name == MOD_TARGET_HIDDEN)
+			{
+				snprintf (text, size, "off");
+			}
+			else
+			{
+				snprintf (text, size, "%u %s", voiceFromModTargValue (value), shortNames[valueNames[name].shortName]);
+			}
 		}
 		break;
 
@@ -486,23 +587,8 @@ void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note)
 	}
 	triggers[track]++;
 
-	// as voiceControl_noteOn() (MidiVoiceControl.c)
-	if (track < 3)
-	{
-		Drum_trigger (track, velocity, note);
-	}
-	else if (track == LXR_TRACK_SNARE)
-	{
-		Snare_trigger (velocity, note);
-	}
-	else if (track == LXR_TRACK_CYMBAL)
-	{
-		Cymbal_trigger (velocity, note);
-	}
-	else if (track <= LXR_TRACK_HIHAT_OPEN)
-	{
-		HiHat_trigger (velocity, track - LXR_TRACK_HIHAT_CLOSED, note);
-	}
+	// tracks 1..6: slots 1..6, track 7: the 2nd trigger of slot 6 (VoiceSlot.c)
+	slot_trigger (track, velocity, note);
 }
 
 void lxr_engine_status (char *text, unsigned size)
@@ -512,74 +598,16 @@ void lxr_engine_status (char *text, unsigned size)
 		  (unsigned) triggers[4], (unsigned) triggers[5], (unsigned) triggers[6]);
 }
 
-// mixer_decimateBlock() (mixer.c): sample rate reduction per voice
-static void decimate (uint8_t voice, int16_t *buffer)
-{
-	const float phaseInc = mixer_decimation_rate[voice] * mixer_decimation_rate[6];
-	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
-	{
-		decimationCount[voice] += phaseInc;
-		if (decimationCount[voice] >= 1.f)
-		{
-			decimationCount[voice] -= 1.f;
-			decimationSample[voice] = buffer[i];
-		}
-		buffer[i] = decimationSample[voice];
-	}
-}
-
-static void addPanned (const int16_t *data, float panL, float panR, int16_t *left, int16_t *right)
-{
-	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
-	{
-		left[i] = __SSAT (left[i] + (int32_t) (data[i] * panL), 16);
-		right[i] = __SSAT (right[i] + (int32_t) (data[i] * panR), 16);
-	}
-}
-
 void lxr_engine_render (int16_t *left, int16_t *right)
 {
-	modNode_resetTargets ();
-	modNode_reassignVeloMod ();
+	// the LXR's two DACs (interleaved stereo), summed
+	int16_t dac1[LXR_ENGINE_BLOCK * 2];
+	int16_t dac2[LXR_ENGINE_BLOCK * 2];
+	mixer_calcNextSampleBlock (dac1, dac2);
 
-	lfo_dispatchNextValue (&voiceArray[0].lfo);
-	lfo_dispatchNextValue (&voiceArray[1].lfo);
-	lfo_dispatchNextValue (&voiceArray[2].lfo);
-	lfo_dispatchNextValue (&snareVoice.lfo);
-	lfo_dispatchNextValue (&cymbalVoice.lfo);
-	lfo_dispatchNextValue (&hatVoice.lfo);
-
-	SVF_recalcFreq (&voiceArray[0].filter);
-	SVF_recalcFreq (&voiceArray[1].filter);
-	SVF_recalcFreq (&voiceArray[2].filter);
-	SVF_recalcFreq (&snareVoice.filter);
-	SVF_recalcFreq (&cymbalVoice.filter);
-	SVF_recalcFreq (&hatVoice.filter);
-
-	calcDrumVoiceAsync (0);
-	calcDrumVoiceAsync (1);
-	calcDrumVoiceAsync (2);
-	Snare_calcAsync ();
-	Cymbal_calcAsync ();
-	HiHat_calcAsync ();
-
-	int16_t data[LXR_ENGINE_BLOCK];
-	for (uint8_t voice = 0; voice < 3; voice++)
+	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
 	{
-		calcDrumVoiceSyncBlock (voice, data, LXR_ENGINE_BLOCK);
-		decimate (voice, data);
-		addPanned (data, voiceArray[voice].triggeredPanL, voiceArray[voice].triggeredPanR, left, right);
+		left[i] = __SSAT (left[i] + dac1[2 * i] + dac2[2 * i], 16);
+		right[i] = __SSAT (right[i] + dac1[2 * i + 1] + dac2[2 * i + 1], 16);
 	}
-
-	Snare_calcSyncBlock (data, LXR_ENGINE_BLOCK);
-	decimate (3, data);
-	addPanned (data, snareVoice.triggeredPanL, snareVoice.triggeredPanR, left, right);
-
-	Cymbal_calcSyncBlock (data, LXR_ENGINE_BLOCK);
-	decimate (4, data);
-	addPanned (data, cymbalVoice.triggeredPanL, cymbalVoice.triggeredPanR, left, right);
-
-	HiHat_calcSyncBlock (data, LXR_ENGINE_BLOCK);
-	decimate (5, data);
-	addPanned (data, hatVoice.triggeredPanL, hatVoice.triggeredPanR, left, right);
 }

@@ -34,11 +34,23 @@ uint8_t AudioSynthLXR::getParameter (uint16_t param)
 	return lxr_engine_get_parameter (param);
 }
 
-void AudioSynthLXR::loadKit (const uint8_t *params, uint16_t count)
+void AudioSynthLXR::loadKit (const uint8_t *params, uint16_t count, const uint8_t *engines)
 {
 	AudioNoInterrupts ();
-	lxr_engine_load_kit (params, count);
+	lxr_engine_load_kit_engines (params, count, engines);
 	AudioInterrupts ();
+}
+
+void AudioSynthLXR::setEngine (uint8_t slot, uint8_t engine)
+{
+	AudioNoInterrupts ();
+	lxr_engine_set_engine (slot, engine);
+	AudioInterrupts ();
+}
+
+uint8_t AudioSynthLXR::getEngine (uint8_t slot)
+{
+	return lxr_engine_get_engine (slot);
 }
 
 void AudioSynthLXR::loadInitKit (void)

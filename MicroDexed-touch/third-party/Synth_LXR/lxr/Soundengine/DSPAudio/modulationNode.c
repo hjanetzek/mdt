@@ -43,6 +43,12 @@ static void modNode_setOriginalValueChanged(ModulationNode* vm, uint16_t idx)
 	if(vm->destination == idx) { //parameter is active in this modulator
 		const Parameter *p=&parameterArray[idx];
 
+		// MDT: as in modNode_setDestination(): parameters without a pointer
+		// (e.g. 0, no destination) read from address 0 (readable on the STM32)
+		if(!p->ptr) {
+			return;
+		}
+
 			//update orig value
 			switch(p->type)
 			{

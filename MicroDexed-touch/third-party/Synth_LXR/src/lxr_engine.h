@@ -1,7 +1,9 @@
 /*
- * lxr_engine.h - the drum voices of the LXR V2 firmware (Erica Synths) as
- * a block based engine: 6 synthesized voices on 7 tracks (BD, Tom 1, Tom 2,
- * snare/clap, cymbal, closed hi-hat, open hi-hat), mixed to stereo.
+ * lxr_engine.h - the drum voices of OpenElixir-02 (the LXR V2 firmware of
+ * Erica Synths with voice engines per slot) as a block based engine: 6
+ * voice slots on 7 tracks, each slot running a drum, snare, cymbal or
+ * hi-hat engine (stock: BD, Tom 1, Tom 2, snare/clap, cymbal, hi-hat; track
+ * 7 is the second trigger of slot 6: the open hi-hat), mixed to stereo.
  * One engine per program (the LXR voices are globals).
  *
  * Copyright (C) 2012-2026 Erica Synths (the voices), MicroDexed-touch
@@ -21,6 +23,10 @@ extern "C" {
 #define LXR_ENGINE_TRACKS	7
 #define LXR_ENGINE_NOTE		60	// the note that plays a voice at its tuned pitch
 
+#define LXR_ENGINE_SLOTS	6
+#define LXR_ENGINE_ENGINES	4	// drum, snare, cymbal, hi-hat
+#define LXR_ENGINE_BLOCK_SIZE	11	// the engine block of a kit file (after the parameters)
+
 enum
 {
 	LXR_TRACK_DRUM1,	// bass drum
@@ -35,8 +41,21 @@ enum
 // the voices with the LXR's init kit
 void lxr_engine_init (void);
 
-// a kit: the LXR's sound parameters (Parameters.h, PAR_*) in order, values 0..127
-void lxr_engine_load_kit (const uint8_t *params, uint16_t count);
+// a kit: the LXR's sound parameters (Parameters.h, PAR_*) in order, values
+// 0..127, and the engine of each slot (NULL: the stock engines)
+void lxr_engine_load_kit_engines (const uint8_t *params, uint16_t count, const uint8_t *engines);
+void lxr_engine_load_kit (const uint8_t *params, uint16_t count);	// the stock engines
+
+// the engine of a slot (0 drum, 1 snare, 2 cymbal, 3 hi-hat); setting one
+// resets the slot's parameters to the engine's defaults (as the LXR)
+uint8_t lxr_engine_get_engine (uint8_t slot);
+void lxr_engine_set_engine (uint8_t slot, uint8_t engine);
+void lxr_engine_get_engines (uint8_t *engines);			// LXR_ENGINE_SLOTS
+const char *lxr_engine_engine_name (uint8_t engine);
+// the engine block of LXR kit files (after the parameters): "OE02", size,
+// the engines; decoding something else gives the stock engines
+uint8_t lxr_engine_encode_engines (const uint8_t *engines, uint8_t *block);	// LXR_ENGINE_BLOCK_SIZE
+void lxr_engine_decode_engines (const uint8_t *block, uint16_t size, uint8_t *engines);
 
 // one sound parameter (PAR_*, below END_OF_SOUND_PARAMETERS), value in its range
 // (lxr_engine_param_range(), mostly 0..127)
@@ -49,13 +68,14 @@ void lxr_engine_get_kit (uint8_t *params, uint16_t count);
 void lxr_engine_load_init_kit (void);
 
 // a MIDI control change, as the LXR's MIDI implementation: CC n sets
-// parameter n-1, NRPN n (CC 99, 98, then data entry CC 6) parameter 128+n
+// parameter n-1, NRPN n (CC 99, 98, then data entry CC 6) parameter 128+n;
+// NRPN 98: an engine (value = slot * 4 + engine)
 void lxr_engine_midi_cc (uint8_t cc, uint8_t value);
 
-// parameter info, from the LXR's menu tables. Pages: one per voice (0..5)
-// and one for the open hi-hat (6, the hi-hat voice), 8 sub pages each
-// (oscillator, amp EG, modulation, FM / noise, transient, filter, LFO, mix),
-// 8 parameters per sub page (0: none)
+// parameter info, from the LXR's menu tables, following the engines the
+// slots run. Pages: one per slot (0..5) and one for track 7 (6, slot 6's
+// second trigger), 8 sub pages each (oscillator, amp EG, modulation, FM /
+// noise, transient, filter, LFO, mix), 8 parameters per sub page (0: none)
 #define LXR_ENGINE_PAGES	7
 #define LXR_ENGINE_SUB_PAGES	8
 enum { LXR_NAME_LONG, LXR_NAME_SHORT, LXR_NAME_CATEGORY };
@@ -68,6 +88,7 @@ void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned 
 // on/off, or a text (menu items, note names, modulation targets)
 enum { LXR_KIND_NUMBER, LXR_KIND_SIGNED, LXR_KIND_SWITCH, LXR_KIND_TEXT };
 uint8_t lxr_engine_param_kind (uint16_t param);
+uint8_t lxr_engine_param_center (uint16_t param);	// LXR_KIND_SIGNED: the value shown as 0
 
 // starts a voice: velocity 1..127, note LXR_ENGINE_NOTE for the tuned pitch
 void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note);

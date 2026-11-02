@@ -33,7 +33,8 @@
 #define MASK_PAGE 0xf8
 #define PAGE_SHIFT 3
 //-----------------------------------------------------------------
-  #define PROGMEM
+  #include "Soundengine/config.h"
+  #define PROGMEM LXR_FLASH_TABLE	// MDT: was empty; the tables in flash on the Teensy 4
   #define PGM_P const char *
   #define PSTR(s) ((const PROGMEM char *)(s))
   #define pgm_read_byte(x) (*((uint8_t *)(x)))

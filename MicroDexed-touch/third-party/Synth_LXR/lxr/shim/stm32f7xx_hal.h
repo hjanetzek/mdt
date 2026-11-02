@@ -71,10 +71,22 @@ static inline uint64_t __SMLALD (uint32_t a, uint32_t b, uint64_t acc)
 
 #endif
 
+// pack two halfwords: the bottom one of a, the top one of b shifted
+static inline uint32_t __PKHBT (uint32_t a, uint32_t b, unsigned shift)
+{
+	return (a & 0xFFFF) | ((b << shift) & 0xFFFF0000);
+}
+
 static inline uint8_t __CLZ (uint32_t x)
 {
 	return x ? __builtin_clz (x) : 32;
 }
+
+// interrupt masking (VoiceSlot.c, around a voice change): the MDT engine is
+// changed under AudioNoInterrupts() (synth_lxr.cpp) already
+static inline uint32_t __get_PRIMASK (void) { return 0; }
+static inline void __set_PRIMASK (uint32_t primask) { (void) primask; }
+static inline void __disable_irq (void) {}
 
 // the hardware random number generator (random.c)
 typedef struct { int unused; } RNG_HandleTypeDef;

@@ -18,7 +18,7 @@
 #include "stm32f7xx_hal.h"
 #include "Soundengine/DSPAudio/VoiceCommon.h"
 #include "Oscillator.h"
-#include "config.h"
+#include "Soundengine/config.h"	// MDT: was "config.h" (front panel config, unused)
 #include "ResonantFilter.h"
 #include "distortion.h"
 #include "Decay.h"
