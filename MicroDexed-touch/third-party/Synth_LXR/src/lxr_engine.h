@@ -48,6 +48,10 @@ void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note);
 // the next LXR_ENGINE_BLOCK frames, added (saturating) to left and right
 void lxr_engine_render (int16_t *left, int16_t *right);
 
+// test aid: the triggers per track since lxr_engine_init(), as text
+// "bd=N tom1=N tom2=N snare=N cymbal=N hhc=N hho=N"
+void lxr_engine_status (char *text, unsigned size);
+
 #ifdef __cplusplus
 }
 #endif

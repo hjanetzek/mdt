@@ -38,6 +38,8 @@
 #include "Preset/initKit.c"
 
 #include "lxr_engine.h"
+#include <stdio.h>
+#include <string.h>
 #include "Soundengine/DSPAudio/mixer.h"
 #include "Soundengine/FxBus.h"
 
@@ -47,6 +49,7 @@ FxBus fxBus;
 uint8_t activeParameters[NUM_PARAMS];
 uint8_t menu_activePage;
 static uint8_t mutedTracks;		// bit per track
+static uint32_t triggers[LXR_ENGINE_TRACKS];
 float mixer_decimation_rate[7];
 uint8_t mixer_audioRouting[6];
 RNG_HandleTypeDef hrng;
@@ -143,6 +146,7 @@ void lxr_engine_init (void)
 	Cymbal_init ();
 
 	mutedTracks = 0;
+	memset (triggers, 0, sizeof triggers);
 
 	// the LXR's init kit: the name (8 bytes), then the sound parameters
 	lxr_engine_load_kit (initKit + 8, INIT_KIT_SIZE - 8);
@@ -202,6 +206,7 @@ void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note)
 	{
 		return;
 	}
+	triggers[track]++;
 
 	// as voiceControl_noteOn() (MidiVoiceControl.c)
 	if (track < 3)
@@ -220,6 +225,13 @@ void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note)
 	{
 		HiHat_trigger (velocity, track - LXR_TRACK_HIHAT_CLOSED, note);
 	}
+}
+
+void lxr_engine_status (char *text, unsigned size)
+{
+	snprintf (text, size, "bd=%u tom1=%u tom2=%u snare=%u cymbal=%u hhc=%u hho=%u",
+		  (unsigned) triggers[0], (unsigned) triggers[1], (unsigned) triggers[2], (unsigned) triggers[3],
+		  (unsigned) triggers[4], (unsigned) triggers[5], (unsigned) triggers[6]);
 }
 
 // mixer_decimateBlock() (mixer.c): sample rate reduction per voice
