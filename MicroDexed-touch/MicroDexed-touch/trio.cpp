@@ -21,7 +21,7 @@ extern float volume_transform(float amp);
 FLASHMEM void trio_update_all_settings()
 {
     const float norm = sqrtf((float)NUM_TRIO);
-    const float gain = mapfloat(trio_osc.sound_intensity, 0, 100, 0.0f, 3.5f) / norm;
+    const float gain = mapfloat(trio_osc.sound_intensity, 0, 100, 0.0f, 2.0f) / norm;
 
     for (uint8_t i = 0; i < NUM_TRIO; i++) {
         synthTrio[i]->set_wave(trio_osc.wave);

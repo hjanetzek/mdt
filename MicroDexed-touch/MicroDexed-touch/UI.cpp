@@ -21107,9 +21107,9 @@ FLASHMEM void UI_func_sd_content_not_found(uint8_t param)
     setCursor_textGrid_small(2, 11);
     display.print(F("/addon/SD/ (MDT release package)"));
     setCursor_textGrid_small(2, 12);
-    display.print(F("into the SD folder of MDT, RG353V/PortMaster:"));
+     display.print(F("into the SD folder of MDT, PortMaster:"));
     setCursor_textGrid_small(2, 13);
-    display.print(F("/roms/ports/mdt/SD/  (SMB share: ports/mdt/SD)"));
+    display.print(F("/roms/MDT_SD/ (e.g. /roms/MDT_SD)"));
     setCursor_textGrid_small(2, 14);
     display.print(F("Linux: folder of --sd-dir (default ~/mdt)"));
 #else

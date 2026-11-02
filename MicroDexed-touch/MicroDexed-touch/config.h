@@ -893,7 +893,11 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define STARTUP_NUM_DEFAULT 0
 
 // Buffer-size define for load/save configuration as JSON
+#ifdef MDT_CIRCLE
+#define JSON_BUFFER_SIZE ((sizeof(void*) > 4) ? 48000 : 19000)
+#else
 #define JSON_BUFFER_SIZE 19000
+#endif
 
 // LED Pin Assignments
 #ifdef MIDI_ACTIVITY_LIGHTS
