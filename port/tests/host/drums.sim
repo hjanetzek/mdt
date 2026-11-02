@@ -165,3 +165,20 @@ expect control "drums morphed 8" morphed 21
 mdt drums load 6
 expect control "drums morph" morph -1
 expect control "drums morphed 8" morphed 31
+# reverb and delay sends of all voices (to MDT's reverb and delays): the
+# reverb return's peak with a snare hit, without and with the send; saved
+# with the performance
+mdt drums load 6
+mdt drums midi 13 38 127
+wait 0.3
+expect control "drums sends" revpeak 0
+mdt drums sends 100 50 0
+mdt drums midi 13 38 127
+expect control "drums sends" revpeak 1..100 within 2
+mdt drums save 5
+mdt drums load 6
+expect control "drums sends" reverb 0
+mdt drums load 5
+expect control "drums sends" reverb 100
+expect control "drums sends" delay1 50
+mdt drums load 6

@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-03): steps 1 to 5 done, tempo sync, DJ filter, instrument 10, kit morph (sends, FX bus open); the engine is OpenElixir-02 since 2026-11-03. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-03): steps 1 to 5 done, tempo sync, DJ filter, instrument 10, kit morph, reverb/delay sends (FX bus open); the engine is OpenElixir-02 since 2026-11-03. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -101,9 +101,10 @@ No new underruns. The engine renders all 6 voices in every block, also when sile
 - Global settings (not in kits) on the page's GLOBAL view (PAGE 2): the DJ filter (cutoff, 63 = off; resonance) and the mixer's limiter. Checked: the lowpass cuts the hi-hat's RMS from 1161 to 4.
 - Instrument 10 (`MDT_INST_SYNTHDRUMS`, "SYN" in the sequencer's track list, after TRIO and ANALOG as the MDT maintainer suggested): one voice played chromatically on MIDI channel 14 (`LXR_SYNTH_MIDI_CHANNEL`), the note setting its tuning; the voice: NOTE VOICE on the GLOBAL view (`synthdrums.json` `"note_voice"`). Note-offs are ignored (the voices are one-shots). The live sequencer has its own instrument list (`INSTR_*`): not added. Tests: `drums midi CH NOTE VEL` (MDT's MIDI note handler), `drums notevoice [T]`; on the Pi through USB MIDI (`midiin 09 9D ...`).
 - Kit morph (`PAR_MORPH`, as the LXR's `preset_morph_tick()`, applied at once): MORPH KIT (a kit slot in `/SYNTHKITS`) and Morph (0..255) on the GLOBAL view, both saved with the performance (`synthdrums.json` `"morph_kit"`, `"morph"`). Tests: `drums morph [SLOT]`, `drums morphed P` (the value the voice has).
+- Reverb and delay sends of all voices (REVERB, DELAY 1, DELAY 2, 0..100, on the GLOBAL view; `synthdrums.json` `"reverb"`, `"delay1"`, `"delay2"`): the engine's output into MDT's reverb mixer (`REVERB_MIX_CH_LXR`) and both delay inputs (`LXR_DELAY_SLOT` 32/33, left and right at half each: the delays are mono), with the curves of TRIO and ANALOG. Test: `drums sends [R D1 D2]` (with the reverb return's peak: 0 without the send, 10 with a snare hit at 100).
 
 ## Open
-- Synthesized drums have no reverb or delay sends (the LXR's FX bus is not ported, and they are not connected to MDT's sends).
+- The LXR's FX bus (distortion, ring modulator, compressor, delay per voice; `FX/`) is not ported.
 - The sample settings' pitch for the synthesized drums (a per-step note or pitch to the LXR note).
 - Teensy hardware: CPU (`AudioProcessorUsage()`), flash table reads in the audio interrupt.
 
