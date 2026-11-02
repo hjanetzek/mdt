@@ -33,8 +33,7 @@
 #define MASK_PAGE 0xf8
 #define PAGE_SHIFT 3
 //-----------------------------------------------------------------
-  #include "Soundengine/config.h"
-  #define PROGMEM LXR_FLASH_TABLE	// MDT: was empty; the tables in flash on the Teensy 4
+  #define PROGMEM
   #define PGM_P const char *
   #define PSTR(s) ((const PROGMEM char *)(s))
   #define pgm_read_byte(x) (*((uint8_t *)(x)))
@@ -111,6 +110,9 @@ enum PageNames
 	MENU_LAST_STEP_PAGE,
 	KIT_SAVE_PAGE_OK,
 	SONG_MODE_PAGE,
+
+	ENGINE_PAGE,	//engine menu (OpenElixir-02), drawn by engineMenu.c
+	VOICE_LOAD_PAGE,	//load a voice from another kit (OpenElixir-02), drawn by voiceLoad.c
 
 	//must be last... special case
 	//CLEAR_PAGE,
@@ -271,6 +273,9 @@ enum NamesEnum
 	TEXT_FX_P3,
 	TEXT_FX_P4,
 	TEXT_PATTERN_MODE,
+	TEXT_MIXER_LIMITER,
+	TEXT_DJ_FILTER,
+	TEXT_DJ_RESO,
 
 
 	NUM_NAMES
@@ -380,7 +385,9 @@ enum shortNamesEnum
 	SHORT_P4,
 	SHORT_KCM,
 	SHORT_FLAM,
-	SHORT_SHIFT
+	SHORT_SHIFT,
+	SHORT_LIMITER,
+	SHORT_DJ_FILTER
 
 	
 };
@@ -416,7 +423,8 @@ enum catNamesEnum
 	CAT_GENERATOR,
 	CAT_MIDI,
 	CAT_CLOCK,
-	CAT_FX
+	CAT_FX,
+	CAT_DJ_FILTER
 };
 //-----------------------------------------------------------------
 // these must correspond with longNames in MenuText.h
@@ -509,7 +517,10 @@ enum longNamesEnum
 	LONG_P4,
 	LONG_PATTERN_MODE,
 	LONG_FLAM,
-	LONG_SHIFT
+	LONG_SHIFT,
+	LONG_LIMITER,
+	LONG_DJ_FILTER,
+	LONG_DJ_RESO
 	
 };
 
@@ -556,6 +567,10 @@ typedef struct PageStruct
 	uint16_t bot7;
 	uint16_t bot8;
 }Page;
+//a menu page (use instead of menuPages: voice pages follow the engine of their slot)
+const Page* menu_getPage(const uint8_t page, const uint8_t sub);
+//rebuild the voice pages after an engine change
+void menu_updateVoicePages();
 
 //-----------------------------------------------------------------
 // for storing valueNames which is defined in menu.c
@@ -613,6 +628,8 @@ enum Datatypes
 
 //-----------------------------------------------------------------
 extern const enum Datatypes parameter_dtypes[NUM_PARAMS];
+//the type of a parameter, following the engine of its slot (use instead of parameter_dtypes)
+uint16_t menu_paramDtype(const uint16_t par);
 extern uint8_t mainParameters[NUM_KIT_SLOTS][END_OF_SOUND_PARAMETERS];		// keeps all kits from sd card in memory
 extern uint8_t activeParameters[NUM_PARAMS];					// keeps the currently used kit in memory -> editBuffer
 //extern uint8_t morphParameters[END_OF_SOUND_PARAMETERS];
@@ -647,12 +664,20 @@ uint8_t getMenuIndx(void);
 //-----------------------------------------------------------------
 /** forces a complete repaint of the display*/
 void menu_repaintAll();
+#if CPU_METER
+/** development builds: show/hide the CPU load page (see Soundengine/CpuMeter.h) */
+void menu_toggleCpuMeter();
+//CPU meter page shown: 0 off, 1 load, 2 sections, 3 timing, 4 stalls
+uint8_t menu_cpuMeterPage();
+#endif
 //-----------------------------------------------------------------
 //repaint the screen. show all changes*/
 void menu_repaint();
 //-----------------------------------------------------------------
 //For nonblocking display refreshs
 void menu_tick();
+//page timers and full repaints (main loop)
+void menu_uiTick();
 //-----------------------------------------------------------------
 //blocking display refresh
 //void menu_fastRefreshDisplay();

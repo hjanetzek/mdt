@@ -13,6 +13,7 @@
  */ 
 #include "menu/CcNr2Text.h"
 #include "menu/menu.h"
+#include "Preset/KitEngines.h"
 
 
 //-----------------------------------------------------------------
@@ -23,7 +24,7 @@
 // The index into this array is only important in that there is another
 // array (below) that stores the beginnings and endings index for each voice. So
 // be sure to update it when items in this array are added or removed
-PROGMEM const ModTarg modTargets[] ={
+const ModTarg modTargets[] ={
 // nothing
 {TEXT_EMPTY,PAR_NONE},
 // not applicable to any one voice (will only work for autom target)
@@ -344,7 +345,7 @@ PROGMEM const ModTarg modTargets[] ={
 //**AUTOM modTargetVoiceOffsets definition
 // this is the starting and ending offset for voice. index into above array.
 // see declaration in menu.h for more info
-PROGMEM const ModTargetVoiceOffset modTargetVoiceOffsets[6] = {
+const ModTargetVoiceOffset modTargetVoiceOffsets[6] = {
 	/*voice 1*/ {   2,  39 }, //34
 	/*voice 2*/ {  40,  77 }, //34
 	/*voice 3*/ {  78, 115 }, //34
@@ -356,7 +357,7 @@ PROGMEM const ModTargetVoiceOffset modTargetVoiceOffsets[6] = {
 // These values are generated in the excel spreadsheet mod_targ_lineup.xls
 // Will need to be regenerated if modTargets array changes above
 
-PROGMEM const uint8_t modTargetGapMap[] = {
+const uint8_t modTargetGapMap[] = {
 0x3F, 0x3F, 0x4,  0x4,  0x3F, 0x3F, 0x3F, 0x3F, 0x1,  0x6,
 0x3F, 0x3C, 0x3C, 0x3C, 0x3F, 0x3F, 0x3F, 0x3,  0x3,  0x3,
 0x3,  0x38, 0x38, 0x3B, 0x3,  0x38, 0x3F, 0x3F, 0x3F, 0x3F,
@@ -433,6 +434,25 @@ uint8_t getModTargetIdxFromGapIdx(uint8_t v, uint8_t gapidx)
 	// calc index into modTargets using input voice and calculated value above
 	return (uint8_t)(pgm_read_byte(&modTargetVoiceOffsets[v].start) + ctr);
 
+}
+
+uint8_t modTargetNameIdx(const uint8_t idx)
+{
+	const uint16_t par = pgm_read_word(&modTargets[idx].param);
+	const uint8_t slot = kitEngines_rolePar2Slot(par);
+	if(slot >= NUM_VOICE_SLOTS || kitEngines[slot] == slot_stockEngine(slot))
+		return pgm_read_byte(&modTargets[idx].nameIdx);
+
+	//engine specific setting of a slot with a non-stock engine: named like the
+	//same role in the engine's stock voice, hidden if it has none there
+	const uint8_t stockSlot = kitEngines_stockSlot(kitEngines[slot]);
+	const uint16_t stockPar = kitEngines_mapParam(par, slot, stockSlot);
+	for(uint8_t i=pgm_read_byte(&modTargetVoiceOffsets[stockSlot].start);i<=pgm_read_byte(&modTargetVoiceOffsets[stockSlot].end);i++)
+	{
+		if(pgm_read_word(&modTargets[i].param) == stockPar)
+			return pgm_read_byte(&modTargets[i].nameIdx);
+	}
+	return MOD_TARGET_HIDDEN;
 }
 
 //**AUTOM getNumModTargets() definition

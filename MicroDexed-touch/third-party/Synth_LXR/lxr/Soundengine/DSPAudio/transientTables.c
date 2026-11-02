@@ -37,7 +37,7 @@ INDTCM const float transientVolumeTable[69]=
 /* signed 8 bit pcm
  *
  */
-LXR_FLASH_TABLE const int8_t transientData[NUM_TRANSIENTS][TRANSIENT_SAMPLE_LENGTH] =
+INDTCM const int8_t transientData[NUM_TRANSIENTS][TRANSIENT_SAMPLE_LENGTH] =
 {
 		//js_expClick
 		 {

@@ -56,7 +56,7 @@ const char menuText_dash[] 	="---";
 const char menuText_blank[] ="   ";
 const char menuText_any[]  	= "any";
 //-----------------------------------------------------------------
-PROGMEM const char stepFlamNames[][4] =
+const char stepFlamNames[][4] =
 {
 	{6},		//number of entries
 	{"off"},
@@ -70,7 +70,7 @@ PROGMEM const char stepFlamNames[][4] =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char stepShiftNames[][4] =
+const char stepShiftNames[][4] =
 {
 	{15},		//number of entries
 	{"-7"},
@@ -92,7 +92,7 @@ PROGMEM const char stepShiftNames[][4] =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char patModeNames[][4] =
+const char patModeNames[][4] =
 {
 	{2},		//number of entries
 	{"off"},
@@ -100,14 +100,14 @@ PROGMEM const char patModeNames[][4] =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char reverbNames[][4] =
+const char reverbNames[][4] =
 {
 	{1},		//number of entries
 	{"Plt"},
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char delayNames[][4] =
+const char delayNames[][4] =
 {
 	{2},		//number of entries
 	{"Del"},
@@ -115,7 +115,7 @@ PROGMEM const char delayNames[][4] =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char ratioNames[][4] =
+const char ratioNames[][4] =
 {
 	{6},		//number of entries
 	{"1:1"},
@@ -126,7 +126,7 @@ PROGMEM const char ratioNames[][4] =
 	{"8:1"}
 };
 //-----------------------------------------------------------------
-PROGMEM const char fxNames[][4] =
+const char fxNames[][4] =
 {
 	{5},		//number of entries
 	{"off"},
@@ -137,7 +137,7 @@ PROGMEM const char fxNames[][4] =
 	//{"rev"}
 };
 //-----------------------------------------------------------------
-PROGMEM const char distNames[][4] =
+const char distNames[][4] =
 {
 	{3},		//number of entries
 	{"tub"},
@@ -145,7 +145,7 @@ PROGMEM const char distNames[][4] =
 	{"clp"}
 };
 //-----------------------------------------------------------------
-PROGMEM const char ppqInNames[][4] =
+const char ppqInNames[][4] =
 {
 	{2},		//number of entries
 	{"4"},
@@ -155,7 +155,7 @@ PROGMEM const char ppqInNames[][4] =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char followNames[][4] =
+const char followNames[][4] =
 {
 	{4},		//number of entries
 	{"off"},
@@ -164,7 +164,7 @@ PROGMEM const char followNames[][4] =
 	{"p+b"}
 };
 //-----------------------------------------------------------------
-PROGMEM const char ppqOutNames[][4] =
+const char ppqOutNames[][4] =
 {
 	{6},		//number of entries
 	{"2"},
@@ -175,14 +175,14 @@ PROGMEM const char ppqOutNames[][4] =
 	{"48"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char midiModes[][4]  =
+const char midiModes[][4]  =
 {
 	{2},		//number of entries
 	{"trg"},
 	{"nte"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char quantisationNames[][4]  =
+const char quantisationNames[][4]  =
 {
 	{5},		//number of entries
 	{"off"},
@@ -192,7 +192,7 @@ PROGMEM const char quantisationNames[][4]  =
 	{"64"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char transientNames[][4]  =
+const char transientNames[][4]  =
 {
 	{14},		//number of entries
 	{"Snp"},
@@ -214,7 +214,7 @@ PROGMEM const char transientNames[][4]  =
 
 
 //-----------------------------------------------------------------
-PROGMEM const char nextPatternNames[][4]  =
+const char nextPatternNames[][4]  =
 {
 	{15},		//number of entries
 	{"p1"},
@@ -234,7 +234,7 @@ PROGMEM const char nextPatternNames[][4]  =
 	{"r8"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char retriggerNames[][4]  =
+const char retriggerNames[][4]  =
 {
 	{7},		//number of entries
 	{"off"},
@@ -246,7 +246,7 @@ PROGMEM const char retriggerNames[][4]  =
 	{"v6"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char lfoWaveNames[][4]  =
+const char lfoWaveNames[][4]  =
 {
 	{8},		//number of entries
 	{"sin"},
@@ -259,7 +259,7 @@ PROGMEM const char lfoWaveNames[][4]  =
 	{"xdn"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char rollRateNames[][4]  =
+const char rollRateNames[][4]  =
 {
 	{6},		//number of entries
 	{"One"},		
@@ -278,7 +278,7 @@ PROGMEM const char rollRateNames[][4]  =
 	{"12"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char syncRateNames[][4]  =
+const char syncRateNames[][4]  =
 {
 	{12},		//number of entries
 	{"off"},
@@ -295,7 +295,7 @@ PROGMEM const char syncRateNames[][4]  =
 	{"32"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char waveformNames[][4]  =
+const char waveformNames[][4]  =
 {
 	{6},		//number of entries
 	{"Sin"}	,
@@ -307,7 +307,7 @@ PROGMEM const char waveformNames[][4]  =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char outputNames[][7]  =
+const char outputNames[][7]  =
 {
 	{7},		//number of entries
 	{"St1"}	,	//Stereo Out DAC 1
@@ -320,7 +320,7 @@ PROGMEM const char outputNames[][7]  =
 };
 //-----------------------------------------------------------------
 //output routing for FX processor, without FX target
-PROGMEM const char outputNamesFx[][7]  =
+const char outputNamesFx[][7]  =
 {
 	{6},		//number of entries
 	{"St1"}	,	//Stereo Out DAC 1
@@ -332,7 +332,7 @@ PROGMEM const char outputNamesFx[][7]  =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char filterTypes[][8]  =
+const char filterTypes[][8]  =
 {
 	{8},		//number of entries
 	{"LP"}	,	//1 - 001
@@ -347,7 +347,7 @@ PROGMEM const char filterTypes[][8]  =
 };
 
 //-----------------------------------------------------------------
-PROGMEM const char midiRoutingNames[][6] =
+const char midiRoutingNames[][6] =
 {
 		{6},	// number of entries
 		{"off"},
@@ -358,7 +358,7 @@ PROGMEM const char midiRoutingNames[][6] =
 		{"M2A"},
 };
 //-----------------------------------------------------------------
-PROGMEM const char mixFmNames[][6] =
+const char mixFmNames[][6] =
 {
 		{2},	// number of entries
 		{"FM"},
@@ -366,7 +366,7 @@ PROGMEM const char mixFmNames[][6] =
 
 };
 //-----------------------------------------------------------------
-PROGMEM const char midiFilterNames[][16] =
+const char midiFilterNames[][16] =
 {
 	{16},	// number of entries
 	{"off"},
@@ -388,7 +388,7 @@ PROGMEM const char midiFilterNames[][16] =
 };
 //-----------------------------------------------------------------
 // these must correspond with shortNamesEnum
-PROGMEM const char shortNames[][4]  =
+const char shortNames[][4]  =
 {
 	{""},
 	{"coa"},
@@ -480,11 +480,13 @@ PROGMEM const char shortNames[][4]  =
 	{"kcm"},
 	{"flm"},
 	{"shf"},
+	{"lim"},
+	{"dj"},
 
 };
 //-----------------------------------------------------------------
 // These correspond with the catNamesEnum in menu.h
-PROGMEM const char catNames[][16] =
+const char catNames[][16] =
 {
 	{""},
 	//01234567
@@ -516,10 +518,11 @@ PROGMEM const char catNames[][16] =
 	{"MIDI"},
 	{"Clock"},
 	{"Fx"},
+	{"DJ Filt."},
 };
 //-----------------------------------------------------------------
 // these must correspond to longNamesEnum
-PROGMEM const char longNames[][16] =
+const char longNames[][16] =
 {
 	{""},
 	//01234567
@@ -610,6 +613,9 @@ PROGMEM const char longNames[][16] =
 	{"KitChMde"},
 	{"Flam"},
 	{"Shift"},
+	{"Limiter"},
+	{" Cutoff"},	//after the 8 characters of the category: "DJ Filt. Cutoff"
+	{" Reso"},
 };
 
 

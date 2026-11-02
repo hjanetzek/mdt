@@ -14,6 +14,7 @@
 
 
 #include "Soundengine/DSPAudio/modulationNode.h"
+#include "Soundengine/DSPAudio/VoiceSlot.h"
 #include "Soundengine/DSPAudio/DrumVoice.h"
 #include "Soundengine/DSPAudio/CymbalVoice.h"
 #include "Soundengine/DSPAudio/HiHat.h"
@@ -41,12 +42,6 @@ static void modNode_setOriginalValueChanged(ModulationNode* vm, uint16_t idx)
 
 	if(vm->destination == idx) { //parameter is active in this modulator
 		const Parameter *p=&parameterArray[idx];
-
-		// MDT: as in modNode_setDestination(): parameters without a pointer
-		// (e.g. 0, no destination) read from address 0 (readable on the STM32)
-		if(!p->ptr) {
-			return;
-		}
 
 			//update orig value
 			switch(p->type)
@@ -85,12 +80,10 @@ void modNode_originalValueChanged(uint16_t idx)
 		modNode_setOriginalValueChanged(&velocityModulators[i],idx);
 	}
 
-	modNode_setOriginalValueChanged(&voiceArray[0].lfo.modTarget,idx);
-	modNode_setOriginalValueChanged(&voiceArray[1].lfo.modTarget,idx);
-	modNode_setOriginalValueChanged(&voiceArray[2].lfo.modTarget,idx);
-	modNode_setOriginalValueChanged(&snareVoice.lfo.modTarget,idx);
-	modNode_setOriginalValueChanged(&cymbalVoice.lfo.modTarget,idx);
-	modNode_setOriginalValueChanged(&hatVoice.lfo.modTarget,idx);
+	for(i=0;i<6;i++)
+	{
+		modNode_setOriginalValueChanged(&voiceSlots[i].u.c.lfo.modTarget,idx);
+	}
 }
 //-----------------------------------------------------------------------
 IN_ITCM_RAM void modNode_resetTargets()
@@ -101,12 +94,11 @@ IN_ITCM_RAM void modNode_resetTargets()
 		paramArray_setParameter(velocityModulators[i].destination,velocityModulators[i].originalValue);
 	}
 
-	paramArray_setParameter(voiceArray[0].lfo.modTarget.destination,voiceArray[0].lfo.modTarget.originalValue);
-	paramArray_setParameter(voiceArray[1].lfo.modTarget.destination,voiceArray[1].lfo.modTarget.originalValue);
-	paramArray_setParameter(voiceArray[2].lfo.modTarget.destination,voiceArray[2].lfo.modTarget.originalValue);
-	paramArray_setParameter(snareVoice.lfo.modTarget.destination,snareVoice.lfo.modTarget.originalValue);
-	paramArray_setParameter(cymbalVoice.lfo.modTarget.destination,cymbalVoice.lfo.modTarget.originalValue);
-	paramArray_setParameter(hatVoice.lfo.modTarget.destination,hatVoice.lfo.modTarget.originalValue);
+	for(i=0;i<6;i++)
+	{
+		const ModulationNode* target = &voiceSlots[i].u.c.lfo.modTarget;
+		paramArray_setParameter(target->destination,target->originalValue);
+	}
 
 
 }

@@ -13,9 +13,6 @@
 
 
 #include "Soundengine/DSPAudio/Oscillator.h"
-// MDT: the interpolating wavetable reads wrap at the end of a table row
-// (itg & 0x3FF): the LXR read one value past it (the next row, or past the
-// array for the last row)
 #include "Soundengine/DSPAudio/random.h"
 #include "Soundengine/DSPAudio/Samples.h"
 #include "Soundengine/MIDI/MidiParser.h"
@@ -174,7 +171,7 @@ IN_ITCM_RAM void calcFmBlock(OscInfo* osc, const int16_t table[][1024], int16_t*
 		//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 		//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 		uint32_t frac = index & 0x3FFFFF;
-		oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg & 0x3FF] - oscOut) * frac)   >>22);
+		oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
 
 	#else
 		oscOut = table[overtoneIndex][itg];
@@ -204,7 +201,7 @@ void calcPwmFmBlock(OscInfo* osc, int16_t* modBuffer, int16_t* buf, uint8_t size
 		//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 		//oscOut += frac*(sawTable[osc->tableOffset][itg] - oscOut);
 		uint32_t frac = index & 0x3FFFFF;
-		oscOut = oscOut + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg & 0x3FF] - oscOut) * frac)   >>22);
+		oscOut = oscOut + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg] - oscOut) * frac)   >>22);
 
 		int16_t osc2Out = sawTable[osc->tableOffset][itg2++];// * -1;
 		//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
@@ -240,7 +237,7 @@ int16_t calcFm(OscInfo* osc, OscInfo* modOsc, const int16_t table[][1024])
 	//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
 	//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 	uint32_t frac = index & 0x3FFFFF;
-	oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg & 0x3FF] - oscOut) * frac)   >>22);
+	oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
 #else
 	oscOut = table[overtoneIndex][itg];
 #endif
@@ -345,14 +342,12 @@ IN_ITCM_RAM void calcNoiseBlock(OscInfo* osc, int16_t* buf, const uint8_t size ,
 //-----------------------------------------------------------
 int16_t calcNoise(OscInfo* osc)
 {
-	const uint32_t lastPhase = osc->phase;
 	osc->phase += osc->phaseInc;
 
 	//check overflow flag, ( if osc->phase == osc->phaseInc a reset occured ==> retrigger, too
-	// MDT: the signed overflow (V flag) of the add, computed instead of read
-	// from the APSR (not available off the Cortex-M, and not reliable in C)
-	const uint32_t overflow = ((lastPhase ^ osc->phase) & (osc->phaseInc ^ osc->phase)) >> 31;
-	if(overflow ||  (osc->phase == osc->phaseInc))
+	APSR_Type apsr;
+	apsr.w = __get_APSR();
+	if(apsr.b.V ||  (osc->phase == osc->phaseInc))
 	{
 		//overflow happened -> phaseWrapped
 
@@ -466,7 +461,7 @@ IN_ITCM_RAM void calcWavetableOscBlock(OscInfo* osc, const int16_t table[][1024]
 			//const float frac = (itg&0x003FFFFF)*2.38418579101562e-07f; //2.38... => 1.f/0x3fffff
 			//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 			uint32_t frac = oscPhase & 0x3FFFFF;
-			oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg & 0x3FF] - oscOut) * frac)   >>22);
+			oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
 		#else
 			oscOut = table[osc->tableOffset][itg];
 		#endif
@@ -490,7 +485,7 @@ int16_t calcWavetableOsc(OscInfo* osc,  const int16_t table[][1024])
 	//const float frac = (itg&0x003FFFFF)*2.38418579101562e-07f; //2.38... => 1.f/0x3fffff
 	//oscOut += frac*(table[osc->tableOffset][itg] - oscOut);
 	uint32_t frac = oscPhase & 0x3FFFFF;
-	oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg & 0x3FF] - oscOut) * frac)   >>22);
+	oscOut = oscOut + (int16_t)(((int64_t)(table[osc->tableOffset][itg] - oscOut) * frac)   >>22);
 #else
 	oscOut = table[osc->tableOffset][itg];
 #endif
@@ -679,7 +674,7 @@ IN_ITCM_RAM void calcPwmBlock(OscInfo* osc, int16_t* buf, uint8_t size ,const fl
 			//const float frac = (itg&0x003FFFFF)*2.38418579101562e-07f;
 			//oscOut += frac*(sawTable[osc->tableOffset][itg] - oscOut);
 			uint32_t frac = oscPhase & 0x3FFFFF;
-			oscOut = oscOut + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg & 0x3FF] - oscOut) * frac)   >>22);
+			oscOut = oscOut + (int16_t)(((int64_t)(sawTable[osc->tableOffset][itg] - oscOut) * frac)   >>22);
 
 			int16_t osc2Out = sawTable[osc->tableOffset][itg2++] ;//* -1;
 			//const float frac	= (index&0x003FFFFF)*2.38418579101562e-07f;
