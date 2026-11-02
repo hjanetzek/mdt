@@ -126,3 +126,17 @@ expect control "drums engine 0" engine snare
 # a performance without a kit: the init kit with the stock engines
 mdt drums load 6
 expect control "drums engine 0" engine drum
+# global settings (not in kits): the DJ filter (parameter 266, 63 = off)
+expect control "drums get 266" Cutoff +0
+mdt drums set 266 10
+expect control "drums get 266" Cutoff -53
+mdt drums set 266 63
+# instrument 10 (synthesized drums): MIDI channel 14 plays the note voice
+# chromatically (its tuning follows the note)
+mdt drums notevoice 4
+expect control "drums notevoice" notevoice 4
+mdt drums midi 14 60 100
+mdt drums midi 14 72 100
+expect control drums cymbal 2
+expect control drums tom1 1
+mdt drums notevoice 0
