@@ -30,6 +30,7 @@ Not taken: the FX bus (distortion, ring modulator, compressor, delay), the seque
 
 The LXR V2 desktop firmware, open sourced by Erica Synths, commit `a43cd4f` ("GCC 15 adds thread-jumps by default ..."). Changes to the LXR sources are marked `MDT:` in the code:
 
+- Flash: `menu/menu.h` defines `PROGMEM` (empty in the LXR) as `LXR_FLASH_TABLE`; the menu tables (`MenuText.h`, `menuPages.h`, `Cc2Text.c`, `MenuData.c`) are marked `PROGMEM`: on the Teensy 4 they would take 8 KB of RAM1 otherwise.
 - Portability: `Soundengine/config.h`: `REAL_FS` 44100 (the LXR runs at 44140 Hz), no TCM sections (`INDTCM`, `IN_ITCM_RAM` empty), `LXR_FLASH_TABLE` (wavetables and transient samples in flash on the Teensy 4: its const data is in RAM otherwise). `CymbalVoice.h`, `Snare.h`: `"Soundengine/config.h"` instead of `"config.h"` (the front panel's config, unused, and a clash with MDT's `config.h`). `Oscillator.c` `calcNoise()`: the signed overflow of the phase add computed instead of read from the APSR.
 - Bug fixes (out of bounds accesses, found by AddressSanitizer on the desktop build):
   - `modulationNode.c` `modNode_setOriginalValueChanged()`: read through the null pointer of parameters without one (parameter 0, "no destination"; address 0 is readable on the STM32).

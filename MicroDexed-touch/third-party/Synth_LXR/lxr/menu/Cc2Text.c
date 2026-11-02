@@ -23,7 +23,7 @@
 // The index into this array is only important in that there is another
 // array (below) that stores the beginnings and endings index for each voice. So
 // be sure to update it when items in this array are added or removed
-const ModTarg modTargets[] ={
+PROGMEM const ModTarg modTargets[] ={
 // nothing
 {TEXT_EMPTY,PAR_NONE},
 // not applicable to any one voice (will only work for autom target)
@@ -344,7 +344,7 @@ const ModTarg modTargets[] ={
 //**AUTOM modTargetVoiceOffsets definition
 // this is the starting and ending offset for voice. index into above array.
 // see declaration in menu.h for more info
-const ModTargetVoiceOffset modTargetVoiceOffsets[6] = {
+PROGMEM const ModTargetVoiceOffset modTargetVoiceOffsets[6] = {
 	/*voice 1*/ {   2,  39 }, //34
 	/*voice 2*/ {  40,  77 }, //34
 	/*voice 3*/ {  78, 115 }, //34
@@ -356,7 +356,7 @@ const ModTargetVoiceOffset modTargetVoiceOffsets[6] = {
 // These values are generated in the excel spreadsheet mod_targ_lineup.xls
 // Will need to be regenerated if modTargets array changes above
 
-const uint8_t modTargetGapMap[] = {
+PROGMEM const uint8_t modTargetGapMap[] = {
 0x3F, 0x3F, 0x4,  0x4,  0x3F, 0x3F, 0x3F, 0x3F, 0x1,  0x6,
 0x3F, 0x3C, 0x3C, 0x3C, 0x3F, 0x3F, 0x3F, 0x3,  0x3,  0x3,
 0x3,  0x38, 0x38, 0x3B, 0x3,  0x38, 0x3F, 0x3F, 0x3F, 0x3F,

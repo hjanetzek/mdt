@@ -22,7 +22,7 @@
 /** This array hold the whole menu structure.
 each voice has different pages. The pages hold the top and bottom enums to indicate which values and desriptors to show
 */
-const Page menuPages[NUM_PAGES][NUM_SUB_PAGES] =
+PROGMEM const Page menuPages[NUM_PAGES][NUM_SUB_PAGES] =
 {
 	//page 1 - Voice 1
 	{

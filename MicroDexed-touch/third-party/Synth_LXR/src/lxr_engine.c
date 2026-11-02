@@ -395,6 +395,26 @@ void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max)
 	}
 }
 
+uint8_t lxr_engine_param_kind (uint16_t param)
+{
+	if (param >= END_OF_SOUND_PARAMETERS)
+	{
+		return LXR_KIND_NUMBER;
+	}
+	switch (parameter_dtypes[param] & 0xFF)
+	{
+	case DTYPE_PM63:		return LXR_KIND_SIGNED;
+	case DTYPE_ON_OFF:
+	case DTYPE_0b1:			return LXR_KIND_SWITCH;
+	case DTYPE_MENU:
+	case DTYPE_NOTE_NAME:
+	case DTYPE_TARGET_SELECTION_VELO:
+	case DTYPE_TARGET_SELECTION_LFO:
+	case DTYPE_AUTOM_TARGET:	return LXR_KIND_TEXT;
+	default:			return LXR_KIND_NUMBER;
+	}
+}
+
 void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned size)
 {
 	if (param >= END_OF_SOUND_PARAMETERS || size < 2)
@@ -448,7 +468,7 @@ void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned 
 		else
 		{
 			const Name *name = &valueNames[modTargets[value].nameIdx];
-			snprintf (text, size, "%u %s", voiceFromModTargValue (value), longNames[name->longName]);
+			snprintf (text, size, "%u %s", voiceFromModTargValue (value), shortNames[name->shortName]);
 		}
 		break;
 

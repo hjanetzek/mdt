@@ -64,6 +64,11 @@ const char *lxr_engine_param_name (uint16_t param, uint8_t kind);
 void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max);
 void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned size);
 
+// how a parameter is shown: a number (0..max), a signed number (value - 63),
+// on/off, or a text (menu items, note names, modulation targets)
+enum { LXR_KIND_NUMBER, LXR_KIND_SIGNED, LXR_KIND_SWITCH, LXR_KIND_TEXT };
+uint8_t lxr_engine_param_kind (uint16_t param);
+
 // starts a voice: velocity 1..127, note LXR_ENGINE_NOTE for the tuned pitch
 void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note);
 

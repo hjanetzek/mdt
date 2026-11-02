@@ -21,7 +21,7 @@ uint8_t menu_numSamples = 0;
  *  short name, category, long name
  * These correspond with NamesEnum in menu.h
  * */
-const Name valueNames[NUM_NAMES] =
+PROGMEM const Name valueNames[NUM_NAMES] =
 {
 		{SHORT_EMPTY,CAT_EMPTY,LONG_EMPTY},					//empty						//0
 		{SHORT_COARSE,CAT_OSC,LONG_COARSE},					//coarse tune
