@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-02): steps 1 to 5 done (morph open). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-02): steps 1 to 5 done (morph open); the engine is OpenElixir-02 since 2026-11-03. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -35,6 +35,15 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 
 - The LXR engine is sized for its 216 MHz: the README says it needs `-O3`, hot code runs from ITCM (`IN_ITCM_RAM`), amp envelopes are per block (`AMP_EG_SYNC 0`) to save time.
 - Estimate (not measured): at 2.8× the clock the engine takes at most about a third of the Teensy's CPU. Whether that fits beside MDT's Dexed instances is the first thing to measure (step 2). On the Pi 4 the cost is negligible.
+
+## OpenElixir-02 (2026-11-03)
+
+Synth_LXR now builds on OpenElixir-02 (tunefish777/openelixir-02, 1.2, a fork of the same LXR firmware commit): voice engines per slot (each of the 6 slots runs drum, snare, cymbal or hi-hat; track 7 is slot 6's second trigger), the 32-bit mix with a limiter, the DJ filter, stock bug fixes. Imported unchanged first (MDT `da7a235b`), then the MDT changes re-applied (`0388ec3e`).
+
+- The engine now uses the LXR's own mixer (`mixer_calcNextSampleBlock()`, its two outputs summed) and voice slots (`slot_trigger()`), engines through `KitEngines.c` (a slot starts from the engine's defaults, as on the LXR; NRPN 98). Parameter names, ranges and pages follow the engines. Tuning values are shown around 60 (OpenElixir-02), e.g. the init kit's BD Coarse −29 (was −32).
+- MDT: ENGINE on the Synth Drums page; engines saved with the kit (`synthdrums.json` `"engines"`, `.snd` with OpenElixir-02's engine block, compatible with the LXR-02 running OpenElixir-02; stock kits load with the stock engines). The drum table entries are "Synth 1" .. "Synth 6", "Synth 6 B".
+- Our three bug fixes are still needed in OpenElixir-02 1.2 (null read in `modNode_setOriginalValueChanged()`, the CC 0 write past `midiParser_originalCcValues`, the wavetable row read past the end): worth reporting there.
+- Measured: Pi audio CPU unchanged (15.5 % idle, 22.7 % with all 7 tracks every 125 ms). Teensy RAM1 free for the stack: 31 KB (psram-capacitive), 23 KB (progmem-capacitive), 3 KB less (slot union, per-engine pages, kit engines).
 
 ## Done (2026-11-02)
 

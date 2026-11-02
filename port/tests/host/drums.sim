@@ -1,6 +1,6 @@
 # simulator: jam_sim.py
 # Synthesized drums (LXR_DRUMS, LXR_DRUMS_PLAN.md): the drum engine's tracks
-# are drum_config entries after the samples (Synth BD = sample 90), so the
+# are drum_config entries after the samples (Synth 1 = sample 90), so the
 # drum sequencer plays them like samples. Programmed with the Maschine Jam's
 # step view; "drums" (control command) counts the engine's triggers.
 mdt jam
@@ -22,12 +22,12 @@ button down
 button down
 button down
 expect jam samples 88
-# pad 34 (row 5, third): Synth BD, the active sample; step 2 gets it
+# pad 34 (row 5, third): Synth 1 (slot 1: the bass drum), the active sample; step 2 gets it
 button pad34
 expect jam sample 90
 button pad1
 expect pad 1 on
-# Synth Snare (sample 93) on step 4
+# Synth 4 (sample 93, slot 4: the snare) on step 4
 button pad37
 expect jam sample 93
 button pad3
@@ -49,7 +49,7 @@ expect jam running 0
 # CC 9: parameter 8, voice 1's Coarse), an NRPN (21: parameter 149, voice
 # 1's velocity target: modTargets 3, voice 1's Fine)
 mdt drums cc 9 40
-expect control "drums get 8" Coarse -23
+expect control "drums get 8" Coarse -20
 mdt drums cc 99 0
 mdt drums cc 98 21
 mdt drums cc 6 3
@@ -57,30 +57,31 @@ expect control "drums get 149" DstParam 1
 # the kit with performance 5 (synthdrums.json), changed, loaded again
 mdt drums save 5
 mdt drums set 8 10
-expect control "drums get 8" Coarse -53
+expect control "drums get 8" Coarse -50
 mdt drums load 5
-expect control "drums get 8" Coarse -23
+expect control "drums get 8" Coarse -20
 expect control "drums get 149" DstParam 1
 # a performance without a kit: the init kit
 mdt drums load 6
-expect control "drums get 8" Coarse -32
+expect control "drums get 8" Coarse -29
 # an LXR kit file (.snd)
 mdt drums load 5
 mdt drums savesnd /test.snd
 mdt drums load 6
 mdt drums loadsnd /test.snd
-expect control "drums get 8" Coarse -23
-# the Synth Drums page: editors KIT, VOICE, PAGE, PLAY, SAVE KIT, then voice
-# 1's oscillator (Coarse first); turning Coarse sets the engine's parameter
+expect control "drums get 8" Coarse -20
+# the Synth Drums page: editors KIT, VOICE, ENGINE, PAGE, PLAY, SAVE KIT,
+# then voice 1's oscillator (Coarse first); turning Coarse sets the engine's
+# parameter
 mdt drums load 6
 mdt go UI_func_synth_drums
 expect mdtpage UI_func_synth_drums
-mdt inject enc r 5
+mdt inject enc r 6
 wait 0.3
 mdt inject push r
 wait 0.3
 mdt inject enc r 1
-expect control "drums get 8" Coarse -31
+expect control "drums get 8" Coarse -28
 mdt inject push r
 # the Jam's synth view, with the Synth Drums page: top row pads the voices
 # (pad 1: Tom 1, selected and played), scene buttons the sub pages, the
@@ -93,10 +94,10 @@ expect control drums tom1 1
 expect pad 1 on
 button scene1
 strip 1 127
-expect control "drums get 10" Coarse +64
+expect control "drums get 10" Coarse +67
 expect strip 1 11
 strip 1 0
-expect control "drums get 10" Coarse -63
+expect control "drums get 10" Coarse -60
 # the APC's per-sample faders (pan, attack, decay) set the voice's own
 # parameters (synthdrums_edit_voice(): by the LXR's names)
 mdt drums voice 0 0 100
@@ -105,3 +106,23 @@ mdt drums voice 5 2 40
 expect control "drums get 60" Clsd 40
 mdt drums voice 6 2 33
 expect control "drums get 61" Open 33
+# voice engines (OpenElixir-02): slot 1 runs the snare engine, its pages
+# follow (the snare's tone/noise mix), saved with the kit (performance and
+# .snd file, the engine block)
+mdt drums load 6
+expect control "drums engine 0" engine drum
+expect control "drums get 82" Amount 0
+mdt drums engine 0 1
+expect control "drums engine 0" engine snare
+expect control "drums get 82" Mix 61
+mdt drums saveslot 9
+mdt drums save 5
+mdt drums engine 0 0
+mdt drums loadslot 9
+expect control "drums engine 0" engine snare
+mdt drums engine 0 2
+mdt drums load 5
+expect control "drums engine 0" engine snare
+# a performance without a kit: the init kit with the stock engines
+mdt drums load 6
+expect control "drums engine 0" engine drum
