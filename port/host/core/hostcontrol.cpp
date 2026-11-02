@@ -9,7 +9,7 @@
 #include "maschine_jam.h"
 #include "virtual_input.h"
 #ifdef LXR_DRUMS
-#include <lxr_engine.h>
+#include "synthdrums.h"
 #endif
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
@@ -224,9 +224,9 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = Text;
 	}
 #ifdef LXR_DRUMS
-	else if (strcmp (pCommand, "drums") == 0)
+	else if (strncmp (pCommand, "drums", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
 	{
-		lxr_engine_status (Text, sizeof Text);		// the synthesized drums' triggers
+		synthdrums_command (pCommand + 5, Text, sizeof Text);	// racy test aid
 		*pReply = Text;
 	}
 #endif

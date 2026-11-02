@@ -45,3 +45,28 @@ expect control drums snare 4..9999 within 6
 expect control drums tom1 0
 button play
 expect jam running 0
+# kits (the LXR's sound parameters): a parameter over MIDI (channel 13,
+# CC 9: parameter 8, voice 1's Coarse), an NRPN (21: parameter 149, voice
+# 1's velocity target: modTargets 3, voice 1's Fine)
+mdt drums cc 9 40
+expect control "drums get 8" Coarse -23
+mdt drums cc 99 0
+mdt drums cc 98 21
+mdt drums cc 6 3
+expect control "drums get 149" DstParam 1
+# the kit with performance 5 (synthdrums.json), changed, loaded again
+mdt drums save 5
+mdt drums set 8 10
+expect control "drums get 8" Coarse -53
+mdt drums load 5
+expect control "drums get 8" Coarse -23
+expect control "drums get 149" DstParam 1
+# a performance without a kit: the init kit
+mdt drums load 6
+expect control "drums get 8" Coarse -32
+# an LXR kit file (.snd)
+mdt drums load 5
+mdt drums savesnd /test.snd
+mdt drums load 6
+mdt drums loadsnd /test.snd
+expect control "drums get 8" Coarse -23

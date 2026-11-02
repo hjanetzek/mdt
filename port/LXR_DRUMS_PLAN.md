@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-02): steps 1 to 3 done. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-02): steps 1 to 4 done (morph open). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -52,6 +52,15 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 - Saved drum settings with the old table size (`sample_voice_group` per index) load as before: the new entries are after the old ones.
 - Found on the way: with `LXR_DRUMS` off the Teensy build failed (Arduino's generated prototypes go before the sketch's first function, which was the GM note map inside `#ifdef LXR_DRUMS`); fixed by moving it. The Pi's `midiin` now uses an unconnected USB MIDI slot: with a My Kontrol in slot 1 its filter moved the injected notes to the keyboard's channel.
 
+### Step 4: parameters and kits (2026-11-02)
+- Parameter info from the LXR's menu tables (`menu/` in Synth_LXR: `menu.h`, `MenuText.h`, `menuPages.h`, `Cc2Text.c` unchanged, `MenuData.c` extracted from `menu.c`): `lxr_engine_param_name()` (long, short, category), `lxr_engine_param_range()`, `lxr_engine_param_text()` (menu names like Sin/LP, signed values, note names, modulation targets as "voice name"), `lxr_engine_page_param()` (the LXR's voice pages: 6 voices and the open hi-hat, 8 sub pages of up to 8 parameters). For the UI (step 5), MIDI and the controllers.
+- Velocity and LFO modulation targets: through the LXR's `modTargets` table (index stored in the kit, as in LXR kit files), set after the other parameters. Checked: velocity to voice 1's coarse tune changes the pitch with the velocity.
+- MIDI on channel 13: CC n sets parameter n-1, NRPN n (CC 99, 98, 6) parameter 128+n, as the LXR (`lxr_engine_midi_cc()`, `handleControlChange()`); CC 0 and 1 do not set parameters. The channel's CCs go to the drums only.
+- Kits in MDT (`dexed_sd.cpp`): with the performance as `/PERFORMANCE/N/synthdrums.json` (`{"name", "kit": [247 values]}`, saved and loaded with the performance; a performance without one loads the init kit), and as LXR kit files (`.snd`: 8 byte name, the sound parameters; `load_sd_synthdrums_snd()`, `save_sd_synthdrums_snd()`), so kits move between MDT and an LXR.
+- Test aid `synthdrums_command()` (MDT, `synthdrums.cpp`), control command `drums` (desktop and Pi): `get P`, `set P V`, `cc C V`, `name`, `save N`, `load N`, `savesnd PATH`, `loadsnd PATH`. `tests/host/drums.sim` checks CC, NRPN, performance save/load, the init kit fallback and a `.snd` round trip.
+- Teensy RAM1 free for the stack: 30 KB (psram-capacitive), 22 KB (progmem_capacitive); the menu tables cost 4.6 KB. If it gets short: the text tables to flash (`LXR_FLASH_TABLE`), the setter and init code to `FLASHMEM`.
+- Desktop CMake now re-runs when a `*.mk` source list changes (`cmake/MakeVars.cmake`).
+
 ### Measured
 
 | | audio CPU |
@@ -65,9 +74,9 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 No new underruns. The engine renders all 6 voices in every block, also when silent (the LXR does the same); skipping silent voices would save most of the idle cost. Teensy hardware: not measured.
 
 ## Open
-- Velocity and LFO modulation targets: the kit stores indices into the LXR's `modTargets` table (`menu/Cc2Text.c`), not yet translated (`lxr_engine_load_kit()` TODO).
 - LFO tempo sync uses 120 BPM (`seq_getBpm()` TODO: MDT's tempo).
-- Kits from files (step 4), UI (step 5).
+- Morphing between two kits (`PAR_MORPH`, the LXR's `preset_morph_tick()` interpolates every parameter): not ported.
+- A kit browser for `.snd` files and naming kits: with the UI (step 5).
 - The sample settings' pitch for the synthesized drums (a per-step note or pitch to the LXR note).
 - Teensy hardware: CPU (`AudioProcessorUsage()`), flash table reads in the audio interrupt.
 

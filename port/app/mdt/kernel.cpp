@@ -11,7 +11,7 @@
 #include <Wire.h>
 #include <USBHost_t36.h>
 #ifdef LXR_DRUMS
-#include <lxr_engine.h>
+#include "synthdrums.h"
 #endif
 #include <circle/new.h>
 #include <circle/util.h>
@@ -260,11 +260,11 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	}
 
 #ifdef LXR_DRUMS
-	// test aid: the synthesized drums' triggers per track
-	if (strcmp (pCommand, "drums") == 0)
+	// test aid: the synthesized drums (triggers, parameters, kits)
+	if (strncmp (pCommand, "drums", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
 	{
-		char Text[100];
-		lxr_engine_status (Text, sizeof Text);
+		char Text[200];
+		synthdrums_command (pCommand + 5, Text, sizeof Text);
 		*pReply = Text;
 
 		return TRUE;

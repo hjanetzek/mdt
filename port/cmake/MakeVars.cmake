@@ -12,6 +12,8 @@
 #                                       e.g. the directories of "-I DIR"
 
 function(mk_read FILE)
+	# a changed source list re-runs CMake
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FILE}")
 	file(READ "${FILE}" TEXT)
 	string(REGEX REPLACE "\\\\\n" " " TEXT "${TEXT}")		# continuations
 	string(REPLACE ";" "\\;" TEXT "${TEXT}")
