@@ -5,7 +5,10 @@
  * output instead of two DACs and without the FX bus. Kits are parameter
  * values (0..127, the LXR's activeParameters), set through the LXR's
  * parameter setter (midiParser_ccHandler(), MidiParserCC.c) as the LXR's
- * preset_morph_tick() (presetManager.c) does.
+ * preset_morph_tick() (presetManager.c) does; the velocity and LFO targets
+ * as indices into the LXR's modTargets table (Cc2Text.c), as its front panel
+ * (preset_sendDrumsetParameters(), CortexParser.c). Parameter names, ranges
+ * and pages come from the LXR's menu tables (MenuData.c, menuPages.h).
  *
  * Copyright (C) 2012-2026 Erica Synths (the voices), MicroDexed-touch
  * contributors (this engine)
@@ -36,6 +39,9 @@
 #include "Soundengine/MIDI/ParameterArray.c"
 #include "Soundengine/MIDI/MidiParserCC.c"
 #include "Preset/initKit.c"
+#include "menu/MenuData.c"
+#include "menu/Cc2Text.c"
+#include "menu/menuPages.h"
 
 #include "lxr_engine.h"
 #include <stdio.h>
@@ -49,6 +55,8 @@ FxBus fxBus;
 uint8_t activeParameters[NUM_PARAMS];
 uint8_t menu_activePage;
 static uint8_t mutedTracks;		// bit per track
+static uint8_t paramName[END_OF_SOUND_PARAMETERS];	// NamesEnum per parameter (0: none)
+static void initParamNames (void);
 static uint32_t triggers[LXR_ENGINE_TRACKS];
 float mixer_decimation_rate[7];
 uint8_t mixer_audioRouting[6];
@@ -148,13 +156,51 @@ void lxr_engine_init (void)
 	mutedTracks = 0;
 	memset (triggers, 0, sizeof triggers);
 
-	// the LXR's init kit: the name (8 bytes), then the sound parameters
-	lxr_engine_load_kit (initKit + 8, INIT_KIT_SIZE - 8);
+	paramToModTargetInit ();
+	initParamNames ();
+
+	lxr_engine_load_init_kit ();
+}
+
+// a velocity or LFO modulation target: value is an index into modTargets
+static int setModTarget (uint16_t param, uint8_t value)
+{
+	ModulationNode *node;
+	if (param >= PAR_VEL_DEST_1 && param < PAR_VEL_DEST_1 + 6)
+	{
+		node = &velocityModulators[param - PAR_VEL_DEST_1];
+	}
+	else if (param >= PAR_TARGET_LFO1 && param < PAR_TARGET_LFO1 + 6)
+	{
+		static Lfo *const lfos[6] = {&voiceArray[0].lfo, &voiceArray[1].lfo, &voiceArray[2].lfo,
+					     &snareVoice.lfo, &cymbalVoice.lfo, &hatVoice.lfo};
+		node = &lfos[param - PAR_TARGET_LFO1]->modTarget;
+	}
+	else
+	{
+		return 0;
+	}
+
+	if (value >= getNumModTargets ())
+	{
+		value = 0;
+	}
+	activeParameters[param] = value;
+	modNode_setDestination (node, modTargets[value].param);
+
+	return 1;
 }
 
 void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 {
-	if (param >= END_OF_SOUND_PARAMETERS || value > 127)
+	uint8_t min, max;
+	lxr_engine_param_range (param, &min, &max);
+	if (param >= END_OF_SOUND_PARAMETERS || value < min || value > max)
+	{
+		return;
+	}
+
+	if (setModTarget (param, value))
 	{
 		return;
 	}
@@ -183,20 +229,232 @@ uint8_t lxr_engine_get_parameter (uint16_t param)
 	return param < END_OF_SOUND_PARAMETERS ? activeParameters[param] : 0;
 }
 
+static int isModTarget (uint16_t param)
+{
+	return    (param >= PAR_VEL_DEST_1 && param < PAR_VEL_DEST_1 + 6)
+	       || (param >= PAR_TARGET_LFO1 && param < PAR_TARGET_LFO1 + 6);
+}
+
 void lxr_engine_load_kit (const uint8_t *params, uint16_t count)
 {
-	for (uint16_t i = 0; i < count && i < END_OF_SOUND_PARAMETERS; i++)
+	// the targets last: a target takes the value its parameter has then
+	// (modNode_setDestination()); missing parameters are 0 (as the LXR's
+	// preset_readDrumsetData())
+	for (int targets = 0; targets <= 1; targets++)
 	{
-		// TODO: velocity and LFO targets (PAR_VEL_DEST_1.., PAR_TARGET_LFO1..)
-		// are indices into the LXR's modTargets table (menu/Cc2Text.c)
-		if (   (i >= PAR_VEL_DEST_1 && i < PAR_VEL_DEST_1 + 6)
-		    || (i >= PAR_TARGET_LFO1 && i < PAR_TARGET_LFO1 + 6))
+		for (uint16_t i = 0; i < END_OF_SOUND_PARAMETERS; i++)
 		{
-			activeParameters[i] = params[i];
-			continue;
+			if (isModTarget (i) == targets)
+			{
+				lxr_engine_set_parameter (i, i < count ? params[i] : 0);
+			}
 		}
+	}
+}
 
-		lxr_engine_set_parameter (i, params[i]);
+void lxr_engine_get_kit (uint8_t *params, uint16_t count)
+{
+	for (uint16_t i = 0; i < count; i++)
+	{
+		params[i] = i < END_OF_SOUND_PARAMETERS ? activeParameters[i] : 0;
+	}
+}
+
+uint16_t lxr_engine_kit_size (void)
+{
+	return END_OF_SOUND_PARAMETERS;
+}
+
+void lxr_engine_load_init_kit (void)
+{
+	// the LXR's init kit: the name (8 bytes), then the sound parameters
+	lxr_engine_load_kit (initKit + 8, INIT_KIT_SIZE - 8);
+}
+
+void lxr_engine_midi_cc (uint8_t cc, uint8_t value)
+{
+	// as the LXR's MIDI implementation (midiParser_ccHandler()): CC n is the
+	// parameter n-1, NRPN n (CC 99, 98, then 6) the parameter 128+n; CC 0
+	// (bank select) and the mod wheel do not set parameters
+	static uint16_t nrpn;
+	switch (cc)
+	{
+	case NRPN_COARSE:
+		nrpn = (nrpn & 0x7F) | (value & 0x7F) << 7;
+		break;
+
+	case NRPN_FINE:
+		nrpn = (nrpn & ~0x7F) | (value & 0x7F);
+		break;
+
+	case NRPN_DATA_ENTRY_COARSE:
+		lxr_engine_set_parameter (128 + nrpn, value);
+		break;
+
+	case CC_BANK_CHANGE:
+	case CC_MOD_WHEEL:
+		break;
+
+	default:
+		lxr_engine_set_parameter (cc - 1, value);
+		break;
+	}
+}
+
+// ---- parameter info, from the LXR's menu tables ----
+
+// the name of each parameter: from the voice pages, then the mod targets
+static void initParamNames (void)
+{
+	memset (paramName, 0, sizeof paramName);
+	for (uint8_t page = 0; page < LXR_ENGINE_PAGES; page++)
+	{
+		for (uint8_t sub = 0; sub < LXR_ENGINE_SUB_PAGES; sub++)
+		{
+			const Page *p = &menuPages[page][sub];
+			const uint8_t top[8] = {p->top1, p->top2, p->top3, p->top4, p->top5, p->top6, p->top7, p->top8};
+			const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
+			for (uint8_t slot = 0; slot < 8; slot++)
+			{
+				if (   bot[slot] != PAR_NONE && bot[slot] < END_OF_SOUND_PARAMETERS
+				    && top[slot] != TEXT_EMPTY && top[slot] != TEXT_SKIP && !paramName[bot[slot]])
+				{
+					paramName[bot[slot]] = top[slot];
+				}
+			}
+		}
+	}
+	for (uint8_t i = 1; i < getNumModTargets (); i++)
+	{
+		if (modTargets[i].param < END_OF_SOUND_PARAMETERS && !paramName[modTargets[i].param])
+		{
+			paramName[modTargets[i].param] = modTargets[i].nameIdx;
+		}
+	}
+}
+
+uint16_t lxr_engine_page_param (uint8_t page, uint8_t subPage, uint8_t slot)
+{
+	if (page >= LXR_ENGINE_PAGES || subPage >= LXR_ENGINE_SUB_PAGES || slot >= 8)
+	{
+		return 0;
+	}
+	const Page *p = &menuPages[page][subPage];
+	const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
+	const uint8_t top[8] = {p->top1, p->top2, p->top3, p->top4, p->top5, p->top6, p->top7, p->top8};
+
+	return top[slot] == TEXT_SKIP || bot[slot] >= END_OF_SOUND_PARAMETERS ? 0 : bot[slot];
+}
+
+const char *lxr_engine_param_name (uint16_t param, uint8_t kind)
+{
+	if (param >= END_OF_SOUND_PARAMETERS || !paramName[param])
+	{
+		return "";
+	}
+	const Name *name = &valueNames[paramName[param]];
+	switch (kind)
+	{
+	case LXR_NAME_SHORT:	return shortNames[name->shortName];
+	case LXR_NAME_CATEGORY:	return catNames[name->category];
+	default:		return longNames[name->longName];
+	}
+}
+
+void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max)
+{
+	*min = 0;
+	*max = 127;
+	if (param >= END_OF_SOUND_PARAMETERS)
+	{
+		*max = 0;
+		return;
+	}
+
+	const unsigned dtype = parameter_dtypes[param];
+	switch (dtype & 0xFF)
+	{
+	case DTYPE_0B255:	*max = 255;	break;
+	case DTYPE_ON_OFF:
+	case DTYPE_0b1:		*max = 1;	break;
+	case DTYPE_1B16:	*min = 1; *max = 16;	break;
+	case DTYPE_0B15:	*max = 15;	break;
+	case DTYPE_1B64:	*min = 1; *max = 64;	break;
+	case DTYPE_0B100:	*max = 100;	break;
+	case DTYPE_VOICE_LFO:	*min = 1; *max = 6;	break;
+	case DTYPE_TARGET_SELECTION_VELO:
+	case DTYPE_TARGET_SELECTION_LFO:
+	case DTYPE_AUTOM_TARGET:
+		*max = getNumModTargets () - 1;
+		break;
+	case DTYPE_MENU:
+		*max = getMaxEntriesForMenu (dtype >> 8) - 1;
+		break;
+	default:
+		break;
+	}
+}
+
+void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned size)
+{
+	if (param >= END_OF_SOUND_PARAMETERS || size < 2)
+	{
+		if (size)
+		{
+			*text = '\0';
+		}
+		return;
+	}
+
+	static const char *const notes[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+	const unsigned dtype = parameter_dtypes[param];
+	switch (dtype & 0xFF)
+	{
+	case DTYPE_MENU:
+		{
+			char name[4] = {0};
+			getMenuItemNameForValue (dtype >> 8, value, name);
+			snprintf (text, size, "%.3s", name);
+		}
+		break;
+
+	case DTYPE_PM63:
+		snprintf (text, size, "%+d", value - 63);
+		break;
+
+	case DTYPE_ON_OFF:
+	case DTYPE_0b1:
+		snprintf (text, size, "%s", value ? "on" : "off");
+		break;
+
+	case DTYPE_NOTE_NAME:
+		if (value == 0)
+		{
+			snprintf (text, size, "-");		// no note override
+		}
+		else
+		{
+			snprintf (text, size, "%s%d", notes[value % 12], value / 12 - 1);
+		}
+		break;
+
+	case DTYPE_TARGET_SELECTION_VELO:
+	case DTYPE_TARGET_SELECTION_LFO:
+	case DTYPE_AUTOM_TARGET:
+		if (value == 0 || value >= getNumModTargets ())
+		{
+			snprintf (text, size, "off");
+		}
+		else
+		{
+			const Name *name = &valueNames[modTargets[value].nameIdx];
+			snprintf (text, size, "%u %s", voiceFromModTargValue (value), longNames[name->longName]);
+		}
+		break;
+
+	default:
+		snprintf (text, size, "%u", value);
+		break;
 	}
 }
 

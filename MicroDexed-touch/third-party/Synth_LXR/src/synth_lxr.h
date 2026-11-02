@@ -26,6 +26,10 @@ public:
 	void setParameter (uint16_t param, uint8_t value);
 	uint8_t getParameter (uint16_t param);
 	void loadKit (const uint8_t *params, uint16_t count);
+	void loadInitKit (void);
+
+	// a MIDI control change for the sound parameters (lxr_engine_midi_cc())
+	void midiCC (uint8_t cc, uint8_t value);
 
 	virtual void update (void);
 };

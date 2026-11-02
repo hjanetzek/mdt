@@ -38,9 +38,31 @@ void lxr_engine_init (void);
 // a kit: the LXR's sound parameters (Parameters.h, PAR_*) in order, values 0..127
 void lxr_engine_load_kit (const uint8_t *params, uint16_t count);
 
-// one sound parameter (PAR_*, below END_OF_SOUND_PARAMETERS), value 0..127
+// one sound parameter (PAR_*, below END_OF_SOUND_PARAMETERS), value in its range
+// (lxr_engine_param_range(), mostly 0..127)
 void lxr_engine_set_parameter (uint16_t param, uint8_t value);
 uint8_t lxr_engine_get_parameter (uint16_t param);
+
+// the sound parameters as a kit (the LXR's .snd files without the 8 byte name)
+uint16_t lxr_engine_kit_size (void);			// END_OF_SOUND_PARAMETERS
+void lxr_engine_get_kit (uint8_t *params, uint16_t count);
+void lxr_engine_load_init_kit (void);
+
+// a MIDI control change, as the LXR's MIDI implementation: CC n sets
+// parameter n-1, NRPN n (CC 99, 98, then data entry CC 6) parameter 128+n
+void lxr_engine_midi_cc (uint8_t cc, uint8_t value);
+
+// parameter info, from the LXR's menu tables. Pages: one per voice (0..5)
+// and one for the open hi-hat (6, the hi-hat voice), 8 sub pages each
+// (oscillator, amp EG, modulation, FM / noise, transient, filter, LFO, mix),
+// 8 parameters per sub page (0: none)
+#define LXR_ENGINE_PAGES	7
+#define LXR_ENGINE_SUB_PAGES	8
+enum { LXR_NAME_LONG, LXR_NAME_SHORT, LXR_NAME_CATEGORY };
+uint16_t lxr_engine_page_param (uint8_t page, uint8_t subPage, uint8_t slot);
+const char *lxr_engine_param_name (uint16_t param, uint8_t kind);
+void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max);
+void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned size);
 
 // starts a voice: velocity 1..127, note LXR_ENGINE_NOTE for the tuned pitch
 void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note);

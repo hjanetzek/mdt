@@ -41,6 +41,20 @@ void AudioSynthLXR::loadKit (const uint8_t *params, uint16_t count)
 	AudioInterrupts ();
 }
 
+void AudioSynthLXR::loadInitKit (void)
+{
+	AudioNoInterrupts ();
+	lxr_engine_load_init_kit ();
+	AudioInterrupts ();
+}
+
+void AudioSynthLXR::midiCC (uint8_t cc, uint8_t value)
+{
+	AudioNoInterrupts ();
+	lxr_engine_midi_cc (cc, value);
+	AudioInterrupts ();
+}
+
 void AudioSynthLXR::update (void)
 {
 	audio_block_t *left = allocate ();
