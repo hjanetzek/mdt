@@ -182,3 +182,12 @@ mdt drums load 5
 expect control "drums sends" reverb 100
 expect control "drums sends" delay1 50
 mdt drums load 6
+# the FX bus (OpenElixir-02's: distortion, ring modulator, compressor,
+# delay): its parameters P1-P4 (238..241) are named after the FX type (234)
+mdt drums load 6
+expect control "drums get 238" Overdriv 0
+mdt drums set 234 4
+expect control "drums get 238" Time 0
+expect control "drums get 241" Feedback 0
+mdt drums load 6
+expect control "drums get 238" Overdriv 0
