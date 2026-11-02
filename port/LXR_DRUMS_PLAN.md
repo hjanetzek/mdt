@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-02): steps 1 and 2 done, step 3 started (MIDI only). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-02): steps 1 to 3 done. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -44,6 +44,14 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 - Builds: desktop, Pi, Android, Teensy (`tools/teensy-build.sh -f "-D LXR_DRUMS"`, both default environments). On the Teensy the wavetables and transient samples (94 KB) had to go to flash (`LXR_FLASH_TABLE`): Teensy 4 const data is in RAM1 otherwise, which overflowed by 55 KB. RAM1 free for the stack: 35 KB (53 KB without the engine). The functions are in ITCM (+19.5 KB); the setter and init code could go to flash (`FLASHMEM`) if RAM1 gets short.
 - Pi test aid: control command `midiin` (a USB MIDI event packet into the sketch's first USB MIDIDevice), e.g. `tools/mdtctl.py midiin 09 9C 24 64` (note-on, channel 13, BD).
 
+### Step 3: triggering (2026-11-02)
+- The 7 tracks are entries of MDT's drum table `drum_config` (`drumset.h`), after the samples and before the empty last entry: indices `SYNTH_DRUMS_FIRST` (90) to 96, notes 108 (C8) to 114, names "Synth BD", "Synth Tom 1", "Synth Tom 2", "Synth Snare", "Synth Cymbal", "Synth HH cl", "Synth HH op", no sample data (`isSynthDrum()`, `NUM_SYNTH_DRUMS` in `config.h`). So everything that picks samples picks them too: the drum pattern editor, the APC and Jam step views, song mode, previews.
+- The drum note handler (`handleNoteOn()`, drum channel) triggers the engine for them instead of taking a sample voice; the sample's volume (`vol_max`, or a step's volume override) scales the velocity. Pan, pitch, filter, envelope and the sends of the sample settings do not apply (the LXR voices have their own).
+- Sample loading at boot skips them.
+- Test: `tests/host/drums.sim` (Jam step view: Synth BD and Synth Snare on two steps, play; control command `drums` counts the engine's triggers per track; also on the Pi).
+- Saved drum settings with the old table size (`sample_voice_group` per index) load as before: the new entries are after the old ones.
+- Found on the way: with `LXR_DRUMS` off the Teensy build failed (Arduino's generated prototypes go before the sketch's first function, which was the GM note map inside `#ifdef LXR_DRUMS`); fixed by moving it. The Pi's `midiin` now uses an unconnected USB MIDI slot: with a My Kontrol in slot 1 its filter moved the injected notes to the keyboard's channel.
+
 ### Measured
 
 | | audio CPU |
@@ -59,7 +67,8 @@ No new underruns. The engine renders all 6 voices in every block, also when sile
 ## Open
 - Velocity and LFO modulation targets: the kit stores indices into the LXR's `modTargets` table (`menu/Cc2Text.c`), not yet translated (`lxr_engine_load_kit()` TODO).
 - LFO tempo sync uses 120 BPM (`seq_getBpm()` TODO: MDT's tempo).
-- Triggering from MDT's drum sequencer (step 3), kits from files (step 4), UI (step 5).
+- Kits from files (step 4), UI (step 5).
+- The sample settings' pitch for the synthesized drums (a per-step note or pitch to the LXR note).
 - Teensy hardware: CPU (`AudioProcessorUsage()`), flash table reads in the audio interrupt.
 
 ## Steps

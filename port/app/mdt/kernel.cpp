@@ -10,6 +10,9 @@
 #include <TeensyTimerTool.h>
 #include <Wire.h>
 #include <USBHost_t36.h>
+#ifdef LXR_DRUMS
+#include <lxr_engine.h>
+#endif
 #include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
@@ -256,13 +259,29 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 
+#ifdef LXR_DRUMS
+	// test aid: the synthesized drums' triggers per track
+	if (strcmp (pCommand, "drums") == 0)
+	{
+		char Text[100];
+		lxr_engine_status (Text, sizeof Text);
+		*pReply = Text;
+
+		return TRUE;
+	}
+#endif
+
 	// test aid: a USB MIDI event packet (4 hex bytes, e.g. "midiin 09 9C 24 64",
-	// note-on channel 13) into the sketch's first USB MIDIDevice, as if a USB
-	// MIDI device had sent it
+	// note-on channel 13) into the sketch's first unconnected USB MIDIDevice,
+	// as if a USB MIDI device had sent it (not into a connected one: the My
+	// Kontrol filter would move the notes to its channel)
 	if (strncmp (pCommand, "midiin ", 7) == 0)
 	{
 		unsigned b[4];
-		MIDIDeviceBase *pDevice = MIDIDeviceBase::get (0);
+		MIDIDeviceBase *pDevice;
+		for (unsigned i = 0; (pDevice = MIDIDeviceBase::get (i)) && *pDevice; i++)
+		{
+		}
 		if (   pDevice
 		    && sscanf (pCommand + 7, "%x %x %x %x", &b[0], &b[1], &b[2], &b[3]) == 4
 		    && pDevice->rxPacket (b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24))

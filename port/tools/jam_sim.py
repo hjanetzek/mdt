@@ -23,6 +23,8 @@ Without -c: an interactive prompt. Commands:
                         pad N COLOUR | scene N COLOUR | group X COLOUR |
                         strip N LEDS | mono NAME VALUE | lit pads N |
                         mdtpage NAME (control command "page") |
+                        control COMMAND KEY VALUE (a KEY=VALUE of the reply
+                        to a control command, e.g. "control drums bd 1..99") |
                         jam KEY VALUE (control command "jam state": view,
                         pinned, mode, pattern, bpm, running, recording,
                         play_mode, song_step, loop_start, loop_end, first,
@@ -174,8 +176,13 @@ class Jam:
                 return sum(1 for v in self.rgb[8:72] if v) == int(a[2])
         if what == "mdtpage":
             return self.control("page") == a[1]
-        if what == "jam":
-            state = dict(kv.split("=", 1) for kv in self.control("jam state").split())
+        if what in ("jam", "control"):
+            if what == "control":
+                a = a[1:]
+                command = a[0]
+            else:
+                command = "jam state"
+            state = dict(kv.split("=", 1) for kv in self.control(command).split() if "=" in kv)
             if ".." in a[2] and state.get(a[1], "").lstrip("-").isdigit():  # a range
                 lo, hi = a[2].split("..")
                 return int(lo) <= int(state[a[1]]) <= int(hi)

@@ -8,6 +8,9 @@
 #include "hosthid.h"
 #include "maschine_jam.h"
 #include "virtual_input.h"
+#ifdef LXR_DRUMS
+#include <lxr_engine.h>
+#endif
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -220,6 +223,13 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		maschine_jam_command (pCommand + 3, Text, sizeof Text);	// racy test aid
 		*pReply = Text;
 	}
+#ifdef LXR_DRUMS
+	else if (strcmp (pCommand, "drums") == 0)
+	{
+		lxr_engine_status (Text, sizeof Text);		// the synthesized drums' triggers
+		*pReply = Text;
+	}
+#endif
 	else if (strcmp (pCommand, "page") == 0)
 	{
 		*pReply = PageName ();

@@ -1,0 +1,47 @@
+# simulator: jam_sim.py
+# Synthesized drums (LXR_DRUMS, LXR_DRUMS_PLAN.md): the drum engine's tracks
+# are drum_config entries after the samples (Synth BD = sample 90), so the
+# drum sequencer plays them like samples. Programmed with the Maschine Jam's
+# step view; "drums" (control command) counts the engine's triggers.
+mdt jam
+expect control drums bd 0
+expect control drums snare 0
+# Step view on pattern 1 (drums); D-pad down: the sample pads (rows 5..8)
+# from sample 88
+button step
+expect jam view step
+button down
+button down
+button down
+button down
+button down
+button down
+button down
+button down
+button down
+button down
+button down
+expect jam samples 88
+# pad 34 (row 5, third): Synth BD, the active sample; step 2 gets it
+button pad34
+expect jam sample 90
+button pad1
+expect pad 1 on
+# Synth Snare (sample 93) on step 4
+button pad37
+expect jam sample 93
+button pad3
+expect pad 3 on
+# selecting a sample and inserting it preview it (through the drum note
+# handler too): 2 triggers each so far
+expect control drums bd 2
+expect control drums snare 2
+# Play: the sequencer triggers the engine, not a sample voice (a bar is
+# 2 s at 120 BPM)
+button play
+expect jam running 1
+expect control drums bd 4..9999 within 6
+expect control drums snare 4..9999 within 6
+expect control drums tom1 0
+button play
+expect jam running 0
