@@ -1,6 +1,6 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-02): steps 1 to 4 done (morph open), step 5 on the screen done (APC/Jam open). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-02): steps 1 to 5 done (morph open). Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
 
@@ -69,6 +69,12 @@ One effect on a send bus: distortion, ring modulator, compressor, delay (normal 
 - Test: `drums.sim` opens the page and turns voice 1's Coarse; slots with `drums saveslot/loadslot/slotname`. Checked on the desktop (screenshots, save flow with the typewriter) and on the Pi.
 - Native 480×320 layout: the page is drawn on the 320×240 grid, scaled by the port (`UI_NATIVE_PLAN.md`).
 
+### Step 5: APC and Maschine Jam (2026-11-02)
+- Pads: the synthesized drums are drum table entries, so the Jam's pad and step views and the APC pattern editor play and place them like samples (scroll to sample 90).
+- Jam, Synth view (`jam_control.cpp`, `VIEW_SYNTH`): follows the Synth Drums page (and opens it). Top row pads 1..7: the voices (selects the voice on the page and plays it), scene buttons: the voice's 8 sub pages (the selected one: white heading on the page, its half shown), strips 1..8: the sub page's parameters with their values as LED bars. The page's selection is shared (`synthdrums_page_select()`, `synthdrums_page_refresh()`).
+- APC per-sample faders (sample select mode): for a synthesized drum, pan, attack and decay set the voice's own LXR parameters (`synthdrums_edit_voice()`, found by the LXR's names; the hi-hats: closed / open decay); volume is the sample's (scales the velocity); the other per-sample edits (sends, filter, pitch, hold/sustain/release) do not apply to synthesized drums.
+- Tests (`drums.sim`): the Jam's synth view (voice pad, scene, strip to Coarse and its LEDs); the voice pan/attack/decay lookup through the test command (`drums voice T 0-2 V`). The APC fader path itself is not simulated.
+
 ### Measured
 
 | | audio CPU |
@@ -84,7 +90,7 @@ No new underruns. The engine renders all 6 voices in every block, also when sile
 ## Open
 - LFO tempo sync uses 120 BPM (`seq_getBpm()` TODO: MDT's tempo).
 - Morphing between two kits (`PAR_MORPH`, the LXR's `preset_morph_tick()` interpolates every parameter): not ported.
-- APC / Maschine Jam: pads trigger the tracks, encoders edit the selected voice (rest of step 5).
+- Synthesized drums have no reverb or delay sends (the LXR's FX bus is not ported, and they are not connected to MDT's sends).
 - The sample settings' pitch for the synthesized drums (a per-step note or pitch to the LXR note).
 - Teensy hardware: CPU (`AudioProcessorUsage()`), flash table reads in the audio interrupt.
 

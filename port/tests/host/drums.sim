@@ -82,3 +82,26 @@ wait 0.3
 mdt inject enc r 1
 expect control "drums get 8" Coarse -31
 mdt inject push r
+# the Jam's synth view, with the Synth Drums page: top row pads the voices
+# (pad 1: Tom 1, selected and played), scene buttons the sub pages, the
+# strips the selected sub page's parameters (strip 1: Tom 1's Coarse)
+mdt drums load 6
+mdt go UI_func_synth_drums
+expect jam view synth
+button pad1
+expect control drums tom1 1
+expect pad 1 on
+button scene1
+strip 1 127
+expect control "drums get 10" Coarse +64
+expect strip 1 11
+strip 1 0
+expect control "drums get 10" Coarse -63
+# the APC's per-sample faders (pan, attack, decay) set the voice's own
+# parameters (synthdrums_edit_voice(): by the LXR's names)
+mdt drums voice 0 0 100
+expect control "drums get 94" Panning +37
+mdt drums voice 5 2 40
+expect control "drums get 60" Clsd 40
+mdt drums voice 6 2 33
+expect control "drums get 61" Open 33
