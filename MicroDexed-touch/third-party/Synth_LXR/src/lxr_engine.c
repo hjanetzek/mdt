@@ -253,7 +253,61 @@ static int setModTarget (uint16_t param, uint8_t value)
 // menu_parseGlobalParam() (menu.c)
 static int isGlobal (uint16_t param)
 {
-	return param == PAR_DJ_FILTER || param == PAR_DJ_RESO || param == PAR_MIXER_LIMITER;
+	return param == PAR_DJ_FILTER || param == PAR_DJ_RESO || param == PAR_MIXER_LIMITER || param == PAR_MORPH;
+}
+
+// kit morph, as the LXR's preset_morph_tick() (presetManager.c), all at once:
+// the engine gets each sound parameter between the kit's value
+// (activeParameters) and the morph kit's, PAR_MORPH (0..255) the amount.
+// Not morphed: the modulation targets, the LFOs' voices, the audio outputs
+// and the engine specific parameters of a slot whose engine differs in the
+// morph kit
+_Static_assert (LXR_ENGINE_PAR_MORPH == PAR_MORPH, "LXR_ENGINE_PAR_MORPH");
+static uint8_t morphKit[END_OF_SOUND_PARAMETERS];
+static uint8_t morphEngines[NUM_VOICE_SLOTS];
+static uint8_t morphLoaded;
+
+static int isModTarget (uint16_t param);
+
+// the LXR's interpolate(): x 0..255, rounded
+static uint8_t interpolate (uint8_t a, uint8_t b, uint8_t x)
+{
+	uint16_t fixedPointValue = (uint16_t) ((a * 256) + (b - a) * x);
+	uint8_t result = (uint8_t) (fixedPointValue / 256);
+	return (uint8_t) ((fixedPointValue & 0xff) < 0x7f ? result : result + 1);
+}
+
+static uint8_t morphValue (uint16_t param)
+{
+	const uint8_t morph = activeParameters[PAR_MORPH];
+	if (!morphLoaded || morph == 0 || isModTarget (param)
+	    || (param >= PAR_VOICE_LFO1 && param <= PAR_VOICE_LFO6)
+	    || (param >= PAR_AUDIO_OUT1 && param <= PAR_AUDIO_OUT6))
+	{
+		return activeParameters[param];
+	}
+	const uint8_t slot = kitEngines_rolePar2Slot (param);
+	if (slot < NUM_VOICE_SLOTS && kitEngines[slot] != morphEngines[slot])
+	{
+		return activeParameters[param];
+	}
+	return interpolate (activeParameters[param], morphKit[param], morph);
+}
+
+static void sendParameter (uint16_t param)
+{
+	frontPanel_sendData (param < 128 ? MIDI_CC : CC_2, param < 128 ? param : param - 128, morphValue (param));
+}
+
+static void applyMorph (void)
+{
+	for (uint16_t i = 0; i < END_OF_SOUND_PARAMETERS; i++)
+	{
+		if (!isModTarget (i))
+		{
+			sendParameter (i);
+		}
+	}
 }
 
 static void setGlobal (uint16_t param, uint8_t value)
@@ -264,6 +318,7 @@ static void setGlobal (uint16_t param, uint8_t value)
 	case PAR_DJ_FILTER:	djFilter_value = value;		break;
 	case PAR_DJ_RESO:	djFilter_reso = value;		break;
 	case PAR_MIXER_LIMITER:	mixer_limiterOn = value;	break;
+	case PAR_MORPH:		applyMorph ();			break;
 	}
 }
 
@@ -288,7 +343,7 @@ void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 	}
 
 	activeParameters[param] = value;
-	frontPanel_sendData (param < 128 ? MIDI_CC : CC_2, param < 128 ? param : param - 128, value);
+	sendParameter (param);
 }
 
 uint8_t lxr_engine_get_parameter (uint16_t param)
@@ -345,7 +400,7 @@ uint16_t lxr_engine_kit_size (void)
 	return END_OF_SOUND_PARAMETERS;
 }
 
-const uint16_t lxr_engine_globals[LXR_ENGINE_GLOBALS] = { PAR_DJ_FILTER, PAR_DJ_RESO, PAR_MIXER_LIMITER };
+const uint16_t lxr_engine_globals[LXR_ENGINE_GLOBALS] = { PAR_MORPH, PAR_DJ_FILTER, PAR_DJ_RESO, PAR_MIXER_LIMITER };
 
 void lxr_engine_load_init_kit (void)
 {
@@ -364,6 +419,31 @@ void lxr_engine_set_engine (uint8_t slot, uint8_t engine)
 	// engine's defaults (kitEngines_assign())
 	kitEngines_assign (slot, engine);
 	initParamNames ();
+	applyMorph ();
+}
+
+void lxr_engine_load_morph_kit (const uint8_t *params, uint16_t count, const uint8_t *engines)
+{
+	morphLoaded = params != NULL;
+	for (uint16_t i = 0; i < END_OF_SOUND_PARAMETERS; i++)
+	{
+		morphKit[i] = params && i < count ? params[i] : 0;
+	}
+	for (uint8_t slot = 0; slot < NUM_VOICE_SLOTS; slot++)
+	{
+		morphEngines[slot] = engines && engines[slot] < NUM_ENGINES ? engines[slot] : slot_stockEngine (slot);
+	}
+	applyMorph ();
+}
+
+uint8_t lxr_engine_get_morphed_parameter (uint16_t param)
+{
+	return param < END_OF_SOUND_PARAMETERS ? morphValue (param) : lxr_engine_get_parameter (param);
+}
+
+int lxr_engine_has_morph_kit (void)
+{
+	return morphLoaded;
 }
 
 void lxr_engine_get_engines (uint8_t *engines)
@@ -417,6 +497,10 @@ void lxr_engine_midi_cc (uint8_t cc, uint8_t value)
 		if (128 + nrpn == PAR_SLOT_ENGINE)
 		{
 			lxr_engine_set_engine (value / NUM_ENGINES, value % NUM_ENGINES);
+		}
+		else if (128 + nrpn == PAR_MORPH)
+		{
+			lxr_engine_set_parameter (PAR_MORPH, value * 2 + (value >> 6));	// 0..255
 		}
 		else
 		{

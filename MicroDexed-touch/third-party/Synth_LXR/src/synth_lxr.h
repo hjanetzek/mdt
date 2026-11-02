@@ -28,6 +28,7 @@ public:
 	// a kit: its parameters and the engine of each slot (NULL: the stock ones)
 	void loadKit (const uint8_t *params, uint16_t count, const uint8_t *engines = NULL);
 	void loadInitKit (void);
+	void loadMorphKit (const uint8_t *params, uint16_t count, const uint8_t *engines = NULL);	// NULL: none
 
 	// the engine of a slot (lxr_engine_set_engine(): resets the slot's sound)
 	void setEngine (uint8_t slot, uint8_t engine);

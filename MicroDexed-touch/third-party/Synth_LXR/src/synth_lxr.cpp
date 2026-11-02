@@ -41,6 +41,13 @@ void AudioSynthLXR::loadKit (const uint8_t *params, uint16_t count, const uint8_
 	AudioInterrupts ();
 }
 
+void AudioSynthLXR::loadMorphKit (const uint8_t *params, uint16_t count, const uint8_t *engines)
+{
+	AudioNoInterrupts ();
+	lxr_engine_load_morph_kit (params, count, engines);
+	AudioInterrupts ();
+}
+
 void AudioSynthLXR::setEngine (uint8_t slot, uint8_t engine)
 {
 	AudioNoInterrupts ();

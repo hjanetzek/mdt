@@ -45,6 +45,11 @@ void lxr_engine_init (void);
 // 0..127, and the engine of each slot (NULL: the stock engines)
 void lxr_engine_load_kit_engines (const uint8_t *params, uint16_t count, const uint8_t *engines);
 void lxr_engine_load_kit (const uint8_t *params, uint16_t count);	// the stock engines
+// the morph kit (as the LXR's: the kit's sound moves towards it with the
+// morph amount; params NULL: none); the kit and its parameters stay as set
+void lxr_engine_load_morph_kit (const uint8_t *params, uint16_t count, const uint8_t *engines);
+int lxr_engine_has_morph_kit (void);
+uint8_t lxr_engine_get_morphed_parameter (uint16_t param);	// the value the voice has
 
 // the engine of a slot (0 drum, 1 snare, 2 cymbal, 3 hi-hat); setting one
 // resets the slot's parameters to the engine's defaults (as the LXR)
@@ -59,10 +64,12 @@ void lxr_engine_decode_engines (const uint8_t *block, uint16_t size, uint8_t *en
 
 // one sound parameter (PAR_*, below END_OF_SOUND_PARAMETERS), value in its range
 // (lxr_engine_param_range(), mostly 0..127), or a global one (not in kits):
-// lxr_engine_globals: the DJ filter (63 off), its resonance, the limiter (1 on)
+// lxr_engine_globals: the kit morph amount (0..255; NRPN 120: 0..127), the DJ
+// filter (63 off), its resonance, the limiter (1 on)
 void lxr_engine_set_parameter (uint16_t param, uint8_t value);
 uint8_t lxr_engine_get_parameter (uint16_t param);
-#define LXR_ENGINE_GLOBALS	3
+#define LXR_ENGINE_GLOBALS	4
+#define LXR_ENGINE_PAR_MORPH	248	// PAR_MORPH
 extern const uint16_t lxr_engine_globals[LXR_ENGINE_GLOBALS];
 
 // the sound parameters as a kit (the LXR's .snd files without the 8 byte name)

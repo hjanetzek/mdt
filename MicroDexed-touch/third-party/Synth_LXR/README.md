@@ -7,6 +7,7 @@ The drum voices of OpenElixir-02 (custom firmware for the Erica Synths LXR-02, b
 - MIDI control as the LXR: CC n sets parameter n-1, NRPN n (CC 99, 98, data entry CC 6) parameter 128+n; NRPN 98 sets an engine (value = slot × 4 + engine).
 - Parameter info from the LXR's menu tables, following the slots' engines: names (long, short, category), ranges, value text, and the voice pages (7 pages: the 6 slots and track 7, 8 sub pages of up to 8 parameters).
 - The LXR's mixer: the voices summed in 32 bit with a limiter per output, the DJ filter (off); its two outputs summed to one stereo output. 64 frames per engine block, 44.1 kHz, 16 bit.
+- Kit morph as the LXR's (`preset_morph_tick()`, applied at once): a second kit (`loadMorphKit()`) and the amount (`PAR_MORPH`, 0..255, a global parameter; NRPN 120 0..127); the voices get the values in between, the kit keeps its own. Not morphed (as on the LXR): modulation targets, the LFOs' voices, audio outputs, and the engine specific parameters of slots whose engine differs in the morph kit.
 
 ## Licence
 
