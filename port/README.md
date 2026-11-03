@@ -99,6 +99,7 @@ tools/synthkits.py "$B" "$U" "$D" --out DIR             # only write DIR/SYNTHKI
 - The first folder of a bank keeps its slot numbers, the further folders' kits take the free slots. Bank names: up to 8 of `A-Z 0-9 _`.
 - The kit collections (`tmp/lxr`: the LXR factory SD image, HRTL's kits) are not in git, and not in `MicroDexed-touch/addon/SD`: their licences are unclear. So `tools/mksdimage.sh` (a fresh `host/sd.img`), the test images (`tests/host`) and the Android image (`tools/android-sdimage.sh`) have no banks; run `synthkits.py --image` again after `mksdimage.sh`.
 - Check: `tools/mdtctl.py drums banks` (`USER FACTORY HRTLDLC HRTLUNTZ`), `drums slotname 103` (bank 1, slot 3: `Metroid`).
+- LXR patterns and songs as performances: `tools/lxr2mdt.py PROJDIR --pattern N... | --song N --perf NUM --image IMG | --pi` (formats, mapping, what isn't converted: `LXR_PATTERN_CONVERTER.md`).
 
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.
