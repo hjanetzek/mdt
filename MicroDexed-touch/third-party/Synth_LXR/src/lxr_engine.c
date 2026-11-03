@@ -233,6 +233,43 @@ static uint8_t morphLoaded;
 
 static int isModTarget (uint16_t param);
 
+// the voices' mix (LO, HI), over the kit's audio outputs (the LXR's jacks
+// mean nothing in MDT): LXR_SPLIT_ENGINE: the drum engine's voices LO, the
+// others HI; LXR_SPLIT_KIT: the kit's ("St1" LO, "St2" HI); LXR_SPLIT_LO:
+// all LO. Voices routed to the FX bus stay there; the FX bus to fxMix (but
+// with LXR_SPLIT_KIT: the kit's FX routing)
+static uint8_t splitMode = LXR_SPLIT_ENGINE;
+static uint8_t fxMix = 0;
+
+static void applySplit (void)
+{
+	for (uint8_t v = 0; v < NUM_VOICE_SLOTS; v++)
+	{
+		const uint8_t kit = activeParameters[PAR_AUDIO_OUT1 + v];
+		if (kit == MIXER_ROUTING_FX_BUS || splitMode == LXR_SPLIT_KIT)
+			mixer_audioRouting[v] = kit;
+		else if (splitMode == LXR_SPLIT_ENGINE && kitEngines[v] != ENGINE_DRUM)
+			mixer_audioRouting[v] = MIXER_ROUTING_DAC2_STEREO;
+		else
+			mixer_audioRouting[v] = MIXER_ROUTING_DAC1_STEREO;
+	}
+	fxBus.audioRouting = splitMode == LXR_SPLIT_KIT ? activeParameters[PAR_FX_ROUTING]
+			   : fxMix ? MIXER_ROUTING_DAC2_STEREO : MIXER_ROUTING_DAC1_STEREO;
+}
+
+void lxr_engine_set_split (uint8_t mode, uint8_t fx)
+{
+	splitMode = mode < LXR_SPLIT_MODES ? mode : LXR_SPLIT_ENGINE;
+	fxMix = fx ? 1 : 0;
+	applySplit ();
+}
+
+void lxr_engine_get_split (uint8_t *mode, uint8_t *fx)
+{
+	*mode = splitMode;
+	*fx = fxMix;
+}
+
 // the LXR's interpolate(): x 0..255, rounded
 static uint8_t morphInterpolate (uint8_t a, uint8_t b, uint8_t x)
 {
@@ -272,6 +309,7 @@ static void applyMorph (void)
 			sendParameter (i);
 		}
 	}
+	applySplit ();	// the audio outputs were sent again
 }
 
 static void setGlobal (uint16_t param, uint8_t value)
@@ -311,6 +349,10 @@ void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 	if (param == PAR_FX_TYPE)
 	{
 		initParamNames ();	// P1-P4 mean other things
+	}
+	if ((param >= PAR_AUDIO_OUT1 && param <= PAR_AUDIO_OUT6) || param == PAR_FX_ROUTING)
+	{
+		applySplit ();
 	}
 }
 
@@ -399,6 +441,7 @@ void lxr_engine_set_engine (uint8_t slot, uint8_t engine)
 	kitEngines_assign (slot, engine);
 	initParamNames ();
 	applyMorph ();
+	applySplit ();
 }
 
 void lxr_engine_load_morph_kit (const uint8_t *params, uint16_t count, const uint8_t *engines)
@@ -710,27 +753,38 @@ void lxr_engine_status (char *text, unsigned size)
 		  (unsigned) triggers[4], (unsigned) triggers[5], (unsigned) triggers[6]);
 }
 
-void lxr_engine_render (int16_t *left, int16_t *right)
+// the two mixes: LO the LXR's DAC 1 (its routing "St1", the mixer's mix2),
+// HI its DAC 2 ("St2", mix). The LXR's outputs are AC coupled: a DC blocker
+// (one pole high pass, about 10 Hz) on each removes the DC some of its
+// sounds have (the FX bus' tube and fold distortion, offsets)
+void lxr_engine_render_split (int16_t *loL, int16_t *loR, int16_t *hiL, int16_t *hiR)
 {
-	// the LXR's two DACs (interleaved stereo), summed
-	int16_t dac1[LXR_ENGINE_BLOCK * 2];
-	int16_t dac2[LXR_ENGINE_BLOCK * 2];
-	mixer_calcNextSampleBlock (dac1, dac2);
+	int16_t mix[LXR_ENGINE_BLOCK * 2];	// interleaved stereo
+	int16_t mix2[LXR_ENGINE_BLOCK * 2];
+	mixer_calcNextSampleBlock (mix, mix2);
 
-	// the LXR's outputs are AC coupled: a DC blocker (one pole high pass,
-	// about 10 Hz) removes the DC some of its sounds have (the FX bus' tube
-	// and fold distortion, offsets)
-	static float x1[2], y1[2];
+	static float x1[4], y1[4];
 	const float r = 1.f - 2.f * (float) M_PI * 10.f / REAL_FS;
+	int16_t *const out[4] = { loL, loR, hiL, hiR };
 	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
 	{
-		for (int c = 0; c < 2; c++)
+		for (int c = 0; c < 4; c++)
 		{
-			const float x = dac1[2 * i + c] + dac2[2 * i + c];
+			const float x = c < 2 ? mix2[2 * i + c] : mix[2 * i + c - 2];
 			y1[c] = x - x1[c] + r * y1[c];
 			x1[c] = x;
+			out[c][i] = __SSAT ((int32_t) y1[c], 16);
 		}
-		left[i] = __SSAT (left[i] + (int32_t) y1[0], 16);
-		right[i] = __SSAT (right[i] + (int32_t) y1[1], 16);
+	}
+}
+
+void lxr_engine_render (int16_t *left, int16_t *right)
+{
+	int16_t loL[LXR_ENGINE_BLOCK], loR[LXR_ENGINE_BLOCK], hiL[LXR_ENGINE_BLOCK], hiR[LXR_ENGINE_BLOCK];
+	lxr_engine_render_split (loL, loR, hiL, hiR);
+	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
+	{
+		left[i] = __SSAT (left[i] + loL[i] + hiL[i], 16);
+		right[i] = __SSAT (right[i] + loR[i] + hiR[i], 16);
 	}
 }

@@ -113,6 +113,16 @@ void lxr_engine_trigger (uint8_t track, uint8_t velocity, uint8_t note);
 
 // the next LXR_ENGINE_BLOCK frames, added (saturating) to left and right
 void lxr_engine_render (int16_t *left, int16_t *right);
+// the two mixes (LO, HI: lxr_engine_set_split()), written
+void lxr_engine_render_split (int16_t *loL, int16_t *loR, int16_t *hiL, int16_t *hiR);
+
+// which voices play in which mix: LXR_SPLIT_ENGINE (the drum engine's voices
+// LO, snare, cymbal and hi-hat HI), LXR_SPLIT_KIT (the kit's audio outputs:
+// "St1" LO, "St2" HI), LXR_SPLIT_LO (all LO); voices routed to the FX bus
+// stay there, the FX bus plays in fx (0 LO, 1 HI; LXR_SPLIT_KIT: the kit's)
+enum { LXR_SPLIT_ENGINE, LXR_SPLIT_KIT, LXR_SPLIT_LO, LXR_SPLIT_MODES };
+void lxr_engine_set_split (uint8_t mode, uint8_t fx);
+void lxr_engine_get_split (uint8_t *mode, uint8_t *fx);
 
 // test aid: the triggers per track since lxr_engine_init(), as text
 // "bd=N tom1=N tom2=N snare=N cymbal=N hhc=N hho=N"

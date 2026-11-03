@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-only (see LICENSE and NOTICE.md)
  */
 #include "synth_lxr.h"
-#include <Audio.h>		// AudioNoInterrupts()
+#include <Audio.h>		// AudioNoInterrupts(), saturate16()
 
 static_assert (AUDIO_BLOCK_SAMPLES % LXR_ENGINE_BLOCK == 0, "the engine renders 64 frames at a time");
 
@@ -83,27 +83,41 @@ void AudioSynthLXR::midiCC (uint8_t cc, uint8_t value)
 
 void AudioSynthLXR::update (void)
 {
-	audio_block_t *left = allocate ();
-	if (!left)
+	// outputs 0, 1: both mixes; 2, 3: LO; 4, 5: HI
+	audio_block_t *out[6];
+	for (int o = 0; o < 6; o++)
 	{
-		return;
-	}
-	audio_block_t *right = allocate ();
-	if (!right)
-	{
-		release (left);
-		return;
+		out[o] = allocate ();
+		if (!out[o])
+		{
+			while (o--)
+			{
+				release (out[o]);
+			}
+			return;
+		}
 	}
 
-	memset (left->data, 0, sizeof left->data);
-	memset (right->data, 0, sizeof right->data);
 	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i += LXR_ENGINE_BLOCK)
 	{
-		lxr_engine_render (left->data + i, right->data + i);
+		lxr_engine_render_split (out[2]->data + i, out[3]->data + i, out[4]->data + i, out[5]->data + i);
+	}
+	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+	{
+		out[0]->data[i] = saturate16 (out[2]->data[i] + out[4]->data[i]);
+		out[1]->data[i] = saturate16 (out[3]->data[i] + out[5]->data[i]);
 	}
 
-	transmit (left, 0);
-	transmit (right, 1);
-	release (left);
-	release (right);
+	for (int o = 0; o < 6; o++)
+	{
+		transmit (out[o], o);
+		release (out[o]);
+	}
+}
+
+void AudioSynthLXR::setSplit (uint8_t mode, uint8_t fx)
+{
+	AudioNoInterrupts ();
+	lxr_engine_set_split (mode, fx);
+	AudioInterrupts ();
 }

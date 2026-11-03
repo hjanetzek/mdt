@@ -14,6 +14,7 @@
 #include <AudioStream.h>
 #include "lxr_engine.h"
 
+// outputs: 0, 1 the voices (left, right); 2, 3 the LO mix; 4, 5 the HI mix
 class AudioSynthLXR : public AudioStream
 {
 public:
@@ -39,6 +40,9 @@ public:
 
 	// a MIDI control change for the sound parameters (lxr_engine_midi_cc())
 	void midiCC (uint8_t cc, uint8_t value);
+
+	// the voices' mixes: outputs 0, 1 both, 2, 3 LO, 4, 5 HI (LXR_SPLIT_*)
+	void setSplit (uint8_t mode, uint8_t fx);
 
 	virtual void update (void);
 };
