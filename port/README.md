@@ -85,6 +85,21 @@ tools/mdtctl.py bootmode | boottime          # 1 SD, 2 network; kernel/setup/loo
 - With no HDMI attached, `CScreenDevice::Initialize()` fails, so the log falls back to `CNullDevice`.
 - **Changing Circle headers** (e.g. `dmasoundbuffers.h`): `make clean` the addon and kernels too. Make does not track headers across libraries, and a stale class layout corrupts memory silently.
 
+## Synth kit banks (LXR_DRUMS)
+The synthesized drums' kits are in banks on the SD card: one folder per bank in `/SYNTHKITS`, laid out like an LXR project folder (`NN-NAME.snd`); `/SYNTHKITS` itself is the user bank. MDT finds the banks at boot and when Load/Save > Synth Kits opens. `tools/synthkits.py` makes banks from LXR project folders (`PROJxx`; the `.SND` files, placeholder "Initkit" kits and kits the bank has already are left out) and installs them:
+```sh
+F="../tmp/lxr/LXR_factory_SD_image_06.07/LXR factory SD image 06.07"
+B="FACTORY=$F/PROJ00,$F/PROJ01,$F/PROJ02,$F/PROJ03,$F/PROJ04,$F/PROJ05"
+U="HRTLUNTZ=../tmp/lxr/HRTL_LXR_UNTZ_KITS/PROJ00"
+D="HRTLDLC=../tmp/lxr/Hrtl_LXR-02_DLC/Hrtl LXR-02 DLC/ProjectFiles/DLCkits (kits only)"
+tools/synthkits.py "$B" "$U" "$D" --image host/sd.img   # into the desktop card image (mtools)
+tools/synthkits.py "$B" "$U" "$D" --pi                  # onto the Pi's card (TFTP, sdupdate=1; ~10 s)
+tools/synthkits.py "$B" "$U" "$D" --out DIR             # only write DIR/SYNTHKITS/BANK
+```
+- The first folder of a bank keeps its slot numbers, the further folders' kits take the free slots. Bank names: up to 8 of `A-Z 0-9 _`.
+- The kit collections (`tmp/lxr`: the LXR factory SD image, HRTL's kits) are not in git, and not in `MicroDexed-touch/addon/SD`: their licences are unclear. So `tools/mksdimage.sh` (a fresh `host/sd.img`), the test images (`tests/host`) and the Android image (`tools/android-sdimage.sh`) have no banks; run `synthkits.py --image` again after `mksdimage.sh`.
+- Check: `tools/mdtctl.py drums banks` (`USER FACTORY HRTLDLC HRTLUNTZ`), `drums slotname 103` (bank 1, slot 3: `Metroid`).
+
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.
 - `teensyaudio_platform.h`: one cross-core audio lock with non-counting `update`/`irqoff`/`noint` flags. They emulate `__disable_irq()` and `AudioNoInterrupts()` with Teensy semantics.
