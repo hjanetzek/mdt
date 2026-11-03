@@ -145,8 +145,9 @@ and no longer act as MDT's encoders and buttons (today's `virtual_input`
 mapping goes). The D-pad scrolls what the view shows (song steps, chain
 banks, sample banks, piano roll steps and octaves); the encoder changes the
 value in focus (SELECT + pad, a held scene, TEMPO, GRID), and Shift + encoder
-in finer steps. BROWSE stays a page shortcut (voice select) without
-navigation. MDT's screen is used with its own encoders and touch.
+in finer steps. BROWSE is a modifier for sound pages (§4.8); only on a page
+it opened is the encoder MDT's. MDT's screen is used otherwise with its own
+encoders and touch.
 
 **The Jam follows the screen (decided):** opening a page switches the Jam's
 view (§3), so the screen and the Jam show the same thing; the Jam's mode
@@ -276,6 +277,37 @@ press another: `gridPlaybackStart/EndStep`; Shift + >: `gridLoopEnabled`.
   the APC drum fader modes (volume, pan, send, pitch / filter, envelope) on
   LEVEL / AUX / CONTROL / TUNE.
 
+### 4.8 Browse (BROWSE held as a modifier, 2026-11-03)
+
+BROWSE + a button opens a page for a sound; the Jam's view stays on the
+pads (keep editing steps while the sound page is shown). Done:
+
+| BROWSE + | page |
+|---|---|
+| SONG | load performance; Shift + BROWSE + SONG: save performance |
+| a group button | the track's instrument page (selects the track; in the live sequencer the live track, as its track button) |
+| a drum sample pad (Step rows 5..8, Pad view 4 x 4) | the drum page with that sample (`selectSample()`) |
+| a step pad (drum pattern) | the step's sample, an empty step the active one |
+| a piano roll / keyboard pad | the track's instrument |
+| a pad in Scene / Arrange / Mute | the column's track instrument |
+| a layer pad (Live views) | that live track's instrument |
+| alone | the view's sound: Step drums the active sample, otherwise the selected (live) track's instrument, the Synth view the synth kits |
+| alone, on the page it opened | back to the view's page (Pad view: the page before) |
+
+On a page BROWSE opened (BROWSE lit) the encoder turns MDT's right encoder
+(Shift: left), the encoder push is enter (Shift: back), e.g. voices,
+performances, samples. The classic track's page comes from `seq.instrument`
+(Dexed instance, MicroSynth, ePiano, Braids, MultiSample, Trio / Analog,
+synth drums, granular, slices; external tracks: none); the live track's from
+LiveSequencer's own `screen` / `screenSetupFn`, opened with
+`UI_LiveSequencer::openScreen()` so it keeps the MIDI input. Loading a
+performance is MDT's page (push: load, then its MIDI check).
+
+Later modal uses: BROWSE + PAD MODE a kit (drum set) list, BROWSE + STEP
+the pattern's type / instrument (gaps 1, 2), BROWSE + D-pad the browse
+page's fields, BROWSE + REC sampling, BROWSE + a scene in the Synth view a
+kit slot, BROWSE + SELECT + pad preview without opening.
+
 ## 5. Steps
 
 Each step: MDT feature commit(s), `port/tests/host/jam.sim` rows with
@@ -392,5 +424,5 @@ Works.
 
 - Without MDT navigation on the Jam, the screen needs its own encoders or
   touch for anything outside the Jam's views (the Jam was usable alone on the
-  desktop before). Revisit after step 3: Maschine's BROWSE overlay (encoder +
-  D-pad navigate it) would be the Jam-like place for it.
+  desktop before). BROWSE (§4.8) now gives the sound pages with the encoder;
+  other pages still need the screen.

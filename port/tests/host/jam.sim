@@ -191,6 +191,29 @@ mdt go UI_func_song
 expect jam view arrange
 mdt go UI_func_mdtracker_pattern_editor
 expect jam view step
+# BROWSE held: + SONG the performances, + a sample pad its drum page, + a
+# group button the track's instrument; the view stays; BROWSE alone: the
+# view's sound, again: back to the view's page
+hold browse
+button song
+release browse
+expect mdtpage UI_func_load_performance
+expect jam view step
+expect mono browse 127
+button browse
+expect mdtpage UI_func_mdtracker_pattern_editor
+expect jam browse 0
+hold browse
+button pad33
+release browse
+expect mdtpage UI_func_drums
+expect jam sample 1
+button browse
+expect mdtpage UI_func_mdtracker_pattern_editor
+button browse
+expect mdtpage UI_func_drums
+button browse
+expect mdtpage UI_func_mdtracker_pattern_editor
 # the Jam leads: a view opens its page; SONG: the live sequencer's loops,
 # then the song's scenes and arrangement
 button song
@@ -244,10 +267,13 @@ wait 0.3
 button tempo
 release shift
 expect jam bpm 80..105
-# Browse: voice select (the view stays)
+# BROWSE alone: the selected track's sound (track 1: drums), the view stays;
+# again: back to the view's page
 button browse
-expect mdtpage UI_func_voice_select
+expect mdtpage UI_func_drums
 expect jam view arrange
+button browse
+expect mdtpage UI_func_song
 # loop: two pads (rows from the top) set the range; the sequencer stays
 # inside it (sequencer.cpp's loop cases)
 hold pad8
@@ -405,6 +431,15 @@ button groupb
 expect jam live_track 1
 button groupa
 expect jam live_track 0
+# BROWSE + a group button: the live track's instrument (D: DX2), alone: back
+hold browse
+button groupd
+release browse
+expect mdtpage UI_func_voice_select
+expect jam live_track 3
+button browse
+expect mdtpage UI_func_livesequencer
+button groupa
 # Shift + SONG: the grid song; a pad: the layer at the focused step on / off
 hold shift
 button song
