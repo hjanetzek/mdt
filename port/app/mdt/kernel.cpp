@@ -457,6 +457,24 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 
+	// a directory (tools/synthkits.py); one that exists already: ok
+	if (sscanf (pCommand, "sdmkdir %127s", From) == 1)
+	{
+		CString Path;
+		Path.Format ("SD:/%s", From);
+		FRESULT Result = f_mkdir (Path);
+		if (Result == FR_OK || Result == FR_EXIST)
+		{
+			*pReply = "ok";
+		}
+		else
+		{
+			pReply->Format ("error %d", Result);
+		}
+
+		return TRUE;
+	}
+
 	if (sscanf (pCommand, "sdrm %127s", From) == 1)
 	{
 		CString Path;

@@ -74,7 +74,7 @@ tools/eeprom-update.sh sd|net                # EEPROM boot order: SD first (fast
 tools/mdtctl.py bootmode | boottime          # 1 SD, 2 network; kernel/setup/loop times
 ```
 - With network first, an SD boot waits for the failed network try (about 50 s in all), and afterwards the Pi's Ethernet sends duplicate frames (TFTP installs stall). With `eeprom-update.sh sd` the Pi boots from the card directly and the network is fine; switch back with `eeprom-update.sh net` for netboot (`bootmode.sh` then has no effect while SD comes first).
-- The network install needs a running MDT kernel with `sdupdate=1` on its cmdline. That option starts a TFTP server that writes to the card (Circle's `CTFTPFatFsFileServer`); the control port adds `sdmv FROM TO` and `sdrm PATH`. Files are uploaded as `NAME.new` and renamed at the end. Anyone on the LAN can write the card, which is fine for a dev device.
+- The network install needs a running MDT kernel with `sdupdate=1` on its cmdline. That option starts a TFTP server that writes to the card (Circle's `CTFTPFatFsFileServer`); the control port adds `sdmv FROM TO`, `sdrm PATH` and `sdmkdir PATH`. Files are uploaded as `NAME.new` and renamed at the end. Anyone on the LAN can write the card, which is fine for a dev device.
 - The boot files, `config.txt` and `cmdline.txt` (`loglevel=4 sdcard=1 sdupdate=1 loghost=...`) are copied from `netboot/tftp/PI_SERIAL/`, which is not in git.
 - `bootmode.sh sd` renames that directory to `PI_SERIAL.sd`. The bootloader's TFTP requests then fail and it boots from the card (~37 s to `setup()`). `deploy.sh` refuses to run in this mode.
 - Writing the card causes audio underruns (about 90 during an install), like the SD-loading dropouts.
