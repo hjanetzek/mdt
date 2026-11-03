@@ -191,3 +191,23 @@ expect control "drums get 238" Time 0
 expect control "drums get 241" Feedback 0
 mdt drums load 6
 expect control "drums get 238" Overdriv 0
+# the mixer's two channels (DSYNTH LO, HI): SPLIT engine (default) plays the
+# drum engine's voices LO, snare, cymbal, hi-hat HI; kit: the kit's outputs
+# (the init kit: all "St1", LO)
+mdt drums load 6
+expect control "drums mix" split 0
+mdt drums midi 13 38 127
+expect control "drums mix" hi 1..100 within 2
+mdt drums mix 1 0
+wait 1.5
+expect control "drums mix" hi 0
+mdt drums midi 13 38 127
+expect control "drums mix" lo 1..100 within 2
+mdt drums mix 0 0
+mdt drums volume 80 70
+mdt drums save 5
+mdt drums volume 100 100
+mdt drums load 5
+expect control "drums mix" volume 80,70
+mdt drums load 6
+expect control "drums mix" volume 100,100
