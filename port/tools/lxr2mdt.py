@@ -3,6 +3,7 @@
 
   lxr2mdt.py PROJDIR [--pattern N ...|--song N] [--kit N] --perf NUM
              [--template DIR] [--out DIR] [--image IMG] [--pi] [-v]
+  lxr2mdt.py PROJDIR ... --fill FIRST LAST [--image IMG] [--pi]
 
 PROJDIR is an LXR (OpenElixir-02) project folder (PROJxx: NN-*.PAT, NN-*.SND,
 NN-*.SNG, GLO.CFG). The performance is a copy of the template performance
@@ -16,6 +17,9 @@ NN-*.SNG, GLO.CFG). The performance is a copy of the template performance
   --out DIR        write the performance to DIR (default: a temp dir)
   --image IMG      copy it into an SD image as /PERFORMANCE/NUM (mtools)
   --pi             copy it to the Pi's card (TFTP, sdupdate=1)
+  --fill F L       performances F..L from the projects' patterns: each
+                   pattern alone (with its own kit), then each project's
+                   patterns in order, as many per performance as fit
 
 Mapping: LXR track 1-7 = MDT track 1-7 (drum tracks playing the drum table's
 "Synth 1".."Synth 6 B", notes 108-114), MDT track 8 empty. An LXR pattern
@@ -194,73 +198,56 @@ def write_json(path, data):
         json.dump(data, f, indent=1)
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("project")
-    group = ap.add_mutually_exclusive_group()
-    group.add_argument("--pattern", type=int, nargs="+")
-    group.add_argument("--song", type=int)
-    ap.add_argument("--kit", type=int)
-    ap.add_argument("--perf", type=int, required=True)
-    ap.add_argument("--template", default=os.path.join(MDT_DIR, "addon", "SD", "PERFORMANCE", "0"))
-    ap.add_argument("--out")
-    ap.add_argument("--image")
-    ap.add_argument("--pi", action="store_true")
-    ap.add_argument("-v", "--verbose", action="store_true")
-    args = ap.parse_args()
-    proj = args.project
-    if not 0 <= args.perf <= 99:
-        sys.exit("--perf: 0..99")
+class TooBig(Exception):
+    pass
 
-    # what to play
-    title = os.path.basename(os.path.normpath(proj))
-    loop = False
-    if args.song is not None:
-        path = project_file(proj, args.song, "SNG")
-        if not path:
-            sys.exit("no song %d in %s" % (args.song, proj))
-        song_name, order, loop = read_song(path)
-        title = song_name or title
-    else:
-        order = args.pattern or [0]
-    if not order:
-        sys.exit("nothing to convert (an empty song)")
+
+def project_name(proj):
+    """PRJ.NFO's name, else the folder's"""
+    for f in os.listdir(proj):
+        if f.upper() == "PRJ.NFO":
+            name = name8(open(os.path.join(proj, f), "rb").read())
+            if name:
+                return name
+    return os.path.basename(os.path.normpath(proj))
+
+
+def convert(proj, order, out, template, kit=None, title=None, loop=False, verbose=False, prefix="LXR "):
+    """the LXR patterns order (song positions) of proj as a performance in
+    out; returns a summary line and what wasn't converted. TooBig: it doesn't fit"""
     pats = {}
     for nr in order:
         if nr not in pats:
             path = project_file(proj, nr, "PAT")
             if not path:
-                sys.exit("no pattern %d in %s" % (nr, proj))
+                raise ValueError("no pattern %d in %s" % (nr, proj))
             pats[nr] = read_pattern(path)
-    if args.song is None and len(order) == 1:
-        title = pats[order[0]]["name"] or title
 
-    conv = Converter(args.verbose)
+    conv = Converter(verbose)
     chains_of = {nr: conv.convert_pattern(nr, pats[nr]) for nr in pats}
     if len(order) > SONG_LENGTH:
-        sys.exit("%d song positions, MDT has %d" % (len(order), SONG_LENGTH))
+        raise TooBig("%d song positions, MDT has %d" % (len(order), SONG_LENGTH))
     if len(conv.patterns) > MDT_PATTERNS or len(conv.chains) > MDT_CHAINS:
-        sys.exit("needs %d patterns and %d chains, MDT has %d and %d: convert fewer LXR patterns"
-                 % (len(conv.patterns), len(conv.chains), MDT_PATTERNS, MDT_CHAINS))
+        raise TooBig("needs %d patterns and %d chains, MDT has %d and %d: convert fewer LXR patterns"
+                     % (len(conv.patterns), len(conv.chains), MDT_PATTERNS, MDT_CHAINS))
     if loop:
         conv.note("song loop (MDT's song starts again at its end anyway)")
 
     # the kit: one per performance
-    kit_nr = args.kit if args.kit is not None else pats[order[0]]["kit"]
+    kit_nr = kit if kit is not None else pats[order[0]]["kit"]
     other_kits = sorted({pats[nr]["kit"] for nr in pats} - {kit_nr})
     if other_kits:
         conv.note("kits of further patterns (one kit per performance): %s" % other_kits)
     kit_path = project_file(proj, kit_nr, "SND")
     if not kit_path:
-        sys.exit("no kit %d in %s" % (kit_nr, proj))
+        raise ValueError("no kit %d in %s" % (kit_nr, proj))
     kit_name, kit_params, kit_engines = read_kit(kit_path)
 
     # the performance: the template's files, the sequencer's replaced
-    out = args.out or tempfile.mkdtemp(prefix="lxr2mdt-")
     os.makedirs(out, exist_ok=True)
-    for f in os.listdir(args.template):
+    for f in os.listdir(template):
         if f.endswith(".json"):
-            shutil.copy(os.path.join(args.template, f), os.path.join(out, f))
+            shutil.copy(os.path.join(template, f), os.path.join(out, f))
 
     notes = [[0] * 16 for _ in range(MDT_PATTERNS)]
     vels = [[0] * 16 for _ in range(MDT_PATTERNS)]
@@ -283,6 +270,10 @@ def main():
             song[t][pos] = EMPTY if c is None else c
     write_json(os.path.join(out, "song.json"), {"s": sum(song, [])})
 
+    if title is None:
+        title = project_name(proj)
+        if len(order) == 1 and pats[order[0]]["name"]:
+            title = pats[order[0]]["name"]
     seq = json.load(open(os.path.join(out, "sequencer.json")))
     bpm = read_bpm(proj)
     seq["seq_bpm"] = bpm
@@ -292,7 +283,7 @@ def main():
     seq["content_type"] = [0] * MDT_PATTERNS            # drum patterns
     seq["chance"] = chance
     seq["vel_variation"] = [0] * MDT_PATTERNS
-    name = ("LXR " + title)[:23]
+    name = (prefix + title)[:23]
     seq["seq_name"] = [ord(c) if 32 <= ord(c) < 127 else 95 for c in name] + [0] * (24 - len(name))
     write_json(os.path.join(out, "sequencer.json"), seq)
 
@@ -302,20 +293,21 @@ def main():
         synth["engines"] = kit_engines
     write_json(os.path.join(out, "synthdrums.json"), synth)
 
-    print("%s: %d song position%s, %d MDT patterns, %d chains, kit %d %s, %d BPM -> performance %d (%s)"
-          % (title, len(order), "" if len(order) == 1 else "s", len(conv.patterns), len(conv.chains),
-             kit_nr, kit_name, bpm, args.perf, name))
-    for what, count in sorted(conv.missing.items()):
-        print("  not converted: %s (%d)" % (what, count))
+    summary = ("%s: %d song position%s, %d MDT patterns, %d chains, kit %d %s, %d BPM"
+               % (name, len(order), "" if len(order) == 1 else "s", len(conv.patterns), len(conv.chains),
+                  kit_nr, kit_name, bpm))
+    return summary, conv.missing
 
+
+def install(out, perf, image=None, pi=False):
+    """the performance in out as /PERFORMANCE/perf on an SD image and/or the Pi's card"""
     files = sorted(f for f in os.listdir(out) if f.endswith(".json"))
-    dest = "PERFORMANCE/%d" % args.perf
-    if args.image:
-        subprocess.run(["mmd", "-D", "s", "-i", args.image, "::/" + dest], stderr=subprocess.DEVNULL)
-        subprocess.run(["mcopy", "-o", "-i", args.image] + [os.path.join(out, f) for f in files] + ["::/" + dest + "/"],
+    dest = "PERFORMANCE/%d" % perf
+    if image:
+        subprocess.run(["mmd", "-D", "s", "-i", image, "::/" + dest], stderr=subprocess.DEVNULL)
+        subprocess.run(["mcopy", "-o", "-i", image] + [os.path.join(out, f) for f in files] + ["::/" + dest + "/"],
                        check=True)
-        print("copied to %s:/%s" % (args.image, dest))
-    if args.pi:
+    if pi:
         from synthkits import control
         host = devkit.pi_host()
         control("sdmkdir PERFORMANCE")
@@ -324,7 +316,108 @@ def main():
             subprocess.run(["curl", "-sS", "--fail", "--max-time", "30", "-T", os.path.join(out, f),
                             "tftp://%s/%s/%s.new" % (host, dest, f)], check=True)
             control("sdmv %s/%s.new %s/%s" % (dest, f, dest, f))
-        print("copied to the Pi's card (%s:/%s)" % (host, dest))
+
+
+def fill(projects, first, last, template, workdir, image, pi):
+    """performances first..last from the projects' patterns: each pattern on
+    its own (with its kit), then each project's patterns in order, as many
+    per performance as fit (identical patterns of several projects once)"""
+    seen, perf, jobs = set(), first, []
+    for proj in projects:
+        prj = project_name(proj)
+        nrs = []
+        for nr in range(64):
+            path = project_file(proj, nr, "PAT")
+            if not path:
+                continue
+            pat = read_pattern(path)
+            data = open(path, "rb").read()[8:]
+            if not any(any(bar) for bar in pat["main"]) or data in seen:
+                continue  # empty, or another project's already
+            seen.add(data)
+            nrs.append(nr)
+        # names: the load page shows about 11 characters
+        jobs += [(proj, [nr], "%s %02d" % (prj[:6], nr)) for nr in nrs]
+        group = []
+        for nr in nrs + [None]:
+            if nr is not None:
+                try:
+                    convert(proj, group + [nr], os.path.join(workdir, "probe"), template)
+                    group.append(nr)
+                    continue
+                except TooBig:
+                    pass
+            if len(group) > 1:
+                jobs.append((proj, group, "%s %02d-%02d" % (prj[:6], group[0], group[-1])))
+            group = [nr] if nr is not None else []
+    for proj, order, title in jobs:
+        if perf > last:
+            print("no slot left for: %s" % title)
+            continue
+        out = os.path.join(workdir, str(perf))
+        summary, missing = convert(proj, order, out, template, title=title, prefix="")
+        install(out, perf, image, pi)
+        print("%2d %s" % (perf, summary))
+        perf += 1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("project", nargs="+")
+    group = ap.add_mutually_exclusive_group()
+    group.add_argument("--pattern", type=int, nargs="+")
+    group.add_argument("--song", type=int)
+    group.add_argument("--fill", type=int, nargs=2, metavar=("FIRST", "LAST"))
+    ap.add_argument("--kit", type=int)
+    ap.add_argument("--perf", type=int)
+    ap.add_argument("--template", default=os.path.join(MDT_DIR, "addon", "SD", "PERFORMANCE", "0"))
+    ap.add_argument("--out")
+    ap.add_argument("--image")
+    ap.add_argument("--pi", action="store_true")
+    ap.add_argument("-v", "--verbose", action="store_true")
+    args = ap.parse_args()
+    template = os.path.abspath(args.template)  # the template may be one of the performances written
+
+    if args.fill:
+        first, last = args.fill
+        if not 0 <= first <= last <= 99:
+            sys.exit("--fill: 0 <= FIRST <= LAST <= 99")
+        fill(args.project, first, last, template, args.out or tempfile.mkdtemp(prefix="lxr2mdt-"),
+             args.image, args.pi)
+        return
+
+    if len(args.project) != 1:
+        sys.exit("one project (several: --fill)")
+    proj = args.project[0]
+    if args.perf is None or not 0 <= args.perf <= 99:
+        sys.exit("--perf: 0..99")
+
+    # what to play
+    title, loop = None, False
+    if args.song is not None:
+        path = project_file(proj, args.song, "SNG")
+        if not path:
+            sys.exit("no song %d in %s" % (args.song, proj))
+        song_name, order, loop = read_song(path)
+        title = song_name or None
+    else:
+        order = args.pattern or [0]
+    if not order:
+        sys.exit("nothing to convert (an empty song)")
+
+    out = args.out or tempfile.mkdtemp(prefix="lxr2mdt-")
+    try:
+        summary, missing = convert(proj, order, out, template, args.kit, title, loop, args.verbose)
+    except (TooBig, ValueError) as e:
+        sys.exit(str(e))
+    print("%s -> performance %d" % (summary, args.perf))
+    for what, count in sorted(missing.items()):
+        print("  not converted: %s (%d)" % (what, count))
+    install(out, args.perf, args.image, args.pi)
+    if args.image:
+        print("copied to %s:/PERFORMANCE/%d" % (args.image, args.perf))
+    if args.pi:
+        print("copied to the Pi's card (%s:/PERFORMANCE/%d)" % (devkit.pi_host(), args.perf))
     if not args.out:
         print("performance in", out)
 

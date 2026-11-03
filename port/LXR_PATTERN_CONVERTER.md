@@ -8,7 +8,10 @@ tools/lxr2mdt.py "$P" --pattern 0 --perf 50 --image host/sd.img      # one patte
 tools/lxr2mdt.py "$P" --pattern 0 1 2 3 --perf 51 --pi               # four, one after the other
 tools/lxr2mdt.py PROJDIR --song 5 --perf 52 --out DIR                # a song (its pattern list)
 tools/lxr2mdt.py "$P" --pattern 0 --perf 50 -v                       # each step that isn't converted
+tools/lxr2mdt.py PROJDIR... --fill 0 99 --pi                         # whole collections: all slots
 ```
+
+`--fill FIRST LAST` makes performances FIRST..LAST from all non-empty patterns of the projects given (a pattern that is in several projects once): first each pattern alone, with its own kit ("DLCprj 07": the project name cut to 6 characters, as the load page shows about 11), then each project's patterns in order, as many per performance as fit ("DLCprj 07-10", the first pattern's kit). Installed on the Pi (2026-11-03): the factory projects PROJ01-05, HRTL UNTZ and the DLC demo project gave 77 single patterns and 20 combined ones, performances 0-96 (about 50 KB each, 30 files; 5 minutes over TFTP).
 
 The performance is a copy of a template (`--template DIR`, default `MicroDexed-touch/addon/SD/PERFORMANCE/0`). The converter replaces the sequencer's files and the kit: `patterns.json`, `velocity.json`, `fx_inst/fx_cmd/fx_val.json` (empty), `chain.json`, `transp.json`, `song.json`, `sequencer.json` (tempo, track and pattern types, chance, name) and `synthdrums.json`. The template's instruments, effects and mixer stay. Load it with Load/Save > Load Perf.
 
