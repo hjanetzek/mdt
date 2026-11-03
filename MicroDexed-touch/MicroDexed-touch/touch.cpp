@@ -2039,6 +2039,8 @@ FLASHMEM void handle_page_with_touch_back_button()
 }
 
 uint16_t perf_load_options = 0x7FF;        
+// PREVIEW on the load page: turning loads the performance shown (UI_func_load_performance)
+bool perf_load_preview = false;
 
 FLASHMEM void draw_all_performance_load_buttons()
 {
@@ -2120,6 +2122,12 @@ FLASHMEM void handle_load_performance(void)
   }
 
   // ---------------- Row Y[4]: utility ----------------
+  if (TouchButton::isPressed(GRID.X[0], GRID.Y[4])) {                        // PREVIEW
+    perf_load_preview = !perf_load_preview;
+    TouchButton::drawButton(GRID.X[0], GRID.Y[4], "PREVIEW", perf_load_preview ? "ON" : "OFF",
+      perf_load_preview ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
+  }
   if (TouchButton::isPressed(GRID.X[4], GRID.Y[4])) {                        // NONE
     perf_load_options = 0;
     TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED",   "",        TouchButton::BUTTON_NORMAL);

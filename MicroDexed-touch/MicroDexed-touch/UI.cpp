@@ -11022,10 +11022,18 @@ FLASHMEM void _cancel_message_old_menus()
 }
 
 extern uint16_t perf_load_options;
+extern bool perf_load_preview;
+
+// the load page's PREVIEW: turning loads the performance shown once the
+// encoder rests for this long (turning fast doesn't load every one)
+#define PERF_PREVIEW_DELAY_MS 400
 
 FLASHMEM void UI_func_load_performance(uint8_t param)
 {
   static uint8_t mode;
+  static int16_t preview_loaded;      // the performance PREVIEW loaded, -1: none
+  static bool preview_pending;
+  static elapsedMillis preview_wait;
   if (LCDML.FUNC_setup()) // ****** SETUP *********
   {
     registerTouchHandler(handle_load_performance);
@@ -11040,6 +11048,9 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
       temp_int = param;
 
     mode = 0;
+    preview_loaded = -1;
+    preview_pending = false;
+    LCDML.FUNC_setLoopInterval(50);  // PREVIEW waits for the encoder to rest
     encoderDir[ENC_R].reset();
     clear_bottom_half_screen_without_backbutton();
     border1_clear();
@@ -11066,6 +11077,8 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG", "", bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
 
+    TouchButton::drawButton(GRID.X[0], GRID.Y[4], "PREVIEW", perf_load_preview ? "ON" : "OFF",
+      perf_load_preview ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[4], GRID.Y[4], "NONE", "", TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[5], GRID.Y[4], "ALL", "", TouchButton::BUTTON_NORMAL);
 
@@ -11081,7 +11094,17 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
       if (global_edit_state == 0)
       {
         temp_int = constrain(temp_int + e.dir, 0, 99);
+        preview_pending = perf_load_preview;
+        preview_wait = 0;
       }
+    }
+
+    // PREVIEW: the performance shown, loaded (the sequencer keeps running)
+    if (preview_pending && preview_wait >= PERF_PREVIEW_DELAY_MS && mode != 0xff)
+    {
+      preview_pending = false;
+      if (temp_int != preview_loaded && check_sd_performance_exists(temp_int) && load_sd_performance_json(temp_int))
+        preview_loaded = temp_int;
     }
 
     if (e.pressed)
@@ -11130,7 +11153,14 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
   {
     unregisterTouchHandler();
     unregisterScope();
-    if (mode < 0xff)
+    if (mode < 0xff && preview_loaded >= 0)
+    {
+      // left after a preview: the performance previewed last stays
+      configuration.sys.performance_number = preview_loaded;
+      save_sd_sys_json();
+      encoderDir[ENC_R].reset();
+    }
+    else if (mode < 0xff)
     {
       display.fillRect(0, CHAR_height * 3, CHAR_width * 19, CHAR_height * 1, COLOR_BACKGROUND);
       _cancel_message_old_menus();
