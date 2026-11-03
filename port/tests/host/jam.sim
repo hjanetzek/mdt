@@ -214,6 +214,25 @@ button browse
 expect mdtpage UI_func_drums
 button browse
 expect mdtpage UI_func_mdtracker_pattern_editor
+# STEP held: + a chain's pad (Scene, Arrange) its first pattern in the Step
+# view, the scene buttons its patterns; + a group button the track's pattern
+button song
+button song
+expect jam view scene
+hold step
+button pad10
+release step
+expect jam view step
+expect mdtpage UI_func_mdtracker_pattern_editor
+expect jam track 2
+expect jam edit_chain 1
+expect jam pattern 9
+hold step
+button groupa
+release step
+expect jam track 0
+expect jam edit_chain -1
+expect jam pattern 0
 # the Jam leads: a view opens its page; SONG: the live sequencer's loops,
 # then the song's scenes and arrangement
 button song
@@ -439,6 +458,13 @@ expect mdtpage UI_func_voice_select
 expect jam live_track 3
 button browse
 expect mdtpage UI_func_livesequencer
+# STEP + a layer pad: the track's pattern editor on that layer (track 4: melodic)
+hold step
+button pad19
+release step
+expect mdtpage UI_func_melodic_pattern_editor
+mdt go UI_func_livesequencer
+expect jam view live
 button groupa
 # Shift + SONG: the grid song; a pad: the layer at the focused step on / off
 hold shift

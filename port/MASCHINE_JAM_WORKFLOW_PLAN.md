@@ -308,6 +308,37 @@ the pattern's type / instrument (gaps 1, 2), BROWSE + D-pad the browse
 page's fields, BROWSE + REC sampling, BROWSE + a scene in the Synth view a
 kit slot, BROWSE + SELECT + pad preview without opening.
 
+### 4.9 STEP held: open a pattern (2026-11-03)
+
+STEP is a modifier like BROWSE; alone it acts on the release (the Step view;
+Shift + STEP the APC pattern editor; CLEAR + STEP clears at once). Done:
+
+| STEP + | opens |
+|---|---|
+| a chain's pad (Scene: the chain row, Arrange: the cell's chain) | the Step view on the chain's first pattern, the column's track selected; the scene buttons show that chain's patterns (also when it is not at the focused song step); an empty chain: the track's pattern |
+| a pad in Mute | that column's track pattern |
+| a layer pad (Live, Live song) | the live sequencer's drum or melodic pattern editor (by the track's instrument) on that track and layer, opened as its EDITOR button does (it keeps the MIDI input) |
+| a group button | the track's pattern in the Step view; in the live sequencer the track's editor on layer 1 (Shift + A..D: tracks 9..12) |
+
+MDT: the drum and melodic pattern editors take the layer from the page's
+parameter (`UI_LiveSequencer::openScreen(page, layer)`, 0 from the menu);
+`_LCDML_DISP_cnt` fixed (it was one below the last menu id upstream, so the
+melodic pattern editor could not be opened).
+
+**Later: the live editors on the Jam (decided to plan, 2026-11-03).** With a
+live sequencer editor open, the Jam navigates and edits it instead of the
+layers view:
+- The scene buttons are the bars (drum editor) or octaves (melodic editor)
+  of the layer; one pad or button corresponds to a bar / octave.
+- Zoom: pressing one pad zooms to that region (a bar's 16 steps, an
+  octave's 12 notes on the pads); two pads zoom to the range between them;
+  pressing the zoomed button again zooms out.
+- The pads then edit the steps (drums: rows the drum slots, as the classic
+  Step view; melodic: a piano roll), the D-pad scrolls, the group buttons
+  pick the layer.
+- Needs an interface to the editors' state (bar, layer, cell) instead of
+  their touch-only statics.
+
 ## 5. Steps
 
 Each step: MDT feature commit(s), `port/tests/host/jam.sim` rows with
