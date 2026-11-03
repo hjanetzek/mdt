@@ -143,6 +143,7 @@ void UI_func_sd_content_not_found(uint8_t param);
 void UI_func_system_settings(uint8_t param);
 void UI_func_voice_select(uint8_t param);
 void UI_func_voice_editor(uint8_t param);
+void UI_voice_select_apply_midi_redraw(void);
 void UI_func_sysex_receive_bank(uint8_t param);
 void UI_func_epiano(uint8_t param);
 void UI_func_slice_editor(uint8_t param);
@@ -267,7 +268,7 @@ void draw_chord_arranger_keyboard(int x, int y, uint8_t startNote);
 uint16_t getNotePixelX(uint8_t note);
 void setModeColor(uint8_t selected_option);
 void print_small_intbar(uint8_t x, uint8_t y, uint8_t input_value, uint8_t selected_option, boolean show_bar, boolean show_zero);
-
+extern volatile bool voice_select_needs_redraw;
 
 void UI_func_trio(uint8_t param);
 void UI_func_analog(uint8_t param);

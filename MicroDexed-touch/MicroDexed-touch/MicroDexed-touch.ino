@@ -5390,6 +5390,8 @@ FLASHMEM void set_dexed_delay_level(uint8_t delay_no, uint8_t instance, uint8_t 
   }
 }
 
+FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id);
+
 FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
 {
   inCtrl = constrain(inCtrl, 0, 127);
@@ -5481,17 +5483,16 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
 #endif
         switch (inCtrl)
         {
-        case 0: // BankSelect MSB
+               case 0: // Bank Select MSB (CC 0)
 #ifdef DEBUG
           LOG.println(F("BANK - SELECT MSB CC"));
 #endif
-          configuration.dexed[instance_id].bank = constrain((inValue << 7) & configuration.dexed[instance_id].bank, 0, MAX_BANKS - 1);
-          /* load_sd_voice(configuration.dexed[instance_id].pool, configuration.dexed[instance_id].bank, configuration.dexed[instance_id].voice, instance_id);
-            if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
-            {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-            } */
+          configuration.dexed[instance_id].bank_msb = inValue & 0x7F;
+          configuration.dexed[instance_id].bank = constrain(
+            (configuration.dexed[instance_id].bank_msb << 7)
+            | configuration.dexed[instance_id].bank_lsb,
+            0, MAX_BANKS - 1);
+          apply_midi_bank_voice(instance_id);
           break;
         case 1:
 #ifdef DEBUG
@@ -5543,17 +5544,16 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
           }
           break;
 
-        case 32: // BankSelect LSB
+                  case 32: // Bank Select LSB (CC 32)
 #ifdef DEBUG
           LOG.println(F("BANK - SELECT LSB CC"));
 #endif
-          configuration.dexed[instance_id].bank = constrain(inValue, 0, MAX_BANKS - 1);
-          /*load_sd_voice(configuration.dexed[instance_id].pool, configuration.dexed[instance_id].bank, configuration.dexed[instance_id].voice, instance_id);
-            if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
-            {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-            }*/
+          configuration.dexed[instance_id].bank_lsb = inValue & 0x7F;
+          configuration.dexed[instance_id].bank = constrain(
+            (configuration.dexed[instance_id].bank_msb << 7)
+            | configuration.dexed[instance_id].bank_lsb,
+            0, MAX_BANKS - 1);
+          apply_midi_bank_voice(instance_id);
           break;
 
         case 64:
@@ -5721,6 +5721,36 @@ FLASHMEM void handlePitchBend(byte inChannel, int16_t inPitch)
   }
 }
 
+// ---------------------------------------------------------------
+// MIDI Bank Select + Program Change → voice load + UI redraw
+//
+// The voice is always loaded so the audio engine picks up the
+// change, whatever instance was addressed.
+//
+// Only when the voice-select page is active AND the instance that
+// MIDI changed is the one currently displayed there, set the
+// redraw flag. Consumed from the touch block in loop().
+//
+// selected_instance_id is deliberately NOT touched: the encoder
+// keeps editing whichever instance the user chose. Changes to a
+// hidden instance are invisible by definition; the page renders
+// them correctly the next time the user switches to that instance
+// via FUNC_setup() / print_voice_settings_in_dexed_voice_select().
+// ---------------------------------------------------------------
+FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id)
+{
+  const uint8_t bank  = constrain(configuration.dexed[instance_id].bank,  0, MAX_BANKS  - 1);
+  const uint8_t voice = constrain(configuration.dexed[instance_id].voice, 0, MAX_VOICES - 1);
+
+  load_sd_voice(configuration.dexed[instance_id].pool, bank, voice, instance_id);
+
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select) &&
+      instance_id == selected_instance_id)
+  {
+    voice_select_needs_redraw = true;
+  }
+}
+
 FLASHMEM void handleProgramChange(byte inChannel, byte inProgram)
 {
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
@@ -5728,13 +5758,7 @@ FLASHMEM void handleProgramChange(byte inChannel, byte inProgram)
     if (checkMidiChannelDexed(inChannel, instance_id))
     {
       configuration.dexed[instance_id].voice = constrain(inProgram, 0, MAX_VOICES - 1);
-      load_sd_voice(configuration.dexed[instance_id].pool, configuration.dexed[instance_id].bank, configuration.dexed[instance_id].voice, instance_id);
-
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
-      {
-        LCDML.OTHER_updateFunc();
-        LCDML.loop_menu();
-      }
+      apply_midi_bank_voice(instance_id);
     }
   }
 }
@@ -6937,6 +6961,8 @@ FLASHMEM void init_configuration(void)
 
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
+    configuration.dexed[instance_id].bank_msb = 0;     
+    configuration.dexed[instance_id].bank_lsb = 0;    
     configuration.dexed[instance_id].bank = SYSEXBANK_DEFAULT;
     configuration.dexed[instance_id].voice = SYSEXSOUND_DEFAULT;
     configuration.dexed[instance_id].midi_channel = DEFAULT_MIDI_CHANNEL;

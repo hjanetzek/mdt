@@ -232,6 +232,7 @@ uint16_t slices_scrollspeed = 1;
 bool slices_autoalign = true;
 
 bool remote_touched;
+volatile bool voice_select_needs_redraw = false;
 
 extern int menuhelper_previous_val;
 bool check_and_confirm_midi_channels;
@@ -14935,17 +14936,36 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
   return count;
 }
 
+// FLASHMEM bool load_performance_and_check_midi(uint8_t perf)
+// {
+//   bool ret = load_sd_performance_json(perf);
+
+//   // check MIDI channels
+//   if ((count_omni() != 0 || count_midi_channel_duplicates(false) != 0) && configuration.sys.skip_midi_channel_warning == false) // startup with midi channel setup page
+//     LCDML.OTHER_jumpToFunc(UI_func_midi_channels);
+
+//   return ret;
+// }
 
 FLASHMEM bool load_performance_and_check_midi(uint8_t perf)
 {
   bool ret = load_sd_performance_json(perf);
 
-  // check MIDI channels
-  if ((count_omni() != 0 || count_midi_channel_duplicates(false) != 0) && configuration.sys.skip_midi_channel_warning == false) // startup with midi channel setup page
+  // Transient MIDI Bank Select state does not belong to a performance.
+  // Clearing it guarantees the next Bank Select starts from a clean
+  // MSB/LSB pair. `bank` itself was just restored and must not be touched.
+  for (uint8_t i = 0; i < NUM_DEXED; i++) {
+    configuration.dexed[i].bank_msb = 0;
+    configuration.dexed[i].bank_lsb = 0;
+  }
+
+  if ((count_omni() != 0 || count_midi_channel_duplicates(false) != 0)
+      && configuration.sys.skip_midi_channel_warning == false)
     LCDML.OTHER_jumpToFunc(UI_func_midi_channels);
 
   return ret;
 }
+
 
 FLASHMEM void _cancel_message_old_menus()
 {
@@ -23279,6 +23299,37 @@ FLASHMEM void print_voice_settings_in_dexed_voice_select(bool fullrefresh_text, 
   }
 }
 
+FLASHMEM void print_dexed_bank_and_voice(bool changed);
+FLASHMEM void draw_favorite_icon(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id);
+
+// Redraw everything on the voice-select page that depends on the
+// currently displayed instance, bypassing menu_item_check() gating.
+// Only called when MIDI has changed the voice of that instance.
+FLASHMEM void UI_voice_select_apply_midi_redraw(void)
+{
+  // The voice-name editor overlays the page and owns the same rows.
+  // Don't clobber it; on exit it triggers FUNC_setup() which redraws all.
+  if (seq.cycle_touch_element == 2) {
+    return;
+  }
+
+  draw_favorite_icon(
+    configuration.dexed[selected_instance_id].pool,
+    configuration.dexed[selected_instance_id].bank,
+    configuration.dexed[selected_instance_id].voice,
+    selected_instance_id);
+
+  print_dexed_bank_and_voice(true);
+  print_voice_settings_in_dexed_voice_select(false, true);
+
+  if (seq.cycle_touch_element != 1 &&
+      dexed_live_mod.active_button == 0 &&
+      !category_mode_active)
+  {
+    draw_algo();
+  }
+}
+
 FLASHMEM void increment_dexed_instance_in_voice_select_round_robin()
 {
   increment_dexed_instance_round_robin();
@@ -23671,6 +23722,7 @@ FLASHMEM void  print_dexed_bank_and_voice(bool changed) {
   }
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 }
+
 
 FLASHMEM void UI_func_voice_select(uint8_t param)
 {

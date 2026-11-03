@@ -680,8 +680,19 @@ FLASHMEM void mode_switch_dexed_voice_prep()
   print_dexed_bank_and_voice(false);
 }
 
+void UI_voice_select_apply_midi_redraw(void);
+
 FLASHMEM void handle_touchscreen_voice_select()
 {
+   // MIDI-driven voice-select redraw. Placed before any numTouchPoints
+  // early-return so a Program / Bank Change is applied without the user
+  // having to touch the screen first.
+  if (voice_select_needs_redraw)
+  {
+    voice_select_needs_redraw = false;
+    UI_voice_select_apply_midi_redraw();
+  }
+
   // FAV button at GRID.X[4], GRID.Y[0]
   if (TouchButton::isPressed(GRID.X[4], GRID.Y[0])) {
     save_favorite(configuration.dexed[selected_instance_id].pool,

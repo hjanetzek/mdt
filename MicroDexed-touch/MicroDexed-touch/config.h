@@ -910,6 +910,8 @@ typedef struct dexed_s
 {
   uint8_t pool;
   uint8_t bank;
+  uint8_t bank_msb;      // NEW: MIDI Bank Select MSB (CC 0)
+  uint8_t bank_lsb;      // NEW: MIDI Bank Select LSB (CC 32)
   uint8_t voice;
   uint8_t lowest_note;
   uint8_t highest_note;
