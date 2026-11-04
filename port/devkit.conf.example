@@ -19,3 +19,6 @@ NET_RANGE=192.168.1.0
 # the Pi sends its log here (syslog, UDP 5514, tools/syslog.py): add
 # loghost=<this address> to netboot/tftp/SERIAL/cmdline.txt
 LOG_HOST=192.168.1.10
+
+# your forks (tools/push-all.sh pushes only to remotes of this owner)
+FORK_OWNER=hjanetzek

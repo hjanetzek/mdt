@@ -29,6 +29,7 @@ tools/deploy.sh tests/device/t23_audio/kernel8-rpi4.img   # copy to TFTP + reboo
 tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 .venv/bin/python tools/audiotest.py          # loopback capture + analysis (cable out -> in)
 ```
+- Pushing: `tools/push-all.sh [-n]` pushes the current branch of each repository (submodules first, then the parent) to `origin`, if that is one of your forks (`FORK_OWNER` in `devkit.conf`); others are skipped, as are branches behind their remote. `-n`: what would be pushed.
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@PI_HOST`).
 
 ## Android build (`android/`, in progress)
