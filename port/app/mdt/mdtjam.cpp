@@ -19,7 +19,8 @@ CMDTJamHID::CMDTJamHID (CUSBFunction *pFunction)
 :	CUSBHIDDevice (pFunction, MaxReportSize),
 	m_nIn (0),
 	m_nOut (0),
-	m_bUseEndpointOut (TRUE)
+	m_bUseEndpointOut (TRUE),
+	m_nSendErrors (0)
 {
 }
 
@@ -40,9 +41,22 @@ boolean CMDTJamHID::Configure (void)
 		return FALSE;
 	}
 
+	// the output reports' way, once: the interrupt OUT endpoint if the
+	// interface has one (the Jam), SET_REPORT otherwise. Not changed on a
+	// failure: the Jam stalls SET_REPORT, and LED updates as stalled control
+	// transfers flood the host controller
+	m_bUseEndpointOut = GetNumEndpoints () >= 2;
+
+	if (!StartRequest ())
+	{
+		CLogger::Get ()->Write (From, LogError, "Cannot start the input reports");
+
+		return FALSE;
+	}
+
 	s_pThis = this;
 
-	return StartRequest ();
+	return TRUE;
 }
 
 void CMDTJamHID::ReportHandler (const u8 *pReport, unsigned nReportSize)
@@ -89,21 +103,37 @@ unsigned CMDTJamHID::GetReport (u8 *pBuffer)
 
 boolean CMDTJamHID::SendReport (const u8 *pReport, unsigned nLength)
 {
-	// synchronous: the xHCI driver allows one pending transfer per endpoint
-	if (m_bUseEndpointOut)
+	// a device that keeps failing (unplugged half way, hung): no more reports
+	// until it is attached again (MDT sends all LEDs then)
+	if (m_nSendErrors >= MaxSendErrors)
 	{
-		if (SendToEndpointOut (pReport, nLength))
-		{
-			return TRUE;
-		}
-
-		m_bUseEndpointOut = FALSE;	// no interrupt OUT endpoint
+		return FALSE;
 	}
 
-	return GetHost ()->ControlMessage (GetEndpoint0 (),
-					   REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_INTERFACE,
-					   SET_REPORT, (REPORT_TYPE_OUTPUT << 8) | pReport[0],
-					   GetInterfaceNumber (), (void *) pReport, nLength) >= 0;
+	// synchronous: the xHCI driver allows one pending transfer per endpoint
+	boolean bOK;
+	if (m_bUseEndpointOut)
+	{
+		bOK = SendToEndpointOut (pReport, nLength);
+	}
+	else
+	{
+		bOK = GetHost ()->ControlMessage (GetEndpoint0 (),
+						  REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_INTERFACE,
+						  SET_REPORT, (REPORT_TYPE_OUTPUT << 8) | pReport[0],
+						  GetInterfaceNumber (), (void *) pReport, nLength) >= 0;
+	}
+
+	if (bOK)
+	{
+		m_nSendErrors = 0;
+	}
+	else if (++m_nSendErrors == MaxSendErrors)
+	{
+		CLogger::Get ()->Write (From, LogWarning, "Output reports fail, stopped until it is attached again");
+	}
+
+	return bOK;
 }
 
 CUSBFunction *CMDTJamHID::Factory (CUSBFunction *pParent, CString *pName)

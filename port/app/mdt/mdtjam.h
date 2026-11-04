@@ -31,7 +31,8 @@ public:
 	unsigned GetReport (u8 *pBuffer);
 
 	// an output report (report ID first), synchronous: interrupt OUT
-	// endpoint if there is one, otherwise SET_REPORT on endpoint 0
+	// endpoint if there is one, otherwise SET_REPORT on endpoint 0; after
+	// MaxSendErrors failures in a row none until the next attach
 	boolean SendReport (const u8 *pReport, unsigned nLength);
 
 	static CMDTJamHID *Get (void)		{ return s_pThis; }	// 0 if none
@@ -49,6 +50,8 @@ private:
 	volatile unsigned m_nOut;
 
 	boolean m_bUseEndpointOut;
+	static const unsigned MaxSendErrors = 8;
+	unsigned m_nSendErrors;
 
 	static CMDTJamHID *volatile s_pThis;
 };
