@@ -49,5 +49,6 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - `port/SAMPLE_MEMORY_PLAN.md`: more RAM for samples on the Pi (budget, high heap, MDT limits).
 - `port/LXR_DRUMS_PLAN.md`: the LXR V2 drum synth as an MDT drum engine.
 - `port/PLUGIN_PLAN.md`: synth plugins compiled into MDT, selected into slots at runtime (instance state, code in flash, shared DSP kernels in RAM1).
+  - Plugin sources, one evaluation each: `port/PLUGIN_PLAN_<SOURCE>.md` (`_OWL`: Rebel Technology OWL patches).
 - `port/LXR_PATTERN_CONVERTER.md`: LXR patterns, songs and kits as MDT performances (`tools/lxr2mdt.py`); what isn't converted yet.
 - Target hardware: `port/hal/zynthian_v4/HARDWARE.md`.

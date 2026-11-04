@@ -103,3 +103,8 @@ Exceptions, when a plugin's own loop is hot and doesn't fit the kernels: a plugi
 - Float or int16 in the API: float is the natural format for the M7's FPU and the Pi, int16 is what Teensy Audio passes; `render()` writing int16 keeps the slot object simple, the library works in float internally.
 - Polyphony and voice allocation: in the plugin (as now) or a shared voice allocator in the library.
 - Which plugins first after the example: candidates with compatible licences (MIT/GPL-3 compatible).
+
+## Plugin sources
+
+Evaluations of existing synth code as plugins, one file each (`PLUGIN_PLAN_<SOURCE>.md`):
+- `PLUGIN_PLAN_OWL.md`: Rebel Technology OWL patches (OWL Genius): usable as DSP source; Faust with our own architecture file is the best path; OWL C++ patches through a shim; licence to clarify (GPL-2 vs MDT's GPL-3).
