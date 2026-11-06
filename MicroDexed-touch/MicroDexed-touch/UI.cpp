@@ -618,13 +618,11 @@ LCDML_add(19, LCDML_0_10, 2, "SideChain Comp.", UI_func_sidechain);
 LCDML_add(20, LCDML_0_10, 3, "Multiband Comp.", UI_func_multiband_dynamics);
 LCDML_add(21, LCDML_0, 11, "Sequencer", NULL);
 LCDML_add(22, LCDML_0_11, 1, "Song", UI_func_song);
-LCDML_add(23, LCDML_0_11, 2, "Pattern Editor", UI_func_mdtracker_pattern_editor);   // replaces old editor
-// 2024-DEC-19: "Vel./Chrd Edit" removed - UI_func_seq_vel_editor no longer exposed
+LCDML_add(23, LCDML_0_11, 2, "Pattern Editor", UI_func_mdtracker_pattern_editor);   // replaces old pattern editor
 LCDML_add(24, LCDML_0_11, 3, "Live Sequencer", UI_func_livesequencer);
 LCDML_add(25, LCDML_0_11, 4, "Live Seq. Editor", UI_func_liveseq_graphic);
 LCDML_add(26, LCDML_0_11, 5, "Arpeggio", UI_func_arpeggio);
 LCDML_add(27, LCDML_0_11, 6, "Mute Matrix", UI_func_seq_mute_matrix);
-// 2024-DEC-19: "PatternEditor(NEW)" removed - MDTracker now sits at "Pattern Editor" above
 LCDML_add(28, LCDML_0_11, 7, "Probabilities", UI_func_seq_probabilities);
 LCDML_add(29, LCDML_0_11, 8, "Smart Filter", UI_func_smart_filter);
 LCDML_add(30, LCDML_0_11, 9, "Clear ALL", UI_func_clear_all);
@@ -661,7 +659,6 @@ LCDML_add(60, LCDML_0_18, 8, "Bluetooth", UI_func_bluetooth_devices);
 LCDML_add(61, LCDML_0_18, 9, "System Settings", UI_func_system_settings);
 LCDML_add(62, LCDML_0, 19, "Extras/Test", NULL);
 LCDML_add(63, LCDML_0_19, 1, "Ambient Garden", UI_func_ambient_garden);
-// 2024-DEC-19: "Analog Synths" moved to main menu (position 6)
 LCDML_add(64, LCDML_0_19, 2, "Chord Arranger", UI_func_chord_arranger);
 LCDML_add(65, LCDML_0_19, 3, "Song Arranger", UI_func_song_arranger);
 LCDML_add(66, LCDML_0_19, 4, "Test Touchscreen", UI_func_test_touchscreen);
