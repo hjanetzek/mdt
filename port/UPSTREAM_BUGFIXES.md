@@ -3,8 +3,22 @@
 Bugs found while porting MDT to the Raspberry Pi (Circle) and Linux that
 also affect the Teensy builds. All checked against upstream `main` at
 3c921db8 (2.0.5). Each fix is small; the diffs below are against 2.0.5.
-The commits are on `hjanetzek/MicroDexed-touch` (branch `circle-port`),
-split one fix per commit.
+
+The fixes are commits on top of upstream `main` (3c921db8), one per fix,
+branch `upstream-fixes` in `hjanetzek/MicroDexed-touch`:
+
+| # | commit |
+|---|---|
+| 1 | Song loop: restore the loop cases (start > end, end of range, end of song) |
+| 2 | APC song mode: the song page draws the grid with apc(), not handleNoteOn(); 8 rows |
+| 3 | UI.h: _LCDML_DISP_cnt is the last menu id (79 / 74) |
+| 4 | Pattern editor preview, sequencer: msp[] only for the multisample instruments |
+| 5 | check_internal_sd_card(): snprintf() at sd_string + 5 with the remaining size |
+| 6 | Synth_Braids: update() read buffer[AUDIO_BLOCK_SAMPLES] |
+| 7 | Portable code for all builds, not only MDT_CIRCLE (optional) |
+
+Not compiled for the Teensy here; the touched files compile (syntax) with
+the Linux port's flags without new errors.
 
 ## 1. Song loop: a loop range never jumps back (sequencer.cpp)
 
