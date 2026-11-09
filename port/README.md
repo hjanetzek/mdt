@@ -30,6 +30,7 @@ tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 .venv/bin/python tools/audiotest.py          # loopback capture + analysis (cable out -> in)
 ```
 - Pushing: `tools/push-all.sh [-n]` pushes the current branch of each repository (submodules first, then the parent) to `origin`, if that is one of your forks (`FORK_OWNER` in `devkit.conf`); others are skipped, as are branches behind their remote. `-n`: what would be pushed.
+- Parallel work (agents, a second feature): `tools/worktree.sh add NAME [BASE]` makes `.claude/worktrees/NAME`, the parent on branch NAME, MDT on branch NAME (existing, else new from `circle-port`), the other submodules and `circle-stdlib/libs/circle` detached at the recorded commits, all as worktrees of the main checkout's repos (commits land there; about 200 MB plus builds). Build there in its own `port/host/build`; tests on another control port: `MDT_TEST_PORT=5120 port/tests/host/run.sh`. `tools/worktree.sh remove NAME` (refuses with uncommitted changes; the branches stay), `list`.
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@PI_HOST`).
 
 ## Android build (`android/`, in progress)

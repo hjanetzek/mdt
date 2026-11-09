@@ -36,6 +36,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
   - Log: `python3 port/tools/syslog.py port/pi.log` (UDP 5514). Check whether one is already running before starting it.
   - Addresses (Pi, netboot directory, syslog host): `port/devkit.conf` (not in git; template `devkit.conf.example`), read by all tools. ssh `root@PI_HOST` only with the Zynthian OS card (password in `devkit.conf`). It is a dev device: any action on it or its SD card is allowed.
 - **Android:** `port/tools/android-build.sh [ABI...] [--install]` -> `port/android/build/mdt.apk`, or Gradle / Android Studio (open `port/android`; `build.gradle.kts` wraps the same CMake build; keep both in step: SDK levels, sources) (SDK in `~/Android/Sdk`; emulator `Medium_Phone_API_37.0`, x86_64). Logs: `adb logcat -s mdt`. Control port inside the device: `adb shell "echo CMD | timeout 2 nc -u 127.0.0.1 5000"`. Plan: `port/ANDROID_PORT_PLAN.md`.
+- **Parallel work and agents:** `port/tools/worktree.sh add NAME` (a worktree with submodule worktrees, no clones); tests there with `MDT_TEST_PORT=<other port>`; `remove NAME` when merged.
 - **Develop a feature:** edit MDT, then the desktop build and `tests/host`, then the Teensy compile, then the Pi with the real hardware, then the Teensy hardware before upstream.
 
 ## Other plans
