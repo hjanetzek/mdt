@@ -10,7 +10,7 @@ Today most controller work (My Kontrol, Maschine Jam) lives on the port side, wi
 2. **Feature code in MDT** uses only APIs that exist on the Teensy. No Circle types, no `MDT_CIRCLE` or `MDT_HOST`. Optional features get a flag in `config.h`, like `APC` (`MY_KONTROL`, `MASCHINE_JAM`).
 3. **`MDT_CIRCLE` in MDT** marks only port hooks of the renderer and the platform: native drawing in `ILI9341_t3n`, touch, system tests, the zeroed heap assumptions. `MDT_HOST` never appears in MDT; the two ports differ only below the Teensy API.
 4. **Bug fixes found by the port** (64-bit addresses, undefined behaviour, out-of-bounds reads) are unconditional, with no `#ifdef`, and are upstream candidates.
-5. **No patch files.** Each repository is a submodule on its own branch; `git log` and `git format-patch` give the patches when needed, e.g. `git -C ../MicroDexed-touch format-patch 3d5ea43c..circle-port -- MicroDexed-touch/mykontrol.cpp`. Commits stay split by kind (bug fix / port hook / feature), so an upstream PR is a cherry-pick.
+5. **No patch files.** Each repository is a submodule on its own branch; `git log` and `git format-patch` give the patches when needed, e.g. `git -C ../MicroDexed-touch format-patch 1879220a..circle-port -- MicroDexed-touch/mykontrol.cpp`. Commits stay split by kind (bug fix / port hook / feature), so an upstream PR is a cherry-pick.
 6. **Every MDT change compiles for the Teensy** (PlatformIO, step 1) before it is committed, with the feature flags on and off.
 
 ## 2. The boundary: what the ports provide
