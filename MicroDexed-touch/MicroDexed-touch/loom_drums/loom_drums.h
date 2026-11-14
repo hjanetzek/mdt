@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Synthesized drums for MicroDexed-touch, built on the drum engine of LOOM-8
+// (github.com/charlesvestal/fm1-loom, MPL-2.0 / MIT, see NOTICE.md in this folder).
+//
+// One self-contained AudioStream: voices, envelopes, per-key filters and drive all live inside the object and are
+// rendered from update(). Nothing is driven from loop(), and no other object is needed. The class header does not
+// expose any LOOM-8 type or macro.
+//
+//   AudioSynthLoomDrums drums;                         // one instance only (the engine shares a few buffers)
+//   AudioConnection c1(drums, 0, mixerL, ch);          // output 0 = left, output 1 = right
+//   AudioConnection c2(drums, 1, mixerR, ch);
+//   drums.noteOn(0, 100);                              // key 0 = kick of the default kit, velocity 1..127
+//
+// Threads: noteOn / noteOff / choke may be called from the main loop, MIDI callbacks or a timer interrupt (they go
+// through a small queue that update() drains). The set*() functions write single bytes and are meant for the main
+// loop; the engine reads them when a key is hit or once per 64 samples.
+#pragma once
+#include <Arduino.h>
+#include <Audio.h>
+
+class AudioSynthLoomDrums : public AudioStream {
+public:
+  static constexpr uint8_t kKeys = 11;        // keys, each one a drum model with its own settings
+  static constexpr uint8_t kModels = 20;      // models you can pick: index 0..kModels-1 (see modelName())
+  static constexpr uint8_t kKnobs = 8;        // knobs per model (a model uses 3 to 8 of them)
+
+  // How a key plays.
+  enum PlayMode : uint8_t { ONE_SHOT, GATED, LOOP, CHOKE_1, CHOKE_2, CHOKE_3 };
+
+  // Per-key settings other than the model's own knobs (all 0..127 unless noted).
+  enum KeyParam : uint8_t {
+    P_RANDOM,       // random variation of the knobs on every hit
+    P_PAN,          // 64 = centre
+    P_VOLUME,       // 76 = 0 dB
+    P_MODE,         // PlayMode
+    P_ATTACK,       // fade-in
+    P_HOLD,
+    P_DECAY,        // 127 = the model's own length
+    P_LAG,          // delay before the hit, 0..60 ms
+    P_CUTOFF,       // key filter cutoff, 127 = open
+    P_RESONANCE,
+    P_FILTER_ENV,   // envelope reach on the cutoff, 64 = none
+    P_DRIVE,        // key drive (tanh shaped)
+    P_FILTER_TYPE,  // 0 off, 1 low-pass, 2 high-pass, 3 band-pass
+    kKeyParams
+  };
+
+  AudioSynthLoomDrums();
+  virtual void update() override;
+
+  // ---- playing ----
+  void noteOn(uint8_t key, uint8_t velocity, int8_t semitones = 0);
+  void noteOff(uint8_t key);                  // matters for GATED and LOOP keys
+  void choke();                               // silence everything quickly
+
+  // ---- sound ----
+  void setModel(uint8_t key, uint8_t model);                  // also loads the model's default knobs
+  void setKnob(uint8_t key, uint8_t knob, uint8_t value);     // knob 0..7, value 0..127
+  void setKeyParam(uint8_t key, KeyParam param, uint8_t value);
+  void loadDefaultKit();                                      // LOOM-8's default kit on the 11 keys
+
+  // ---- reading back (for a UI) ----
+  uint8_t model(uint8_t key) const;
+  uint8_t knob(uint8_t key, uint8_t knob) const;
+  uint8_t keyParam(uint8_t key, KeyParam param) const;
+  uint8_t lastHit(uint8_t key) const;         // 255 = just hit with full velocity; the UI lets it fall
+
+  // ---- model information ----
+  static const char* modelName(uint8_t model);                // "kick", "x snare", "sophie", ...
+  static uint8_t knobCount(uint8_t model);
+  static const char* knobName(uint8_t model, uint8_t knob);   // "" for an unused knob
+  static const char* keyName(uint8_t key);                    // the default kit's names: "kick", "snare", ...
+
+  // ---- cost (CPU cycles of update(), since boot or resetStats()) ----
+  uint32_t maxCycles() const { return maxCycles_; }
+  uint32_t lastCycles() const { return lastCycles_; }
+  void resetStats() { maxCycles_ = 0; }
+
+private:
+  struct Impl;
+  static constexpr size_t kImplBytes = 6144;
+  alignas(8) uint8_t implStorage_[kImplBytes];
+  Impl& impl();
+  const Impl& impl() const;
+
+  volatile uint32_t lastCycles_ = 0;
+  volatile uint32_t maxCycles_ = 0;
+};

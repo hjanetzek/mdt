@@ -1,0 +1,42 @@
+# Origin and licences of the files in this folder
+
+Synthesized drums for MicroDexed-touch, built on the drum engine of **LOOM-8**
+(<https://github.com/charlesvestal/fm1-loom>, taken at commit `b06215d`; its `fastmath.h` comes from
+<https://github.com/charlesvestal/fm1-base>, commit `c8e0599`). The notes below follow LOOM-8's own `LICENSING.md`;
+each file also says its licence in its first lines (`SPDX-License-Identifier`).
+
+| File | What it is | Licence |
+| --- | --- | --- |
+| `loom_drums.h`, `loom_drums.cpp` | the `AudioSynthLoomDrums` class (MicroDexed-touch's own code) | GPL-3.0-only (the project's licence) |
+| `loom_drumline.c`, `loom_drumline.h` | LOOM-8's `app/dsp/drumline.c` / `drumline.h`, Copyright (C) 2026 Charles Vestal. **Modified**: the include lines point at the `loom_*` files, and the `.pool` memory section is dropped. Nothing else. | MPL-2.0 (`LICENSE-MPL-2.0.txt`) |
+| `loom_synth_shim.h` | the parameter layout copied from LOOM-8's `app/dsp/synth.h` (reduced to what the drum engine uses), plus stand-ins that silence the sample and 909 models, which this port does not include | MPL-2.0 |
+| `loom_fastmath.h` | fm1-base's `include/fastmath.h`, Copyright (C) 2026 Charles Vestal, unchanged (renamed to avoid a clash with the project's own `fastmath.h`) | MPL-2.0 |
+| `digisophie.c`, `digisophie.h`, `digisophie_sin.inc` | digisophie's Sophie core (<https://github.com/soejrd/digisophie>), Copyright (c) 2026 Matt Estela, as vendored by LOOM-8, unchanged | MIT |
+
+## Models and who they come from
+
+- **x models** (x kick, x snare, x hat, x clap, x tom, x rim, x fm, x noise): ported from MACHINEDRUM
+  (<https://github.com/Omodaka9375/machinedrum>), Copyright (c) 2026 Branislav Đalić, MIT, by LOOM-8.
+- **sophie**: Sophie (<https://github.com/mestela/schwung-sophie>), Copyright (c) 2026 Matt Estela and the digisophie
+  contributors, MIT, through SPH-16's port and LOOM-8.
+- **clang**: digisophie's Sophie core (above), MIT.
+- **kick, snare, hat, clap, shaker, string (Karplus-Strong), conga, tom, fm**: LOOM-8's own analytic models,
+  Copyright (C) 2026 Charles Vestal, MPL-2.0.
+- Not included in this port: the sample model, the 909 models (GPL-3.0-only) and the 909 cymbals.
+
+MPL-2.0 files stay MPL-2.0 on their own, and MPL-2.0 section 3.3 allows combining them with GPL code, as LOOM-8 does.
+
+## The MIT licence (for the MIT-licensed parts above)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notices and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
