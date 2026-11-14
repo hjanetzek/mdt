@@ -1274,6 +1274,9 @@ enum master_mixer_ports
   MASTER_MIX_CH_AMB,  
    MASTER_MIX_CH_TRIO,          
     MASTER_MIX_CH_ANALOG,         
+#ifdef LOOM_DRUMS
+  MASTER_MIX_CH_LOOM_DRUMS,
+#endif
   MASTER_MIX_CH_MAX,
 };
 
@@ -1295,6 +1298,9 @@ enum reverb_mixer_ports
  REVERB_MIX_CH_AMB,
  REVERB_MIX_CH_TRIO,         
     REVERB_MIX_CH_ANALOG,       
+#ifdef LOOM_DRUMS
+  REVERB_MIX_CH_LOOM_DRUMS,
+#endif
   REVERB_MIX_CH_MAX,
 };
 
@@ -1406,6 +1412,9 @@ extern uint8_t selected_category_count;
 
 #define TRIO_DELAY_SLOT   30
 #define ANALOG_DELAY_SLOT 31
+#ifdef LOOM_DRUMS
+#define LOOM_DELAY_SLOT   32   // the drums' delay send (delay 1 input)
+#endif
 
 #define NUM_TRIO   8
 #define NUM_ANALOG 8

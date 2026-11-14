@@ -20,7 +20,9 @@ const uint8_t kModelId[AudioSynthLoomDrums::kModels] = {
 // engine parameter (DP_*) for each KeyParam
 const uint8_t kKeyParamDp[AudioSynthLoomDrums::kKeyParams] = {
   DP_RANDOM, DP_PAN, DP_VOLUME, DP_MODE, DP_ATTACK, DP_HOLD, DP_DECAY, DP_LAG,
-  DP_CUT, DP_RES, DP_FENV, DP_DRIVE, DP_FTYPE
+  DP_CUT, DP_RES, DP_FENV, DP_DRIVE, DP_FTYPE,
+  DP_SEND2,   // P_SEND_REVERB: LOOM-8's default kit puts "a little room" on its second send
+  DP_SEND1    // P_SEND_DELAY
 };
 
 enum CmdType : uint8_t { CMD_HIT, CMD_RELEASE, CMD_CHOKE };
@@ -39,7 +41,7 @@ struct AudioSynthLoomDrums::Impl {
   uint8_t par[NTP];                                          // the kit's parameter bytes
   alignas(8) uint8_t engine[DRUMLINE_BYTES];                 // the engine's voices and filter state
   float l[AUDIO_BLOCK_SAMPLES], r[AUDIO_BLOCK_SAMPLES];      // render buffers
-  float s1[AUDIO_BLOCK_SAMPLES], s2[AUDIO_BLOCK_SAMPLES];    // (the engine's send buses: not used here)
+  float s1[AUDIO_BLOCK_SAMPLES], s2[AUDIO_BLOCK_SAMPLES];    // the engine's two send buses: s2 -> reverb, s1 -> delay
   Cmd queue[kQueueSize];
   volatile uint8_t head, tail;
 
@@ -82,10 +84,8 @@ struct AudioSynthLoomDrums::Impl {
       for (uint8_t k = 0; k < DP_N; k++)
         par[TP_DRUM(s, k)] = DL_DEFAULT_KIT[s][k];
     par[TP_R] = 64;                                // kit length scale 1x; lag, attack and random off
-    for (uint8_t s = 0; s < DL_NSOUND; s++) {      // the sends are not used
-      par[TP_DRUM(s, DP_SEND1)] = 0;
-      par[TP_DRUM(s, DP_SEND2)] = 0;
-    }
+    // LOOM-8's default kit keeps its sends: the second one (a little room on the clap and fm keys) is our reverb send,
+    // the first (none) our delay send. See kKeyParamDp.
   }
 };
 
@@ -108,7 +108,9 @@ void AudioSynthLoomDrums::update() {
   if (drumline_sounding(m.dl())) {
     audio_block_t* left = allocate();
     audio_block_t* right = allocate();
-    if (left && right) {
+    audio_block_t* reverbSend = allocate();
+    audio_block_t* delaySend = allocate();
+    if (left && right && reverbSend && delaySend) {
       memset(m.l, 0, sizeof m.l);
       memset(m.r, 0, sizeof m.r);
       memset(m.s1, 0, sizeof m.s1);
@@ -117,12 +119,18 @@ void AudioSynthLoomDrums::update() {
       for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
         left->data[i] = toS16(m.l[i]);
         right->data[i] = toS16(m.r[i]);
+        reverbSend->data[i] = toS16(m.s2[i]);
+        delaySend->data[i] = toS16(m.s1[i]);
       }
       transmit(left, 0);
       transmit(right, 1);
+      transmit(reverbSend, 2);
+      transmit(delaySend, 3);
     }
     if (left) release(left);
     if (right) release(right);
+    if (reverbSend) release(reverbSend);
+    if (delaySend) release(delaySend);
   }
   const uint32_t cycles = ARM_DWT_CYCCNT - t0;
   lastCycles_ = cycles;

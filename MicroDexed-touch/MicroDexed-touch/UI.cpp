@@ -315,6 +315,9 @@ extern uint8_t remote_MIDI_CC_value;
 #include "drums.h"
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
+#ifdef LOOM_DRUMS
+extern uint8_t loom_drums_midi_channel;
+#endif
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
 #endif
 
@@ -14872,6 +14875,10 @@ FLASHMEM uint8_t count_omni()
     count++;
   if (slices_midi_channel == MIDI_CHANNEL_OMNI)
     count++;
+#ifdef LOOM_DRUMS
+  if (loom_drums_midi_channel == MIDI_CHANNEL_OMNI)
+    count++;
+#endif
 
   if (count != 0)
     check_and_confirm_midi_channels = true;
@@ -14903,6 +14910,9 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
     msp[1].midi_channel,
     drum_midi_channel,
     slices_midi_channel
+#ifdef LOOM_DRUMS
+    , loom_drums_midi_channel
+#endif
   };
 
   for (uint8_t i = 1; i < 17; i++)
@@ -21205,7 +21215,12 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 // Column-major navigation: indices 0..7 fill the LEFT column top-to-bottom,
 // then 8..14 fill the RIGHT column top-to-bottom. Missing rows are the
 // visual group spacers.
-static const uint8_t midi_channel_layout[15][2] = {
+#ifdef LOOM_DRUMS
+#define MIDI_CH_ROWS 16
+#else
+#define MIDI_CH_ROWS 15
+#endif
+static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] = {
   // LEFT column (col 0)
   /* 0 DEXED#1   */ {0,  5},
   /* 1 DEXED#2   */ {0,  6},
@@ -21224,13 +21239,19 @@ static const uint8_t midi_channel_layout[15][2] = {
   /*12 MSP#2     */ {1, 11},
   /*13 DRUMS     */ {1, 13},   // spacer at row 12
   /*14 SLICES    */ {1, 15},   // spacer at row 14
+#ifdef LOOM_DRUMS
+  /*15 LOOM DRUMS */ {1, 17},   // spacer at row 16
+#endif
 };
 
-static const char* const midi_channel_labels[15] = {
+static const char* const midi_channel_labels[MIDI_CH_ROWS] = {
   "DEXED INST #1", "DEXED INST #2", "DEXED INST #3", "DEXED INST #4",
   "GRANULAR SYNTH", "MDA EPIANO", "TRIO SYNTH", "ANALOG SYNTH",
   "MICROSYNTH #1", "MICROSYNTH #2", "BRAIDS SYNTH",
   "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES"
+#ifdef LOOM_DRUMS
+  , "LOOM DRUMS"
+#endif
 };
 
 static constexpr uint8_t MIDI_CH_LABEL_X(uint8_t col) { return (col == 0) ? 1 : 31; }
@@ -21262,6 +21283,9 @@ static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
   case 12: return msp[1].midi_channel;
   case 13: return drum_midi_channel;
   case 14: return slices_midi_channel;
+#ifdef LOOM_DRUMS
+  case 15: return loom_drums_midi_channel;
+#endif
   default: return MIDI_CHANNEL_ABSENT;
   }
 }
@@ -21287,7 +21311,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     helptext_r(F("EDIT"));
 
     /* 2-column layout — spacers are the missing rows in midi_channel_layout */
-    for (uint8_t i = 0; i < 15; i++)
+    for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
     {
 #if !defined(GRANULAR)
       if (i == 4) continue;    // GRANULAR not compiled → no row at all
@@ -21321,7 +21345,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     if (e.turned) {
       if (seq.edit_state == 0)
       {
-        uint32_t valid = 0x7FFF
+        uint32_t valid = ((1u << MIDI_CH_ROWS) - 1)
 #if (NUM_DEXED<=2)
           & ~(3 << 2)   // eliminate two Dexed instances
 #endif
@@ -21330,9 +21354,9 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #endif
           ;
 
-        uint8_t new_menu = constrain(generic_temp_select_menu + e.dir, 0, 14);
+        uint8_t new_menu = constrain(generic_temp_select_menu + e.dir, 0, MIDI_CH_ROWS - 1);
         while (0 == (valid & (1 << new_menu)))
-          new_menu = constrain(new_menu + e.dir, 0, 14);
+          new_menu = constrain(new_menu + e.dir, 0, MIDI_CH_ROWS - 1);
 
 #if defined(GLOW)
         if (new_menu != generic_temp_select_menu)
@@ -21375,6 +21399,10 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
         drum_midi_channel = constrain(drum_midi_channel + e.dir, 0, 17);
       else if (generic_temp_select_menu == 14)
         slices_midi_channel = constrain(slices_midi_channel + e.dir, 0, 17);
+#ifdef LOOM_DRUMS
+      else if (generic_temp_select_menu == 15)
+        loom_drums_midi_channel = constrain(loom_drums_midi_channel + e.dir, 0, 17);
+#endif
     }
 
     if (e.pressed)
@@ -21383,7 +21411,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     display.setTextSize(1);
 
     /* Redraw values — force old and new selection so highlight always follows */
-    for (uint8_t i = 0; i < 15; i++)
+    for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
     {
 #if !defined(GRANULAR)
       if (i == 4) continue;

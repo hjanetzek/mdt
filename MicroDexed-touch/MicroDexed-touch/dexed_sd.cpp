@@ -102,6 +102,9 @@ extern sequencer_t seq;
 
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
+#ifdef LOOM_DRUMS
+extern uint8_t loom_drums_midi_channel;
+#endif
 
 extern float midi_volume_transform(uint8_t midi_amp);
 extern void set_sample_pitch(uint8_t sample, float playbackspeed);
@@ -4545,6 +4548,9 @@ save_sd_analog_json(number);
       }
       data_json["drum_midi_channel"] = drum_midi_channel;
       data_json["slices_midi_channel"] = slices_midi_channel;
+#ifdef LOOM_DRUMS
+      data_json["loom_drums_midi_channel"] = loom_drums_midi_channel;
+#endif
 
       // Save voice group configuration
       for (uint8_t i = 0; i < NUM_VOICE_GROUPS; i++)
@@ -5182,6 +5188,10 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
           drum_midi_channel = data_json["drum_midi_channel"];
         if (data_json["slices_midi_channel"] > 0) //same as above
           slices_midi_channel = data_json["slices_midi_channel"];
+#ifdef LOOM_DRUMS
+        if (data_json["loom_drums_midi_channel"] > 0) // never saved before: stay on the default (off)
+          loom_drums_midi_channel = data_json["loom_drums_midi_channel"];
+#endif
 
         // Load voice group configuration with validation
         if (data_json.containsKey("sample_group_config"))
