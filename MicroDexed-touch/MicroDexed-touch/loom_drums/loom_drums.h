@@ -8,7 +8,7 @@
 //
 //   AudioSynthLoomDrums drums;                         // one instance only (the engine shares a few buffers)
 //   AudioConnection c1(drums, 0, mixerL, ch);          // output 0 = left, output 1 = right
-//   AudioConnection c2(drums, 1, mixerR, ch);          // output 2 = reverb send (mono), output 3 = delay send (mono)
+//   AudioConnection c2(drums, 1, mixerR, ch);          // output 2 = reverb send, 3 = delay 1 send, 4 = delay 2 send (mono)
 //   drums.noteOn(0, 100);                              // key 0 = kick of the default kit, velocity 1..127
 //
 // Threads: noteOn / noteOff / choke may be called from the main loop, MIDI callbacks or a timer interrupt (they go
@@ -43,7 +43,8 @@ public:
     P_DRIVE,        // key drive (tanh shaped)
     P_FILTER_TYPE,  // 0 off, 1 low-pass, 2 high-pass, 3 band-pass
     P_SEND_REVERB,  // level into output 2 (the reverb send)
-    P_SEND_DELAY,   // level into output 3 (the delay send)
+    P_SEND_DELAY1,  // level into output 3 (the delay 1 send)
+    P_SEND_DELAY2,  // level into output 4 (the delay 2 send)
     kKeyParams
   };
 

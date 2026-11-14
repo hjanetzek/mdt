@@ -22,7 +22,8 @@ const uint8_t kKeyParamDp[AudioSynthLoomDrums::kKeyParams] = {
   DP_RANDOM, DP_PAN, DP_VOLUME, DP_MODE, DP_ATTACK, DP_HOLD, DP_DECAY, DP_LAG,
   DP_CUT, DP_RES, DP_FENV, DP_DRIVE, DP_FTYPE,
   DP_SEND2,   // P_SEND_REVERB: LOOM-8's default kit puts "a little room" on its second send
-  DP_SEND1    // P_SEND_DELAY
+  DP_SEND1,   // P_SEND_DELAY1
+  DP_SEND3    // P_SEND_DELAY2
 };
 
 enum CmdType : uint8_t { CMD_HIT, CMD_RELEASE, CMD_CHOKE };
@@ -41,7 +42,7 @@ struct AudioSynthLoomDrums::Impl {
   uint8_t par[NTP];                                          // the kit's parameter bytes
   alignas(8) uint8_t engine[DRUMLINE_BYTES];                 // the engine's voices and filter state
   float l[AUDIO_BLOCK_SAMPLES], r[AUDIO_BLOCK_SAMPLES];      // render buffers
-  float s1[AUDIO_BLOCK_SAMPLES], s2[AUDIO_BLOCK_SAMPLES];    // the engine's two send buses: s2 -> reverb, s1 -> delay
+  float s1[AUDIO_BLOCK_SAMPLES], s2[AUDIO_BLOCK_SAMPLES], s3[AUDIO_BLOCK_SAMPLES];   // send buses: s2 -> reverb, s1 -> delay 1, s3 -> delay 2
   Cmd queue[kQueueSize];
   volatile uint8_t head, tail;
 
@@ -109,28 +110,33 @@ void AudioSynthLoomDrums::update() {
     audio_block_t* left = allocate();
     audio_block_t* right = allocate();
     audio_block_t* reverbSend = allocate();
-    audio_block_t* delaySend = allocate();
-    if (left && right && reverbSend && delaySend) {
+    audio_block_t* delay1Send = allocate();
+    audio_block_t* delay2Send = allocate();
+    if (left && right && reverbSend && delay1Send && delay2Send) {
       memset(m.l, 0, sizeof m.l);
       memset(m.r, 0, sizeof m.r);
       memset(m.s1, 0, sizeof m.s1);
       memset(m.s2, 0, sizeof m.s2);
-      drumline_render(m.dl(), m.l, m.r, m.s1, m.s2, AUDIO_BLOCK_SAMPLES);
+      memset(m.s3, 0, sizeof m.s3);
+      drumline_render(m.dl(), m.l, m.r, m.s1, m.s2, m.s3, AUDIO_BLOCK_SAMPLES);
       for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
         left->data[i] = toS16(m.l[i]);
         right->data[i] = toS16(m.r[i]);
         reverbSend->data[i] = toS16(m.s2[i]);
-        delaySend->data[i] = toS16(m.s1[i]);
+        delay1Send->data[i] = toS16(m.s1[i]);
+        delay2Send->data[i] = toS16(m.s3[i]);
       }
       transmit(left, 0);
       transmit(right, 1);
       transmit(reverbSend, 2);
-      transmit(delaySend, 3);
+      transmit(delay1Send, 3);
+      transmit(delay2Send, 4);
     }
     if (left) release(left);
     if (right) release(right);
     if (reverbSend) release(reverbSend);
-    if (delaySend) release(delaySend);
+    if (delay1Send) release(delay1Send);
+    if (delay2Send) release(delay2Send);
   }
   const uint32_t cycles = ARM_DWT_CYCCNT - t0;
   lastCycles_ = cycles;

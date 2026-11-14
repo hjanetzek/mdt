@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* Vendored from LOOM-8 (github.com/charlesvestal/fm1-loom, app/dsp/drumline.c), Copyright (C) 2026 Charles Vestal.
- * Modified for MicroDexed-touch: includes point at loom_* files, the .pool section is dropped. Nothing else. */
+ * Modified for MicroDexed-touch: includes point at loom_* files, the .pool section is dropped, and a third send bus
+ * (DP_SEND3, gs3, s3) is added next to the two sends. Each change is marked "MicroDexed-touch" or sits beside the
+ * lines it extends. Nothing else. */
 /* LOOM-8 drumline (drumline.h): the kit engine's eleven drum models on NDVOICE voices, each key through
  * its own envelope and filter.
  *
@@ -190,7 +192,7 @@ typedef struct {
     float env2, k2;                   /* a second envelope: click, body, burst, attack, FM index */
     float ph, inc;                    /* the oscillator, phase in turns [-0.5, 0.5) */
     float g;                          /* the model's output gain */
-    float gl, gr, gs1, gs2;           /* gains now: left, right, the two sends (set each chunk) */
+    float gl, gr, gs1, gs2, gs3;      /* gains now: left, right, the three sends (set each chunk) */
     float dgl, dgr;                   /* left and right ramp toward the chunk's targets */
     union {                           /* the model's own: the analytic models' and the sample's */
         struct {
@@ -1834,20 +1836,22 @@ static float volume_lin(int v)
 static void control(const uint8_t *par, dvoice_t *v, int m)
 {
     const uint8_t *p = par + TP_DRUM(v->sound, 0);
-    float a = (float)p[DP_PAN] * (1.0f / 127.0f), lin, l, r, s1, s2, im;
+    float a = (float)p[DP_PAN] * (1.0f / 127.0f), lin, l, r, s1, s2, s3, im;
     lin = volume_lin(p[DP_VOLUME]);
     l = lin * fm_sin_turns(0.25f * (1.0f - a));       /* constant power: cos, sin of a quarter turn */
     r = lin * fm_sin_turns(0.25f * a);
     s1 = lin * (float)p[DP_SEND1] * (1.0f / 127.0f);
     s2 = lin * (float)p[DP_SEND2] * (1.0f / 127.0f);
+    s3 = lin * (float)p[DP_SEND3] * (1.0f / 127.0f);     /* MicroDexed-touch: third send bus */
     if (v->age == 0) {                                /* a fresh voice starts at its gains */
-        v->gl = l; v->gr = r; v->gs1 = s1; v->gs2 = s2;
+        v->gl = l; v->gr = r; v->gs1 = s1; v->gs2 = s2; v->gs3 = s3;
     }
     im = 1.0f / (float)m;
     v->dgl = (l - v->gl) * im;
     v->dgr = (r - v->gr) * im;
     v->gs1 = s1;                                      /* the sends step: a send's zipper is buried in the effect */
     v->gs2 = s2;
+    v->gs3 = s3;
 }
 
 /* ---- the dynamic filter ---- */
@@ -1952,7 +1956,7 @@ static void dynf_run(dynf_t *f, float *l, float *r, int m)
  * five models taking turns forty times a block). Each sample's sum is the voices' in the same order as
  * before, the bus sees the same sub-blocks in the same order: the same output. The buffers start at 0 (the bus
  * filters l / r in place) */
-void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, uint32_t n)
+void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, float *s3, uint32_t n)
 {
     uint32_t c, any = 0;
     int vi;
@@ -1964,9 +1968,9 @@ void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, ui
             for (o = 0; o < m && v->on; o += SUB) {
                 float t[SUB];
                 int mm = m - o < SUB ? m - o : SUB, i, from = 0;
-                float *pl = l + c + o, *pr = r + c + o, *p1 = s1 + c + o, *p2 = s2 + c + o;
+                float *pl = l + c + o, *pr = r + c + o, *p1 = s1 + c + o, *p2 = s2 + c + o, *p3 = s3 + c + o;
                 float gl, gr, att, attk;
-                const float gs1 = v->gs1, gs2 = v->gs2, dgl = v->dgl, dgr = v->dgr;
+                const float gs1 = v->gs1, gs2 = v->gs2, gs3 = v->gs3, dgl = v->dgl, dgr = v->dgr;
                 if (v->wait > 0) {                    /* lag: the hit has not started yet */
                     if (v->wait >= mm) {
                         v->wait -= mm;
@@ -2003,6 +2007,7 @@ void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, ui
                     pr[i] += x * gr;
                     p1[i] += x * gs1;
                     p2[i] += x * gs2;
+                    p3[i] += x * gs3;
                 }
                 v->gl = gl;
                 v->gr = gr;

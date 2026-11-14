@@ -34,8 +34,9 @@ void loom_drums_setup() {
   new AudioConnection(d, 2, reverb_mixer_l, REVERB_MIX_CH_LOOM_DRUMS);
   new AudioConnection(d, 2, reverb_mixer_r, REVERB_MIX_CH_LOOM_DRUMS);
 
-  // delay send: into delay 1
+  // delay sends: into delay 1 and delay 2
   new AudioConnection(d, 3, *global_delay_in_mixer[0], LOOM_DELAY_SLOT);
+  new AudioConnection(d, 4, *global_delay_in_mixer[1], LOOM_DELAY_SLOT);
 }
 
 int loom_drums_key_for_note(uint8_t note) {

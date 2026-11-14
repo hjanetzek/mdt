@@ -8,7 +8,7 @@ each file also says its licence in its first lines (`SPDX-License-Identifier`).
 | File | What it is | Licence |
 | --- | --- | --- |
 | `loom_drums.h`, `loom_drums.cpp` | the `AudioSynthLoomDrums` class (MicroDexed-touch's own code) | GPL-3.0-only (the project's licence) |
-| `loom_drumline.c`, `loom_drumline.h` | LOOM-8's `app/dsp/drumline.c` / `drumline.h`, Copyright (C) 2026 Charles Vestal. **Modified**: the include lines point at the `loom_*` files, and the `.pool` memory section is dropped. Nothing else. | MPL-2.0 (`LICENSE-MPL-2.0.txt`) |
+| `loom_drumline.c`, `loom_drumline.h` | LOOM-8's `app/dsp/drumline.c` / `drumline.h`, Copyright (C) 2026 Charles Vestal. **Modified**: the include lines point at the `loom_*` files, the `.pool` memory section is dropped, and a third send bus (`DP_SEND3`, `gs3`, `s3`) is added next to the two sends the engine has. | MPL-2.0 (`LICENSE-MPL-2.0.txt`) |
 | `loom_synth_shim.h` | the parameter layout copied from LOOM-8's `app/dsp/synth.h` (reduced to what the drum engine uses), plus stand-ins that silence the sample and 909 models, which this port does not include | MPL-2.0 |
 | `loom_fastmath.h` | fm1-base's `include/fastmath.h`, Copyright (C) 2026 Charles Vestal, unchanged (renamed to avoid a clash with the project's own `fastmath.h`) | MPL-2.0 |
 | `digisophie.c`, `digisophie.h`, `digisophie_sin.inc` | digisophie's Sophie core (<https://github.com/soejrd/digisophie>), Copyright (c) 2026 Matt Estela, as vendored by LOOM-8, unchanged | MIT |

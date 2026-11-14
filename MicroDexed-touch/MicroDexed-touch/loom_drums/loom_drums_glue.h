@@ -12,7 +12,7 @@ class AudioSynthLoomDrums;
 extern uint8_t loom_drums_midi_channel;
 
 // Call once from setup(), after the other instruments' mixers exist: creates the drums and connects
-// output 0/1 to the master mix, output 2 (reverb send) to the reverb and output 3 (delay send) to delay 1.
+// output 0/1 to the master mix, output 2 (reverb send) to the reverb, output 3 to delay 1 and output 4 to delay 2.
 void loom_drums_setup();
 
 // Notes from handleNoteOn / handleNoteOff. Only notes on loom_drums_midi_channel play; the note picks the key

@@ -598,6 +598,9 @@ LCDMenuLib2 LCDML(LCDML_0, _LCDML_DISP_rows, _LCDML_DISP_cols, lcdml_menu_displa
 //  into the following command:
 // cat -n | sed -E 's/([0-9]+)([^0-9]+)([0-9]+)(.*+)/\2\1\4/'
 
+#ifdef LOOM_DRUMS
+extern void UI_func_loom_drums(uint8_t param);
+#endif
 LCDML_add(0, LCDML_0, 1, "Dexed", NULL);
 LCDML_add(1, LCDML_0_1, 1, "Select Voice", UI_func_voice_select);
 LCDML_add(2, LCDML_0_1, 2, "Edit Voice", UI_func_voice_editor);
@@ -679,14 +682,28 @@ LCDML_addAdvanced(75, LCDML_0, 22, COND_hide, "Volume", UI_func_volume, 0, _LCDM
 LCDML_addAdvanced(76, LCDML_0, 23, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(77, LCDML_0, 24, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(78, LCDML_0, 25, COND_hide, "DrumPatternEditor", UI_func_drum_pattern_editor, 0, _LCDML_TYPE_default);
+#ifdef LOOM_DRUMS
+// LCDMenuLib2 stops its walks over the menu at the element whose ID equals the last ID (_LCDML_DISP_cnt): that must
+// be the last element in menu order. So with LOOM Drums (a child of Extras/Test, which comes earlier in the order)
+// the last element, MeloPatternEditor, takes the highest ID and LOOM Drums the one below.
+LCDML_add(79, LCDML_0_19, 7, "LOOM Drums", UI_func_loom_drums);   // under Extras/Test
+LCDML_addAdvanced(80, LCDML_0, 26, COND_hide, "MeloPatternEditor", UI_func_melodic_pattern_editor, 0, _LCDML_TYPE_default);
+#else
 LCDML_addAdvanced(79, LCDML_0, 26, COND_hide, "MeloPatternEditor", UI_func_melodic_pattern_editor, 0, _LCDML_TYPE_default);
+#endif
 #else
 LCDML_add(69, LCDML_0, 20, "Info", UI_func_information);
 LCDML_addAdvanced(70, LCDML_0, 21, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(71, LCDML_0, 22, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(72, LCDML_0, 23, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(73, LCDML_0, 24, COND_hide, "DrumPatternEditor", UI_func_drum_pattern_editor, 0, _LCDML_TYPE_default);
+#ifdef LOOM_DRUMS
+// (see the note in the Music-and-More branch above: the last element in menu order must have the highest ID)
+LCDML_add(74, LCDML_0_19, 7, "LOOM Drums", UI_func_loom_drums);   // under Extras/Test
+LCDML_addAdvanced(75, LCDML_0, 25, COND_hide, "MeloPatternEditor", UI_func_melodic_pattern_editor, 0, _LCDML_TYPE_default);
+#else
 LCDML_addAdvanced(74, LCDML_0, 25, COND_hide, "MeloPatternEditor", UI_func_melodic_pattern_editor, 0, _LCDML_TYPE_default);
+#endif
 #endif
 
 
@@ -30064,6 +30081,10 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 #endif
 
 #include "ambient_garden_impl.h"
+
+#ifdef LOOM_DRUMS
+#include "loom_drums/loom_drums_page.h"
+#endif
 
 #ifdef MDT_CIRCLE
 bool ui_screensaver_running(void)

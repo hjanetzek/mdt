@@ -18,7 +18,7 @@
 /* a drum key's parameters (synth.h) */
 enum { DP_MODEL, DP_K1, DP_K2, DP_K3, DP_K4, DP_RANDOM, DP_PAN, DP_VOLUME, DP_MODE,
        DP_ATTACK, DP_HOLD, DP_DECAY, DP_LAG, DP_CUT, DP_RES, DP_FENV, DP_DRIVE, DP_FTYPE,
-       DP_SEND1, DP_SEND2, DP_N };
+       DP_SEND1, DP_SEND2, DP_SEND3, DP_N };   /* DP_SEND3: MicroDexed-touch: a third send bus */
 enum { DF_OFF, DF_LP, DF_HP, DF_BP, NDF };        /* a key's filter: off, 12 dB low-pass, high-pass, band-pass */
 enum { FT_LP24, FT_LADDER, FT_LP12, FT_HP12, FT_BP12, FT_DYNAMIC, NFT };
 
