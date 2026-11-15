@@ -1,5 +1,29 @@
 #if defined APC
 
+// ============================================================================
+//  Akai APC Mini (Mk2, Mk1 with -D APC=1) for the sequencer
+//
+//  Ported from the MDTracker version to the unified sequencer. The pads work
+//  as before; what they show and edit is now the sequencer's data:
+//
+//  PATTERN mode (sequencer page open)
+//    rows 8 / 7   notes of 16 steps (1-8 / 9-16), around the tracker cursor
+//                 of the pattern editor (steps 17-32 when the cursor is there)
+//    rows 5 / 4   velocity of these steps
+//    row 2        drum patterns: 8 drum samples to choose (scroll with arrows)
+//    rows 1-3     tonal patterns: 24 notes to choose
+//    row 1        drum patterns: volume of the 8 samples
+//    faders 1-8   drum sample volume / pan / sends / pitch / filter / envelope
+//                 (bottom buttons), or with the velocity buttons the velocity
+//                 of steps 1-8 / 9-16
+//    right        pattern up / down, start / stop, velocity rows, insert mode
+//  SONG mode     (Shift + 2nd right button): the song grid, 8 tracks x 8 rows
+//  MUTE MATRIX   (Shift + 3rd right button): 8 tracks with activity
+//
+//  The pattern is the one of the pattern editor (useqSel.pattern), new notes
+//  go to its insert layer. Every edit takes an undo snapshot.
+// ============================================================================
+
 #include <Arduino.h>
 #include "apc.h"
 #include "config.h"
@@ -9,12 +33,15 @@
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 #include "UI.h"
-#include "ui_mdtracker.h"   // 2024-DEC-19: MDTracker redraw API
+#include "sequencer/unified_seq_ui.h"
+#include "sequencer/unified_seq_engine.h"
+#include "sequencer/unified_seq_store.h"
+#include "sequencer/unified_seq_transport.h"
 
 extern void apc(uint8_t a, uint8_t b, uint8_t c);
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
@@ -27,26 +54,14 @@ extern uint8_t APC_PREVIOUS_NOTE;
 extern uint8_t APC_MODE;
 enum_apcmixmod_t apc_mixmod = APC_EDIT_INIT_INVALID;
 extern bool APC_BUTTONS_RIGHT[8];
-extern void pattern_editor_play_current_step(uint8_t step);
 extern void handleStart();
 extern void handleStop();
+extern bool global_edit_state;
 extern void print_small_scaled_bar(uint8_t x, uint8_t y, int16_t input_value,
                                    int16_t limit_min, int16_t limit_max,
                                    int16_t selected_option, boolean show_bar,
                                    const char* zero_name = NULL);
 extern LCDMenuLib2 LCDML;
-
-// 2024-DEC-19: Removed externs belonging to the old seq_pattern_editor /
-// seq_vel_editor (both now stubbed with #if 0 in UI.cpp):
-//   print_current_sample_and_pitch_buffer
-//   print_track_steps_detailed
-//   seq_printAllSeqSteps / seq_printAllVelocitySteps
-//   insert_pattern_step
-//   _seq_pattern_change / _velocity_editor_change_pattern
-//   print_content_type
-//   virtual_keyboard_smart_preselect_mode / update_latch_button
-// All display refresh now goes through mdtracker_force_full_redraw() /
-// mdtracker_invalidate_step() from ui_mdtracker.h.
 
 #if defined ESP_DISPLAY
 extern espdisplay display;
@@ -63,17 +78,83 @@ extern uint8_t apc_scroll_message;
 extern bool apc_shift_key;
 extern int temp_int;
 uint8_t apc_out_channel;
-extern void print_chain_matrix_in_song_page();
-static sint16_t trigger_print_sample_or_step;
 static uint8_t  last_activeSample_selected_by_sample_pad;
 static uint8_t  apc_trigger_print_source_selection_volume;
 
-// Simple wrapper so the APC-agnostic file does not need to know which
-// page is currently displayed.
-static inline bool apc_mdtracker_page_active(void)
+// ---------------------------------------------------------------------------
+//  The pattern of the pattern editor
+// ---------------------------------------------------------------------------
+static inline uint8_t apc_pat(void) { return useqSel.pattern; }
+
+// drum pattern (drum / slice view, or a LIVE pattern on a drum track) or tonal
+FLASHMEM bool apc_pattern_is_drum(void)
 {
-  return LCDML.FUNC_getID() ==
-         LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor);
+  if (!useqStore.isReady()) return false;
+  const uint8_t v = useqStore.header(apc_pat()).viewHint;
+  if (v == USEQ_VIEW_DRUM || v == USEQ_VIEW_SLICE) return true;
+  if (v == USEQ_VIEW_LIVE) return useq_dest_is_drum(useq_track_dest(useqStore.track(useqSel.track)));
+  return false;
+}
+
+// first step of the 16 steps on the pads: the page of the tracker cursor
+static uint8_t apc_page_base(void)
+{
+  return (uint8_t)((useq_patt_cursor_step() / 16) * 16);
+}
+
+// the event a pad step shows: in a drum pattern the selected sample first,
+// else the first note-like event of the step in the editor's layers
+static int32_t apc_step_event(uint8_t step)
+{
+  const uint8_t p = apc_pat();
+  if (!useqStore.isReady() || step >= useqStore.header(p).length) return -1;
+  const uint8_t mask = useq_patt_layer_mask();
+  uint16_t first;
+  const uint16_t cnt = useqStore.stepNotes(p, step, first);
+  const UseqNote* n = useqStore.notes(p);
+  int32_t any = -1;
+  const bool drum = apc_pattern_is_drum();
+  const uint8_t selNote = (activeSample < NUM_DRUMSET_CONFIG) ? drum_config[activeSample].midinote : 0;
+  for (uint16_t i = first; i < first + cnt; i++) {
+    const UseqNote& e = n[i];
+    if (!((mask >> e.layer()) & 1) || !useq_kind_is_note(e.kind())) continue;
+    if (drum) {
+      if (e.kind() == USEQ_KIND_PITCHED_DRUM && selNote > 209 && e.aux == selNote - 210) return i;
+      if (e.kind() == USEQ_KIND_NOTE && e.note == selNote) return i;
+    }
+    if (any < 0) any = i;
+  }
+  return any;
+}
+
+// remove note-like events of a step (in the editor's layers); true if any
+static bool apc_clear_step(uint8_t step, int16_t onlyNote = -1, int16_t onlySample = -1)
+{
+  const uint8_t p = apc_pat(), mask = useq_patt_layer_mask();
+  bool removed = false;
+  for (;;) {
+    uint16_t first;
+    const uint16_t cnt = useqStore.stepNotes(p, step, first);
+    const UseqNote* n = useqStore.notes(p);
+    int32_t hit = -1;
+    for (uint16_t i = first; i < first + cnt; i++) {
+      const UseqNote& e = n[i];
+      if (!((mask >> e.layer()) & 1) || !useq_kind_is_note(e.kind())) continue;
+      if (onlySample >= 0 && !(e.kind() == USEQ_KIND_PITCHED_DRUM && e.aux == onlySample)) continue;
+      if (onlyNote >= 0 && !(e.kind() == USEQ_KIND_NOTE && e.note == onlyNote)) continue;
+      hit = i;
+      break;
+    }
+    if (hit < 0) break;
+    useqStore.removeNoteAt(p, (uint16_t)hit);
+    removed = true;
+  }
+  return removed;
+}
+
+static void apc_play_step(uint8_t step)
+{
+  useq_preview_step(useqSel.track, apc_pat(), step, useq_patt_layer_mask());
 }
 
 FLASHMEM void set_apc_velocity_pad(uint8_t inData1)
@@ -126,57 +207,42 @@ extern void apc_drawChar(int x, unsigned char c);
 
 FLASHMEM void apc_print_volume_pads()
 {
-  if (apc_scroll_message == false)
+  if (apc_scroll_message == false && apc_pattern_is_drum())
   {
-    for (uint8_t i = 0; i < 8; i++)  // Velocity Pads
-      if (seq.content_type[seq.active_pattern] == 0 ||
-          seq.content_type[seq.active_pattern] == 3)  // sample or sliced
-        sub_print_volume_pad(drum_config[APC_SAMPLE_SCROLL_OFFSET + i - 10].vol_max,
-                             i, 5);
+    for (uint8_t i = 0; i < 8; i++)  // volume of the 8 drum samples
+      sub_print_volume_pad(drum_config[APC_SAMPLE_SCROLL_OFFSET + i - 10].vol_max, i, 5);
   }
 }
 
-// 2024-DEC-19: APC grid pattern-content display for MDTracker.
-// The old seq_printAllSeqSteps() / seq_printAllVelocitySteps() carried
-// `#if defined APC` blocks that painted the 16 steps on the pad grid.
-// MDTracker owns the LCD now, but the APC grid still needs its own view.
-// Pad layout (identical to the old code):
-//   notes   steps  1-8  → row 8  (pads 56-63)
-//   notes   steps  9-16 → row 7  (pads 48-55)
-//   vel     steps  1-8  → row 5  (pads 32-39)
-//   vel     steps  9-16 → row 4  (pads 24-31)
-// Volume (row 1) and selection (row 2) overlays are drawn separately by
-// apc_print_volume_pads() / print_apc_source_selection_pads(), exactly as
-// before; they overwrite pattern content where the regions overlap.
+// One step on the grid:
+//   notes   steps  1-8  -> row 8  (pads 56-63)
+//   notes   steps  9-16 -> row 7  (pads 48-55)
+//   vel     steps  1-8  -> row 5  (pads 32-39)
+//   vel     steps  9-16 -> row 4  (pads 24-31)
 FLASHMEM void apc_redraw_pattern_step(uint8_t step)
 {
   if (APC_MODE != APC_PATTERN_EDITOR) return;
   if (apc_scroll_message != false)    return;
   if (step >= 16)                     return;
 
-  const uint8_t pat  = seq.active_pattern;
-  const uint8_t ct   = seq.content_type[pat];
-  const uint8_t note = seq.note_data[pat][step];
-  const uint8_t vel  = seq.vel[pat][step];
-
-  // --- Note cell ---
-  const uint8_t note_pad = (step < 8) ? (uint8_t)(64 - 8 + step)
-                                      : (uint8_t)(64 - 16 - 8 + step);
-  if (ct == 0 || ct == 3) {
-    if (vel < 210) apc(note_pad, note, 6);
-    else           apc(note_pad, (uint8_t)(vel - 64), 6);
+  const int32_t idx = apc_step_event((uint8_t)(apc_page_base() + step));
+  const uint8_t note_pad = (step < 8) ? (uint8_t)(64 - 8 + step) : (uint8_t)(64 - 16 - 8 + step);
+  const uint8_t vel_pad = (step < 8) ? (uint8_t)(64 - 32 + step) : (uint8_t)(64 - 32 - 8 - 8 + step);
+  if (idx < 0) {
+    apc(note_pad, 0, 6);
+    apc(vel_pad, 0, 6);
+    return;
+  }
+  const UseqNote& e = useqStore.notes(apc_pat())[idx];
+  if (e.kind() == USEQ_KIND_PITCHED_DRUM) {
+    apc(note_pad, 36, 6);                      // pitched sample
+    sub_print_volume_pad(e.vel, vel_pad, 3);
   }
   else {
-    apc(note_pad, note, 6);
+    apc(note_pad, e.note & 0x7F, 6);
+    sub_print_volume_pad(e.vel, vel_pad, 45);
   }
-
-  // --- Velocity cell ---
-  const uint8_t vel_pad = (step < 8) ? (uint8_t)(64 - 32 + step)
-                                     : (uint8_t)(64 - 32 - 8 - 8 + step);
-  if (vel < 210) sub_print_volume_pad(vel, vel_pad, 45);
-  else           sub_print_volume_pad(vel, vel_pad, 3);
 }
-
 
 FLASHMEM void apc_redraw_pattern_all()
 {
@@ -210,8 +276,7 @@ FLASHMEM void apc_set_bottom_button(int8_t volpansenddev)
 {
   int new_mixmod;
 
-  if (seq.content_type[seq.active_pattern] == 0 ||
-      seq.content_type[seq.active_pattern] == 3)  // drum or sliced
+  if (apc_pattern_is_drum())
   {
     switch (volpansenddev)
     {
@@ -280,8 +345,7 @@ FLASHMEM void print_apc_source_selection_pads()
 {
   if (apc_scroll_message == false)
   {
-    if (seq.content_type[seq.active_pattern] == 0 ||
-        seq.content_type[seq.active_pattern] == 3)  // drum or sliced
+    if (apc_pattern_is_drum())
     {
       for (uint8_t i = 0; i < 8; i++)
       {
@@ -304,58 +368,105 @@ FLASHMEM void print_apc_source_selection_pads()
   }
 }
 
-// 2024-DEC-19: fader events arrive in bursts (many per frame while dragging).
-// Accumulate APC LED updates here and flush at most every 50 ms 
-// from the periodic path, instead of firing 2 MIDI msgs per CC.
-static uint16_t apc_pending_vel_redraws = 0;
-static elapsedMillis apc_last_vel_led_ms = 0;
-static constexpr uint16_t APC_VEL_LED_MIN_MS = 50;
+// ---------------------------------------------------------------------------
+//  Song mode and mute matrix
+// ---------------------------------------------------------------------------
+// the 8 tracks the APC shows: the group of 8 of the selected track
+static uint8_t apc_track_base(void)
+{
+  return (uint8_t)((useqSel.track / 8) * 8);
+}
+
+FLASHMEM void apc_mute_matrix()
+{
+  if (APC_MODE != APC_MUTE_MATRIX || !useqStore.isReady()) return;
+  // 8 tracks in 2 rows of 4: top pad = mute state, pad above = activity
+  const uint8_t base = apc_track_base();
+  uint8_t track_count = 0;
+  for (uint8_t y = 0; y < 2; y++)
+  {
+    for (uint8_t x = 0; x < 4; x++)
+    {
+      const uint8_t t = (uint8_t)(base + track_count);
+      const uint8_t padMute = (uint8_t)(64 - 16 + x * 2 - 8 * y * 3);
+      const uint8_t padAct = (uint8_t)(64 - 8 + x * 2 - 8 * y * 3);
+      if (t >= USEQ_NUM_TRACKS) { apc(padMute, 0, 6); apc(padAct, 0, 6); track_count++; continue; }
+      const bool muted = useqStore.track(t).flags & USEQ_TRK_MUTE;
+      apc(padMute, muted ? 1 : 78, 6);
+      if (useq_ui_track_active(t)) {
+        const bool drum = useq_dest_is_drum(useq_track_dest(useqStore.track(t)));
+        apc(padAct, muted ? 2 : (drum ? 124 : 40), 6);
+      }
+      else
+        apc(padAct, 0, 6);
+      track_count++;
+    }
+  }
+}
+
+// 8 tracks (the group of the selected track) x 8 song rows around the cursor
+FLASHMEM void apc_song()
+{
+  if (APC_MODE != APC_SONG || !useqStore.isReady()) return;
+  const uint8_t base = apc_track_base();
+  const uint8_t top = (uint8_t)((useqSel.row / 8) * 8);
+  for (uint8_t x = 0; x < 8; x++)
+  {
+    for (uint8_t y = 0; y < 8; y++)
+    {
+      const uint8_t t = (uint8_t)(base + x), row = (uint8_t)(top + y);
+      const uint8_t pad = (uint8_t)(64 - 8 + x - (y * 8));
+      const bool cursor = t == useqSel.track && row == useqSel.row && global_edit_state == false;
+      const uint8_t c = (t < USEQ_SONG_TRACKS && row < USEQ_SONG_ROWS) ? useqStore.songCell(row, t) : USEQ_NONE;
+      if (c != USEQ_NONE)
+        apc(pad, (uint8_t)((c * 3 + 1) & 0x7F), cursor ? 11 : 6);
+      else
+        apc(pad, cursor ? 5 : 0, cursor ? 11 : 6);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Periodic refresh (main loop)
+// ---------------------------------------------------------------------------
+static uint32_t apc_shown_key = 0xFFFFFFFFUL;    // what the pattern grid shows
+static elapsedMillis apc_refresh_ms = 0;
+
+FLASHMEM void apc_force_redraw(void) { apc_shown_key = 0xFFFFFFFFUL; }
 
 /* Called cyclically from the Arduino loop() - not from MIDI interrupt. */
 FLASHMEM void apc_trigger_print_in_lcd(void)
 {
-
-  // 2024-DEC-19: coalesced APC LED feedback for velocity faders.
-// Only send when at least APC_VEL_LED_MIN_MS has elapsed since the last
-// flush, so a fast drag produces at most 25 APC MIDI updates per second
-// instead of one per incoming CC.
-if (apc_pending_vel_redraws && apc_last_vel_led_ms >= APC_VEL_LED_MIN_MS) {
-  for (uint8_t s = 0; s < 16; s++) {
-    if (apc_pending_vel_redraws & (1u << s))
-      apc_redraw_pattern_step(s);
-  }
-  apc_pending_vel_redraws = 0;
-  apc_last_vel_led_ms = 0;
-}
-
-  if (trigger_print_sample_or_step)
+  if (apc_refresh_ms >= 50 && apc_scroll_message == false && useqStore.isReady())
   {
-       if (apc_mdtracker_page_active())
+    apc_refresh_ms = 0;
+    if (APC_MODE == APC_PATTERN_EDITOR)
     {
-      if (trigger_print_sample_or_step == -1)
-      {
-        // 2024-DEC-19: sample selection only changes the cursor row's
-        // "INSERT?" preview and the SEL field in the status bar. No need
-        // to redraw the header, captions, all rows, both info lines, or
-        // any of the six touch buttons.
-        mdtracker_invalidate_cursor_row();
-      }
-      else if (trigger_print_sample_or_step >= 1000 &&
-               trigger_print_sample_or_step <  1016)
-      {
-        mdtracker_invalidate_step((uint8_t)(trigger_print_sample_or_step - 1000));
+      // redraw when the pattern, its content, the 16-step page or the
+      // selected drum sample changed (from the pads, the faders or the editor)
+      uint32_t key = useqStore.version(apc_pat());
+      key = key * 31u + apc_pat();
+      key = key * 31u + apc_page_base();
+      key = key * 31u + activeSample;
+      key = key * 31u + useq_patt_layer_mask();
+      if (key != apc_shown_key) {
+        apc_shown_key = key;
+        apc_redraw_pattern_all();
       }
     }
-
-    // 2024-DEC-19: keep APC grid in sync (notes + velocity for that step).
-    if (trigger_print_sample_or_step == -1) {
-      apc_redraw_pattern_all();                                     // <-- NEW
+    else if (APC_MODE == APC_MUTE_MATRIX)
+      apc_mute_matrix();
+    else if (APC_MODE == APC_SONG)
+    {
+      static uint32_t songKey = 0;
+      uint32_t key = (uint32_t)useqSel.row * 997u + useqSel.track * 31u + (global_edit_state ? 1 : 0);
+      for (uint8_t y = 0; y < 8; y++)
+        for (uint8_t x = 0; x < 8; x++) {
+          const uint8_t t = (uint8_t)(apc_track_base() + x), row = (uint8_t)((useqSel.row / 8) * 8 + y);
+          if (t < USEQ_SONG_TRACKS && row < USEQ_SONG_ROWS) key = key * 33u + useqStore.songCell(row, t);
+        }
+      if (key != songKey) { songKey = key; apc_song(); }
     }
-    else if (trigger_print_sample_or_step >= 1000 &&
-             trigger_print_sample_or_step <  1016) {
-      apc_redraw_pattern_step((uint8_t)(trigger_print_sample_or_step - 1000)); // <-- NEW
-    }
-    trigger_print_sample_or_step = 0;
   }
 
   if (apc_trigger_print_source_selection_volume)
@@ -375,8 +486,8 @@ FLASHMEM void set_apc_pad_selection(uint8_t pad)
   APC_BUTTONS_RIGHT[3] = false;
   APC_BUTTONS_RIGHT[4] = false;
 
-  if (seq.content_type[seq.active_pattern] == 0 ||
-      seq.content_type[seq.active_pattern] == 3)  // sample or sliced
+  const bool drum = apc_pattern_is_drum();
+  if (drum)
   {
     for (uint8_t i = 0; i < 8; i++)
       if (pad - 8 == i)
@@ -398,8 +509,7 @@ FLASHMEM void set_apc_pad_selection(uint8_t pad)
   else if (APC_BUTTONS_RIGHT[6] == false)
   {
     APC_BUTTONS_RIGHT[6] = true;
-    if (seq.content_type[seq.active_pattern] == 1 ||
-        seq.content_type[seq.active_pattern] == 2)
+    if (!drum)
     {
       APC_BUTTONS_RIGHT[5] = true;
       APC_BUTTONS_RIGHT[7] = true;
@@ -503,24 +613,15 @@ FLASHMEM void apc_fader_control(uint8_t in1, uint8_t in2)
           activeSample = old_activeSample;
       }
 
-   if (APC_BUTTONS_RIGHT[3])   // steps 1-8
-{
-  if (seq.vel[seq.active_pattern][in1 - 48] < 210)
-  {
-    seq.vel[seq.active_pattern][in1 - 48] = in2;
-    if (apc_mdtracker_page_active())
-      mdtracker_invalidate_velocity_step((uint8_t)(in1 - 48));   // <-- was _step
-  }
-}
-if (APC_BUTTONS_RIGHT[4])   // steps 9-16
-{
-  if (seq.vel[seq.active_pattern][in1 - 48 + 8] < 210)
-  {
-    seq.vel[seq.active_pattern][in1 - 48 + 8] = in2;
-    if (apc_mdtracker_page_active())
-      mdtracker_invalidate_velocity_step((uint8_t)(in1 - 48 + 8)); // <-- was _step
-  }
-}
+      // velocity of the step shown on this column (steps 1-8 or 9-16);
+      // the grid follows through the pattern version (apc_trigger_print_in_lcd)
+      if ((APC_BUTTONS_RIGHT[3] || APC_BUTTONS_RIGHT[4]) && useqStore.isReady())
+      {
+        const uint8_t step = (uint8_t)(apc_page_base() + (in1 - 48) + (APC_BUTTONS_RIGHT[4] ? 8 : 0));
+        const int32_t idx = apc_step_event(step);
+        if (idx >= 0)
+          useqStore.setNoteVelocity(apc_pat(), (uint16_t)idx, in2 > 0 ? in2 : 1);
+      }
     }
   }
 
@@ -533,125 +634,93 @@ if (APC_BUTTONS_RIGHT[4])   // steps 9-16
 
 FLASHMEM void apc_insert_pattern_step(uint8_t inData1)
 {
+  if (!useqStore.isReady()) return;
   uint8_t input_step;
   if (inData1 >= 64 - 8)
     input_step = inData1 - 56;
   else
     input_step = inData1 - 48 + 8;
+  const uint8_t p = apc_pat();
+  const uint8_t step = (uint8_t)(apc_page_base() + input_step);
+  if (step >= useqStore.header(p).length) return;   // past the pattern end
 
   if (APC_BUTTONS_RIGHT[6] || apc_shift_key)  // insert mode or shift-delete
   {
-    const uint8_t pat = seq.active_pattern;
-    const uint8_t ct  = seq.content_type[pat];
+    const uint8_t layer = useq_patt_insert_layer();
+    useqStore.snapshot(p);
 
     if (apc_shift_key)
     {
-      seq.note_data[pat][input_step] = 0;
-      seq.vel[pat][input_step]       = 0;
+      apc_clear_step(step);                        // the step's notes go
     }
-    else if (ct == 0 || ct == 3)  // drum / slice
+    else if (apc_pattern_is_drum())               // drum / slice
     {
       if (activeSample < NUM_DRUMSET_CONFIG &&
           drum_config[activeSample].midinote > 209)       // pitched sample
       {
-        if (seq.note_data[pat][input_step] == 0)
+        const uint8_t sample = (uint8_t)(drum_config[activeSample].midinote - 210);
+        if (!apc_clear_step(step, -1, sample))      // not there yet: insert
         {
-          seq.vel[pat][input_step] = drum_config[activeSample].midinote;
-          seq.note_data[pat][input_step] =
-            (temp_int > 24) ? (uint8_t)temp_int : 24;
-          pattern_editor_play_current_step(input_step);
-        }
-        else
-        {
-          seq.vel[pat][input_step] = drum_config[activeSample].midinote;
+          const uint8_t pitch = (temp_int > 24 && temp_int < 128) ? (uint8_t)temp_int : 24;
+          useqStore.insertNote(p, useq_make_note(step, 0, pitch, 100, USEQ_TICKS_PER_STEP, layer,
+                                                 USEQ_KIND_PITCHED_DRUM, sample));
+          apc_play_step(step);
         }
       }
-      else if (activeSample < NUM_DRUMSET_CONFIG)         // normal sample
+      else if (activeSample < NUM_DRUMSET_CONFIG)         // normal sample: toggle
       {
-        if (seq.note_data[pat][input_step] == drum_config[activeSample].midinote)
+        const uint8_t note = drum_config[activeSample].midinote;
+        if (!apc_clear_step(step, note))
         {
-          seq.note_data[pat][input_step] = 0;
-          seq.vel[pat][input_step]       = 0;
-        }
-        else
-        {
-          seq.note_data[pat][input_step] = drum_config[activeSample].midinote;
-          seq.vel[pat][input_step]       = 120;
-          pattern_editor_play_current_step(input_step);
+          useqStore.insertNote(p, useq_make_note(step, 0, note, 120, USEQ_TICKS_PER_STEP, layer));
+          apc_play_step(step);
         }
       }
     }
-    else  // tonal instrument
+    else  // tonal instrument: one note per step
     {
-      if (temp_int == 109 || seq.note_data[pat][input_step] == temp_int)
+      const int32_t idx = apc_step_event(step);
+      const bool same = idx >= 0 && useqStore.notes(p)[idx].note == temp_int;
+      if (temp_int == 109 || same)                  // 109: delete
       {
-        seq.note_data[pat][input_step] = 0;
-        seq.vel[pat][input_step]       = 0;
+        apc_clear_step(step);
       }
-      else if (temp_int == 110)   // latch
+      else if (temp_int >= 0 && temp_int < 128)
       {
-        seq.note_data[pat][input_step] = 130;
-      }
-      else if (seq.note_data[pat][input_step] != temp_int)
-      {
-        seq.note_data[pat][input_step] = (uint8_t)temp_int;
-        seq.vel[pat][input_step]       = (ct == 2) ? 200 : 120;
-        pattern_editor_play_current_step(input_step);
+        apc_clear_step(step);
+        const bool chord = useqStore.header(p).viewHint == USEQ_VIEW_CHORD;
+        useqStore.insertNote(p, chord
+          ? useq_make_note(step, 0, (uint8_t)temp_int, 120, USEQ_TICKS_PER_STEP, layer, USEQ_KIND_CHORD,
+                           useq_chord_aux(USEQ_CHORD_MAJOR, 3))
+          : useq_make_note(step, 0, (uint8_t)temp_int, 120, USEQ_TICKS_PER_STEP, layer));
+        apc_play_step(step);
       }
     }
-
-       if (apc_mdtracker_page_active())
-    {
-      // 2024-DEC-19: Only the modified row and, if its text changed, the
-      // SEL field in the status bar need to repaint. Do NOT call
-      // mdtracker_force_full_redraw() — that redraws the entire page
-      // (header, captions, all rows, both info lines, all six touch
-      // buttons) on every pad press, which is pure flicker.
-      mdtracker_invalidate_step(input_step);
-    }
-    apc_redraw_pattern_step(input_step);
+    apc_force_redraw();
   }
-  else  // edit mode: navigate to step, sync APC scroll offsets
+  else  // edit mode: the tracker cursor goes to the step, sync APC scroll offsets
   {
     APC_BUTTONS_RIGHT[0] = true;
     APC_BUTTONS_RIGHT[1] = true;
     APC_BUTTONS_RIGHT[3] = false;
     APC_BUTTONS_RIGHT[4] = false;
 
-    if (input_step > 7)
+    useq_patt_set_cursor_step(step);
+    const int32_t idx = apc_step_event(step);
+    if (idx >= 0 && useqStore.notes(p)[idx].kind() != USEQ_KIND_PITCHED_DRUM)
     {
-      if (seq.vel[seq.active_pattern][input_step] < 210)
+      const int16_t note = useqStore.notes(p)[idx].note;
+      const int16_t off = (input_step > 7) ? note - input_step : note - input_step - 8;
+      if (off > 0)
       {
-        if (seq.note_data[seq.active_pattern][input_step] - input_step > 0)
-        {
-          if (seq.content_type[seq.active_pattern] == 0 ||
-              seq.content_type[seq.active_pattern] == 3)
-            APC_SAMPLE_SCROLL_OFFSET =
-              seq.note_data[seq.active_pattern][input_step] - input_step;
-          else
-            APC_TONAL_SCROLL_OFFSET =
-              seq.note_data[seq.active_pattern][input_step] - input_step;
-        }
-      }
-    }
-    else
-    {
-      if (seq.vel[seq.active_pattern][input_step] < 210)
-      {
-        if (seq.note_data[seq.active_pattern][input_step] - input_step - 8 > 0)
-        {
-          if (seq.content_type[seq.active_pattern] == 0 ||
-              seq.content_type[seq.active_pattern] == 3)
-            APC_SAMPLE_SCROLL_OFFSET =
-              seq.note_data[seq.active_pattern][input_step] - input_step - 8;
-          else
-            APC_TONAL_SCROLL_OFFSET =
-              seq.note_data[seq.active_pattern][input_step] - input_step - 8;
-        }
+        if (apc_pattern_is_drum())
+          APC_SAMPLE_SCROLL_OFFSET = (uint8_t)off;
+        else
+          APC_TONAL_SCROLL_OFFSET = (uint8_t)off;
       }
     }
     apc_print_volume_pads();
-    pattern_editor_play_current_step(input_step);
+    apc_play_step(step);
   }
   apc_print_right_buttons();
 }
@@ -700,39 +769,38 @@ FLASHMEM void apc_drawString_Background()
       apc_print_volume_pads();
       print_apc_source_selection_pads();
 
-      if (apc_mdtracker_page_active())
-        mdtracker_force_full_redraw();
+      apc_force_redraw();
     }
   }
 }
 
 FLASHMEM void apc_print_pattern_number()
 {
-  snprintf_P(apc_scrolltext, sizeof(apc_scrolltext), PSTR("%02d"),
-             seq.active_pattern);
+  snprintf_P(apc_scrolltext, sizeof(apc_scrolltext), PSTR("%02d"), apc_pat());
   apc_scroll_counter = 0;
   apc_scroll_message = 2;
 }
 
 FLASHMEM void check_and_clear_row3()
 {
-  if (seq.content_type[seq.active_pattern] == 0 ||
-      seq.content_type[seq.active_pattern] == 3)  // drum or sliced
+  if (apc_pattern_is_drum())  // drum or sliced
   {
     for (uint8_t i = 0; i < 8; i++)
       apc(16 + i, 0, 6);
   }
 }
 
+// pattern up / down: the pattern editor follows (useqSel.pattern)
 FLASHMEM void apc_pattern_change(uint8_t inData1)
 {
+  int16_t p = apc_pat();
   if (inData1 == APC_MINI_BUTTON_RIGHT_PATTERN_UP)
-    seq.active_pattern = constrain(seq.active_pattern + 1, 0, NUM_SEQ_PATTERN - 1);
+    p = constrain(p + 1, 0, USEQ_USER_PATTERNS - 1);
   else if (inData1 == APC_MINI_BUTTON_RIGHT_PATTERN_DOWN)
-    seq.active_pattern = constrain(seq.active_pattern - 1, 0, NUM_SEQ_PATTERN - 1);
+    p = constrain(p - 1, 0, USEQ_USER_PATTERNS - 1);
+  useqSel.pattern = (uint8_t)p;
 
-  if (seq.content_type[seq.active_pattern] == 0 ||
-      seq.content_type[seq.active_pattern] == 3)  // drum or sliced
+  if (apc_pattern_is_drum())  // drum or sliced
   {
     if (apc_mixmod >= APC_EDIT_INIT_INVALID)
       apc_set_bottom_button(APC_EDIT_VOLUME);
@@ -750,106 +818,41 @@ FLASHMEM void apc_pattern_change(uint8_t inData1)
 
   apc_print_pattern_number();
   check_and_clear_row3();
-  apc_redraw_pattern_all();                                   // <-- NEW
+  apc_force_redraw();
 }
 
-extern void draw_button_on_grid(uint8_t x, uint8_t y, const char* t1,
-                                const char* t2, uint8_t color);
-
-FLASHMEM void apc_mute_matrix()
+// ---------------------------------------------------------------------------
+//  The sequencer page opens / closes (unified_seq_ui.cpp)
+// ---------------------------------------------------------------------------
+FLASHMEM void apc_sequencer_page_opened(void)
 {
-  if (APC_MODE == APC_MUTE_MATRIX)
+  if (APC_MODE == APC_OFF)
+    APC_MODE = APC_PATTERN_EDITOR;
+  if (APC_MODE == APC_PATTERN_EDITOR)
   {
-    uint8_t track_count = 0;
-    for (uint8_t y = 0; y < 2; y++)
-    {
-      for (uint8_t x = 0; x < 4; x++)
-      {
-        if (seq.track_mute[track_count])
-          apc(64 - 16 + x * 2 - 8 * y * 3, 1, 6);
-        else
-          apc(64 - 16 + x * 2 - 8 * y * 3, 78, 6);
-
-        if (seq.content_type[seq.current_pattern[track_count]] > 0) // Inst.
-        {
-          if (seq.note_data[seq.current_pattern[track_count]][seq.step] > 12 &&
-              seq.note_data[seq.current_pattern[track_count]][seq.step] != 99)
-          {
-            if (seq.track_mute[track_count])
-              apc(64 - 8 + x * 2 - 8 * y * 3, 2, 6);
-            else
-              apc(64 - 8 + x * 2 - 8 * y * 3, 40, 6);
-          }
-          else
-          {
-            apc(64 - 8 + x * 2 - 8 * y * 3, 0, 6);
-          }
-        }
-        else if (seq.vel[seq.current_pattern[track_count]][seq.step] < 210)
-        {
-          bool found = false;
-          for (uint8_t n = 0; n < NUM_DRUMSET_CONFIG - 1; n++)
-          {
-            if (seq.note_data[seq.current_pattern[track_count]][seq.step] ==
-                drum_config[n].midinote)
-            {
-              found = true;
-              if (seq.track_mute[track_count])
-                apc(64 - 8 + x * 2 - 8 * y * 3, 2, 6);
-              else
-                apc(64 - 8 + x * 2 - 8 * y * 3, 124, 6);
-              break;
-            }
-          }
-          if (found == false)
-            apc(64 - 8 + x * 2 - 8 * y * 3, 0, 6);
-        }
-        else if (seq.vel[seq.current_pattern[track_count]][seq.step] > 209)
-        {
-          if (seq.track_mute[track_count])
-            apc(64 - 8 + x * 2 - 8 * y * 3, 2, 6);
-          else
-            apc(64 - 8 + x * 2 - 8 * y * 3, 36, 6);
-        }
-        track_count++;
-      }
-    }
+    if (apc_scroll_message == false)
+      apc_clear_grid();
+    apc_print_right_buttons();
+    apc_set_bottom_button((int8_t)APC_EDIT_VOLUME);
+    apc_print_volume_pads();
+    print_apc_source_selection_pads();
   }
+  apc_force_redraw();
 }
 
-FLASHMEM void apc_song()
+FLASHMEM void apc_sequencer_page_closed(void)
 {
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-  {
-    for (uint8_t y = 0; y < 16; y++)  // visible song steps
-    {
-      if (seq.song[x][y + seq.scrollpos] < 99)
-      {
-        if (y == seq.cursor_scroll && x == seq.selected_track &&
-            seq.edit_state == false && seq.loop_edit_step == 0 &&
-            seq.tracktype_or_instrument_assign == 0)
-          apc(64 - 8 + x - (y * 8), seq.song[x][y + seq.scrollpos] * 3 + 1, 11);
-        else
-          apc(64 - 8 + x - (y * 8), seq.song[x][y + seq.scrollpos] * 3 + 1, 6);
-      }
-      else
-      {
-        if (y == seq.cursor_scroll && x == seq.selected_track &&
-            seq.edit_state == false && seq.loop_edit_step == 0 &&
-            seq.tracktype_or_instrument_assign == 0)
-          apc(64 - 8 + x - (y * 8), 5, 11);
-        else
-          apc(64 - 8 + x - (y * 8), 0, 6);
-      }
-    }
-  }
+  APC_MODE = APC_OFF;
+  apc_clear_grid();
+  apc_clear_right_buttons();
+  apc_clear_bottom_buttons();
 }
 
 FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
 {
   if (inData1 == APC_MINI_BUTTON_RIGHT_SEQ_START_STOP && !apc_shift_key)
   {
-    if (!seq.running)
+    if (!seq_any_running())
       handleStart();
     else
       handleStop();
@@ -860,16 +863,15 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
     APC_MODE = APC_PATTERN_EDITOR;
     apc_clear_grid();
     apc_print_right_buttons();
-    apc_redraw_pattern_all();                                 // <-- NEW
+    apc_force_redraw();
     apc_print_volume_pads();
     print_apc_source_selection_pads();
     apc_set_bottom_button((int8_t)APC_EDIT_VOLUME);
-    if (apc_mdtracker_page_active())
-      mdtracker_force_full_redraw();
   }
   else if (inData1 == APC_MINI_BUTTON_RIGHT_SONG_EDITOR && apc_shift_key)
   {
     APC_MODE = APC_SONG;
+    apc_clear_grid();
     apc_clear_bottom_buttons();
     apc_song();
   }
@@ -885,22 +887,17 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
   {
     if (inData1 > 23 && inData1 < 64 - 8)
     {
+      // the mute pads of the 8 tracks (group of the selected track)
       uint8_t pad_count = 0;
-      char buf[4];
-      uint8_t spacerx = 90;
       for (uint8_t y = 0; y < 2; y++)
       {
         for (uint8_t x = 0; x < 4; x++)
         {
-          if (inData1 == 64 - 16 + x * 2 - 8 * y * 3)
+          const uint8_t t = (uint8_t)(apc_track_base() + pad_count);
+          if (inData1 == 64 - 16 + x * 2 - 8 * y * 3 && t < USEQ_NUM_TRACKS)
           {
-            seq.track_mute[pad_count] = !seq.track_mute[pad_count];
-            if (LCDML.FUNC_getID() ==
-                LCDML.OTHER_getIDFromFunction(UI_func_seq_mute_matrix))
-              TouchButton::drawButton(x * spacerx, 95 + y * 55, "TRACK:",
-                itoa(pad_count + 1, buf, 10),
-                seq.track_mute[pad_count] ? TouchButton::BUTTON_NORMAL
-                                          : TouchButton::BUTTON_ACTIVE);
+            const bool muted = useqStore.track(t).flags & USEQ_TRK_MUTE;
+            useqEngine.requestMute(t, !muted, USEQ_MUTE_NOW);
           }
           pad_count++;
         }
@@ -928,8 +925,7 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
       apc_set_bottom_button((int8_t)APC_EDIT_P1_ENVREL);
     else if (inData1 == APC_MINI_BUTTON_BOTTOM_SAMPLE_P1)
     {
-      if (seq.content_type[seq.active_pattern] == 0 ||
-          seq.content_type[seq.active_pattern] == 3)
+      if (apc_pattern_is_drum())
         APC_SAMPLE_SCROLL_OFFSET++;
       else
         APC_TONAL_SCROLL_OFFSET++;
@@ -937,8 +933,7 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
     }
     else if (inData1 == APC_MINI_BUTTON_BOTTOM_SAMPLE_M1)
     {
-      if (seq.content_type[seq.active_pattern] == 0 ||
-          seq.content_type[seq.active_pattern] == 3)
+      if (apc_pattern_is_drum())
       {
         if (APC_SAMPLE_SCROLL_OFFSET > 10)
           APC_SAMPLE_SCROLL_OFFSET--;
@@ -952,8 +947,7 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
     }
     else if (inData1 == APC_MINI_BUTTON_BOTTOM_SAMPLE_M8)
     {
-      if (seq.content_type[seq.active_pattern] == 0 ||
-          seq.content_type[seq.active_pattern] == 3)
+      if (apc_pattern_is_drum())
       {
         APC_SAMPLE_SCROLL_OFFSET = (APC_SAMPLE_SCROLL_OFFSET - 8 > 9)
           ? APC_SAMPLE_SCROLL_OFFSET - 8 : 10;
@@ -967,8 +961,7 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
     }
     else if (inData1 == APC_MINI_BUTTON_BOTTOM_SAMPLE_P8)
     {
-      if (seq.content_type[seq.active_pattern] == 0 ||
-          seq.content_type[seq.active_pattern] == 3)
+      if (apc_pattern_is_drum())
         APC_SAMPLE_SCROLL_OFFSET += 8;
       else
         APC_TONAL_SCROLL_OFFSET += 8;
@@ -1012,22 +1005,19 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
              inData1 == APC_MINI_BUTTON_RIGHT_DISAB2_PADSEL)
     {
       if ((APC_BUTTONS_RIGHT[6] && inData1 == APC_MINI_BUTTON_RIGHT_ENABLE_PADSEL) ||
-          (APC_BUTTONS_RIGHT[6] && (seq.content_type[seq.active_pattern] == 1 ||
-                                     seq.content_type[seq.active_pattern] == 2)))
+          (APC_BUTTONS_RIGHT[6] && (!apc_pattern_is_drum())))
       {
         APC_BUTTONS_RIGHT[5] = false;
         APC_BUTTONS_RIGHT[6] = false;
         APC_BUTTONS_RIGHT[7] = false;
       }
       else if ((APC_PREVIOUS_NOTE != 254) ||
-               (seq.content_type[seq.active_pattern] == 1 ||
-                seq.content_type[seq.active_pattern] == 2))
+               (!apc_pattern_is_drum()))
       {
         if (inData1 == APC_MINI_BUTTON_RIGHT_ENABLE_PADSEL)
           APC_BUTTONS_RIGHT[6] = true;
 
-        if (seq.content_type[seq.active_pattern] == 1 ||
-            seq.content_type[seq.active_pattern] == 2)
+        if (!apc_pattern_is_drum())
         {
           APC_BUTTONS_RIGHT[5] = true;
           APC_BUTTONS_RIGHT[6] = true;
@@ -1040,22 +1030,20 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
       }
     }
     else if ((inData1 > 7 && inData1 < 16) &&
-             (seq.content_type[seq.active_pattern] == 0 ||
-              seq.content_type[seq.active_pattern] == 3))
+             (apc_pattern_is_drum()))
     {
       inChannel = drum_midi_channel;
       set_apc_pad_selection(inData1);
       APC_PREVIOUS_NOTE = inData1;
       apc_print_volume_pads();
-      trigger_print_sample_or_step = -1;
+      apc_force_redraw();
       last_activeSample_selected_by_sample_pad = activeSample;
     }
-    else if (inData1 < 24 && seq.content_type[seq.active_pattern] == 1)
+    else if (inData1 < 24 && !apc_pattern_is_drum())
     {
       set_apc_pad_selection(inData1);
       APC_PREVIOUS_NOTE = inData1;
       apc_print_volume_pads();
-      trigger_print_sample_or_step = APC_TONAL_SCROLL_OFFSET + inData1;
     }
     else if (inData1 >= 64 - 16 && inData1 < 64)
     {
@@ -1063,7 +1051,6 @@ FLASHMEM void apc_NoteOn(byte inChannel, byte inData1, byte inData2)
       if (APC_BUTTONS_RIGHT[0] || APC_BUTTONS_RIGHT[6] ||
           APC_BUTTONS_RIGHT[3] || APC_BUTTONS_RIGHT[4])
         inChannel = 99;
-      trigger_print_sample_or_step = 1000 + inData1 - (64 - 16);
     }
     else if (inData1 > 23 && inData1 < 40)   // velocity step selector
     {

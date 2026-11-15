@@ -22,10 +22,12 @@ void qix_screensaver();
 
 // Universal OLED & LED-Ring screensaver (works with every main-screen saver)
 extern bool oled_ring_screensaver_active;
+  #if defined LED_RINGS
 void OLED_update_screensaver_bar(void);
 void oled_ring_screensaver_start(void);
 void oled_ring_screensaver_stop(void);
 void oled_ring_screensaver_update(void);
+
 extern uint8_t oled_fb_owner;
 // Draws the screensaver countdown bar into the current OLED framebuffer.
 // Caller owns the SPI transaction and the display() call. Silently does
@@ -40,7 +42,9 @@ void OLED_update(void);
 // suppressed while the screensaver is disabled or active.
 void OLED_update_left_panel(void);
 
+void oled_draw_bar_row(void);
+#endif
 #endif
 
 
-void oled_draw_bar_row(void);
+

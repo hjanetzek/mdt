@@ -102,9 +102,9 @@ MCP23017 mcp(0x21);
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 
 #include "xiao_midi.h"
@@ -112,7 +112,8 @@ MCP23017 mcp(0x21);
 #include <LCDMenuLib2.h>
 #include "screensaver.h"
 #include "UI.h"
-#include "ambient_garden.h"
+#include "ambient/ambient_garden.h"
+
 
 #ifdef RA_DISPLAY
 #include "ui_ra_panel.h"
@@ -128,35 +129,34 @@ using namespace TeensyTimerTool;
 #include "braids.h"
 
 #include "dsp_basics.h"
-#include "synth_trio.h"
-#include "synth_analog.h"
-#include "trio.h"
-#include "analog.h"
+#include "analog/synth_trio.h"
+#include "analog/synth_analog.h"
+#include "analog/trio.h"
+#include "analog/analog.h"
 
-#include "effect_dynamics.h"
+#include "effect/effect_dynamics.h"
 #include "midi_devices.h"
 #include "synth_dexed.h"
 #include "dexed_sd.h"
-#include "effect_modulated_delay.h"
-#include "effect_stereo_mono.h"
-#include "effect_mono_stereo.h"
-#include "effect_platervbstereo.h"
-#include "effect_gate.h"
+#include "effect/effect_modulated_delay.h"
+#include "effect/effect_stereo_mono.h"
+#include "effect/effect_mono_stereo.h"
+#include "effect/effect_platervbstereo.h"
+#include "effect/effect_gate.h"
 #include "template_mixer.hpp"
 #include "drums.h"
 #include "sequencer.h"
 #include "synth_mda_epiano.h"
-#include "effect_stereo_panorama.h"
+#include "effect/effect_stereo_panorama.h"
 #include <synth_braids.h>
-#include "MultiBandCompressor.h" 
+#include "effect/MultiBandCompressor.h" 
 #include "PitchSamplePlayer.h"
-#include "livesequencer.h"
 #include <vector>
 
 #ifdef RA_DISPLAY
-#include <GSL1680.h>
+#include <display/GSL1680.h>
 #elif defined CAPACITIVE_TOUCH_DISPLAY
-#include "Adafruit_FT6206.h"
+#include "display/Adafruit_FT6206.h"
 #elif defined ESP_DISPLAY
 #include "esp_touch.h"
 #elif defined GENERIC_DISPLAY
@@ -180,6 +180,14 @@ uint8_t APC_PREVIOUS_NOTE = 254;
 uint8_t APC_MODE = APC_OFF;
 #endif
 
+#include "midi_routing.h"
+#include "sequencer/unified_seq_page.h"
+#include "sequencer/unified_seq_transport.h"
+#include "sequencer/unified_seq_record.h"
+#include "sequencer/unified_seq_input.h"
+
+bool global_edit_state;
+
 // Allocate the delay lines for left and right channels
 short braids_l_delayline[BRAIDS_FLANGE_DELAY_LENGTH];
 short braids_r_delayline[BRAIDS_FLANGE_DELAY_LENGTH];
@@ -195,6 +203,10 @@ void check_and_create_directories(void);
 void show_cpu_and_mem_usage(void);
 void initial_values(bool init);
 
+// Forward declarations for functions defined later in this file
+FLASHMEM float get_sample_filter_freq(uint8_t sample);
+FLASHMEM float volume_transform(float amp);
+FLASHMEM float midi_volume_transform(uint8_t midi_amp);
 void printLoadedSample(const uint8_t i, const char* name);
 
 #ifdef DEBUG
@@ -275,8 +287,8 @@ extern bool braids_lfo_direction[NUM_BRAIDS];
 elapsedMillis braids_control_rate;
 
 /* TRIO */
-AudioSynthTrio*              synthTrio[NUM_TRIO];
-AudioEffectEnvelope*         trio_envelope[NUM_TRIO];
+AudioSynthTrio* synthTrio[NUM_TRIO];
+AudioEffectEnvelope* trio_envelope[NUM_TRIO];
 AudioMixer<NUM_TRIO>         trio_mixer;
 AudioMixer<2>                trio_mixer_reverb;
 AudioEffectStereoPanorama    trio_stereo_panorama;
@@ -287,8 +299,8 @@ trio_t                       trio_osc;
 elapsedMillis                trio_control_rate;
 
 /* ANALOG */
-AudioSynthAnalog*            synthAnalog[NUM_ANALOG];
-AudioEffectEnvelope*         analog_envelope[NUM_ANALOG];
+AudioSynthAnalog* synthAnalog[NUM_ANALOG];
+AudioEffectEnvelope* analog_envelope[NUM_ANALOG];
 AudioMixer<NUM_ANALOG>       analog_mixer;
 AudioMixer<2>                analog_mixer_reverb;
 AudioEffectStereoPanorama    analog_stereo_panorama;
@@ -423,8 +435,6 @@ AudioMixer<NUM_DRUMS> drum_reverb_send_mixer_l;
 
 AudioAnalyzePeak reverb_return_peak_r;
 AudioAnalyzePeak reverb_return_peak_l;
-
-LiveSequencer liveSeq;
 
 extern uint32_t gamepad_buttons_neutral;
 extern uint8_t gamepad_0_neutral;
@@ -914,8 +924,8 @@ FLASHMEM void create_audio_braids_chain(uint8_t instance_id)
     dynamicConnections.emplace_back(new AudioConnection(braids_mixer, 0, *global_delay_in_mixer[1], 6));
   }
 
-  
-//analog_update_all_settings();
+
+  //analog_update_all_settings();
 
 }
 
@@ -1116,13 +1126,13 @@ FLASHMEM void set_custom_enc_colors()
   mcp.write1(RGB_LED_L_GREEN, !bitRead(configuration.sys.rgb_enc_color_def, 1));
   mcp.write1(RGB_LED_L_BLUE, !bitRead(configuration.sys.rgb_enc_color_def, 2));
 
-   if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) && seq.edit_state)
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) && global_edit_state)
   {
     mcp.write1(RGB_LED_R_RED, !bitRead(configuration.sys.rgb_enc_color_sel, 0));
     mcp.write1(RGB_LED_R_GREEN, !bitRead(configuration.sys.rgb_enc_color_sel, 1));
     mcp.write1(RGB_LED_R_BLUE, !bitRead(configuration.sys.rgb_enc_color_sel, 2));
   }
-  else if (seq.edit_state == 0)
+  else if (global_edit_state == 0)
   {
     mcp.write1(RGB_LED_R_RED, !bitRead(configuration.sys.rgb_enc_color_def, 0));
     mcp.write1(RGB_LED_R_GREEN, !bitRead(configuration.sys.rgb_enc_color_def, 1));
@@ -1208,12 +1218,12 @@ FLASHMEM void All_Button_LEDS(bool state)
 
     setled(LED_BUT_B, LOW);
 
-    //if (seq.edit_state==0)
+    //if (global_edit_state==0)
     setled(LED_BUT_A, LOW);
 #endif
 
     setled(LED_SEL, LOW);
-    if (seq.running == false)
+    if (!seq_any_running())
       setled(LED_START, LOW);
 
 #ifdef MCP_CV       
@@ -1358,69 +1368,69 @@ extern void clearRightOLED();
 
 FLASHMEM void create_audio_trio_chain(uint8_t instance_id)
 {
-    synthTrio[instance_id]     = new AudioSynthTrio();
-    trio_envelope[instance_id] = new AudioEffectEnvelope();
+  synthTrio[instance_id] = new AudioSynthTrio();
+  trio_envelope[instance_id] = new AudioEffectEnvelope();
 
-    dynamicConnections.emplace_back(new AudioConnection(*synthTrio[instance_id], 0, trio_mixer, instance_id));
+  dynamicConnections.emplace_back(new AudioConnection(*synthTrio[instance_id], 0, trio_mixer, instance_id));
 
-    if (instance_id == 0) {
-        /* Dry path */
-        dynamicConnections.emplace_back(new AudioConnection(trio_mixer, 0, trio_stereo_panorama, 0));
-        dynamicConnections.emplace_back(new AudioConnection(trio_mixer, 0, trio_stereo_panorama, 1));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, master_mixer_r, MASTER_MIX_CH_TRIO));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, master_mixer_l, MASTER_MIX_CH_TRIO));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, sidechain_mixer_r, MASTER_MIX_CH_TRIO));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, sidechain_mixer_l, MASTER_MIX_CH_TRIO));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, trio_peak_r, 0));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, trio_peak_l, 0));
+  if (instance_id == 0) {
+    /* Dry path */
+    dynamicConnections.emplace_back(new AudioConnection(trio_mixer, 0, trio_stereo_panorama, 0));
+    dynamicConnections.emplace_back(new AudioConnection(trio_mixer, 0, trio_stereo_panorama, 1));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, master_mixer_r, MASTER_MIX_CH_TRIO));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, master_mixer_l, MASTER_MIX_CH_TRIO));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, sidechain_mixer_r, MASTER_MIX_CH_TRIO));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, sidechain_mixer_l, MASTER_MIX_CH_TRIO));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, trio_peak_r, 0));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, trio_peak_l, 0));
 
-        /* Reverb — EXACT same pattern as Analog. Panorama L/R -> trio_mixer_reverb
-         * (intermediate 2-input mixer) -> output 0 to both reverb mixer inputs. */
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, trio_mixer_reverb, 0));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, trio_mixer_reverb, 1));
-        dynamicConnections.emplace_back(new AudioConnection(trio_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_TRIO));
-        dynamicConnections.emplace_back(new AudioConnection(trio_mixer_reverb, 0, reverb_mixer_l, REVERB_MIX_CH_TRIO));
+    /* Reverb — EXACT same pattern as Analog. Panorama L/R -> trio_mixer_reverb
+     * (intermediate 2-input mixer) -> output 0 to both reverb mixer inputs. */
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, trio_mixer_reverb, 0));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, trio_mixer_reverb, 1));
+    dynamicConnections.emplace_back(new AudioConnection(trio_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_TRIO));
+    dynamicConnections.emplace_back(new AudioConnection(trio_mixer_reverb, 0, reverb_mixer_l, REVERB_MIX_CH_TRIO));
 
-        /* Delay sends */
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, *global_delay_in_mixer[0], TRIO_DELAY_SLOT));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, *global_delay_in_mixer[0], TRIO_DELAY_SLOT));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, *global_delay_in_mixer[1], TRIO_DELAY_SLOT));
-        dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, *global_delay_in_mixer[1], TRIO_DELAY_SLOT));
-    }
+    /* Delay sends */
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, *global_delay_in_mixer[0], TRIO_DELAY_SLOT));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, *global_delay_in_mixer[0], TRIO_DELAY_SLOT));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, *global_delay_in_mixer[1], TRIO_DELAY_SLOT));
+    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, *global_delay_in_mixer[1], TRIO_DELAY_SLOT));
+  }
 }
 
 FLASHMEM void create_audio_analog_chain(uint8_t instance_id)
 {
-    synthAnalog[instance_id]     = new AudioSynthAnalog();
-    analog_envelope[instance_id] = new AudioEffectEnvelope();
+  synthAnalog[instance_id] = new AudioSynthAnalog();
+  analog_envelope[instance_id] = new AudioEffectEnvelope();
 
-    dynamicConnections.emplace_back(new AudioConnection(*synthAnalog[instance_id], 0, analog_mixer, instance_id));
+  dynamicConnections.emplace_back(new AudioConnection(*synthAnalog[instance_id], 0, analog_mixer, instance_id));
 
-    if (instance_id == 0) {
-        dynamicConnections.emplace_back(new AudioConnection(analog_mixer, 0, analog_stereo_panorama, 0));
-        dynamicConnections.emplace_back(new AudioConnection(analog_mixer, 0, analog_stereo_panorama, 1));
+  if (instance_id == 0) {
+    dynamicConnections.emplace_back(new AudioConnection(analog_mixer, 0, analog_stereo_panorama, 0));
+    dynamicConnections.emplace_back(new AudioConnection(analog_mixer, 0, analog_stereo_panorama, 1));
 
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, master_mixer_r, MASTER_MIX_CH_ANALOG));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, master_mixer_l, MASTER_MIX_CH_ANALOG));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, master_mixer_r, MASTER_MIX_CH_ANALOG));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, master_mixer_l, MASTER_MIX_CH_ANALOG));
 
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, sidechain_mixer_r, MASTER_MIX_CH_ANALOG));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, sidechain_mixer_l, MASTER_MIX_CH_ANALOG));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, sidechain_mixer_r, MASTER_MIX_CH_ANALOG));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, sidechain_mixer_l, MASTER_MIX_CH_ANALOG));
 
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, analog_peak_r, 0));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, analog_peak_l, 0));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, analog_peak_r, 0));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, analog_peak_l, 0));
 
-        /* Reverb send — same fix: single mixer output 0 → both reverb L and R */
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, analog_mixer_reverb, 0));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, analog_mixer_reverb, 1));
-        dynamicConnections.emplace_back(new AudioConnection(analog_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_ANALOG));
-        dynamicConnections.emplace_back(new AudioConnection(analog_mixer_reverb, 0, reverb_mixer_l, REVERB_MIX_CH_ANALOG));
+    /* Reverb send — same fix: single mixer output 0 → both reverb L and R */
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, analog_mixer_reverb, 0));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, analog_mixer_reverb, 1));
+    dynamicConnections.emplace_back(new AudioConnection(analog_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_ANALOG));
+    dynamicConnections.emplace_back(new AudioConnection(analog_mixer_reverb, 0, reverb_mixer_l, REVERB_MIX_CH_ANALOG));
 
-        /* Delay sends */
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, *global_delay_in_mixer[0], ANALOG_DELAY_SLOT));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, *global_delay_in_mixer[0], ANALOG_DELAY_SLOT));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, *global_delay_in_mixer[1], ANALOG_DELAY_SLOT));
-        dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, *global_delay_in_mixer[1], ANALOG_DELAY_SLOT));
-    }
+    /* Delay sends */
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, *global_delay_in_mixer[0], ANALOG_DELAY_SLOT));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, *global_delay_in_mixer[0], ANALOG_DELAY_SLOT));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, *global_delay_in_mixer[1], ANALOG_DELAY_SLOT));
+    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, *global_delay_in_mixer[1], ANALOG_DELAY_SLOT));
+  }
 }
 
 
@@ -1583,8 +1593,12 @@ FLASHMEM void setup()
   Serial4.begin(6000000, SERIAL_8N1);
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined  (NO_BLUETOOTH) 
+  ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   xiao_midi_setup();
+#else
+  ;
 #endif
 
   //#if defined (RGB_ENCODERS) && defined (MCP_23008) || defined (RGB_ENCODERS) && defined (MCP_23017)
@@ -1778,48 +1792,48 @@ FLASHMEM void setup()
     create_audio_braids_chain(instance_id);
   }
 
-    // create dynamic TRIO instances
-    for (uint8_t i = 0; i < NUM_TRIO;   i++) create_audio_trio_chain(i);
-    // create dynamic ANALOG instances
-    for (uint8_t i = 0; i < NUM_ANALOG; i++) create_audio_analog_chain(i);
+  // create dynamic TRIO instances
+  for (uint8_t i = 0; i < NUM_TRIO; i++) create_audio_trio_chain(i);
+  // create dynamic ANALOG instances
+  for (uint8_t i = 0; i < NUM_ANALOG; i++) create_audio_analog_chain(i);
 
-    trio_osc.midi_channel   = DEFAULT_TRIO_MIDI_CHANNEL;
-    analog_osc.midi_channel = DEFAULT_ANALOG_MIDI_CHANNEL;
+  trio_osc.midi_channel = DEFAULT_TRIO_MIDI_CHANNEL;
+  analog_osc.midi_channel = DEFAULT_ANALOG_MIDI_CHANNEL;
 
-        // ---- TRIO / ANALOG routing defaults (must precede preset application,
-    //      because presets only touch waveform / EG / pitch / env-amount) ----
-    trio_osc.sound_intensity = 100;
-    trio_osc.midi_channel    = DEFAULT_TRIO_MIDI_CHANNEL;
-    trio_osc.pan             = PANORAMA_DEFAULT;
-    trio_osc.rev_send        = 50;
-    trio_osc.delay_send_1    = 0;
-    trio_osc.delay_send_2    = 0;
-    trio_osc.sidechain_send  = 0;
-    trio_osc.env_to_cut      = 40;   // FAT BASS default: env opens the filter a bit
-    trio_osc.env_to_pw       = 0;
-    trio_osc.transpose       = 0;
+  // ---- TRIO / ANALOG routing defaults (must precede preset application,
+//      because presets only touch waveform / EG / pitch / env-amount) ----
+  trio_osc.sound_intensity = 100;
+  trio_osc.midi_channel = DEFAULT_TRIO_MIDI_CHANNEL;
+  trio_osc.pan = PANORAMA_DEFAULT;
+  trio_osc.rev_send = 50;
+  trio_osc.delay_send_1 = 0;
+  trio_osc.delay_send_2 = 0;
+  trio_osc.sidechain_send = 0;
+  trio_osc.env_to_cut = 40;   // FAT BASS default: env opens the filter a bit
+  trio_osc.env_to_pw = 0;
+  trio_osc.transpose = 0;
 
-    analog_osc.sound_intensity = 100;
-    analog_osc.midi_channel    = DEFAULT_ANALOG_MIDI_CHANNEL;
-    analog_osc.pan             = PANORAMA_DEFAULT;
-    analog_osc.rev_send        = 50;
-    analog_osc.delay_send_1    = 0;
-    analog_osc.delay_send_2    = 0;
-    analog_osc.sidechain_send  = 0;
-    analog_osc.env_to_cut      = 40;
-    analog_osc.env_to_pw     = 0;
-    analog_osc.transpose       = 0; 
+  analog_osc.sound_intensity = 100;
+  analog_osc.midi_channel = DEFAULT_ANALOG_MIDI_CHANNEL;
+  analog_osc.pan = PANORAMA_DEFAULT;
+  analog_osc.rev_send = 50;
+  analog_osc.delay_send_1 = 0;
+  analog_osc.delay_send_2 = 0;
+  analog_osc.sidechain_send = 0;
+  analog_osc.env_to_cut = 40;
+  analog_osc.env_to_pw = 0;
+  analog_osc.transpose = 0;
 
-    // ---- Reverb-send mixer safety net -----------------------------------
-    // AudioMixer defaults to 1.0 on every input, but a stale value from a
-    // previous build (or from a partially-initialised state) can leave these
-    // at 0 — then reverb works only for whichever engines happened to be
-    // re-initialised by an unrelated path. Forcing 1.0 here removes that
-    // dependency entirely.
-    reverb_mixer_r.gain(REVERB_MIX_CH_TRIO,   1.0);
-    reverb_mixer_l.gain(REVERB_MIX_CH_TRIO,   1.0);
-    reverb_mixer_r.gain(REVERB_MIX_CH_ANALOG, 1.0);
-    reverb_mixer_l.gain(REVERB_MIX_CH_ANALOG, 1.0);
+  // ---- Reverb-send mixer safety net -----------------------------------
+  // AudioMixer defaults to 1.0 on every input, but a stale value from a
+  // previous build (or from a partially-initialised state) can leave these
+  // at 0 — then reverb works only for whichever engines happened to be
+  // re-initialised by an unrelated path. Forcing 1.0 here removes that
+  // dependency entirely.
+  reverb_mixer_r.gain(REVERB_MIX_CH_TRIO, 1.0);
+  reverb_mixer_l.gain(REVERB_MIX_CH_TRIO, 1.0);
+  reverb_mixer_r.gain(REVERB_MIX_CH_ANALOG, 1.0);
+  reverb_mixer_l.gain(REVERB_MIX_CH_ANALOG, 1.0);
 
   if (!braids_flanger_r.begin(braids_r_delayline, BRAIDS_FLANGE_DELAY_LENGTH, braids_flanger_idx, braids_flanger_depth, braids_flanger_freq))
   {
@@ -1922,7 +1936,8 @@ FLASHMEM void setup()
 
   braids_update_all_settings();
 
-  liveSeq.initOnce();
+  useq_setup();                       // the sequencer (store in PSRAM, engine, recorder)
+  useq_input_set_active(true);        // its keyboard zones (Chord / Song Arranger) work on every page
 
   // Setup effects
 
@@ -1964,7 +1979,7 @@ FLASHMEM void setup()
   // Setup WAV preview play
   create_audio_wav_preview_chain();
 
-create_audio_ambient_garden_chain();
+  create_audio_ambient_garden_chain();
 
 #if defined(COMPILE_FOR_PSRAM)
   master_mixer_r.gain(MASTER_MIX_CH_WAV_PREVIEW_PSRAM, 0.5);
@@ -2011,8 +2026,10 @@ create_audio_ambient_garden_chain();
     }
   }
 
-  // Start timer (to avoid a crash when loading the performance data)
-  sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1), false);
+  // Reserve the sequencer interrupt timer at boot (not started). The
+  // sequencer and the Ambient Garden set their own callback and period
+  // when they start.
+  sequencer_timer.begin(sequencer, 10000, false);
 #if !defined APC
   //MIDI_input_timer.begin(check_midi_devices, 5000, true);  //crashes when using APC with timer interrupt (USB Host MIDI out+in at the same time?)
 #endif
@@ -2128,24 +2145,24 @@ create_audio_ambient_garden_chain();
   master_mixer_r.gain(MASTER_MIX_CH_DELAY2, VOL_MAX_FLOAT);
   master_mixer_l.gain(MASTER_MIX_CH_DELAY2, VOL_MAX_FLOAT);
 
-    master_mixer_r.gain(MASTER_MIX_CH_TRIO,   VOL_MAX_FLOAT);
-    master_mixer_l.gain(MASTER_MIX_CH_TRIO,   VOL_MAX_FLOAT);
-    master_mixer_r.gain(MASTER_MIX_CH_ANALOG, VOL_MAX_FLOAT);
-    master_mixer_l.gain(MASTER_MIX_CH_ANALOG, VOL_MAX_FLOAT);
+  master_mixer_r.gain(MASTER_MIX_CH_TRIO, VOL_MAX_FLOAT);
+  master_mixer_l.gain(MASTER_MIX_CH_TRIO, VOL_MAX_FLOAT);
+  master_mixer_r.gain(MASTER_MIX_CH_ANALOG, VOL_MAX_FLOAT);
+  master_mixer_l.gain(MASTER_MIX_CH_ANALOG, VOL_MAX_FLOAT);
 
-   
 
-        // If no performance was loaded with trio/analog data, seed usable defaults
-    if (trio_osc.env_attack == 0 && trio_osc.env_decay == 0 &&
-        trio_osc.env_sustain == 0 && trio_osc.env_release == 0) {
-      as_apply_trio_preset(0);
-    }
-    if (analog_osc.env_attack == 0 && analog_osc.env_decay == 0 &&
-        analog_osc.env_sustain == 0 && analog_osc.env_release == 0) {
-      as_apply_analog_preset(0);
-    }
-    trio_update_all_settings();
-    analog_update_all_settings();
+
+  // If no performance was loaded with trio/analog data, seed usable defaults
+  if (trio_osc.env_attack == 0 && trio_osc.env_decay == 0 &&
+    trio_osc.env_sustain == 0 && trio_osc.env_release == 0) {
+    as_apply_trio_preset(0);
+  }
+  if (analog_osc.env_attack == 0 && analog_osc.env_decay == 0 &&
+    analog_osc.env_sustain == 0 && analog_osc.env_release == 0) {
+    as_apply_analog_preset(0);
+  }
+  trio_update_all_settings();
+  analog_update_all_settings();
 
 
 #if defined(TEENSY_AUDIO_BOARD) && defined(SGTL5000_AUDIO_THRU)
@@ -2185,8 +2202,6 @@ create_audio_ambient_garden_chain();
 #ifdef DEBUG
   LOG.println(F("Setup UI."));
 #endif
-
-  mdtracker_init_fx_arrays();
 
   // Load initial Performance or the last used one
   initial_values(false);
@@ -2250,8 +2265,12 @@ create_audio_ambient_garden_chain();
   load_sd_noisemaker_json();
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+  ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   xiao_midi_set_enabled(configuration.sys.bluetooth_enabled);
+#else
+  ;
 #endif
 
 #ifdef MINI_ENCODER
@@ -2271,9 +2290,6 @@ create_audio_ambient_garden_chain();
       if ((count_omni() != 0 || count_midi_channel_duplicates(false) != 0) && configuration.sys.skip_midi_channel_warning == false) // startup with midi channel setup page
         LCDML.OTHER_jumpToFunc(UI_func_midi_channels);
       else
-        if (seq.clock == 1 && configuration.sys.skip_midi_channel_warning == false) //MIDI Slave
-          LCDML.OTHER_jumpToFunc(UI_func_seq_settings);
-        else
         {
           if (configuration.sys.boot_anim_skip == 0)
             boot_animation();
@@ -2283,17 +2299,15 @@ create_audio_ambient_garden_chain();
           case 0:
             LCDML.OTHER_jumpToFunc(UI_func_voice_select);
             break;
-          case 1:
-            LCDML.OTHER_jumpToFunc(UI_func_song);
-            break;
+          case 1:      // Sequencer; 2, 4, 9, 11: pages of the old sequencers
           case 2:
-            LCDML.OTHER_jumpToFunc(UI_func_mdtracker_pattern_editor);
+          case 4:
+          case 9:
+          case 11:
+            LCDML.OTHER_jumpToFunc(UI_func_unified_sequencer);
             break;
           case 3:
             LCDML.OTHER_jumpToFunc(UI_func_microsynth);
-            break;
-          case 4:
-            LCDML.OTHER_jumpToFunc(UI_func_mdtracker_pattern_editor);
             break;
           case 5:
             LCDML.OTHER_jumpToFunc(UI_func_MultiSamplePlay);
@@ -2307,14 +2321,9 @@ create_audio_ambient_garden_chain();
           case 8:
             LCDML.OTHER_jumpToFunc(UI_func_mixer);
             break;
-          case 9:
-            LCDML.OTHER_jumpToFunc(UI_func_livesequencer);
-            break;
           case 10:
             LCDML.FUNC_goBackToMenu();
             break;
-          case 11:
-            LCDML.OTHER_jumpToFunc(UI_func_chord_arranger);
           case 12:
             LCDML.OTHER_jumpToFunc(UI_func_noisemaker);
             break;
@@ -2385,22 +2394,22 @@ FLASHMEM void clear_midi_channel_activity_indicators()
   display.setTextSize(1);
   display.setTextColor(COLOR_BACKGROUND, COLOR_BACKGROUND);
 
-  const uint8_t left  = 17;
+  const uint8_t left = 17;
   const uint8_t right = 48;
 
   // Left column: DEXED1..4, EP, TRIO, ANALOG
-  setCursor_textGrid_small(left,  5); display.print(" ");
-  setCursor_textGrid_small(left,  6); display.print(" ");
-  setCursor_textGrid_small(left,  7); display.print(" ");
-  setCursor_textGrid_small(left,  8); display.print(" ");
+  setCursor_textGrid_small(left, 5); display.print(" ");
+  setCursor_textGrid_small(left, 6); display.print(" ");
+  setCursor_textGrid_small(left, 7); display.print(" ");
+  setCursor_textGrid_small(left, 8); display.print(" ");
   setCursor_textGrid_small(left, 12); display.print(" ");
   setCursor_textGrid_small(left, 14); display.print(" ");
   setCursor_textGrid_small(left, 16); display.print(" ");
 
   // Right column: MSYNTH1, MSYNTH2, BRAIDS, MSP1, MSP2, DRUMS
-  setCursor_textGrid_small(right,  5); display.print(" ");
-  setCursor_textGrid_small(right,  6); display.print(" ");
-  setCursor_textGrid_small(right,  8); display.print(" ");
+  setCursor_textGrid_small(right, 5); display.print(" ");
+  setCursor_textGrid_small(right, 6); display.print(" ");
+  setCursor_textGrid_small(right, 8); display.print(" ");
   setCursor_textGrid_small(right, 10); display.print(" ");
   setCursor_textGrid_small(right, 11); display.print(" ");
   setCursor_textGrid_small(right, 13); display.print(" ");
@@ -2414,7 +2423,7 @@ FLASHMEM void handle_touchscreen_midi_channel_page()
   static elapsedMillis activity_timer;
 
   // -------- Falling edge: sequencer just stopped --------
-  if (!seq.running) {
+  if (!seq_any_running()) {
     if (was_running) {
       was_running = false;
       ts.msp_peak[0] = 0;
@@ -2426,22 +2435,22 @@ FLASHMEM void handle_touchscreen_midi_channel_page()
 
   was_running = true;
 
-  if (activity_timer < 80) return;   
+  if (activity_timer < 80) return;
   activity_timer = 0;
 
   display.setTextSize(1);
 
-  uint8_t left  = 17;
+  uint8_t left = 17;
   uint8_t right = 48;
 
-  print_midi_channel_activity(left,  5, microdexed_peak_0.read());
-  print_midi_channel_activity(left,  6, microdexed_peak_1.read());
+  print_midi_channel_activity(left, 5, microdexed_peak_0.read());
+  print_midi_channel_activity(left, 6, microdexed_peak_1.read());
 #if (NUM_DEXED>2)
-  print_midi_channel_activity(left,  7, microdexed_peak_2.read());
-  print_midi_channel_activity(left,  8, microdexed_peak_3.read());
+  print_midi_channel_activity(left, 7, microdexed_peak_2.read());
+  print_midi_channel_activity(left, 8, microdexed_peak_3.read());
 #endif
   print_midi_channel_activity(left, 12, (ep_peak_l.read() + ep_peak_r.read()) / 2);
-  print_midi_channel_activity(left, 14, (float)as_trio_act   / 8.0f);
+  print_midi_channel_activity(left, 14, (float)as_trio_act / 8.0f);
   print_midi_channel_activity(left, 16, (float)as_analog_act / 8.0f);
 
   if (microsynth_peak_osc_0.available())
@@ -2544,12 +2553,12 @@ FLASHMEM void update_sidechain()
     if (sidechain_trigger)
     {
       display.print(F("T"));
-      sc_seq_step_displayed = seq.step;
+      sc_seq_step_displayed = seq_current_step();
     }
-    else if (sc_seq_step_displayed != seq.step)
+    else if (sc_seq_step_displayed != seq_current_step())
     {
       display.print(F(" "));
-      sc_seq_step_displayed = seq.step;
+      sc_seq_step_displayed = seq_current_step();
     }
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   }
@@ -2809,8 +2818,8 @@ FLASHMEM void set_glow_panbar(uint8_t x, uint8_t y, int input, int menuitem)
 }
 
 FLASHMEM void set_glow_bargraph(uint8_t x, uint8_t y, int input, int menuitem,
-                                int min, int max, const char* zero,
-                                bool pad_zeros)
+  int min, int max, const char* zero,
+  bool pad_zeros)
 {
   if (set_glow_params(x, y, 0, menuitem))
   {
@@ -2908,13 +2917,12 @@ FLASHMEM void glow(void)
 
   if (!remote_active)
   {
-    bool isActive = (seq.edit_state == 0 && glow_menu_item == generic_temp_select_menu &&
-      LCDML.FUNC_getID() < 63 && legacy_touch_button_back_page() == false)
-      || (seq.edit_state == 0 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) &&
-        glow_track == seq.selected_track && seq.tracktype_or_instrument_assign == 0 && seq.loop_edit_step == 0);
+    // pages up to "Extras/Test" (menu id 51, see UI.cpp) glow the selected parameter
+    bool isActive = (global_edit_state == 0 && glow_menu_item == generic_temp_select_menu &&
+      LCDML.FUNC_getID() < 52 && legacy_touch_button_back_page() == false);
 
 #if defined ESP_DISPLAY
-    if (isActive && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_song)) {
+    if (isActive) {
 
       // If the parameter changed, stop the previous glow before starting new one
       if (glow_menu_item != last_glow_menu_item && last_glow_menu_item != 255) {
@@ -2999,10 +3007,10 @@ char apc_scrolltext[16];
 uint8_t RGB_state = 199;
 FLASHMEM void setRGBencoderColor()
 {
-  if (RGB_state != seq.edit_state) {
+  if (RGB_state != global_edit_state) {
 
     set_custom_enc_colors();
-    RGB_state = seq.edit_state;
+    RGB_state = global_edit_state;
   }
 }
 #endif
@@ -3072,129 +3080,12 @@ uint16_t dac_cv_1;
 uint16_t dac_cv_3;
 
 extern void print_note_name_and_octave(uint8_t inNumber);
-extern ChordInfo currentChord;
-
-extern uint8_t chord_input[4];
-extern void updateCurrentChord(const uint8_t midiNotes[], uint8_t size);
-extern  void show(uint8_t pos_y, uint8_t pos_x, uint8_t field_size, const char* str);
-extern bool getChordName(const uint8_t midiNotes[], uint8_t size, char* output);
-extern const char* midiToNote(uint8_t midiNote);
-
-FLASHMEM uint8_t count_chord_notes() {
-  uint8_t  count = 0;
-  for (uint8_t i = 0; i < 4; i++) {
-    if (chord_input[i] != 0) {
-      count++;
-    }
-  }
-  return count;
-}
-
-SuggestedChord suggestions[6];
-
-FLASHMEM void resetCurrentChord() {
-  memset(&currentChord, 0, sizeof(ChordInfo));
-}
-
-extern void resetChordBuffer();
-extern uint8_t chord_note_count;
-extern uint8_t since_last_note;
-extern void suggestNextChords(ChordInfo current, SuggestedChord suggestions[6]);
-extern bool chord_autostart;
-
-FLASHMEM void preview_chord_suggestion(uint8_t input)
-{
-  for (int i = 0; i < 4; i++)
-  {
-    if (suggestions[input].notes[i] != 0)
-    {
-      handleNoteOnInput(1, suggestions[input].notes[i], 60, 0);
-    }
-  }
-
-  delay(50);
-
-  for (int i = 0; i < 4; i++)
-  {
-    if (suggestions[input].notes[i] != 0)
-    {
-      handleNoteOff(1, suggestions[input].notes[i], 0, 0);
-    }
-  }
-}
-
-FLASHMEM void printSuggestions() {
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chord_arranger))
-  {
-    if (!currentChord.active) return;
-
-    suggestNextChords(currentChord, suggestions);
-
-    //char output[6];
-    //char output2[8];
-    display.setTextSize(1);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    for (int i = 0; i < 6; i++) {
-      //setCursor_textGrid_small(5, i+16);
-       // snprintf_P(output, sizeof(output), PSTR("Suggestion %d: %s - Notes: "), i+1, suggestions[i].name);
-        // display.print(output );
-      snprintf_P(suggestions[i].notenames, sizeof(suggestions[i].notenames), PSTR("%s%s%s%s"), midiToNote(suggestions[i].notes[0]), midiToNote(suggestions[i].notes[1]), midiToNote(suggestions[i].notes[2]), midiToNote(suggestions[i].notes[03]));
-      // display.print(output);
-      TouchButton::drawButton(GRID.X[i], GRID.Y[4], suggestions[i].name, suggestions[i].notenames, TouchButton::BUTTON_NORMAL);
-
-    }
-  }
-}
 
 #ifdef COMPILE_FOR_PSRAM
 extern void  refreshNoisemakerParameterEditors();
 extern bool noisemaker_update_params_flag;
 #endif
 
-FLASHMEM void show_chord()
-{
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chord_arranger))
-  {
-    display.setTextSize(1);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-    setCursor_textGrid_small(22, 1);
-    display.print("(");
-    display.print(chord_note_count);
-    display.print(")");
-    for (uint8_t d = 0; d < 4; d++)
-    {
-      setCursor_textGrid_small(27 + d * 4, 1);
-      display.print(midiToNote(chord_input[d]));
-      display.print(chord_input[d] / 12);
-      display.print(" ");
-    }
-
-    // Check if note is in chord zone or live zone
-    bool inChordZone = (seq.chord_zone_end > seq.chord_zone_start &&
-      seq.note_in >= seq.chord_zone_start &&
-      seq.note_in <= seq.chord_zone_end);
-
-    if (!inChordZone || seq.note_in == 0)
-    {
-      checkWebRemote();
-      display.fillRect(CHAR_width_small + seq.note_in * 3.55, 110, 4, 4, RED);
-    }
-    else if (chord_input[3] != 0)
-    {
-      checkWebRemote();
-      display.fillRect(CHAR_width_small + chord_input[2] * 3.55, 110, 4, 4, RED);
-    }
-
-    char result1[30];
-    display.setTextSize(0);
-
-    getChordName(chord_input, chord_note_count, result1);
-
-    display.setTextSize(2);
-    show_no_grid(CHAR_height * 2, CHAR_width_small, 26, result1);
-  }
-}
 
 #ifdef GRANULAR
 FLASHMEM void display_granular_status()
@@ -3386,20 +3277,13 @@ FLASHMEM void updateCurrentPageDisplay(void) {
     display.setTextSize(1);
     setModeColor(16);
     setCursor_textGrid_small(28, 6);
-    print_formatted_number(seq.bpm, 3);
+    print_formatted_number(seq_current_bpm(), 3);
 
     // Update Volume (already updated by print_voice_settings_in_dexed_voice_select)
     print_small_intbar(11, 6, configuration.dexed[selected_instance_id].sound_intensity, 4, 1, 1);
   }
 
-  // Sequencer Settings page
-  else if (currentID == LCDML.OTHER_getIDFromFunction(UI_func_seq_settings)) {
-    // Update BPM
-    display.setTextSize(1);
-    setModeColor(7);
-    setCursor_textGrid_small(23, 15);
-    print_formatted_number(seq.bpm, 3, 7, 1);
-  }
+
 }
 
 FLASHMEM void onEncoder1Push(i2cEncoderMiniLib* enc) {
@@ -3440,8 +3324,7 @@ FLASHMEM void onEncoder1Push(i2cEncoderMiniLib* enc) {
 
   uint16_t newBPM = constrain((int)(60000 / avgInterval), 30, 240);
   currentBPM = newBPM;
-  seq.bpm = newBPM;
-  update_seq_speed();
+  seq_set_bpm(newBPM);
   updateOLEDsTapTempo();
   updateCurrentPageDisplay();
   I2C_encoderActivity = true;
@@ -3451,16 +3334,14 @@ FLASHMEM void onEncoder1Push(i2cEncoderMiniLib* enc) {
 // Encoder 1: BPM
 FLASHMEM void onEncoder1Increment(i2cEncoderMiniLib* enc) {
   currentBPM = constrain(currentBPM + 1, 30, 240);
-  seq.bpm = currentBPM;
-  update_seq_speed();
+  seq_set_bpm(currentBPM);
   I2C_encoderActivity = true;
   I2C_encoderActivityTimer = 0;
   lastEncoder = 1;   // BPM-Encoder
 }
 FLASHMEM void onEncoder1Decrement(i2cEncoderMiniLib* enc) {
   currentBPM = constrain(currentBPM - 1, 30, 240);
-  seq.bpm = currentBPM;
-  update_seq_speed();
+  seq_set_bpm(currentBPM);
   I2C_encoderActivity = true;
   I2C_encoderActivityTimer = 0;
   lastEncoder = 1;
@@ -3487,8 +3368,9 @@ FLASHMEM void onEncoder2Decrement(i2cEncoderMiniLib* enc) {
 }
 #endif
 
-void loop()
+FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache); keeps RAM1 free
 {
+  useq_loop();                         // the sequencer: retire notes, end of song, recorder
 
   // While WAV recording is running, the SD write loop needs tight timing.
     // Any I2C traffic on the bus can cause dropped samples / crackles, so we
@@ -3499,9 +3381,9 @@ void loop()
   if (LCDML.FUNC_getID() == 255 && !I2C_encoderActivity && fm.wav_recorder_mode != 1)
   {
     OLED_update();
-  // 1 Hz left-panel tick: info row + countdown bar. Self-throttled and
-  // suppressed while the screensaver is disabled or active.
-  OLED_update_left_panel();
+    // 1 Hz left-panel tick: info row + countdown bar. Self-throttled and
+    // suppressed while the screensaver is disabled or active.
+    OLED_update_left_panel();
   }
 #endif
 
@@ -3552,22 +3434,11 @@ void loop()
 
 #if defined ESP_DISPLAY
   static uint8_t lastEditState = 0;
-  if (seq.edit_state != lastEditState) {
-    lastEditState = seq.edit_state;
-    sendEditMode(seq.edit_state);
+  if (global_edit_state != lastEditState) {
+    lastEditState = global_edit_state;
+    sendEditMode(global_edit_state);
   }
 #endif
-
-  // Chords Detection
-// Handle chord timeout
-  if (chord_note_count > 0 && since_last_note > CHORD_CAPTURE_WINDOW) {
-    if (chord_note_count >= 3) {
-      // Finalize the chord
-      updateCurrentChord(chord_input, min(chord_note_count, MAX_CHORD_NOTES));
-      show_chord();
-    }
-    resetChordBuffer();
-  }
 
   // MAM functions
 #ifdef MUSIKANDMORE
@@ -3587,15 +3458,20 @@ void loop()
 
   if (configuration.sys.ext_clock && fm.wav_recorder_mode != 1)
   {
-    seq.clock = 1;
+    // external CV clock: every edge is 4 clocks (24 PPQN) for the sequencer
+    // (slave, see System Settings) and the Ambient Garden
     cv_clock = digitalRead(CV_CLOCK_IN);
 
     if (cv_clock != cv_clock_previous)
     {
-      sequencer();
-      sequencer();
-      sequencer();
-      sequencer();
+      useq_clock_in_n(4);
+      if (seq.running)
+      {
+        sequencer();
+        sequencer();
+        sequencer();
+        sequencer();
+      }
 
       if (midi_bpm_counter % 4 == 0)
       {
@@ -3626,10 +3502,14 @@ void loop()
   processIncomingSerial();
 #endif
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+  ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   if (configuration.sys.bluetooth_enabled) {
     xiao_midi_loop();
   }
+#else
+  ;
 #endif
 
   // Serial read (commands from web remote)
@@ -3656,7 +3536,7 @@ void loop()
   // note-offs and eventually produces stuck Dexed voices, crackling
   // audio, and an unresponsive UI.
   ambient_garden_tick();
-  
+
   // check encoder (old, polling)
   //ENCODER[ENC_L].update();
   //ENCODER[ENC_R].update();
@@ -3681,7 +3561,9 @@ void loop()
 
   LCDML.loop();
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+  ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
 
   static uint8_t last_func_id = 254;
   const uint8_t cur_func_id = LCDML.FUNC_getID();
@@ -3733,7 +3615,7 @@ void loop()
     }
 
     const ScopeSettings s = getCurrentScopeSettings();
-    const bool inhibitDrawing = s.onlyDrawWhenRunning && !seq.running;
+    const bool inhibitDrawing = s.onlyDrawWhenRunning && !seq_any_running();
     if (s.enabled && !inhibitDrawing) {
       scope.draw_scope(s.x, s.y, s.w, s.h);
     }
@@ -3807,7 +3689,7 @@ void loop()
       gate_state_old[1] = Gate[1]->get_state();
     }
   }
- 
+
 #if defined SMFPLAYER
   else if (!SMF.isEOF())
   {
@@ -3826,7 +3708,7 @@ void loop()
       display.print("STOPPED");
       print_smf_parameters();
       helptext_r(F("START PLAYING"));
-      seq.edit_state = false;
+      global_edit_state = false;
     }
     smf_playing = false;
     SMF.close();
@@ -3878,8 +3760,8 @@ void loop()
     setRGBencoderColor();
 #endif
 
-      update_analog_synths_activity();
-    
+    update_analog_synths_activity();
+
     microsynth_control_rate = 0;
     update_microsynth_params();
     // Microsynth Realtime Screen Updates
@@ -3937,10 +3819,10 @@ void loop()
     }
   }
 
-if (trio_control_rate   > TRIO_CONTROL_RATE_MS)   { trio_control_rate   = 0; update_trio_params(); }
-if (analog_control_rate > ANALOG_CONTROL_RATE_MS) { analog_control_rate = 0; update_analog_params(); }
+  if (trio_control_rate > TRIO_CONTROL_RATE_MS) { trio_control_rate = 0; update_trio_params(); }
+  if (analog_control_rate > ANALOG_CONTROL_RATE_MS) { analog_control_rate = 0; update_analog_params(); }
 
-  if (seq.running)
+  if (seq_any_running())
   {
     if (sidechain_active)
       ;
@@ -3954,9 +3836,9 @@ if (analog_control_rate > ANALOG_CONTROL_RATE_MS) { analog_control_rate = 0; upd
 
 #if defined ESP_DISPLAY
     static uint8_t last_edit_state = 0;
-    if (seq.edit_state != last_edit_state) {
-      last_edit_state = seq.edit_state;
-      if (seq.edit_state == 0) {
+    if (global_edit_state != last_edit_state) {
+      last_edit_state = global_edit_state;
+      if (global_edit_state == 0) {
         sendGlowStop();
       }
     }
@@ -3975,9 +3857,14 @@ if (analog_control_rate > ANALOG_CONTROL_RATE_MS) { analog_control_rate = 0; upd
 
     // display.fillRect(10,10,30,30, ColorHSV(1, 0, int(led_bright)));
 
-    if (seq.running && seq.step != seq.UI_last_seq_step)
+    // tempo-synced delays follow the tempo that plays (sequencer, MIDI clock, garden)
     {
-      update_display_functions_while_seq_running();
+      static float lastBpm = 0.0f;
+      const float bpm = seq_current_bpm();
+      if (bpm - lastBpm > 0.5f || lastBpm - bpm > 0.5f) {
+        lastBpm = bpm;
+        update_seq_speed();
+      }
     }
 
     // check for value changes, unused voices and CPU overload
@@ -4047,7 +3934,7 @@ if (analog_control_rate > ANALOG_CONTROL_RATE_MS) { analog_control_rate = 0; upd
     bool instance_is_playing = false;
     for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
     {
-      if (active_voices[instance_id] > 0 || seq.running)
+      if (active_voices[instance_id] > 0 || seq_any_running())
       {
         instance_is_playing = true;
         break;
@@ -4453,6 +4340,7 @@ FLASHMEM void learn_cc(byte inChannel, byte inNumber)
   print_custom_mappings();
 }
 
+
 FLASHMEM void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, byte device) {
   // play note
   handleNoteOn(inChannel, inNumber, inVelocity, device);
@@ -4466,15 +4354,16 @@ FLASHMEM void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, 
 
 FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device)
 {
+  MidiTargetScope target(device);
   wakeScreenFlag = true;
-  if (inChannel != MIDI_CHANNEL_OFF)
+  if (midi_targeted() || inChannel != MIDI_CHANNEL_OFF)
   {
 
 #ifdef MIDI_ACTIVITY_LIGHTS
     LED_MIDI_OUT_counter = 1;
 #endif
 
-    if ((device == 4 || braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel) && inNumber < 119)
+    if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
     {
       braids_slot++;
       if (braids_slot > NUM_BRAIDS - 1)
@@ -4501,9 +4390,9 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
     //all "external" MIDI Devices
     midiNoteOn(inNumber, inVelocity, inChannel, device);
 
-    if (device == 0) {
-      // check custom midi UI KEY mapping
-      if (seq.midi_learn_active == false)
+    if (device == 0 || midi_targeted()) {
+      // check custom midi UI KEY mapping (MIDI input only)
+      if (device == 0 && seq.midi_learn_active == false)
       {
         for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
         {
@@ -4520,18 +4409,17 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
       // Multisamples
       for (uint8_t instance_id = 0; instance_id < NUM_MULTISAMPLES; instance_id++)
       {
-        if (msp[instance_id].midi_channel == MIDI_CHANNEL_OMNI || msp[instance_id].midi_channel == inChannel)
+        if (midi_for(MIDI_INST_MSP + instance_id, msp[instance_id].midi_channel == MIDI_CHANNEL_OMNI || msp[instance_id].midi_channel == inChannel))
         {
           Multi_Sample_Player(inNumber, inVelocity, instance_id);
         }
       }
 #endif
 
-      if (seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+      if (device == 0 && seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
         learn_key(inChannel, inNumber);
 
-      // Ignore the note when playing & recording the same note into the sequencer
-      if (seq.recording == false || (seq.recording && inNumber != seq.note_in))
+      // (the sequencer records through its own input, unified_seq_input.cpp)
       {
         // Check for MicroDexed
         for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
@@ -4559,7 +4447,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         {
           // if (microsynth[instance_id].midi_channel == MIDI_CHANNEL_OMNI || microsynth[instance_id].midi_channel == inChannel) {
           // hanging notes when playing notes manually with omni - noteoff issue not fixed for now
-          if (microsynth[instance_id].midi_channel == inChannel)
+          if (midi_for(MIDI_INST_MSYNTH + instance_id, microsynth[instance_id].midi_channel == inChannel))
           {
             if (inNumber == MIDI_C8) // is noise only, mute osc
             {
@@ -4632,7 +4520,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         }
 
         // Check for Drum
-        if (inChannel == drum_midi_channel || drum_midi_channel == MIDI_CHANNEL_OMNI)
+        if (midi_for(MIDI_INST_DRUMS, inChannel == drum_midi_channel || drum_midi_channel == MIDI_CHANNEL_OMNI))
         {
           if (drum_counter >= NUM_DRUMS)
             drum_counter = 0;
@@ -4650,40 +4538,12 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
 
           if (slot != 99)
           {
-            // -------------------------------------------------------------------
-            //  Consume the per-step FX override for this specific hit.
-            //
-            //  The slot was just allocated above by drum_get_slot(), so this is
-            //  the correct moment to override the sample defaults for one
-            //  single trigger.  The override pair is cleared here so it can
-            //  never leak into a later step.
-            //
-            //  Values are already in the final range (0..100 for REV/DLY/VOL,
-            //  0..127 with 64=centre for PAN).  Clamp defensively for legacy
-            //  data that might still be 0..127.
-            // -------------------------------------------------------------------
+
             uint8_t eff_reverb = drum_config[d].reverb_send;
             uint8_t eff_delay1 = drum_config[d].delay1;
             uint8_t eff_delay2 = drum_config[d].delay2;
-            int8_t  eff_pan    = drum_config[d].pan;
-            uint8_t eff_vol    = drum_config[d].vol_max;
-
-            const uint8_t fx_cmd = g_drum_fx_override_cmd;
-            const uint8_t fx_val = g_drum_fx_override_val;
-            g_drum_fx_override_cmd = MDT_FX_NONE;
-            g_drum_fx_override_val = 0;
-
-            if (fx_cmd != MDT_FX_NONE) {
-              const uint8_t max = mdt_fx_param_max[fx_cmd];
-              const uint8_t v   = (fx_val > max) ? max : fx_val;
-              switch (fx_cmd) {
-                case MDT_FX_REV:  eff_reverb = v;                       break;
-                case MDT_FX_DLY1: eff_delay1 = v;                       break;
-                case MDT_FX_DLY2: eff_delay2 = v;                       break;
-                case MDT_FX_PAN:  eff_pan    = map(v, 0, 127, -99, 99); break;
-                case MDT_FX_VOL:  eff_vol    = v;                       break;
-              }
-            }
+            int8_t  eff_pan = drum_config[d].pan;
+            uint8_t eff_vol = drum_config[d].vol_max;
 
 #if defined(DRUMS_FILTERS) 
             set_filter(d, slot, 0, 0, false);
@@ -4732,15 +4592,6 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
                   length -= (offStart + offEnd);
                 }
 
-                const bool hihatRand = (drum_config[d].drum_class == DRUM_HIHAT) && (seq.hihat_randomizer != 0);
-                if (hihatRand) {
-                  const uint32_t offStart = random(seq.hihat_randomizer * 50) & channelMask;
-                  if (drum_config[d].len - offStart > 1000) {
-                    start += offStart;
-                    length -= offStart;
-                  }
-                }
-
                 Drum[slot]->playRaw(start, length, drum_config[d].numChannels);
 #endif
 
@@ -4764,7 +4615,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
 
 #ifdef COMPILE_FOR_PSRAM
      // if (inChannel == slices_midi_channel || slices_midi_channel == MIDI_CHANNEL_OMNI)
-        if (inChannel == slices_midi_channel)
+        if (midi_for(MIDI_INST_SLICES, inChannel == slices_midi_channel))
         {
 
           if (drum_counter >= NUM_DRUMS)
@@ -4851,7 +4702,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         //
         // E-Piano
         //
-        if (configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel)
+        if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
         {
           if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
           {
@@ -4862,7 +4713,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         // -----------------------------------------------------------------
         // TRIO note-on (fixed 8 voices)
         // -----------------------------------------------------------------
-               if (trio_osc.midi_channel == MIDI_CHANNEL_OMNI || trio_osc.midi_channel == inChannel) {
+        if (midi_for(MIDI_INST_TRIO, trio_osc.midi_channel == MIDI_CHANNEL_OMNI || trio_osc.midi_channel == inChannel)) {
           int8_t slot = -1;
 
           // Pass 0: same note already assigned
@@ -4899,7 +4750,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         // -----------------------------------------------------------------
         // ANALOG note-on (fixed 8 voices)
         // -----------------------------------------------------------------
-                if (analog_osc.midi_channel == MIDI_CHANNEL_OMNI || analog_osc.midi_channel == inChannel) {
+        if (midi_for(MIDI_INST_ANALOG, analog_osc.midi_channel == MIDI_CHANNEL_OMNI || analog_osc.midi_channel == inChannel)) {
           int8_t slot = -1;
 
           for (uint8_t s = 0; s < NUM_ANALOG; s++) {
@@ -4923,14 +4774,14 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
             slot = analog_slot;
           }
 
-                   synthAnalog[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)analog_osc.transpose, 0, 127));
+          synthAnalog[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)analog_osc.transpose, 0, 127));
           analog_osc.note_buffer[slot] = inNumber;
 
           as_analog_noteon_pulse = 1;   // NEW: flash the ANALOG activity bar
         }
 
-      
-        if (inChannel == configuration.sys.cv_midi_channel && seq.running == false) ///CV Output
+
+        if (midi_for(MIDI_INST_CV, inChannel == configuration.sys.cv_midi_channel && !seq_any_running())) ///CV Output
         {
           dac_cv_1 = (inNumber - 24 + configuration.sys.dac_cv_transpose) * NOTESTEP_CV;
           if (configuration.sys.dac_5v)
@@ -4961,7 +4812,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           dac_state = 1;
 
         }
-        else if (inChannel == 21 && seq.running) ///CV Output
+        else if (!midi_targeted() && inChannel == 21 && seq_any_running()) ///CV Output (old sequencer channel)
         {
           dac_cv_1 = (inNumber - 24 + configuration.sys.dac_cv_transpose) * NOTESTEP_CV;
           if (configuration.sys.dac_5v)
@@ -4989,7 +4840,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         }
 
 #ifdef GRANULAR
-        if (inChannel == granular_params.midi_channel && granular_params.active) {
+        if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel) && granular_params.active) {
           uint8_t selected_sample = granular_params.sample_note;
           if (selected_sample < NUM_DRUMSET_CONFIG && drum_config[selected_sample].drum_data != NULL) {
             uint32_t sampleFrames = drum_config[selected_sample].len / (drum_config[selected_sample].numChannels * sizeof(int16_t));
@@ -5183,8 +5034,9 @@ FLASHMEM uint8_t drum_get_slot(uint8_t dt, uint8_t requiredVoiceGroup)
 
 FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device)
 {
-  // check custom midi UI KEY mapping
-  if (seq.midi_learn_active == false)
+  MidiTargetScope target(device);
+  // check custom midi UI KEY mapping (MIDI input only)
+  if (device == 0 && seq.midi_learn_active == false)
   {
     for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
     {
@@ -5212,7 +5064,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
 
-  if (device == 4 || braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)
+  if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))
   {
     for (uint8_t i = 0; i < NUM_BRAIDS; i++)
     {
@@ -5221,19 +5073,19 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
 
-  
+
 
 
   for (uint8_t j = 0; j < NUM_MULTISAMPLES; j++)
   {
-    if (device == 5 || msp[j].midi_channel == MIDI_CHANNEL_OMNI || msp[j].midi_channel == inChannel)
+    if (device == 5 || midi_for(MIDI_INST_MSP + j, device == 0 && (msp[j].midi_channel == MIDI_CHANNEL_OMNI || msp[j].midi_channel == inChannel)))
     {
       // if (device == 5 || msp[j].midi_channel == inChannel) {
       for (uint8_t i = 0; i < NUM_DRUMS; i++)  // Fixed: was hardcoded to 8
       {
         if ((inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && msp_playmode_sample_slot[i] != 0 && seq.ticks == msp_playmode_sample_slot[i]) ||
           (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1))
-          //  (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && seq.running == false && msp_playmode_sample_slot[i] != 0))
+          //  (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && !seq_any_running() && msp_playmode_sample_slot[i] != 0))
         {
           note_buffer_msp[i] = 0;
           //Drum[i]->setLoopType(loop_type::looptype_none);
@@ -5254,8 +5106,8 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 
   midiNoteOff(inNumber, inVelocity, inChannel, device);
 
-    // TRIO note-off
-  if (trio_osc.midi_channel == MIDI_CHANNEL_OMNI || trio_osc.midi_channel == inChannel) {
+  // TRIO note-off
+  if (midi_for(MIDI_INST_TRIO, device == 0 && (trio_osc.midi_channel == MIDI_CHANNEL_OMNI || trio_osc.midi_channel == inChannel))) {
     for (uint8_t s = 0; s < NUM_TRIO; s++) {
       if (trio_osc.note_buffer[s] == inNumber) {
         synthTrio[s]->noteOff();
@@ -5265,7 +5117,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
   // ANALOG note-off
-  if (analog_osc.midi_channel == MIDI_CHANNEL_OMNI || analog_osc.midi_channel == inChannel) {
+  if (midi_for(MIDI_INST_ANALOG, device == 0 && (analog_osc.midi_channel == MIDI_CHANNEL_OMNI || analog_osc.midi_channel == inChannel))) {
     for (uint8_t s = 0; s < NUM_ANALOG; s++) {
       if (analog_osc.note_buffer[s] == inNumber) {
         synthAnalog[s]->noteOff();
@@ -5275,12 +5127,12 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
 
-  if (device == 0)
+  if (device == 0 || midi_targeted())
   {
     for (uint8_t instance_id = 0; instance_id < NUM_MICROSYNTH; instance_id++)
     {
       // if (inChannel == microsynth[instance_id].midi_channel || (inChannel == MIDI_CHANNEL_OMNI && microsynth[instance_id].midi_channel==0)) {
-      if (inChannel == microsynth[instance_id].midi_channel)
+      if (midi_for(MIDI_INST_MSYNTH + instance_id, inChannel == microsynth[instance_id].midi_channel))
       {
         microsynth_envelope_osc[instance_id].noteOff();
         if (inNumber == MIDI_C8 || microsynth[instance_id].trigger_noise_with_osc) // is noise only or is osc_with_noise
@@ -5301,7 +5153,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
       }
     }
 
-    if (configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel)
+    if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
     {
       if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
       {
@@ -5309,7 +5161,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
       }
     }
 
-    if (inChannel == configuration.sys.cv_midi_channel && seq.running == false)
+    if (midi_for(MIDI_INST_CV, inChannel == configuration.sys.cv_midi_channel && !seq_any_running()))
     {
 #ifdef MCP_CV ///CV Output
       // dac.analogWrite((inNumber - 8) * NOTESTEP_CV, inVelocity * 31, 0, 0);
@@ -5325,7 +5177,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 #endif
 
     }
-    else if (inChannel == 21 && seq.running)
+    else if (!midi_targeted() && inChannel == 21 && seq_any_running())
     {
 #ifdef MCP_CV ///CV Output
       // dac.analogWrite((inNumber - 8) * NOTESTEP_CV, inVelocity * 31, 0, 0);
@@ -5343,7 +5195,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
 
 #ifdef GRANULAR
-    if (inChannel == granular_params.midi_channel) {
+    if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel)) {
       granularPoly.noteOff(inNumber);
     }
 #endif
@@ -5372,54 +5224,63 @@ FLASHMEM void set_dexed_delay_level(uint8_t delay_no, uint8_t instance, uint8_t 
   if (delay_no == 0)
   {
     MD_sendControlChange(configuration.dexed[instance].midi_channel,
-                         107,
-                         map(level, 0, 0x7f, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX));
+      107,
+      map(level, 0, 0x7f, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX));
 
     // Use the passed level, not the persistent config value.
     // The previous version silently ignored the argument, which is why
     // MDTracker's DLY1 command had no audible effect.
     global_delay_in_mixer[0]->gain(
-        instance,
-        mapfloat(level, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));
+      instance,
+      mapfloat(level, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));
   }
   else if (delay_no == 1)
   {
     global_delay_in_mixer[1]->gain(
-        instance,
-        mapfloat(level, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));
+      instance,
+      mapfloat(level, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));
   }
 }
 
 FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id);
 
+// controller by MIDI channel (MIDI input, MIDI mappings)
 FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
 {
+  handleControlChangeDevice(inChannel, inCtrl, inValue, 0);
+}
+
+// controller for a device: 0 = by channel, MIDI_DEVICE_INSTRUMENT(i) = one
+// internal instrument (the sequencer); no remote / start-stop / mapping CCs then
+FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValue, byte device)
+{
+  MidiTargetScope target(device);
   inCtrl = constrain(inCtrl, 0, 127);
   inValue = constrain(inValue, 0, 127);
 
-  if (inCtrl == 115 && inValue == 127) // MIDI seq start/stop
+  if (!midi_targeted() && inCtrl == 115 && inValue == 127) // MIDI seq start/stop
   {
     // #ifdef DEBUG
     // LOG.printf_P(PSTR("MIDI START/STOP , ch:%d d1:%d d2:%d"),  inChannel, inCtrl, inValue);
     // #endif
-    if (!seq.running)
+    if (!seq_any_running())
       handleStart();
     else
       handleStop();
-    //handleClock();
   }
 
-  remote_MIDI_CC = 0;
+  if (!midi_targeted())
+    remote_MIDI_CC = 0;
 
-  if (seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+  if (!midi_targeted() && seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
   {
     learn_cc(inChannel, inCtrl);
   }
   else
   {
 
-    // check custom midi mapping
-    for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
+    // check custom midi mapping (MIDI input only)
+    for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS && !midi_targeted(); c++)
     {
       if (inCtrl == custom_midi_map[c].in && custom_midi_map[c].type == 2)
       {
@@ -5429,8 +5290,8 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
       }
     }
 
-    // MDT internal CC
-    if (inCtrl >= 20 && inCtrl <= 31)
+    // MDT internal CC (MIDI input only)
+    if (!midi_targeted() && inCtrl >= 20 && inCtrl <= 31)
     {
       // case 20:  // RIGHT
       // case 21:  // LEFT
@@ -5451,7 +5312,9 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
     // end MDT internal CC
 
 #ifdef  MCP_CV
-    if (inCtrl == configuration.sys.dac_cv_2)
+    if (!midi_for(MIDI_INST_CV, true))
+      ;                                    // a CC for another instrument
+    else if (inCtrl == configuration.sys.dac_cv_2)
     {
       if (configuration.sys.dac_5v)
         dac.analogWrite(1, inValue * 12.99f);
@@ -5483,7 +5346,7 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
 #endif
         switch (inCtrl)
         {
-               case 0: // Bank Select MSB (CC 0)
+        case 0: // Bank Select MSB (CC 0)
 #ifdef DEBUG
           LOG.println(F("BANK - SELECT MSB CC"));
 #endif
@@ -5544,7 +5407,7 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
           }
           break;
 
-                  case 32: // Bank Select LSB (CC 32)
+        case 32: // Bank Select LSB (CC 32)
 #ifdef DEBUG
           LOG.println(F("BANK - SELECT LSB CC"));
 #endif
@@ -5670,20 +5533,17 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
             MicroDexed[instance_id]->setMonoMode(false);
           break;
         case 200: // CC 200: seq start/stop
-          if (!seq.running)
+          if (!seq_any_running())
             handleStart();
           //  else
           //  handleStop();
           break;
         case 201: // CC 201: seq stop
-          if (seq.running)
+          if (seq_any_running())
             handleStop();
           break;
-        case 202: // CC 202: seq record
-          if (seq.running)
-            seq.running = true;
-          seq.recording = true;
-          seq.note_in = 0;
+        case 202: // CC 202: seq record (arms REC of the sequencer)
+          useqRecorder.setArmed(true);
           break;
         case 203: // CC 203: dexed panic
           for (uint8_t i = 0; i < NUM_DEXED; i++)
@@ -5694,12 +5554,18 @@ FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
     }
   }
 
-  if (configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel)
+  if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
     ep.processMidiController(inCtrl, inValue);
 }
 
 FLASHMEM void handleAfterTouch(byte inChannel, byte inPressure)
 {
+  handleAfterTouchDevice(inChannel, inPressure, 0);
+}
+
+FLASHMEM void handleAfterTouchDevice(byte inChannel, byte inPressure, byte device)
+{
+  MidiTargetScope target(device);
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
     if (checkMidiChannelDexed(inChannel, instance_id))
@@ -5712,6 +5578,12 @@ FLASHMEM void handleAfterTouch(byte inChannel, byte inPressure)
 
 FLASHMEM void handlePitchBend(byte inChannel, int16_t inPitch)
 {
+  handlePitchBendDevice(inChannel, inPitch, 0);
+}
+
+FLASHMEM void handlePitchBendDevice(byte inChannel, int16_t inPitch, byte device)
+{
+  MidiTargetScope target(device);
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
     if (checkMidiChannelDexed(inChannel, instance_id))
@@ -5739,13 +5611,13 @@ FLASHMEM void handlePitchBend(byte inChannel, int16_t inPitch)
 // ---------------------------------------------------------------
 FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id)
 {
-  const uint8_t bank  = constrain(configuration.dexed[instance_id].bank,  0, MAX_BANKS  - 1);
+  const uint8_t bank = constrain(configuration.dexed[instance_id].bank, 0, MAX_BANKS - 1);
   const uint8_t voice = constrain(configuration.dexed[instance_id].voice, 0, MAX_VOICES - 1);
 
   load_sd_voice(configuration.dexed[instance_id].pool, bank, voice, instance_id);
 
   if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select) &&
-      instance_id == selected_instance_id)
+    instance_id == selected_instance_id)
   {
     voice_select_needs_redraw = true;
   }
@@ -5753,6 +5625,7 @@ FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id)
 
 FLASHMEM void handleProgramChange(byte inChannel, byte inProgram)
 {
+  MidiTargetScope target(0);                 // by MIDI channel
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
     if (checkMidiChannelDexed(inChannel, instance_id))
@@ -6190,41 +6063,67 @@ void send_midi_clock()
   midiSendRealtime(midi::Clock);
 }
 
+// ---------------------------------------------------------------------------
+//  Transport
+//
+//  The sequencer is the unified sequencer (unified_seq_transport.cpp). It
+//  plays from sequencer_timer, the interrupt timer of the old sequencer.
+//  The Ambient Garden page uses the same timer for its own clock
+//  (sequencer_timer -> sequencer() -> ambient_garden_sequencer()); only one
+//  of them plays at a time (see seq_shared.cpp).
+// ---------------------------------------------------------------------------
+static bool ambient_page_active(void)
+{
+  return LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden);
+}
+
+// MIDI clock in (24 PPQN)
 FLASHMEM void handleClock(void)
 {
-  if (seq.clock == 1 && configuration.sys.ext_clock == false)// EXTERNAL MIDI CLOCK TIMING, MIDI SLAVE
+  if (!configuration.sys.ext_clock)
+    useq_midi_clock_in();                        // only acts as MIDI slave
+
+  if (seq.running && seq_clock_mode() == 1 && configuration.sys.ext_clock == false) // the garden as MIDI slave
   {
     sequencer();
 
-    // if (midi_bpm_counter % 24 == 0)  // too slow to adapt to tempo changes for liveseq
-    if (midi_bpm_counter % 12 == 0) // go for every 1/8 instead for every 1/4 note (MIDI CLOCK 24 BEATS PER 1/4 NOTE)
+    if (midi_bpm_counter % 12 == 0) // every 1/8 note (MIDI CLOCK: 24 per 1/4 note)
     {
       midi_bpm = (round(60000.0f / float(midi_bpm_timer * 2)));
-      // midi_bpm = ( 60000.0f / float(midi_bpm_timer)) + 0.01f);
-      // if (_midi_bpm > -1 && _midi_bpm != midi_bpm)
-
+      // some tolerance: otherwise the delay times are recalculated every step (clicks)
       if ((_midi_bpm > midi_bpm + 2 && midi_bpm > 30 && midi_bpm < 180) ||
-        (_midi_bpm < midi_bpm - 2 && midi_bpm >30 && midi_bpm < 180))  //needs some tolerance in bpm - otherwise delay recalculation will come up every step and cause audible clicks
-        // tried muting them and fading them back but that makes it worse since constant retriggering mutes them constantly and also makes clicking
-
+        (_midi_bpm < midi_bpm - 2 && midi_bpm >30 && midi_bpm < 180))
       {
-        // #ifdef DEBUG
-        //       LOG.print(F("---------------------------------------MIDI Clock : "));
-        //       LOG.print(midi_bpm);
-        //       LOG.print(F(" bpm ("));
-        //       LOG.print(midi_bpm_timer, DEC);
-        //       LOG.println(F("ms per quarter)"));
-        // #endif
         seq.bpm = midi_bpm;
         _midi_bpm = midi_bpm;
         update_seq_speed();
       }
-
       midi_bpm_timer = 0;
       midi_bpm_counter = 0;
     }
     midi_bpm_counter++;
   }
+}
+
+// MIDI Start / Continue / Stop received (not the buttons of the UI)
+FLASHMEM void handleMidiStart(void)
+{
+  if (ambient_page_active()) { handleStart(); return; }
+  if (seq_clock_mode() == 1) useq_midi_start_in();   // MIDI slave: from the top
+  else if (!useq_running()) useq_toggle_play();
+}
+
+FLASHMEM void handleMidiContinue(void)
+{
+  if (ambient_page_active()) return;
+  useq_midi_continue_in();                          // MIDI slave only
+}
+
+FLASHMEM void handleMidiStop(void)
+{
+  if (ambient_page_active()) { handleStop(); return; }
+  if (seq_clock_mode() == 1) useq_midi_stop_in();
+  else useq_stop();
 }
 
 FLASHMEM void dac_mute(void)
@@ -6253,138 +6152,43 @@ FLASHMEM void dac_unmute(void)
   seq.DAC_mute_state = false;
 }
 
-bool pendingFirstStepDraw;
-
-extern void mdtracker_on_sequencer_started();
-
+// Start (buttons, CC, the menu's SEQ START): the sequencer, or on the
+// Ambient Garden page the garden
 FLASHMEM void handleStart(void)
 {
-
-   // A running sequencer cannot be step-recorded into.
-  // Clears the shared seq.step_recording flag and asks MDTracker to
-  // repaint its own step-record button / header / menu row if it is the
-  // page currently on screen.
-  mdtracker_on_sequencer_started();
-
-// Ambient Garden page: the sequencer plays the garden, not the song.
- if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
+  if (!ambient_page_active())
   {
-    if (seq.running && (seq.clock == 0 || seq.clock == 2))
-      sequencer_timer.stop();                 // a restart: from the top
-
-    midi_bpm_timer = 0;
-    midi_bpm_counter = 0;
-    seq.ticks = 0;
-    seq.step = 0;
-
-    ambient_garden_start_playing();           // the garden from its top (timer not running yet)
-    seq.running = true;
-
-#if defined BUTTON_LEDS && defined MCP_23017
-    setled(LED_START, HIGH);
-#endif
-
-    // MIDI SYNC: use timer only when internal or MIDI Master
-    if (seq.clock == 0 || seq.clock == 2)
-      sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1), true); // first callback immediately
-
-    midiSendRealtime(midi::Start);
+    if (!useq_running()) useq_toggle_play();
+    if (LCDML.FUNC_getID() == 255 && ts.keyb_in_menu_activated == false) // main menu
+      TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SEQ.", "STOP", TouchButton::BUTTON_RED);
     return;
   }
 
-  // A fresh song start reverts any manual DX voice/bank/pool override
-  // set by MDTracker. If step 0 carries a voice command it will simply
-  // re-establish state on the first step.
-  mdt_reset_all_voice_overrides();
-  
-  LiveSequencer::LiveSeqData* data = liveSeq.getData();
-  if (data->useGridSongMode) {
-    if (data->seq_started_from_pattern_mode) {
-      data->currentGridStep = 0;
-    }
-    else {
-      const uint8_t startStep = (data->gridPlaybackStartStep < data->GRIDSONGLEN) ? data->gridPlaybackStartStep : data->GRIDSONGLEN - 1;
-      data->gridPlaybackStartStep = startStep;
-      data->currentGridStep = startStep;
-      if (data->gridPlaybackEndStep < startStep) {
-        data->gridPlaybackEndStep = startStep;
-        data->redraw_grid_buttons = true;
-      }
-    }
-  }
+  // Ambient Garden page: the clock plays the garden. The garden and the
+  // sequencer share sequencer_timer: the sequencer stops first.
+  if (useq_running())
+    useq_stop();
+  if (seq.running && (seq_clock_mode() == 0 || seq_clock_mode() == 2))
+    sequencer_timer.stop();                 // a restart: from the top
 
-  if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_information))
-  {
-    midi_bpm_timer = 0;
-    midi_bpm_counter = 0;
+  midi_bpm_timer = 0;
+  midi_bpm_counter = 0;
+  seq.ticks = 0;
+  seq.step = 0;
+  update_seq_speed();                       // ticks_max / tempo_ms for the current clock mode
 
-    seq.step = 0;
-    seq.arp_note = 0;
-    seq.arp_chord = 0;
-
-    //swap multiband test
-        // mb_set_mutes();
-        // mb_set_compressor();
-    mb_set_master();
-
-    if (seq.loop_start == 99) { // no loop start set, start at step 0
-      seq.current_song_step = 0;
-    }
-    else {
-      seq.current_song_step = seq.loop_start;
-    }
-
-    seq.running = true; // before calling sequencer()
-
-#if defined APC
-    if (APC_MODE == APC_PATTERN_EDITOR)
-    {
-      APC_BUTTONS_RIGHT[2] = true;
-      apc_print_right_buttons();
-      apc_set_bottom_button((int8_t)APC_EDIT_VOLUME);
-    }
-#endif
-
-
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_arpeggio))
-    {
-      print_arp_start_stop_button();
-    }
-    else if (LCDML.FUNC_getID() == 255 && ts.keyb_in_menu_activated == false) // when in main menu
-      TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SEQ.", "STOP", TouchButton::BUTTON_RED);
-
-  }
-  // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
-  // {
-  //   display.fillRect(36 * CHAR_width_small, CHAR_height_small, button_size_x * CHAR_width_small, CHAR_height_small * button_size_y, COLOR_BACKGROUND); // clear scope
-  // }
-
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drum_pattern_editor))
-  {
-    pendingFirstStepDraw = true;
-  }
-
+  ambient_garden_start_playing();           // the garden from its top (timer not running yet)
+  seq.running = true;
 
 #if defined BUTTON_LEDS && defined MCP_23017
   setled(LED_START, HIGH);
 #endif
 
   // MIDI SYNC: use timer only when internal or MIDI Master
-  if (seq.clock == 0 || seq.clock == 2)
-  {
-    liveSeq.onStarted();
+  if (seq_clock_mode() == 0 || seq_clock_mode() == 2)
     sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1), true); // first callback immediately
-  }
 
   midiSendRealtime(midi::Start);
-
-
-#ifdef MCP_CV ///CV Output
-  dac.analogWrite(0, 0);
-  dac.analogWrite(2, 0);
-  digitalWrite(GATE_OUT, LOW); //gate off
-#endif
-
 }
 
 FLASHMEM void handleContinue(void)
@@ -6394,13 +6198,11 @@ FLASHMEM void handleContinue(void)
 
 FLASHMEM void handleStop(void)
 {
-
- // Ambient Garden page, the garden playing: stop the timer, then the
-  // garden's own notes. (Not playing yet - the song still running as the page
-  // opens - falls through to the normal stop below.)
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden) && ambient_garden_playing())
+  // Ambient Garden page, the garden playing: stop the timer, then the
+  // garden's own notes.
+  if (ambient_page_active() && ambient_garden_playing())
   {
-    if (seq.running && (seq.clock == 0 || seq.clock == 2))
+    if (seq_clock_mode() == 0 || seq_clock_mode() == 2)
       sequencer_timer.stop();
 
     seq.running = false;
@@ -6423,120 +6225,13 @@ FLASHMEM void handleStop(void)
     return;
   }
 
+  useq_stop();                                // the sequencer releases its own notes
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chord_arranger))
-  {
-    chord_input[0] = 0;
-    chord_input[1] = 0;
-    chord_input[2] = 0;
-  }
-
-
-  if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_information))
-  {
-    if (seq.running)
-    {
-      liveSeq.onStopped();
-      sequencer_part2();
-
-      // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
-      // {
-      //   draw_button_on_grid(36, 1, "STEP", "RECORD", 1); // print step recorder icon
-      // }
-      // else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
-      // {
-      //   display.fillRect(36 * CHAR_width_small, CHAR_height_small, button_size_x * CHAR_width_small, CHAR_height_small * button_size_y, COLOR_BACKGROUND); // clear scope
-      // }
-
-      for (uint8_t i = 0; i < NUM_DEXED; i++)
-        MicroDexed[i]->panic();
-
-#if defined APC
-      if (APC_MODE == APC_PATTERN_EDITOR)
-      {
-        APC_BUTTONS_RIGHT[2] = false;
-        apc_print_right_buttons();
-        apc_set_bottom_button((int8_t)APC_EDIT_VOLUME);
-      }
-#endif
+  if (LCDML.FUNC_getID() == 255 && ts.keyb_in_menu_activated == false) // main menu
+    TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SEQ.", "START", TouchButton::BUTTON_ACTIVE);
 
 #if defined BUTTON_LEDS && defined MCP_23017
-      setled(LED_START, LOW);
-#endif
-
-      if (seq.clock == 0 || seq.clock == 2)
-        sequencer_timer.stop();
-
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song))
-      {
-        clear_song_playhead();
-        sub_song_print_tracknumbers();
-      }
-    }
-
-    seq.running = false;
-    seq.recording = false;
-    seq.note_in = 0;
-    seq.step = 0;
-    midi_bpm_counter = 0;
-    midi_bpm_timer = 0;
-    seq.arp_step = 0;
-    seq.ticks = 0;
-    for (uint8_t d = 0; d < NUM_SEQ_TRACKS; d++)
-    {
-      seq.chain_counter[d] = 0;
-      seq.current_pattern[d] = 99;
-    }
-    if (seq.loop_start == 99) // no loop start set, start at step 0
-      seq.current_song_step = 0;
-    else
-      seq.current_song_step = seq.loop_start;
-
-    microsynth_envelope_osc[0].noteOff();
-    microsynth_envelope_osc[1].noteOff();
-    microsynth_envelope_noise[0].noteOff();
-    microsynth_envelope_noise[1].noteOff();
-
-    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
-    {
-      if (braids_envelope[i]->isActive())
-        braids_envelope[i]->noteOff();
-    }
-
-    midiSendRealtime(midi::Stop);
-
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_arpeggio))
-    {
-      print_arp_start_stop_button();
-    }
-    else if (LCDML.FUNC_getID() == 255 && ts.keyb_in_menu_activated == false) // when in main menu
-      TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SEQ.", "START", TouchButton::BUTTON_ACTIVE);
-  }
-
-    // TRIO: release all voice slots and clear note buffers.
-    for (uint8_t s = 0; s < NUM_TRIO; s++)
-    {
-      if (trio_osc.note_buffer[s] != 0)
-      {
-        synthTrio[s]->noteOff();
-        trio_osc.note_buffer[s] = 0;
-      }
-    }
-
-    // ANALOG: release all voice slots and clear note buffers.
-    for (uint8_t s = 0; s < NUM_ANALOG; s++)
-    {
-      if (analog_osc.note_buffer[s] != 0)
-      {
-        synthAnalog[s]->noteOff();
-        analog_osc.note_buffer[s] = 0;
-      }
-    }
-
-#ifdef GRANULAR
-    // GRANULAR: no panic; iterate all possible notes.
-    for (uint8_t n = 0; n < 128; n++)
-      granularPoly.noteOff(n);
+  setled(LED_START, LOW);
 #endif
 
 #ifdef MUSIKANDMORE
@@ -6548,7 +6243,6 @@ FLASHMEM void handleStop(void)
   dac.analogWrite(2, 0);
   digitalWrite(GATE_OUT, LOW); //gate off
 #endif
-
 }
 
 FLASHMEM void handleActiveSensing(void)
@@ -6574,6 +6268,9 @@ FLASHMEM void handleSystemReset(void)
 ******************************************************************************/
 FLASHMEM bool checkMidiChannelDexed(byte inChannel, uint8_t instance_id)
 {
+  // inside a handler for one instrument (virtual device): only that Dexed
+  if (midi_targeted())
+    return s_midi_target == MIDI_INST_DEXED + instance_id;
   // check for MIDI channel
   if (configuration.dexed[instance_id].midi_channel == MIDI_CHANNEL_OMNI)
   {
@@ -6961,8 +6658,8 @@ FLASHMEM void init_configuration(void)
 
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
-    configuration.dexed[instance_id].bank_msb = 0;     
-    configuration.dexed[instance_id].bank_lsb = 0;    
+    configuration.dexed[instance_id].bank_msb = 0;
+    configuration.dexed[instance_id].bank_lsb = 0;
     configuration.dexed[instance_id].bank = SYSEXBANK_DEFAULT;
     configuration.dexed[instance_id].voice = SYSEXSOUND_DEFAULT;
     configuration.dexed[instance_id].midi_channel = DEFAULT_MIDI_CHANNEL;
@@ -7049,7 +6746,7 @@ FLASHMEM void init_configuration(void)
   configuration.sys.led_brightness = 1;   //  default master brightness
 #endif
 
-configuration.sys.bluetooth_enabled = false;
+  configuration.sys.bluetooth_enabled = false;
 
 }
 
@@ -7252,7 +6949,7 @@ FLASHMEM void set_fx_params(void)
     }
 
     if (configuration.fx.delay_sync[instance_id] > 0) {
-      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[configuration.fx.delay_sync[instance_id]] / seq.bpm);
+      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[configuration.fx.delay_sync[instance_id]] / seq_current_bpm());
       // set_delay_sync(configuration.fx.delay_sync[instance_id], instance_id);
       if (instance_id == 0 || instance_id == 1)
         delay_fx[instance_id]->delay(0, constrain(midi_sync_delay_time * configuration.fx.delay_multiplier[instance_id], DELAY_TIME_MIN, DELAY_TIME_MAX * 10));
@@ -7642,7 +7339,7 @@ FLASHMEM uint8_t check_internal_sd_card(void)
 #ifdef MDT_CIRCLE
     snprintf_P(sd_string + 5, sizeof(sd_string) - 5, PSTR("FAT %2d %02dGB"), volume_internal.fatType(), int(volumesize));
 #else
-snprintf_P(sd_string + 5, sizeof(sd_string), PSTR("FAT %2d %02dGB"), volume_internal.fatType(), int(volumesize));
+    snprintf_P(sd_string + 5, sizeof(sd_string), PSTR("FAT %2d %02dGB"), volume_internal.fatType(), int(volumesize));
 #endif
   }
 
@@ -7662,7 +7359,7 @@ FLASHMEM  void check_external_sd_card(void)
 
 FLASHMEM void check_and_create_directories(void)
 {
-  #if defined (MDT_CIRCLE)
+#if defined (MDT_CIRCLE)
   // the SD folder is filled by the user from the release package;
   // do not create an empty directory tree in it
   return;
@@ -7678,16 +7375,16 @@ FLASHMEM void check_and_create_directories(void)
 #endif
 
     // Create directories for Dexed banks
-  snprintf_P(tmp, sizeof(tmp), PSTR("/%s"), DEXED_CONFIG_PATH);
-if (!SD.exists(tmp))
-{
-    SD.mkdir(tmp);
-}
-for (i = 0; i < MAX_BANKS; i++)
-{
-    snprintf_P(tmp, sizeof(tmp), PSTR("/%s/%d"), DEXED_CONFIG_PATH, i);
-    if (!SD.exists(tmp)) SD.mkdir(tmp);
-}
+    snprintf_P(tmp, sizeof(tmp), PSTR("/%s"), DEXED_CONFIG_PATH);
+    if (!SD.exists(tmp))
+    {
+      SD.mkdir(tmp);
+    }
+    for (i = 0; i < MAX_BANKS; i++)
+    {
+      snprintf_P(tmp, sizeof(tmp), PSTR("/%s/%d"), DEXED_CONFIG_PATH, i);
+      if (!SD.exists(tmp)) SD.mkdir(tmp);
+    }
     // Create directory for performances
     snprintf_P(tmp, sizeof(tmp), PSTR("/%s"), PERFORMANCE_CONFIG_PATH);
     if (!SD.exists(tmp))

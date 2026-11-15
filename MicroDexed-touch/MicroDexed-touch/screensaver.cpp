@@ -5,9 +5,9 @@
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 
 #include "midi_devices.h"
@@ -346,6 +346,7 @@ typedef Vector2<float> PVector;
 
 static const int boidCount = 70;
 
+namespace {   // local class: its methods can be placed in flash (FLASHMEM)
 class Boid {
 public:
 
@@ -370,7 +371,7 @@ public:
     maxforce = 0.22;
   }
 
-  static float randomf() {
+  FLASHMEM static float randomf() {
     return mapfloat(random(0, 255), 0, 255, -.5, .5);
   }
 
@@ -378,7 +379,7 @@ public:
     return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
   }
 
-  void run(Boid boids[]) {
+  FLASHMEM void run(Boid boids[]) {
     flock(boids);
     update();
     wrapAroundBorders();
@@ -424,7 +425,7 @@ public:
   }
 
   // We accumulate a new acceleration each time based on three rules
-  void flock(Boid boids[]) {
+  FLASHMEM void flock(Boid boids[]) {
     PVector sep = separate(boids);   // Separation
     PVector ali = align(boids);      // Alignment
     PVector coh = cohesion(boids);   // Cohesion
@@ -440,7 +441,7 @@ public:
 
   // Separation
   // Method checks for nearby boids and steers away
-  PVector separate(Boid boids[]) {
+  FLASHMEM PVector separate(Boid boids[]) {
     PVector steer = PVector(0, 0);
     int count = 0;
     // For every boid in the system, check if it's too close
@@ -592,6 +593,7 @@ public:
   // }
 
 };
+}  // namespace
 /*******************************************************************************/
 // start code 3d cube
 /*******************************************************************************/
@@ -900,14 +902,14 @@ copyright 2007 Mike Edwards
 //common:
 
 
-float Noise2(float x, float y)
+FLASHMEM float Noise2(float x, float y)
 {
   long noise;
   noise = (long)x + (long)y * 57;
   return (1.0 - ((long)(noise * (noise * noise * 15731L + 789221L) + 1376312589L) & 0x7fffffff) / 1073741824.0);
 }
 
-float SmoothNoise2(float x, float y)
+FLASHMEM float SmoothNoise2(float x, float y)
 {
   float corners, sides, center;
   corners = (Noise2(x - 1, y - 1) + Noise2(x + 1, y - 1) + Noise2(x - 1, y + 1) + Noise2(x + 1, y + 1)) / 16;
@@ -916,7 +918,7 @@ float SmoothNoise2(float x, float y)
   return (corners + sides + center);
 }
 
-float CosineInterpolate(float a, float b, float x)
+FLASHMEM float CosineInterpolate(float a, float b, float x)
 {
   float ft = x * 3.1415927;
   float f = (1 - cos(ft)) * .5;
@@ -927,7 +929,7 @@ float Interpolate(float a, float b, float x)
 {
   return(CosineInterpolate(a, b, x));
 }
-float InterpolatedNoise2(float x, float y)
+FLASHMEM float InterpolatedNoise2(float x, float y)
 {
   float v1, v2, v3, v4, i1, i2, fractionX, fractionY;
   long longX, longY;
@@ -1094,6 +1096,7 @@ FLASHMEM void terrain_project(float ax, float ay, float az, float* bx, float* by
 using namespace std;
 int fly = 1;
 
+namespace {   // local class: its methods can be placed in flash (FLASHMEM)
 class Terrain {
 public:
   int cols, rows;
@@ -1112,7 +1115,7 @@ public:
   }
 
 
-  void draw(int yOffset)
+  FLASHMEM void draw(int yOffset)
   {
     float d_x1 = 0;
     float d_x2 = 0;
@@ -1167,6 +1170,7 @@ public:
     fly = fly + 1;
   }
 };
+}  // namespace
 
 
 Terrain terrain;
@@ -1195,7 +1199,7 @@ FLASHMEM void terrain_frame()
 
 #else
 
-float PerlinNoise2(float x, float y, float persistance, int octaves)
+FLASHMEM float PerlinNoise2(float x, float y, float persistance, int octaves)
 {
   float frequency, amplitude;
   float total = 0.0;
@@ -1218,6 +1222,7 @@ FLASHMEM void terrain_project(float ax, float ay, float az, float* bx, float* by
 using namespace std;
 int fly = 1;
 
+namespace {   // local class: its methods can be placed in flash (FLASHMEM)
 class Terrain {
 public:
   int cols, rows;
@@ -1237,7 +1242,7 @@ public:
     //octaves are the number of "layers" of noise that get computed
     octaves = 3;
   }
-  void draw(int yOffset)
+  FLASHMEM void draw(int yOffset)
   {
     float d_x1 = 0;
     float d_x2 = 0;
@@ -1292,6 +1297,7 @@ public:
     fly = fly + 1;
   }
 };
+}  // namespace
 
 Terrain terrain;
 int yTerrainOffset = 0;
@@ -1317,6 +1323,7 @@ FLASHMEM void terrain_frame()
 }
 #endif
 
+namespace {   // local class: its methods can be placed in flash (FLASHMEM)
 class PatternFlock {
 public:
 
@@ -1330,7 +1337,7 @@ public:
   int predator_buffer_x;
   int predator_buffer_y;
 
-  void start() {
+  FLASHMEM void start() {
     for (int i = 0; i < boidCount; i++) {
       boids[i] = Boid(random(DISPLAY_WIDTH), random(DISPLAY_HEIGHT));
     }
@@ -1380,6 +1387,7 @@ public:
     return 50;
   }
 };
+}  // namespace
 PatternFlock flock_instance;
 
 FLASHMEM void flock_init()
@@ -1391,6 +1399,7 @@ FLASHMEM void flock_frame()
   flock_instance.drawFrame();
 }
 
+namespace {   // local class: its methods can be placed in flash (FLASHMEM)
 class GameOfLife {
 private:
   uint16_t col = COLOR_SYSTEXT;
@@ -1424,7 +1433,7 @@ public:
     delete[] newGrid;
   }
 
-    void gol_initialize() {
+    FLASHMEM void gol_initialize() {
     randomSeed(analogRead(0));
       col = ColorHSV(screensaver_counthue, 254, 254);
     for (uint16_t x = 0; x < GRID_WIDTH; x++) {
@@ -1474,7 +1483,7 @@ private:
     }
   }
 
-  void computeNextGeneration() {
+  FLASHMEM void computeNextGeneration() {
     // Compute next generation
     for (uint16_t x = 0; x < GRID_WIDTH; x++) {
       for (uint16_t y = 0; y < GRID_HEIGHT; y++) {
@@ -1526,6 +1535,7 @@ private:
     display.fillRect(x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE, state ? col : COLOR_BACKGROUND);
   }
 };
+}  // namespace
 
 // Global instance
 GameOfLife life;
@@ -1550,7 +1560,7 @@ uint8_t spacer = 4;
 #define RNUM_SEED 0xBAD
 static uint16_t rnum = RNUM_SEED;
 
-static uint16_t get_random_bit(void)
+FLASHMEM static uint16_t get_random_bit(void)
 {
 #define X rnum
   uint16_t lfsr_bit = ((X >> 0) ^ (X >> 1) ^ (X >> 3) ^ (X >> 12)) & 1;

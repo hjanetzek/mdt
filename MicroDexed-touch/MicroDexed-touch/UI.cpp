@@ -30,14 +30,14 @@
 #include <LCDMenuLib2.h>
 #include <Regexp.h>
 #include "disp_plus.h"
-#include "effect_modulated_delay.h"
-#include "effect_stereo_mono.h"
-#include "effect_platervbstereo.h"
-#include "effect_stereo_panorama.h"
+#include "effect/effect_modulated_delay.h"
+#include "effect/effect_stereo_mono.h"
+#include "effect/effect_platervbstereo.h"
+#include "effect/effect_stereo_panorama.h"
 #include "effect_delay_ext8.h"
 #include "effect_midside.h"
-#include "effect_mono_stereo.h"
-#include "effect_gate.h"
+#include "effect/effect_mono_stereo.h"
+#include "effect/effect_gate.h"
 #include "template_mixer.hpp"
 #include "drumset.h"
 #include "sequencer.h"
@@ -50,34 +50,37 @@
 #include "PitchSamplePlayer.h"
 #include "microsynth.h"
 #include "noisemaker.h"
-#include "MultiBandCompressor.h" 
+#include "effect/MultiBandCompressor.h" 
 #include <ArduinoJson.h>
 
-#include "ui_liveseq_pianoroll.h"
-#include "ui_livesequencer.h"
-#include "ambient_garden.h"
+#include "ambient/ambient_garden.h"
 
-#include "synth_trio.h"
-#include "synth_analog.h"
-#include "trio.h"
-#include "analog.h"
-#include "trio_engine.h"
-#include "analog_engine.h"
+#include "sequencer/unified_seq_page.h"
+#include "sequencer/unified_seq_tools.h"
+#include "sequencer/unified_seq_input.h"
+#include "sequencer/unified_seq_transport.h"
+
+#include "analog/synth_trio.h"
+#include "analog/synth_analog.h"
+#include "analog/trio.h"
+#include "analog/analog.h"
+#include "analog/trio_engine.h"
+#include "analog/analog_engine.h"
 
 extern trio_t   trio_osc;
 extern analog_t analog_osc;
+extern bool global_edit_state;
 
 #ifdef RA_DISPLAY
 #include "ui_ra_panel.h"
 #endif
 
-#include "livesequencer.h"
 #include "virtualkeyboard.h"
 #include <synth_braids.h>
 #include "braids.h"
 #include "synth_mda_epiano.h"
 #include "midi_devices.h"
-#include "effect_dynamics.h"
+#include "effect/effect_dynamics.h"
 #include "TeensyTimerTool.h"
 #ifdef MIDI_DEVICE_USB_HOST
 #include <USBHost_t36.h>
@@ -126,8 +129,6 @@ extern uint8_t apc_scroll_message;
 
 extern void checkWebRemote();
 
-extern LiveSequencer liveSeq;
-extern UI_LiveSequencer* ui_liveSeq;
 extern bool touch_ic_found;
 extern AudioSynthEPiano ep;
 extern JoystickController joysticks[];
@@ -186,8 +187,6 @@ bool drumScreenActive = false;
 bool force_menu_full_redraw = true;
 
 // Chord Arranger: live key‑press state (0 = off, 1 = on)
-uint8_t chord_arranger_key_state[128] = { 0 };
-bool chord_arranger_keyboard_dirty = false;
 
 #ifdef MIDI_ACTIVITY_LIGHTS
 uint8_t LED_MIDI_IN = 40;
@@ -199,6 +198,8 @@ uint32_t psram_free_bytes = 0;
 PsramLoader sampleLoader(psram_free_bytes);
 
 void UI_func_i2c_scanner(uint8_t param);
+
+void UI_func_unified_sequencer(uint8_t param);
 
 #if defined ESP_DISPLAY
 espdisplay display(0);
@@ -430,7 +431,6 @@ void UI_handle_OP(uint8_t param);
 void UI_func_set_braids_name(uint8_t param);
 void tracker_print_pattern(int xpos, int ypos, uint8_t track_number);
 void print_sample_type(bool dir);
-void draw_euclidean_circle();
 
 //#include "D50Synth.h"
 
@@ -608,7 +608,7 @@ LCDML_add(9, LCDML_0, 2, "E-Piano", UI_func_epiano);
 LCDML_add(10, LCDML_0, 3, "MicroSynth", UI_func_microsynth);
 LCDML_add(11, LCDML_0, 4, "Braids", UI_func_braids);
 LCDML_add(12, LCDML_0, 5, "Granular Synth", UI_func_granular);
-LCDML_add(13, LCDML_0, 6, "Analog Synths", UI_func_analog_synths);          // MOVED from Extras/Test
+LCDML_add(13, LCDML_0, 6, "Analog Synths", UI_func_analog_synths);
 LCDML_add(14, LCDML_0, 7, "MultiSamplePlayer", UI_func_MultiSamplePlay);
 LCDML_add(15, LCDML_0, 8, "Drums", UI_func_drums);
 LCDML_add(16, LCDML_0, 9, "NoiseMaker", UI_func_noisemaker);
@@ -617,73 +617,56 @@ LCDML_add(18, LCDML_0_10, 1, "Delay+Reverb", UI_func_master_effects);
 LCDML_add(19, LCDML_0_10, 2, "SideChain Comp.", UI_func_sidechain);
 LCDML_add(20, LCDML_0_10, 3, "Multiband Comp.", UI_func_multiband_dynamics);
 LCDML_add(21, LCDML_0, 11, "Sequencer", NULL);
-LCDML_add(22, LCDML_0_11, 1, "Song", UI_func_song);
-LCDML_add(23, LCDML_0_11, 2, "Pattern Editor", UI_func_mdtracker_pattern_editor);   // replaces old pattern editor
-LCDML_add(24, LCDML_0_11, 3, "Live Sequencer", UI_func_livesequencer);
-LCDML_add(25, LCDML_0_11, 4, "Live Seq. Editor", UI_func_liveseq_graphic);
-LCDML_add(26, LCDML_0_11, 5, "Arpeggio", UI_func_arpeggio);
-LCDML_add(27, LCDML_0_11, 6, "Mute Matrix", UI_func_seq_mute_matrix);
-LCDML_add(28, LCDML_0_11, 7, "Probabilities", UI_func_seq_probabilities);
-LCDML_add(29, LCDML_0_11, 8, "Smart Filter", UI_func_smart_filter);
-LCDML_add(30, LCDML_0_11, 9, "Clear ALL", UI_func_clear_all);
-LCDML_add(31, LCDML_0_11, 10, "Clear Song", UI_func_clear_song);
-LCDML_add(32, LCDML_0_11, 11, "Clear Chains", UI_func_clear_song_chains);
-LCDML_add(33, LCDML_0_11, 12, "Clear Patterns", UI_func_clear_patterns);
-LCDML_add(34, LCDML_0_11, 13, "Settings", UI_func_seq_settings);
-LCDML_add(35, LCDML_0_11, 14, "Samp. Voice Alloc.", UI_func_voice_group_config);
-LCDML_add(36, LCDML_0, 12, "Mixer", UI_func_mixer);
-LCDML_add(37, LCDML_0, 13, "Slice Editor", UI_func_slice_editor);
-LCDML_add(38, LCDML_0, 14, "Audio/SMP Record", UI_func_recorder);
-LCDML_add(39, LCDML_0, 15, "SMF/MIDI Player", UI_func_midiplayer);
-LCDML_add(40, LCDML_0, 16, "Load/Save", NULL);
-LCDML_add(41, LCDML_0_16, 1, "Load Perf.", UI_func_load_performance);
-LCDML_add(42, LCDML_0_16, 2, "Save Perf.", UI_func_save_performance);
-LCDML_add(43, LCDML_0_16, 3, "Name Perf.", UI_func_set_performance_name);
-LCDML_add(44, LCDML_0_16, 4, "Name Voice", UI_func_set_voice_name);
-LCDML_add(45, LCDML_0_16, 5, "Name Multisample", UI_func_set_multisample_name);
-LCDML_add(46, LCDML_0_16, 6, "Name Braids", UI_func_set_braids_name);
-LCDML_add(47, LCDML_0_16, 7, "MIDI", NULL);
-LCDML_add(48, LCDML_0_16_7, 1, "MIDI Recv Bank", UI_func_sysex_receive_bank);
-LCDML_add(49, LCDML_0_16_7, 2, "MIDI Send Bank", UI_func_sysex_send_bank);
-LCDML_add(50, LCDML_0_16_7, 3, "MIDI Send Voice", UI_func_sysex_send_voice);
-LCDML_add(51, LCDML_0, 17, "File Manager", UI_func_file_manager);
-LCDML_add(52, LCDML_0, 18, "System", NULL);
-LCDML_add(53, LCDML_0_18, 1, "Stereo/Mono", UI_func_stereo_mono);
-LCDML_add(54, LCDML_0_18, 2, "MIDI channels", UI_func_midi_channels);
-LCDML_add(55, LCDML_0_18, 3, "MIDI Soft THRU", UI_func_midi_soft_thru);
-LCDML_add(56, LCDML_0_18, 4, "MIDI Mapping", UI_func_custom_mappings);
-LCDML_add(57, LCDML_0_18, 5, "Favorites", UI_func_favorites);
-LCDML_add(58, LCDML_0_18, 6, "Startup Perform.", UI_func_startup_performance);
-LCDML_add(59, LCDML_0_18, 7, "Startup Page", UI_func_startup_page);
-LCDML_add(60, LCDML_0_18, 8, "Bluetooth", UI_func_bluetooth_devices);
-LCDML_add(61, LCDML_0_18, 9, "System Settings", UI_func_system_settings);
-LCDML_add(62, LCDML_0, 19, "Extras/Test", NULL);
-LCDML_add(63, LCDML_0_19, 1, "Ambient Garden", UI_func_ambient_garden);
-LCDML_add(64, LCDML_0_19, 2, "Chord Arranger", UI_func_chord_arranger);
-LCDML_add(65, LCDML_0_19, 3, "Song Arranger", UI_func_song_arranger);
-LCDML_add(66, LCDML_0_19, 4, "Test Touchscreen", UI_func_test_touchscreen);
-LCDML_add(67, LCDML_0_19, 5, "Test Audio Mute", UI_func_test_mute);
-LCDML_add(68, LCDML_0_19, 6, "Test PSRAM", UI_func_test_psram);
+LCDML_add(22, LCDML_0_11, 1, "Sequencer", UI_func_unified_sequencer);
+LCDML_add(23, LCDML_0_11, 2, "Smart Filter", UI_func_smart_filter);
+LCDML_add(24, LCDML_0_11, 3, "Samp. Voice Alloc.", UI_func_voice_group_config);
+LCDML_add(25, LCDML_0, 12, "Mixer", UI_func_mixer);
+LCDML_add(26, LCDML_0, 13, "Slice Editor", UI_func_slice_editor);
+LCDML_add(27, LCDML_0, 14, "Audio/SMP Record", UI_func_recorder);
+LCDML_add(28, LCDML_0, 15, "SMF/MIDI Player", UI_func_midiplayer);
+LCDML_add(29, LCDML_0, 16, "Load/Save", NULL);
+LCDML_add(30, LCDML_0_16, 1, "Load Perf.", UI_func_load_performance);
+LCDML_add(31, LCDML_0_16, 2, "Save Perf.", UI_func_save_performance);
+LCDML_add(32, LCDML_0_16, 3, "Name Perf.", UI_func_set_performance_name);
+LCDML_add(33, LCDML_0_16, 4, "Name Voice", UI_func_set_voice_name);
+LCDML_add(34, LCDML_0_16, 5, "Name Multisample", UI_func_set_multisample_name);
+LCDML_add(35, LCDML_0_16, 6, "Name Braids", UI_func_set_braids_name);
+LCDML_add(36, LCDML_0_16, 7, "MIDI", NULL);
+LCDML_add(37, LCDML_0_16_7, 1, "MIDI Recv Bank", UI_func_sysex_receive_bank);
+LCDML_add(38, LCDML_0_16_7, 2, "MIDI Send Bank", UI_func_sysex_send_bank);
+LCDML_add(39, LCDML_0_16_7, 3, "MIDI Send Voice", UI_func_sysex_send_voice);
+LCDML_add(40, LCDML_0, 17, "File Manager", UI_func_file_manager);
+LCDML_add(41, LCDML_0, 18, "System", NULL);
+LCDML_add(42, LCDML_0_18, 1, "Stereo/Mono", UI_func_stereo_mono);
+LCDML_add(43, LCDML_0_18, 2, "MIDI channels", UI_func_midi_channels);
+LCDML_add(44, LCDML_0_18, 3, "MIDI Soft THRU", UI_func_midi_soft_thru);
+LCDML_add(45, LCDML_0_18, 4, "MIDI Mapping", UI_func_custom_mappings);
+LCDML_add(46, LCDML_0_18, 5, "Favorites", UI_func_favorites);
+LCDML_add(47, LCDML_0_18, 6, "Startup Perform.", UI_func_startup_performance);
+LCDML_add(48, LCDML_0_18, 7, "Startup Page", UI_func_startup_page);
+LCDML_add(49, LCDML_0_18, 8, "Bluetooth", UI_func_bluetooth_devices);
+LCDML_add(50, LCDML_0_18, 9, "System Settings", UI_func_system_settings);
+LCDML_add(51, LCDML_0, 19, "Extras/Test", NULL);
+LCDML_add(52, LCDML_0_19, 1, "Ambient Garden", UI_func_ambient_garden);
+LCDML_add(53, LCDML_0_19, 2, "Test Touchscreen", UI_func_test_touchscreen);
+LCDML_add(54, LCDML_0_19, 3, "Test Audio Mute", UI_func_test_mute);
+LCDML_add(55, LCDML_0_19, 4, "Test PSRAM", UI_func_test_psram);
 
 #if defined MUSIKANDMORE
-LCDML_add(69, LCDML_0, 20, "MAM Functions", NULL);
-LCDML_add(70, LCDML_0_20, 1, "MIDI/CV Translate", UI_func_cv_page);
-LCDML_add(71, LCDML_0_20, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
-LCDML_add(72, LCDML_0_20, 3, "I2C Scanner", UI_func_i2c_scanner);
-LCDML_add(73, LCDML_0_20, 4, "MAM Information", UI_func_mam_info);
-LCDML_add(74, LCDML_0, 21, "Info", UI_func_information);
-LCDML_addAdvanced(75, LCDML_0, 22, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(76, LCDML_0, 23, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(77, LCDML_0, 24, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(78, LCDML_0, 25, COND_hide, "DrumPatternEditor", UI_func_drum_pattern_editor, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(79, LCDML_0, 26, COND_hide, "MeloPatternEditor", UI_func_melodic_pattern_editor, 0, _LCDML_TYPE_default);
+LCDML_add(56, LCDML_0, 20, "MAM Functions", NULL);
+LCDML_add(57, LCDML_0_20, 1, "MIDI/CV Translate", UI_func_cv_page);
+LCDML_add(58, LCDML_0_20, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
+LCDML_add(59, LCDML_0_20, 3, "I2C Scanner", UI_func_i2c_scanner);
+LCDML_add(60, LCDML_0_20, 4, "MAM Information", UI_func_mam_info);
+LCDML_add(61, LCDML_0, 21, "Info", UI_func_information);
+LCDML_addAdvanced(62, LCDML_0, 22, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(63, LCDML_0, 23, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(64, LCDML_0, 24, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 #else
-LCDML_add(69, LCDML_0, 20, "Info", UI_func_information);
-LCDML_addAdvanced(70, LCDML_0, 21, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(71, LCDML_0, 22, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(72, LCDML_0, 23, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(73, LCDML_0, 24, COND_hide, "DrumPatternEditor", UI_func_drum_pattern_editor, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(74, LCDML_0, 25, COND_hide, "MeloPatternEditor", UI_func_melodic_pattern_editor, 0, _LCDML_TYPE_default);
+LCDML_add(56, LCDML_0, 20, "Info", UI_func_information);
+LCDML_addAdvanced(57, LCDML_0, 21, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(58, LCDML_0, 22, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(59, LCDML_0, 23, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 #endif
 
 
@@ -716,22 +699,6 @@ FLASHMEM void unregisterScope(void) {
 extern void setled(uint8_t pin, bool state);
 #endif
 
-FLASHMEM uint16_t getContentTypeColor(uint8_t contentType) {
-  switch (contentType) {
-  case 0:
-    return COLOR_DRUMS;
-  case 1:
-    return COLOR_INSTR;
-  case 2:
-    return COLOR_CHORDS;
-  case 3:
-    return COLOR_ARP;
-  case 4:
-    return COLOR_PITCHSMP;
-  default:
-    return COLOR_SYSTEXT; // fallback
-  }
-}
 
 FLASHMEM void clear_bottom_half_screen_without_backbutton()
 {
@@ -744,30 +711,28 @@ FLASHMEM void clear_bottom_half_screen_without_backbutton()
 
 int favsearcher = 0;
 
+// Tempo changed: the clock of the Ambient Garden (when it plays) and the
+// tempo-synced delays. The unified sequencer keeps its own tempo
+// (useq_set_bpm); seq_current_bpm() is the tempo that plays.
 FLASHMEM void update_seq_speed() {
+  if (seq.bpm < 1) seq.bpm = 1;
   seq.tempo_ms = 60000000 / seq.bpm / 4;
 
-  liveSeq.checkBpmChanged();
+  const uint8_t clock = seq_clock_mode();
+  if (clock == 0)        // INTERNAL TIMING
+    seq.ticks_max = 7;   //(0-7 = 8)
+  else if (clock == 2)   // MIDI MASTER
+    seq.ticks_max = 5;   //(0-5 = 6)
 
-  if (seq.clock == 0) // INTERNAL TIMING
-    seq.ticks_max = 7; //(0-7 = 8)
-  else
-    if (seq.clock == 2) // MIDI MASTER
-      seq.ticks_max = 5; //(0-5 = 6)
+  if (seq.running && (clock == 0 || clock == 2))
+    sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1));
 
-  if (seq.clock == 0 || seq.clock == 2)
-  {
-    if (seq.running)
-      sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1));
-    else
-      sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1), false);
-  }
-
+  const float bpm = seq_current_bpm();
   for (uint8_t i = 0; i < 2; i++)
   {
-    if (configuration.fx.delay_sync[i] > 0)
+    if (configuration.fx.delay_sync[i] > 0 && bpm > 0)
     {
-      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[configuration.fx.delay_sync[i]] / seq.bpm);
+      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[configuration.fx.delay_sync[i]] / bpm);
       delay_fx[i]->delay(0, constrain(midi_sync_delay_time, DELAY_TIME_MIN, DELAY_TIME_MAX * 10));
     }
   }
@@ -775,7 +740,7 @@ FLASHMEM void update_seq_speed() {
 
 FLASHMEM bool menu_item_check(uint8_t in)
 {
-  const bool redrawRequired = (generic_temp_select_menu == in) || generic_full_draw_required || ((seq.edit_state == false) && ((generic_temp_select_menu == in - 1) || (generic_temp_select_menu == in + 1)));
+  const bool redrawRequired = (generic_temp_select_menu == in) || generic_full_draw_required || ((global_edit_state == false) && ((generic_temp_select_menu == in - 1) || (generic_temp_select_menu == in + 1)));
   return redrawRequired;
 }
 
@@ -790,100 +755,8 @@ FLASHMEM void print_empty_spaces(uint8_t spaces, bool clear_background)
   }
 }
 
-FLASHMEM void print_shortcut_navigator()
-{
-  if (seq.cycle_touch_element != 1)
-  {
-    display.setTextSize(1);
-    display.setCursor(CHAR_width_small * 36, 28 * (CHAR_height_small));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.cycle_touch_element < 6)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("S");
-    display.setCursor(CHAR_width_small * 37, 28 * (CHAR_height_small));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.cycle_touch_element > 5 && seq.cycle_touch_element < 7)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("C");
-    display.setCursor(CHAR_width_small * 38, 28 * (CHAR_height_small));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.cycle_touch_element > 7)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("T");
-
-    display.setCursor(CHAR_width_small * 39, 28 * (CHAR_height_small));
-    //if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
-    // 2024-DEC-19: Points at the MDTracker now.
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("P");
-    display.setCursor(CHAR_width_small * 40, 28 * (CHAR_height_small));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("V");
-    display.setCursor(CHAR_width_small * 41, 28 * (CHAR_height_small));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_epiano) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_braids) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("I");
-  }
-}
 
 
-FLASHMEM void print_song_playhead()
-{
-  if (seq.running)
-  {
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND); // play indicator song view
-
-    if (CHAR_height_small * 8 + 10 * (seq.current_song_step - 1 - seq.scrollpos) > CHAR_height_small * 6)
-    {
-      display.setCursor(CHAR_width_small * 5, CHAR_height_small * 8 + 10 * (seq.current_song_step - 1 - seq.scrollpos));
-      display.print(" ");
-    }
-    if (CHAR_height_small * 8 + 10 * (seq.current_song_step - seq.scrollpos) > CHAR_height_small * 7)
-    {
-      display.setCursor(CHAR_width_small * 5, CHAR_height_small * 8 + 10 * (seq.current_song_step - seq.scrollpos));
-      display.print(">");
-    }
-    if (CHAR_height_small * 8 + 10 * (seq.current_song_step + 1 - seq.scrollpos) > CHAR_height_small * 6)
-    {
-      display.setCursor(CHAR_width_small * 5, CHAR_height_small * 8 + 10 * (seq.current_song_step + 1 - seq.scrollpos));
-      display.print(" ");
-    }
-
-    if (seq.loop_start == 99) // no loop start set, start at step 0
-    {
-      if (seq.current_song_step == 0 && get_song_length() > 1) // clear last cursor step after first cycle when song longer than 1 Chainstep
-      {
-        display.setCursor(CHAR_width_small * 5, CHAR_height_small * 8 + 10 * (get_song_length() - seq.scrollpos - 1));
-        display.print(" ");
-      }
-    }
-    else
-    {
-      if (seq.current_song_step == seq.loop_start && seq.loop_start != seq.loop_end) // clear last cursor step after first cycle when song is in loop mode
-      {
-        display.setCursor(CHAR_width_small * 5, CHAR_height_small * 8 + 10 * (seq.loop_end - seq.scrollpos));
-        display.print(" ");
-      }
-      // special case, loop start is higher than loop end
-      if (seq.loop_start > seq.loop_end && seq.current_song_step == 0) // clear cursor on loop start since we are cycling to step 0
-      {
-        display.setCursor(CHAR_width_small * 5, CHAR_height_small * 8 + 10 * (seq.loop_start - seq.scrollpos));
-        display.print(" ");
-      }
-    }
-  }
-}
 
 FLASHMEM void _print_midi_channel(uint8_t midi_channel)
 {
@@ -917,103 +790,7 @@ FLASHMEM const char* get_midi_channel_name(uint8_t midi_channel)
 }
 
 
-FLASHMEM void clear_song_playhead()
-{
-  checkWebRemote();
-  display.fillRect(CHAR_width_small * 5, CHAR_height_small * 8 - 2, 5, 10 * 16, COLOR_BACKGROUND);
-}
 
-FLASHMEM void print_song_mode_help()
-{
-  print_shortcut_navigator();
-
-  if (seq.tracktype_or_instrument_assign == 8) // clear loop
-  {
-    helptext_l(back_text);
-    helptext_r(F("CLEAR LOOP POINTS (NOT DATA) ?"));
-  }
-  else if (seq.tracktype_or_instrument_assign == 10) // copy loop
-  {
-    helptext_l(back_text);
-    helptext_r(F("COPY LOOP CONTENT TO NEW LOCATION ?"));
-  }
-  else if (seq.tracktype_or_instrument_assign == 11) // copy loop
-  {
-    helptext_l(back_text);
-    helptext_r(F("SELECT DESTINATION < >"));
-  }
-
-  else if (seq.tracktype_or_instrument_assign == 6) // is in tracktype select mode
-  {
-    helptext_l(back_text);
-    helptext_r(F("SELECT WITH < > THEN PUSH TO CONFIRM TRACKTYPE"));
-  }
-  else if (seq.tracktype_or_instrument_assign == 5) // is in tracktype select mode
-  {
-    helptext_l(F("TRK TYPE CHANGE"));
-    helptext_r(F("CONFIRM TRK"));
-  }
-  else if (seq.tracktype_or_instrument_assign == 2) // is in inst. select mode
-  {
-    helptext_l(back_text);
-    helptext_r(F("SEL. INSTR. < > PUSH=CONFIRM"));
-  }
-  else if (seq.tracktype_or_instrument_assign == 1)
-  {
-    display.fillRect(CHAR_width_small * 26, DISPLAY_HEIGHT - CHAR_height_small, 6 * CHAR_width_small + 2, CHAR_height_small, COLOR_BACKGROUND);
-    helptext_l(F("SELECT TRACK< >FOR INSTR"));
-    helptext_r(F("CONFIRM TRK"));
-  }
-  else if (seq.loop_edit_step == 1)
-  {
-    helptext_r(F("SEL LOOP START"));
-    //display.fillRect(CHAR_width_small * 7, DISPLAY_HEIGHT - CHAR_height_small, 30 * CHAR_width_small, CHAR_height_small, COLOR_BACKGROUND);
-  }
-  else if (seq.tracktype_or_instrument_assign == 0)
-  { // all messages below in standard song mode
-    if (seq.loop_edit_step == 2)
-      helptext_r(F("SET LOOP END"));
-    else if (seq.loop_edit_step == 0 && seq.edit_state == false && seq.cycle_touch_element != 0)
-      helptext_r(F("MOVE Y"));
-    else if (seq.edit_state == false && seq.cycle_touch_element == 0)
-    {
-      helptext_l(F("MOVE X"));
-      helptext_r(F("MOVE Y"));
-    }
-    else if (seq.edit_state) {
-      switch (seq.cycle_touch_element) {
-      case 5:
-        display.setCursor(7 * CHAR_width_small, DISPLAY_HEIGHT - CHAR_height_small * 1);
-        print_empty_spaces(31, 1);
-        helptext_l(F("> CHAIN"));
-        helptext_r(F("< > SELECT CHAIN"));
-        break;
-
-      case 6:
-        helptext_l(F("SONG < > TRANSPOSE"));
-        display.setCursor(CHAR_width_small * 18, DISPLAY_HEIGHT - CHAR_height_small);
-        print_empty_spaces(10, 1);
-        helptext_r(F("< > SEL. CH. STEP"));
-        break;
-
-      case 7:
-        helptext_r(F("< > SEL. PATTERN"));
-        break;
-
-      case 8:
-        helptext_l(F("CHAIN < > PATTERN EDITOR"));
-        helptext_r(F("< > SEL. STEP"));
-        break;
-
-      case 9:
-        helptext_l("");
-        helptext_r(F("< > EDIT STEP"));
-        break;
-      }
-    }
-  }
-  seq.help_text_needs_refresh = false;
-}
 
 FLASHMEM void print_fav_search_text(bool dir)
 {
@@ -1029,140 +806,6 @@ FLASHMEM void print_fav_search_text(bool dir)
 
 }
 
-FLASHMEM void sub_song_print_instruments(uint16_t front, uint16_t back)
-{
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-  {
-    if (seq.tracktype_or_instrument_assign == 2 && seq.selected_track == x && seq.track_type[x] != 0 && seq.track_type[x] != 4)
-      display.setTextColor(COLOR_SYSTEXT, DARKGREEN);
-    else if (seq.tracktype_or_instrument_assign == 1 && seq.selected_track == x && seq.track_type[x] != 0 && seq.track_type[x] != 4)
-      display.setTextColor(COLOR_BACKGROUND, GREEN);
-    else if (seq.tracktype_or_instrument_assign == 1 && seq.selected_track != x && seq.track_type[x] != 0 && seq.track_type[x] != 4)
-      display.setTextColor(MIDDLEGREEN, COLOR_BACKGROUND);
-    else if ((seq.tracktype_or_instrument_assign == 1 && seq.selected_track == x && seq.track_type[x] == 0) ||
-      (seq.tracktype_or_instrument_assign == 1 && seq.selected_track == x && seq.track_type[x] == 4))
-      display.setTextColor(COLOR_BACKGROUND, RED);
-    else if (seq.tracktype_or_instrument_assign == 0 || seq.tracktype_or_instrument_assign == 5)
-      display.setTextColor(front, back);
-    else
-      display.setTextColor(0x6000, COLOR_BACKGROUND);
-    display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-    if (seq.track_type[x] != 0 && seq.track_type[x] != 4)
-    {
-      if (seq.instrument[x] == 0)
-        display.print(F("DX1"));
-      else if (seq.instrument[x] == 1)
-        display.print(F("DX2"));
-      else if (seq.instrument[x] == 70)
-        display.print(F("DX3"));
-      else if (seq.instrument[x] == 71)
-        display.print(F("DX4"));
-      else if (seq.instrument[x] == 72)
-        display.print(F("GRA"));
-      else if (seq.instrument[x] == 2)
-        display.print(F("EP "));
-      else if (seq.instrument[x] == 3)
-        display.print(F("MS1"));
-      else if (seq.instrument[x] == 4)
-        display.print(F("MS2"));
-      else if (seq.instrument[x] == 5)
-        display.print(F("BRD"));
-
-      else if (seq.instrument[x] == MDT_INST_TRIO)
-        display.print(F("TRI"));
-      else if (seq.instrument[x] == MDT_INST_ANALOG)
-        display.print(F("ANA"));
-
-
-      // else if (seq.instrument[x] > 5 && seq.instrument[x] < 16)
-      // {
-      //   display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-      //   display.print(F("MSP"));
-      //   display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-      //   display.print(F("#"));
-      //   print_formatted_number(seq.instrument[x] - 6, 2);
-      // }
-
-      else if (seq.instrument[x] > 5 && seq.instrument[x] < 16)
-      {
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-        if (seq.instrument[x] == MDT_INST_TRIO || seq.instrument[x] == MDT_INST_ANALOG)
-        {
-          // TRIO / ANALOG are single-line instruments → "INS" on the
-          // track-type line, 3-letter name on the instrument line.
-          // display.print(F("INS"));
-          // display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-          // if (seq.instrument[x] == MDT_INST_TRIO)
-          //   display.print(F("TRI"));
-          // else
-          //   display.print(F("ANA"));
-        }
-        else
-        {
-          // real MultiSample (msp[0] / msp[1] and the ghost 10-15 slots)
-          display.print(F("MSP"));
-          display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-          display.print(F("#"));
-          print_formatted_number(seq.instrument[x] - 6, 2);
-        }
-      }
-
-      else if (seq.instrument[x] > 15 && seq.instrument[x] < 32)
-      {
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-        display.print(F("USB"));
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-        display.print(F("#"));
-        print_formatted_number(seq.instrument[x] - 15, 2);
-      }
-      else if (seq.instrument[x] > 31 && seq.instrument[x] < 48)
-      {
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-        display.print(F("DIN"));
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-        display.print(F("#"));
-        print_formatted_number(seq.instrument[x] - 31, 2);
-      }
-      else if (seq.instrument[x] > 47 && seq.instrument[x] < 64)
-      {
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-        display.print(F("INT"));
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-        display.print(F("#"));
-        print_formatted_number(seq.instrument[x] - 47, 2);
-      }
-      else if (seq.instrument[x] == 64)
-      {
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-        display.print(F("EXT"));
-        display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 6);
-        display.print(F("CV1"));
-      }
-      else
-        display.print(F("???"));
-    }
-    else
-    {
-      if (seq.tracktype_or_instrument_assign == 0)
-        display.print(F("   "));
-      else  if (seq.track_type[x] == 0)
-        display.print(F("DRM"));
-      else if (seq.track_type[x] == 4)
-        display.print(F("SLC"));
-    }
-
-    if (seq.instrument[x] == MDT_INST_TRIO || seq.instrument[x] == MDT_INST_ANALOG)
-    {
-      display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-
-      // Special case because empty slots from MSP are used: TRIO / ANALOG are single-line instruments → "INS" on the
-      // track-type line, 3-letter name on the instrument line.
-      display.setTextColor(GREY3, COLOR_BACKGROUND);
-      display.print(F("INS"));
-    }
-
-  }
-}
 
 FLASHMEM void draw_button_on_grid(uint8_t x, uint8_t y, const char* t1, const char* t2, uint8_t color)
 {
@@ -1232,20 +875,7 @@ FLASHMEM void draw_button_on_grid(uint8_t x, uint8_t y, const char* t1, const ch
     }
     display.setCursor(x * CHAR_width_small + CHAR_width_small / 2, y * CHAR_height_small + 6);
     display.print(t1);
-    if (t2[1] == '\0' && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_mute_matrix))// big numbers for mute matrix
-    {
-      display.setCursor((x + 2) * CHAR_width_small + CHAR_width_small / 2, y * CHAR_height_small + 6 + CHAR_height_small);
-      display.setTextSize(2);
-    }
-    else if (t2[0] >= '1' && t2[0] < '9' && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_mute_matrix))  // big numbers for mute matrix
-    {
-      display.setCursor((x + 2) * CHAR_width_small - 4, y * CHAR_height_small + 6 + CHAR_height_small);
-      display.setTextSize(2);
-    }
-    else
-    {
-      display.setCursor(x * CHAR_width_small + CHAR_width_small / 2, y * CHAR_height_small + 10 + CHAR_height_small);
-    }
+    display.setCursor(x * CHAR_width_small + CHAR_width_small / 2, y * CHAR_height_small + 10 + CHAR_height_small);
     display.print(t2);
     display.setTextSize(1);
     // display.setTextColor(COLOR_SYSTEXT,COLOR_BACKGROUND);
@@ -1290,10 +920,6 @@ FLASHMEM void setCursor_textGrid_small(uint8_t pos_x, uint8_t pos_y)
   display.setCursor(pos_x * 6, pos_y * 10);
 }
 
-FLASHMEM void setCursor_textGrid_large(uint8_t pos_x, uint8_t pos_y)
-{
-  display.setCursor(pos_x * CHAR_width, pos_y * (CHAR_height + 1));
-}
 
 FLASHMEM void show(uint8_t pos_y, uint8_t pos_x, uint8_t field_size, const char* str)
 {
@@ -1347,7 +973,7 @@ extern void remove_glow(void);
 FLASHMEM void show_no_grid(int pos_y, int pos_x, uint8_t field_size, const char* str, uint8_t menuitem, uint8_t textsize)
 {
 #if defined GLOW
-  if (seq.edit_state == 0)
+  if (global_edit_state == 0)
   {
     set_glow_show_text_no_grid(pos_x, pos_y, field_size, str, menuitem, textsize);
   }
@@ -1644,7 +1270,21 @@ FLASHMEM const EncoderEvents getEncoderEvents(uint8_t id) {
     //   }
     // #endif
   }
-  if (LCDML.BT_checkEnter()) {
+
+  // The unified sequencer page calls getEncoderEvents(ENC_R) *before*
+  // getEncoderEvents(ENC_L). If the LCDML button state is read first, the
+  // ENC_R call consumes the shared BT_enter flag and ENC_L never sees its
+  // press. For that page, read encoderDir[ENC_L] directly instead.
+  if (id == ENC_L &&
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)) {
+    if (encoderDir[id].ButtonShort()) {
+      result.pressed = true;
+    }
+    if (encoderDir[id].ButtonLong()) {
+      result.longPressed = true;
+    }
+  }
+  else if (LCDML.BT_checkEnter()) {
     if (encoderDir[id].ButtonShort()) {
       result.pressed = true;
     }
@@ -1752,7 +1392,7 @@ bool ui_dpad_edit_mode(void)
   if (direct_value_page())
     return true;
 
-  return seq.edit_state != 0;
+  return global_edit_state != 0;
 }
 
 // D-pad key repeat interval for host builds (hostwindow.cpp), from
@@ -1786,7 +1426,6 @@ FLASHMEM bool touch_button_back_page() //modern pages with touch back button
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drums) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chord_arranger) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_noisemaker) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup) ||
@@ -1826,194 +1465,16 @@ FLASHMEM void border3_large_clear() // lower left+right as one window
   display.fillRect(0, CHAR_height * 5, DISPLAY_WIDTH, DISPLAY_HEIGHT - CHAR_height * 5, COLOR_BACKGROUND);
 }
 
-FLASHMEM const char* seq_find_shortname(uint8_t sstep)
-{
-  const char* shortname;
-  bool found = false;
-  if (seq.content_type[seq.active_pattern] == 0 && seq.vel[seq.active_pattern][sstep] < 210) // is Drumtrack and not a pitched sample
-  {
-    for (uint8_t d = 0; d < NUM_DRUMSET_CONFIG - 1; d++)
-    {
-      if (seq.note_data[seq.active_pattern][sstep] == drum_config[d].midinote && drum_config[d].midinote != 0)
-      {
-        shortname = drum_config[d].shortname;
-        found = true;
-        break;
-      }
-    }
-    if (found == false)
-      shortname = "-";
-  }
-  else
-  {
-    if (seq.note_data[seq.active_pattern][sstep] > 0 && seq.note_data[seq.active_pattern][sstep] != 130)
-    {
-      shortname = noteNames[seq.note_data[seq.active_pattern][sstep] % 12];
-    }
-    else if (seq.note_data[seq.active_pattern][sstep] == 130)
-      shortname = "~"; // note has tie/latch
-    else
-      shortname = "-";
-  }
-  return shortname;
-}
 
-FLASHMEM void set_track_type_color(uint8_t track)
-{
-  display.setTextColor(getContentTypeColor(seq.track_type[track]), COLOR_BACKGROUND);
-}
 
-FLASHMEM void sub_song_print_tracktypes()
-{
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-  {
-    display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 4);
-    if (seq.tracktype_or_instrument_assign == 0)
-      set_track_type_color(x);
-    else if (seq.tracktype_or_instrument_assign == 5 && seq.selected_track == x)
-      display.setTextColor(COLOR_BACKGROUND, GREEN);
-    else if (seq.tracktype_or_instrument_assign == 5 && seq.selected_track != x)
-      display.setTextColor(MIDDLEGREEN, COLOR_BACKGROUND);
-    else if (seq.tracktype_or_instrument_assign == 6 && seq.selected_track == x)
-      display.setTextColor(COLOR_SYSTEXT, MIDDLEGREEN);
-    else
-      display.setTextColor(GREY3, COLOR_BACKGROUND);
-    display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 5);
-    if (seq.track_type[x] == 0)
-      display.print(F("DRM"));
-    else if (seq.track_type[x] == 1)
-      display.print(F("INS"));
-    else if (seq.track_type[x] == 2)
-      display.print(F("CHD"));
-    else if (seq.track_type[x] == 3)
-      display.print(F("ARP"));
-    else if (seq.track_type[x] == 4)
-      display.print(F("SLC"));
-    // else if (seq.track_type[x] == 1 && seq.instrument[seq.selected_track] < 16) display.print(F("INS"));
-    // else if (seq.track_type[x] == 2 && seq.instrument[seq.selected_track] < 16) display.print(F("CHD"));
-    // else if (seq.track_type[x] == 3 && seq.instrument[seq.selected_track] < 16) display.print(F("ARP"));
-    // else if (seq.instrument[x] > 15 && seq.instrument[x] < 32) display.print("USB");
-    // else if (seq.instrument[x] > 31 && seq.instrument[x] < 48) display.print("DIN");
-    else
-    {
-      display.setTextColor(RED, COLOR_BACKGROUND);
-      display.print("???");
-    }
-  }
-}
 
-FLASHMEM void set_track_type_color_inverted(uint8_t track)
-{
-  display.setTextColor(COLOR_BACKGROUND, getContentTypeColor(seq.track_type[track]));
-}
 
 bool song_page_full_draw_pattern_complete = false;
 bool song_page_full_draw_chain_complete = false;
 bool song_page_full_draw_transpose_complete = false;
 uint8_t temp_int_song_page;
 
-FLASHMEM void print_song_loop_arrows()
-{
-  uint8_t lineheight = 10;
 
-  checkWebRemote();
-  display.fillRect(0, CHAR_height_small * 8 - 2, 5, lineheight * 16, COLOR_BACKGROUND);
-  display.fillRect(3 * CHAR_width_small, CHAR_height_small * 8 - 2, 5, lineheight * 16, COLOR_BACKGROUND);
-  for (uint8_t y = 0; y < 16; y++) // print loop arrows
-  {
-    // if (seq.loop_edit_step != 3)
-    // {
-
-    if (seq.tracktype_or_instrument_assign == 8 && y + seq.scrollpos >= seq.loop_start && y + seq.scrollpos <= seq.loop_end)//loop clear mode
-      display.setTextColor(COLOR_BACKGROUND, GREEN);  //loop clear mode
-    else if (seq.tracktype_or_instrument_assign == 10 && y + seq.scrollpos >= seq.loop_start && y + seq.scrollpos <= seq.loop_end)//loop copy mode
-      display.setTextColor(COLOR_SYSTEXT, DARKGREEN);  //loop copy mode 
-    else
-      display.setTextColor(GREEN, COLOR_BACKGROUND);
-
-    display.setCursor(CHAR_width_small, y * lineheight + CHAR_height_small * 8);
-    print_formatted_number(y + 1 + seq.scrollpos, 2);
-    // }
-
-    display.setCursor(0, y * lineheight + CHAR_height_small * 8);
-
-    if (seq.tracktype_or_instrument_assign == 8)
-      display.setTextColor(RED, COLOR_BACKGROUND); //loop clear mode
-    else if (seq.tracktype_or_instrument_assign == 10)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND); //loop copy mode
-    else
-      display.setTextColor(GREEN, COLOR_BACKGROUND);
-
-    if (y + seq.scrollpos == seq.loop_start)
-      display.print(">");
-    display.setCursor(3 * CHAR_width_small, y * lineheight + CHAR_height_small * 8);
-
-    if (y + seq.scrollpos == seq.loop_end)
-      display.print("<");
-  }
-}
-
-FLASHMEM void edit_song_loop()
-{
-  uint8_t lineheight = 10;
-
-  for (uint8_t y = 0; y < 16; y++) // print song step number for song loop edit mode
-  {
-    if ((seq.loop_edit_step == 1 && y == seq.cursor_scroll) || (seq.loop_edit_step == 2 && y == seq.cursor_scroll))
-      display.setTextColor(COLOR_BACKGROUND, GREEN); // select loop start/end step
-    else
-      display.setTextColor(GREEN, COLOR_BACKGROUND); // green step number
-
-    if (seq.cycle_touch_element == 0)
-    {
-      display.setCursor(CHAR_width_small, y * lineheight + CHAR_height_small * 8);
-      print_formatted_number(y + 1 + seq.scrollpos, 2);
-    }
-
-    if ((seq.loop_edit_step == 1 && y == seq.cursor_scroll) || (y + seq.scrollpos == seq.loop_start))
-    {
-      if (y < 15 && y - 1 >= 0 && y + seq.scrollpos - 1 != seq.loop_start && y - 1 == seq.cursor_scroll - 1)
-      {
-        checkWebRemote();
-        display.fillRect(0, y * lineheight + CHAR_height_small * 8 - lineheight, 5, 7, COLOR_BACKGROUND);
-      }
-      if (y < 15 && y + seq.scrollpos + 1 != seq.loop_start && y + 1 == seq.cursor_scroll + 1)
-      {
-        checkWebRemote();
-        display.fillRect(0, (y + 1) * lineheight + CHAR_height_small * 8, 5, 7, COLOR_BACKGROUND);
-      }
-
-      display.setCursor(0, y * lineheight + CHAR_height_small * 8);
-      if (y + seq.scrollpos == seq.loop_start)
-        display.setTextColor(GREY2, COLOR_BACKGROUND);
-      if (seq.loop_edit_step == 1 && y == seq.cursor_scroll)
-        display.setTextColor(RED, COLOR_BACKGROUND);
-      display.print(">");
-    }
-
-    if ((seq.loop_edit_step == 2 && y == seq.cursor_scroll) || (y + seq.scrollpos == seq.loop_end))
-    {
-
-      if (y < 15 && y - 1 >= 0 && y + seq.scrollpos - 1 != seq.loop_end && y - 1 == seq.cursor_scroll - 1)
-      {
-        checkWebRemote();
-        display.fillRect(3 * CHAR_width_small, y * lineheight + CHAR_height_small * 8 - lineheight, 5, 7, COLOR_BACKGROUND);
-      }
-      if (y < 15 && y + seq.scrollpos + 1 != seq.loop_end && y + 1 == seq.cursor_scroll + 1)
-      {
-        checkWebRemote();
-        display.fillRect(3 * CHAR_width_small, (y + 1) * lineheight + CHAR_height_small * 8, 5, 7, COLOR_BACKGROUND);
-      }
-
-      display.setCursor(3 * CHAR_width_small, y * lineheight + CHAR_height_small * 8);
-      if (y + seq.scrollpos == seq.loop_end)
-        display.setTextColor(GREY2, COLOR_BACKGROUND);
-      if (seq.loop_edit_step == 2 && y == seq.cursor_scroll)
-        display.setTextColor(RED, COLOR_BACKGROUND);
-      display.print("<");
-    }
-  }
-}
 
 // FLASHMEM void print_chain_matrix_in_song_page()
 // {
@@ -2098,16 +1559,16 @@ FLASHMEM void edit_song_loop()
 
 //               else if (seq.tracktype_or_instrument_assign == 10 || seq.tracktype_or_instrument_assign == 11) // dim down non copied lines to make more clear what is happening
 //                 display.setTextColor(GREY3, COLOR_BACKGROUND);
-//               else if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
+//               else if (y == seq.cursor_scroll && x == seq.selected_track && global_edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
 //                 set_track_type_color_inverted(x);
-//               else if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state && seq.cycle_touch_element == 5 && seq.loop_edit_step == 0)
+//               else if (y == seq.cursor_scroll && x == seq.selected_track && global_edit_state && seq.cycle_touch_element == 5 && seq.loop_edit_step == 0)
 //                 display.setTextColor(COLOR_SYSTEXT, RED);
-//               else if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state && seq.cycle_touch_element != 5 && seq.loop_edit_step == 0)
+//               else if (y == seq.cursor_scroll && x == seq.selected_track && global_edit_state && seq.cycle_touch_element != 5 && seq.loop_edit_step == 0)
 //                 display.setTextColor(RED, COLOR_BACKGROUND);
 //               else
 //                 set_track_type_color(x);
 
-//               if (seq.edit_state && seq.cycle_touch_element == 5 && x == seq.selected_track && y == seq.cursor_scroll) // is in song edit mode
+//               if (global_edit_state && seq.cycle_touch_element == 5 && x == seq.selected_track && y == seq.cursor_scroll) // is in song edit mode
 //               {
 //                 if (temp_int_song_page == NUM_CHAINS)
 //                 {
@@ -2131,7 +1592,7 @@ FLASHMEM void edit_song_loop()
 // #if defined APC
 //                 if (APC_MODE == APC_SONG)
 //                 {
-//                   if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
+//                   if (y == seq.cursor_scroll && x == seq.selected_track && global_edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
 //                     handleNoteOn(11, 64 - 8 + x - (y * 8), seq.song[x][y + seq.scrollpos] * 3 + 1, 1);
 //                   else
 //                     handleNoteOn(6, 64 - 8 + x - (y * 8), seq.song[x][y + seq.scrollpos] * 3 + 1, 1);
@@ -2149,7 +1610,7 @@ FLASHMEM void edit_song_loop()
 // #if defined APC
 //                 if (APC_MODE == APC_SONG)
 //                 {
-//                   if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
+//                   if (y == seq.cursor_scroll && x == seq.selected_track && global_edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
 //                     handleNoteOn(11, 64 - 8 + x - (y * 8), 5, 1);
 //                   else
 //                     handleNoteOn(6, 64 - 8 + x - (y * 8), 0, 1);
@@ -2165,509 +1626,16 @@ FLASHMEM void edit_song_loop()
 //   song_page_full_draw_pattern_complete = true;
 // }
 
-FLASHMEM void print_chain_matrix_in_song_page()
-{
-  if (seq.tracktype_or_instrument_assign > 0 && seq.tracktype_or_instrument_assign < 3) // select track for instrument assignment
-  {
-    sub_song_print_instruments(DARKGREEN, COLOR_BACKGROUND);
-  }
 
-  else if (seq.tracktype_or_instrument_assign > 4 && seq.tracktype_or_instrument_assign < 7) // select track for tracktype assignment
-  {
-    sub_song_print_tracktypes();
-  }
 
-  if (seq.tracktype_or_instrument_assign < 2 || seq.tracktype_or_instrument_assign == 6 || seq.tracktype_or_instrument_assign == 10 ||
-    seq.tracktype_or_instrument_assign == 11 || seq.tracktype_or_instrument_assign == 8) // normal mode: show song grid, chain..
-  {
-    bool drawtrack[NUM_SEQ_TRACKS] = { false, false, false, false, false, false, false, false };
-    if (seq.cursor_scroll == 0 || seq.cursor_scroll == 15 || seq.tracktype_or_instrument_assign == 6 ||
-      seq.tracktype_or_instrument_assign == 11)
-      song_page_full_draw_pattern_complete = false;
-
-    if (seq.cursor_scroll < 16 && song_page_full_draw_pattern_complete && seq.tracktype_or_instrument_assign != 1)
-    {
-      if (seq.selected_track == 0)
-      {
-        drawtrack[7] = true;
-        drawtrack[0] = true;
-        drawtrack[1] = true;
-      }
-      else if (seq.selected_track == 7)
-      {
-        drawtrack[6] = true;
-        drawtrack[7] = true;
-        drawtrack[0] = true;
-      }
-      else
-      {
-        drawtrack[seq.selected_track] = true;
-        drawtrack[seq.selected_track + 1] = true;
-        drawtrack[seq.selected_track - 1] = true;
-      }
-    }
-    else
-    { // draw everything
-      drawtrack[0] = true;
-      drawtrack[1] = true;
-      drawtrack[2] = true;
-      drawtrack[3] = true;
-      drawtrack[4] = true;
-      drawtrack[5] = true;
-      drawtrack[6] = true;
-      drawtrack[7] = true;
-    }
-
-    // Track scroll changes to conditionally redraw backgrounds
-    static uint8_t last_scrollpos = 255;
-    bool scroll_changed = (seq.scrollpos != last_scrollpos);
-    if (scroll_changed) {
-      last_scrollpos = seq.scrollpos;
-    }
-
-    // Pre-calculate background colors for each row (only if arranger active)
-    uint16_t row_bg_color[16];
-    for (uint8_t y = 0; y < 16; y++) {
-      row_bg_color[y] = COLOR_BACKGROUND;
-      if (seq.song_arranger_active) {
-        uint8_t current_step = y + seq.scrollpos;
-        if (current_step < SONG_LENGTH) {
-          uint8_t part = get_song_arranger_part_for_song_step(current_step);
-          if (part < 10) {
-            row_bg_color[y] = seq.song_arranger_parts[part].color;
-          }
-        }
-      }
-    }
-
-    for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-    {
-      for (uint8_t y = 0; y < 16; y++) // visible song steps
-      {
-        uint8_t lineheight = 10;
-        uint16_t x_pos = 6 * CHAR_width_small + (2 * CHAR_width) * x;
-        uint16_t y_pos = y * lineheight + CHAR_height_small * 8;
-        uint8_t text_width = 2 * CHAR_width;
-        uint16_t bg_color = row_bg_color[y];
-
-        if (seq.cycle_touch_element < 7 || seq.tracktype_or_instrument_assign == 11)
-        {
-          if (drawtrack[x])
-          {
-            // ====== Draw background ONLY when scroll changed or full redraw needed ======
-            if (scroll_changed || song_page_full_draw_pattern_complete == false) {
-              checkWebRemote();
-              display.fillRect(x_pos, y_pos, text_width, lineheight, bg_color);
-            }
-            // ========================================================================
-
-            if ((y == seq.cursor_scroll && x == seq.selected_track) || seq.tracktype_or_instrument_assign == 11 ||
-              (y == seq.cursor_scroll && x == 0 && seq.loop_edit_step == 1) || //is in loop edit, change trk0 to default state
-              (y == seq.cursor_scroll && x == seq.previous_track) ||
-              (y == seq.cursor_scroll_previous && x == seq.selected_track) ||
-              seq.cursor_scroll == 15 || // not optimized when scrolling out of initial visible range (first 16 steps)
-              (seq.cursor_scroll == 0 && song_page_full_draw_pattern_complete == false) || //not optimized when scrolling screen back
-              seq.quicknav_pattern_to_song_jump) //returned from pattern editor to song view
-            {
-              display.setCursor(x_pos, y_pos);
-
-              if (seq.tracktype_or_instrument_assign == 11 && y >= seq.cursor_scroll && y <= seq.cursor_scroll + (seq.loop_end - seq.loop_start))
-                display.setTextColor(COLOR_SYSTEXT, RED); //copy mode
-              else if ((seq.tracktype_or_instrument_assign == 10 && y + seq.scrollpos >= seq.loop_start && y + seq.scrollpos <= seq.loop_end) ||
-                (seq.tracktype_or_instrument_assign == 11 && y + seq.scrollpos >= seq.loop_start && y + seq.scrollpos <= seq.loop_end))
-                display.setTextColor(COLOR_SYSTEXT, DARKGREEN); //copy mode
-              else if (seq.tracktype_or_instrument_assign == 10 || seq.tracktype_or_instrument_assign == 11) // dim down non copied lines
-                display.setTextColor(GREY3, COLOR_BACKGROUND);
-              else if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
-                set_track_type_color_inverted(x);
-              else if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state && seq.cycle_touch_element == 5 && seq.loop_edit_step == 0)
-                display.setTextColor(COLOR_SYSTEXT, RED);
-              else if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state && seq.cycle_touch_element != 5 && seq.loop_edit_step == 0)
-                display.setTextColor(RED, COLOR_BACKGROUND);
-              else
-              {
-                if (bg_color != COLOR_BACKGROUND) {
-                  display.setTextColor(COLOR_SYSTEXT, bg_color);
-                }
-                else {
-                  set_track_type_color(x);
-                }
-              }
-
-              if (seq.edit_state && seq.cycle_touch_element == 5 && x == seq.selected_track && y == seq.cursor_scroll) // is in song edit mode
-              {
-                if (temp_int_song_page == NUM_CHAINS)
-                {
-                  temp_int_song_page = 99; // Select empty step/chain
-                  seq.song[x][y + seq.scrollpos] = temp_int_song_page;
-                  temp_int_song_page = NUM_CHAINS;
-                }
-                else
-                  seq.song[x][y + seq.scrollpos] = temp_int_song_page;
-              }
-
-              if (seq.song[x][y + seq.scrollpos] < 99)
-              {
-                print_formatted_number(seq.song[x][y + seq.scrollpos], 2);
-                if (y == seq.cursor_scroll && x == seq.selected_track)
-                {
-                  display.setCursor(x_pos, y_pos);
-                  print_formatted_number(seq.song[x][y + seq.scrollpos], 2, x, seq.scrollpos, 1, true);
-                }
-
-#if defined APC
-                if (APC_MODE == APC_SONG)
-                {
-                  if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
-                    handleNoteOn(11, 64 - 8 + x - (y * 8), seq.song[x][y + seq.scrollpos] * 3 + 1, 1);
-                  else
-                    handleNoteOn(6, 64 - 8 + x - (y * 8), seq.song[x][y + seq.scrollpos] * 3 + 1, 1);
-              }
-#endif
-            }
-              else
-              {
-                display.print(F("--"));
-                if (y == seq.cursor_scroll && x == seq.selected_track)
-                {
-                  display.setCursor(x_pos, y_pos);
-                  print_formatted_number(0, 2, x, seq.scrollpos, 1, false);
-                }
-#if defined APC
-                if (APC_MODE == APC_SONG)
-                {
-                  if (y == seq.cursor_scroll && x == seq.selected_track && seq.edit_state == false && seq.loop_edit_step == 0 && seq.tracktype_or_instrument_assign == 0)
-                    handleNoteOn(11, 64 - 8 + x - (y * 8), 5, 1);
-                  else
-                    handleNoteOn(6, 64 - 8 + x - (y * 8), 0, 1);
-              }
-#endif
-          }
-        }
-      }
-    }
-  }
-}
-  }
-  song_page_full_draw_pattern_complete = true;
-}
-
-FLASHMEM void pattern_preview_in_song(uint8_t patternno)
-{
-  display.setTextSize(1);
-  seq.active_pattern = patternno;
-  display.setCursor(0, DISPLAY_HEIGHT - CHAR_height_small);
-  display.setTextColor(COLOR_SYSTEXT, COLOR_CHORDS);
-  if (patternno == 99)
-  {
-    display.print(F("EMPTY "));
-  }
-  else
-  {
-    display.print("PAT:");
-    print_formatted_number(patternno, 2);
-  }
-  display.setTextColor(GREY1, GREY4);
-  display.print("[");
-  for (uint8_t i = 0; i < 16; i++)
-  {
-    if (seq.vel[seq.active_pattern][i] > 209)
-      display.setTextColor(COLOR_PITCHSMP, GREY4);
-    else
-    {
-      if (seq.content_type[patternno] == 0) // Drumpattern
-        display.setTextColor(COLOR_DRUMS, GREY4);
-      else if (seq.content_type[patternno] == 1) // Instrument Pattern
-        display.setTextColor(COLOR_INSTR, GREY4);
-      else if (seq.content_type[patternno] == 2 || seq.content_type[patternno] == 3) //  chord or arp pattern
-        display.setTextColor(COLOR_CHORDS, GREY4);
-    }
-    if (patternno == 99)
-      display.print(F(" "));
-    else
-      display.print(seq_find_shortname(i)[0]);
-  }
-  display.setTextColor(GREY1, GREY4);
-  display.print("]");
-}
-
-FLASHMEM void print_transpose_in_song_page()
-{
-  uint8_t y_start;
-  uint8_t y_end;
-
-  if (song_page_full_draw_transpose_complete == false)
-  {
-    y_start = 0;
-    y_end = 16;
-    song_page_full_draw_transpose_complete = true;
-  }
-  else if (seq.song_menu == 0)
-  {
-    y_start = 0;
-    y_end = 2;
-  }
-  else if (seq.song_menu == 15)
-  {
-    y_start = 14;
-    y_end = 15;
-  }
-  else
-  {
-    y_start = seq.song_menu - 1;
-    y_end = seq.song_menu + 2;
-  }
-  display.setTextSize(1);
-  if (seq.cycle_touch_element < 10)
-  {
-    for (uint8_t y = y_start; y < y_end; y++) // transpose chain steps
-    {
-      display.setCursor(CHAR_width_small * 50, CHAR_height_small * 8 + y * 10); // chain transpose
-      if (seq.edit_state && seq.cycle_touch_element == 9 && seq.song_menu == y)
-        display.setTextColor(COLOR_SYSTEXT, RED);
-      else if (seq.edit_state && seq.cycle_touch_element == 8 && seq.song_menu == y)
-        display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-
-      else if (seq.cycle_touch_element == 8 && seq.edit_state == false)
-        display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      else
-        display.setTextColor(GREY1, COLOR_BACKGROUND);
-      if (seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos] != 99 && seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] < 99)
-      {
-        if (seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] < NUM_CHAINS)
-          print_formatted_number(seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y], 2);
-        else
-          print_formatted_number((seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y]) - NUM_CHAINS, 2);
-        display.setCursor(CHAR_width_small * 49, CHAR_height_small * 8 + y * 10);
-        if (seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] > NUM_CHAINS && seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] < NUM_CHAINS * 2)
-          display.print(F("-"));
-        else if (seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] != 0 && seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] != 99)
-          display.print(F("+"));
-        else if (seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][y] == 0)
-          display.print(F(" "));
-      }
-      else
-      {
-        display.print(F("--"));
-        display.setCursor(CHAR_width_small * 49, CHAR_height_small * 8 + y * 10);
-        display.setTextColor(GREY1, COLOR_BACKGROUND);
-        display.print(F(" "));
-      }
-    }
-  }
-}
 
 uint8_t song_previous_displayed_chain = 99;
 uint8_t chain_endline = 99;
 
-FLASHMEM void calc_chain_endline()
-{
-  // Default to "no end marker" so a fully populated chain cannot
-  // keep a stale value from a previous chain.
-  chain_endline = 99;
-
-  const uint8_t currentChain =
-    seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos];
-
-  // No chain assigned to this song step -> nothing to scan.
-  if (currentChain >= NUM_CHAINS)
-    return;
-
-  for (uint8_t y = 0; y < 16; y++)
-  {
-    if (seq.chain[currentChain][y] == 99)
-    {
-      chain_endline = y;
-      break;
-    }
-  }
-}
 
 uint8_t chain_warning_number_buffer;
 
-FLASHMEM void empty_chain_warning_text_in_song_page()
-{
-  const uint8_t currentChain =
-    seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos];
 
-  if (chain_warning_number_buffer != currentChain)
-  {
-    if (currentChain < NUM_CHAINS && seq.chain[currentChain][0] == 99)
-    {
-      display.setCursor(13 * CHAR_width_small, 29 * CHAR_height_small);
-      display.setTextSize(1);
-      display.setTextColor(RED, COLOR_BACKGROUND);
-      display.print(F("CHAIN "));
-      display.printf("[%02d]", currentChain);
-      display.print(F(" IS EMPTY"));
-    }
-    else
-    {
-      checkWebRemote();
-      display.fillRect(13 * CHAR_width_small, 29 * CHAR_height_small,
-        113, 7, COLOR_BACKGROUND);
-    }
-    chain_warning_number_buffer = currentChain;
-  }
-}
-
-FLASHMEM void print_chain_steps_in_song_page()
-{
-  // --- Current chain ---
-  const uint8_t currentChain =
-    seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos];
-  const bool chainValid = (currentChain < NUM_CHAINS);
-
-  // --- Recompute END marker FIRST and detect whether it moved ---
-  // This must happen before deciding on the redraw window, otherwise a
-  // moved END marker can never be cleared in the same frame.
-  const uint8_t prevEnd = chain_endline;
-  if (chainValid)
-    calc_chain_endline();
-  else
-    chain_endline = 99;
-
-  const bool endMoved = (chain_endline != prevEnd);
-
-  // --- Determine redraw window ---
-  // A full redraw is required whenever:
-  //   - the caller asked for one (flag was cleared), or
-  //   - the END marker moved (stale markers must be cleared).
-  const bool fullRedraw =
-    (song_page_full_draw_chain_complete == false) || endMoved;
-
-  uint8_t y_start, y_end;
-  if (fullRedraw)
-  {
-    y_start = 0;
-    y_end = 16;
-  }
-  else if (seq.song_menu == 0)
-  {
-    y_start = 0;
-    y_end = 2;
-  }
-  else if (seq.song_menu == 15)
-  {
-    y_start = 14;
-    y_end = 16;                 // was 15 -> row 15 was never redrawn
-  }
-  else
-  {
-    y_start = seq.song_menu - 1;
-    y_end = seq.song_menu + 2;
-  }
-
-  display.setTextSize(1);
-
-  // --- Transpose edit (cycle 9), guarded ---
-  if (seq.edit_state && seq.cycle_touch_element == 9 && chainValid)
-  {
-    seq.chain_transpose[currentChain][seq.song_menu] = seq.sub_menu;
-  }
-
-  // --- Main chain step list ---
-  if (seq.cycle_touch_element < 10)
-  {
-    for (uint8_t y = y_start; y < y_end; y++)
-    {
-      // In cycle 7 (pattern select) we normally redraw only the cursor row
-      // to avoid flicker. If a full redraw is needed (END moved), we
-      // redraw every row so stale END / "--" text disappears.
-      if (seq.cycle_touch_element == 7 && y != seq.song_menu && !fullRedraw)
-        continue;
-
-      const uint8_t stepValue = chainValid ? seq.chain[currentChain][y] : 99;
-      const bool    isEnd = chainValid && (y == chain_endline);
-
-      const bool inverted =
-        (seq.edit_state && seq.cycle_touch_element == 6 && seq.song_menu == y);
-
-      display.setCursor(CHAR_width_small * 44,
-        CHAR_height_small * 8 + y * 10);
-
-      if (inverted)
-        display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-      else if (isEnd)
-        display.setTextColor(RED, COLOR_BACKGROUND);
-      else
-        display.setTextColor(GREY1, COLOR_BACKGROUND);
-
-      // Always write exactly 3 characters so nothing from a previous
-      // frame ("END", "05 ", "-- ") can survive underneath.
-      if (stepValue < 99)
-      {
-        print_formatted_number(stepValue, 2);
-        display.print(F(" "));
-      }
-      else if (isEnd)
-      {
-        display.print(F("END"));
-      }
-      else
-      {
-        display.print(F("-- "));
-      }
-    }
-    song_page_full_draw_chain_complete = true;
-  }
-
-  // --- Cycle 7 overlay: cursor row in red ---
-  // This is what makes the value being edited visible while the
-  // encoder is rotated. The main loop already drew the row with the
-  // value of the *previous* frame; this block overwrites it with the
-  // freshly written value.
-  if (seq.edit_state && seq.cycle_touch_element == 7 && chainValid)
-  {
-    if (seq.sub_menu == NUM_CHAINS)
-      seq.chain[currentChain][seq.song_menu] = 99;
-    else
-      seq.chain[currentChain][seq.song_menu] = seq.sub_menu;
-
-    display.setCursor(CHAR_width_small * 44,
-      CHAR_height_small * 8 + seq.song_menu * 10);
-    display.setTextColor(COLOR_SYSTEXT, RED);
-
-    const uint8_t newValue = seq.chain[currentChain][seq.song_menu];
-    if (newValue < 99)
-    {
-      print_formatted_number(newValue, 2);
-      display.print(F(" "));
-    }
-    else
-    {
-      display.print(F("-- "));
-    }
-
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    pattern_preview_in_song(newValue);
-  }
-  else if (seq.edit_state && seq.cycle_touch_element == 7 && !chainValid)
-  {
-    // No chain assigned to this song step - don't write into seq.chain[99].
-    display.setCursor(CHAR_width_small * 44,
-      CHAR_height_small * 8 + seq.song_menu * 10);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("NOC"));   // "no chain"
-  }
-
-  // --- Current chain number + chain length (guarded) ---
-  display.setTextSize(1);
-  display.setCursor(47 * CHAR_width_small, CHAR_height_small * 4);
-  if (seq.edit_state && seq.cycle_touch_element > 5 &&
-    seq.cycle_touch_element < 10)
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  else
-    display.setTextColor(GREY1, COLOR_BACKGROUND);
-
-  if (chainValid)
-    print_formatted_number(currentChain, 2);
-  else
-    display.print(F("--"));
-
-  display.setCursor(51 * CHAR_width_small, CHAR_height_small * 4);
-  print_formatted_number(get_chain_length_from_current_track(seq.selected_track), 2);
-}
 
 FLASHMEM uint8_t midiNoteToSampleNote(uint8_t note) {
 
@@ -2699,541 +1667,13 @@ FLASHMEM const char* get_drum_name_from_note(uint8_t note)
   return name;
 }
 
-FLASHMEM const char* get_drum_shortname_from_note(uint8_t note)
-{
-  const uint8_t sampleNote = midiNoteToSampleNote(note);
-  const char* name;
-  if (sampleNote < NUM_DRUMSET_CONFIG) {
-    name = drum_config[sampleNote].shortname;
-  }
-  else {
-    name = "-";
-  }
-  return name;
-}
 
-FLASHMEM const char* tracker_find_shortname_from_pattern_step(uint8_t track, uint8_t pattern, uint8_t sstep)
-{
-  const char* shortname;
-  const uint8_t note = seq.note_data[seq.current_pattern[track]][sstep];
-  if (seq.content_type[seq.current_pattern[track]] == 0 && seq.vel[seq.current_pattern[track]][sstep] < 210) // is Drumtrack and not a pitched sample
-  {
-    shortname = get_drum_shortname_from_note(note);
-  }
-  else
-  {
-    if (seq.vel[seq.current_pattern[track]][sstep] > 209)
-      shortname = "P"; // pitched sample
-    else if (note > 0 && note != 130)
-      shortname = noteNames[note % 12];
-    else if (note == 130)
-      shortname = "~"; // note is a tie/latch
-    else
-      shortname = "-";
-  }
-  return shortname;
-}
 
-FLASHMEM const char* seq_find_shortname_in_track(uint8_t sstep, uint8_t track)
-{
-  const char* shortname;
-  const uint8_t note = seq.note_data[track][sstep];
-  if (seq.content_type[track] == 0 && seq.vel[track][sstep] < 210) // is Drumtrack and not a pitched sample
-  {
-    shortname = get_drum_shortname_from_note(note);
-  }
-  else
-  {
-    if (seq.vel[track][sstep] > 209)
-      shortname = "P"; // pitched sample
-    else if (note > 0 && note != 130)
-      shortname = noteNames[note % 12];
-    else if (note == 130)
-      shortname = "~"; // note is a tie/latch
-    else
-      shortname = "-";
-  }
-  return shortname;
-}
 
-FLASHMEM void print_voice_settings_in_pattern_editor(int x, int y)
-{
-  display.setTextSize(1);
-  display.setCursor(x, y);
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.print(F("INST"));
-  display.setTextColor(GREEN, COLOR_BACKGROUND);
-  display.setCursor(x + 101, y);
-  display.print(selected_instance_id + 1);
-  display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-  display.setCursor(x + 118, y - 1);
-  print_formatted_number(configuration.dexed[selected_instance_id].bank, 2);
-  display.setCursor(x + 118, y + 7);
-  print_formatted_number(configuration.dexed[selected_instance_id].voice + 1, 2);
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.setCursor(x + 120 + 16, y - 1);
-  display.print(g_bank_name[selected_instance_id]);
-  display.setCursor(x + 120 + 16, y + 7);
-  display.print(g_voice_name[selected_instance_id]);
-  display.setTextSize(2);
-}
 
-FLASHMEM void update_pattern_number_in_tracker(uint8_t tracknumber)
-{
-  setCursor_textGrid_small(9 + 6 * tracknumber, 3);
 
-  if (seq.current_pattern[tracknumber] < 99 && seq.current_chain[tracknumber] != 99)
-  {
-    set_pattern_content_type_color(seq.current_pattern[tracknumber]);
-    print_formatted_number(seq.current_pattern[tracknumber], 2);
-  }
-  else
-  {
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("--"));
-  }
-}
 
-FLASHMEM void print_live_probability_pattern_info()
-{
-  for (uint8_t d = 0; d < NUM_SEQ_TRACKS; d++) // print track numbers, patterns and currently playing notes/chords/drums
-  {
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    setCursor_textGrid_small(22 + (4 * d), 0);
-    print_formatted_number(d + 1, 1);
-    display.setTextColor(GREY1, COLOR_BACKGROUND);
-    if (seq.current_chain[d] != 99)
-    {
-      setCursor_textGrid_small(22 + (4 * d), 1);
-      print_formatted_number(seq.current_pattern[d], 2);
-      setCursor_textGrid_small(22 + (4 * d), 2);
-      set_pattern_content_type_color(seq.current_pattern[d]);
-      if (seq.content_type[seq.current_pattern[d]] > 0) // it is a Inst. pattern
-      {
-        if (seq.note_data[seq.current_pattern[d]][seq.step] > 12 && seq.note_data[seq.current_pattern[d]][seq.step] != 130 && seq.note_data[seq.current_pattern[d]][seq.step] != 99)
-        {
-          display.print(noteNames[seq.note_data[seq.current_pattern[d]][seq.step] % 12][0]);
-          if (noteNames[seq.note_data[seq.current_pattern[d]][seq.step] % 12][1] != '\0')
-          {
-            display.print(noteNames[seq.note_data[seq.current_pattern[d]][seq.step] % 12][1]);
-          }
-          display.print((seq.note_data[seq.current_pattern[d]][seq.step] / 12) - 1);
-        }
-        else if (seq.note_data[seq.current_pattern[d]][seq.step] == 130) // latch
-          display.print(F("LAT"));
-        else
-          display.print(F("   "));
-      }
-      else // it is a drum pattern
 
-        if (seq.vel[seq.current_pattern[d]][seq.step] < 210) // is Drumtrack and not a pitched sample
-        {
-          bool found = false;
-          for (uint8_t n = 0; n < NUM_DRUMSET_CONFIG - 1; n++)
-          {
-            if (seq.note_data[seq.current_pattern[d]][seq.step] == drum_config[n].midinote)
-            {
-              display.print(drum_config[n].shortname);
-              found = true;
-              break;
-            }
-          }
-          if (found == false)
-            display.print(F("- "));
-        }
-        else if (seq.vel[seq.current_pattern[d]][seq.step] > 209) // pitched sample
-          display.print(F("PS"));
-    }
-  }
-}
-FLASHMEM void print_track_steps_detailed_only_current_playing_note(int xpos, int ypos, uint8_t currentstep)
-{
-  if (seq.cycle_touch_element == 0) // touch keyboard is off
-  {
-    if (seq.content_type[seq.active_pattern] == 0 || seq.content_type[seq.active_pattern] == 3)
-    { // Drum Track
-      uint8_t i = 0;
-      int y = 0;
-      uint8_t z = 0;
-      uint8_t array[2] = { currentstep, 99 };
-      display.setTextSize(1);
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.setCursor(xpos, ypos);
-      if (currentstep == 0)
-        array[1] = 15 - seq.pattern_len_dec;
-      else if (currentstep == 15 - seq.pattern_len_dec)
-        array[1] = 14 - seq.pattern_len_dec;
-      else
-        array[1] = currentstep - 1;
-      while (z < 2)
-      {
-        i = array[z];
-        y = ypos + 10 + i * (CHAR_height_small + 2);
-        // Short Name
-        if ((array[1] == seq.menu - 3 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)))
-          display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-        else if (i == currentstep)
-          display.setTextColor(COLOR_SYSTEXT, COLOR_PITCHSMP);
-        else
-          display.setTextColor(GREY2, COLOR_BACKGROUND);
-        display.setCursor(CHAR_width_small * 4, y);
-        if (seq.vel[seq.active_pattern][i] > 209) // it is a pitched Drum Sample
-        {
-          seq_print_current_note_from_step(i);
-        }
-        else
-        {
-          display.print(seq_find_shortname_in_track(i, seq.active_pattern)[0]);
-        }
-        // Data values
-        if ((array[1] == seq.menu - 3 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)))
-          display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-        else if (i == currentstep)
-          display.setTextColor(COLOR_SYSTEXT, COLOR_PITCHSMP);
-        else
-          display.setTextColor(GREY2, COLOR_BACKGROUND);
-        display.setCursor(CHAR_width_small * 7, y);
-        print_formatted_number(seq.note_data[seq.active_pattern][i], 3);
-        // Velocity values
-        if ((array[1] == seq.menu - 3 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)))
-          display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-        else if (i == currentstep)
-          display.setTextColor(COLOR_SYSTEXT, COLOR_PITCHSMP);
-        else
-          display.setTextColor(GREY1, COLOR_BACKGROUND);
-        display.setCursor(CHAR_width_small * 12, y);
-        print_formatted_number(seq.vel[seq.active_pattern][i], 3);
-        // Long Name / Note
-        if ((array[1] == seq.menu - 3 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)))
-          display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-        else if (i == currentstep)
-          display.setTextColor(COLOR_SYSTEXT, COLOR_PITCHSMP);
-        else
-          set_pattern_content_type_color(seq.active_pattern);
-
-        if (seq.content_type[seq.active_pattern] == 0)
-        {
-          if (seq.vel[seq.active_pattern][i] > 209) // it is a pitched Drum Sample
-          {
-            show_smallfont_noGrid(y, CHAR_width_small * 17, 10, basename(drum_config[seq.vel[seq.active_pattern][i] - 210].name));
-          }
-          else // else it is a regular Drum Sample
-            show_smallfont_noGrid(y, CHAR_width_small * 17, 10, get_drum_name_from_note(seq.note_data[seq.active_pattern][i]));
-        }
-        else  if ((seq.content_type[seq.active_pattern] == 3 && selected_slice_sample[0] != 99) ||
-          (seq.content_type[seq.active_pattern] == 3 && selected_slice_sample[0] != 99)) // it is a Slice
-        {
-          if (seq.note_data[seq.active_pattern][i] - 48 >= 0 && seq.note_data[seq.active_pattern][i] - 48 <= num_slices[0] + num_slices[1])
-          {
-            if (seq.note_data[seq.active_pattern][i] - 48 < num_slices[0])
-              show_smallfont_noGrid(y, CHAR_width_small * 17, 10, drum_config[selected_slice_sample[0]].name);
-            else if (seq.note_data[seq.active_pattern][i] - 48 <= num_slices[0] + num_slices[1])
-              show_smallfont_noGrid(y, CHAR_width_small * 17, 10, drum_config[selected_slice_sample[1]].name);
-            display.print(" #");
-            if (seq.note_data[seq.active_pattern][i] - 48 < num_slices[0])
-              display.print(seq.note_data[seq.active_pattern][i] - 48 + 1);
-            else
-              display.print(seq.note_data[seq.active_pattern][i] - 48 - num_slices[0] + 1);
-          }
-        }
-
-        z++;
-        while (display.getCursorX() < CHAR_width_small * 32)
-        {
-          if (i == currentstep)
-            display.setTextColor(COLOR_SYSTEXT, COLOR_PITCHSMP);
-          else
-            display.setTextColor(GREY2, COLOR_BACKGROUND);
-          display.print(" ");
-        }
-      }
-    }
-    else if (seq.content_type[seq.active_pattern] > 0)
-    { // Inst Track or Chord or Arp
-      if (seq.cycle_touch_element != 1)
-        print_single_pattern_pianoroll_in_pattern_editor(0, DISPLAY_HEIGHT, seq.active_pattern, currentstep, false);
-    }
-  }
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-}
-
-FLASHMEM void print_playing_chains()
-{
-#ifndef ESP_DISPLAY
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-  {
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.setCursor(30 * CHAR_width_small + (x * 3 * CHAR_width_small), 1);
-    if (seq.current_chain[x] < 99)
-      print_formatted_number(seq.current_chain[x], 2);
-    else
-    {
-      display.setTextColor(COLOR_BACKGROUND, DX_DARKCYAN);
-      display.print(F("--"));
-    }
-    display.setTextColor(COLOR_BACKGROUND, DX_DARKCYAN);
-    display.setCursor(30 * CHAR_width_small + (x * 3 * CHAR_width_small), 10);
-    if (get_chain_length_from_current_track(x) > 0)
-      print_formatted_number(get_chain_length_from_current_track(x), 2);
-    else
-    {
-      display.setTextColor(COLOR_BACKGROUND, DX_DARKCYAN);
-      display.print(F("--"));
-    }
-    // debug, show chain counter for all tracks
-    display.setTextColor(GREY1, COLOR_BACKGROUND);
-    display.setCursor(30 * CHAR_width_small + (x * 3 * CHAR_width_small), 20);
-    print_formatted_number(seq.chain_counter[x], 2);
-  }
-  // show longest current chain
-  display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-  display.setCursor(26 * CHAR_width_small, 10);
-  print_formatted_number(find_longest_chain(), 2);
-#endif
-}
-
-FLASHMEM void update_display_functions_while_seq_running()
-{
-  seq.UI_last_seq_step = seq.step;
-  // is in UI_func_seq_pattern_editor or is in UI_func_seq_vel_editor
-  // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor) )
-  // {
-  //   if (seq.menu != 33 && seq.menu != 32 && seq.active_function != 95 && seq.active_function != 97)
-  //   {
-  //     display.setTextSize(2);
-  //     if (seq.step == 0)
-  //     {
-  //       set_pattern_content_type_color(seq.active_pattern);
-  //       setCursor_textGrid(14 - seq.pattern_len_dec, 1);
-  //       display.print(seq_find_shortname(14 - seq.pattern_len_dec)[0]);
-  //       display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-  //       setCursor_textGrid(15 - seq.pattern_len_dec, 1);
-  //       display.print(seq_find_shortname(15 - seq.pattern_len_dec)[0]);
-  //       if (seq.note_editor_view == 0 && seq.cycle_touch_element == 0)
-  //         print_track_steps_detailed_only_current_playing_note(0, CHAR_height * 4 + 3, 15 - seq.pattern_len_dec);
-  //     }
-  //     else if (seq.step == 1)
-  //     {
-  //       set_pattern_content_type_color(seq.active_pattern);
-  //       // setCursor_textGrid(15, 1);
-  //       setCursor_textGrid(15 - seq.pattern_len_dec, 1);
-  //       // display.print(seq_find_shortname(15)[0]);
-  //       display.print(seq_find_shortname(15 - seq.pattern_len_dec)[0]);
-  //       display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-  //       setCursor_textGrid(0, 1);
-  //       display.print(seq_find_shortname(0)[0]);
-  //       if (seq.note_editor_view == 0 && seq.cycle_touch_element == 0)
-  //         print_track_steps_detailed_only_current_playing_note(0, CHAR_height * 4 + 3, 0);
-  //     }
-  //     else
-  //     {
-  //       set_pattern_content_type_color(seq.active_pattern);
-  //       setCursor_textGrid(seq.step - 2, 1);
-  //       display.print(seq_find_shortname(seq.step - 2)[0]);
-  //       display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-  //       setCursor_textGrid(seq.step - 1, 1);
-  //       display.print(seq_find_shortname(seq.step - 1)[0]);
-  //       if (seq.note_editor_view == 0 && seq.cycle_touch_element == 0)
-  //         print_track_steps_detailed_only_current_playing_note(0, CHAR_height * 4 + 3, seq.step - 1);
-  //     }
-      // if (seq.menu > 2 && seq.menu < 19 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
-      // { // update static cursor while moving cursor running in pattern editor
-      //   setCursor_textGrid(seq.menu - 3, 1);
-      //   display.setTextSize(2);
-      //   display.setTextColor(COLOR_SYSTEXT, RED);
-      //   display.print(seq_find_shortname(seq.menu - 3)[0]);
-      // }
-      // else if (seq.menu - 1 < 16 && seq.menu - 1 >= 0 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
-      // { // update static cursor while moving cursor running in vel editor
-      //   setCursor_textGrid(seq.menu - 1, 1);
-      //   display.setTextSize(2);
-      //   display.setTextColor(COLOR_SYSTEXT, RED);
-      //   display.print(seq_find_shortname(seq.menu - 1)[0]);
-      // }
-
-  //     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  //   }
-  // }
-  //else
-
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_arpeggio)) // is in UI of Arpeggiator
-  {
-    display.setTextSize(1);
-    setCursor_textGrid_small(12, 17);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    print_current_chord();
-    draw_euclidean_circle();
-  }
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song))
-  {
-    print_song_playhead();
-
-    for (uint8_t d = 0; d < NUM_SEQ_TRACKS; d++) // print currently playing notes/chords/drums
-    {
-      if (seq.current_chain[d] != 99)
-      {
-        display.setCursor(CHAR_width_small * 6 + (4 * d) * CHAR_width_small, CHAR_height_small * 4);
-        set_pattern_content_type_color(seq.current_pattern[d]);
-        if (seq.content_type[seq.current_pattern[d]] > 0) // it is a Inst. pattern
-        {
-          if (seq.note_data[seq.current_pattern[d]][seq.step] > 12 && seq.note_data[seq.current_pattern[d]][seq.step] != 130 && seq.note_data[seq.current_pattern[d]][seq.step] != 99)
-          {
-            display.print(noteNames[seq.note_data[seq.current_pattern[d]][seq.step] % 12][0]);
-            if (noteNames[seq.note_data[seq.current_pattern[d]][seq.step] % 12][1] != '\0')
-            {
-              display.print(noteNames[seq.note_data[seq.current_pattern[d]][seq.step] % 12][1]);
-            }
-            display.print((seq.note_data[seq.current_pattern[d]][seq.step] / 12) - 1);
-          }
-          else if (seq.note_data[seq.current_pattern[d]][seq.step] == 130) // latch
-            display.print(F("LAT"));
-          else
-            display.print(F("   "));
-        }
-        else // it is a drum pattern
-
-          if (seq.vel[seq.current_pattern[d]][seq.step] < 210) // is Drumtrack and not a pitched sample
-          {
-            bool found = false;
-            for (uint8_t n = 0; n < NUM_DRUMSET_CONFIG - 1; n++)
-            {
-              if (seq.note_data[seq.current_pattern[d]][seq.step] == drum_config[n].midinote)
-              {
-                display.print(drum_config[n].shortname);
-                found = true;
-                break;
-              }
-            }
-            if (found == false)
-              display.print(F("- "));
-          }
-          else if (seq.vel[seq.current_pattern[d]][seq.step] > 209) // pitched sample
-            display.print(F("PS"));
-      }
-    }
-    // print currently playing chain steps
-    print_playing_chains();
-  }
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_probabilities))
-  {
-    print_live_probability_pattern_info();
-  }
-
-#if defined APC
-  apc_mute_matrix();
-#endif
-
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_mute_matrix))
-  {
-    uint8_t track_count = 0;
-    display.setTextSize(1);
-    for (uint8_t y = 0; y < 2; y++)
-    {
-      for (uint8_t x = 0; x < 4; x++)
-      {
-        if (seq.current_chain[track_count] != 99)
-        {
-          if (y == 0)
-            display.setCursor(x * (CHAR_width_small * 15), 82);
-          else
-            display.setCursor(x * (CHAR_width_small * 15), 138);
-          set_pattern_content_type_color(seq.current_pattern[track_count]);
-          if (seq.content_type[seq.current_pattern[track_count]] > 0) // it is a Inst. pattern
-          {
-            if (seq.note_data[seq.current_pattern[track_count]][seq.step] > 12 && seq.note_data[seq.current_pattern[track_count]][seq.step] != 130 && seq.note_data[seq.current_pattern[track_count]][seq.step] != 99)
-            {
-              display.print(noteNames[seq.note_data[seq.current_pattern[track_count]][seq.step] % 12][0]);
-              if (noteNames[seq.note_data[seq.current_pattern[track_count]][seq.step] % 12][1] != '\0')
-              {
-                display.print(noteNames[seq.note_data[seq.current_pattern[track_count]][seq.step] % 12][1]);
-              }
-              display.print((seq.note_data[seq.current_pattern[track_count]][seq.step] / 12) - 1);
-            }
-            else if (seq.note_data[seq.current_pattern[track_count]][seq.step] == 130) // latch
-              display.print(F("LAT"));
-            else
-            {
-              display.print(F("   "));
-            }
-          }
-          else   // it is a drum pattern
-            if (seq.vel[seq.current_pattern[track_count]][seq.step] < 210) // is Drumtrack and not a pitched sample
-            {
-              bool found = false;
-              for (uint8_t n = 0; n < NUM_DRUMSET_CONFIG - 1; n++)
-              {
-                if (seq.note_data[seq.current_pattern[track_count]][seq.step] == drum_config[n].midinote)
-                {
-                  display.print(drum_config[n].shortname);
-                  found = true;
-                  break;
-                }
-              }
-              if (found == false)
-              {
-                display.print(F("- "));
-              }
-            }
-            else if (seq.vel[seq.current_pattern[track_count]][seq.step] > 209) // pitched sample
-              display.print(F("PS"));
-        }
-        track_count++;
-      }
-    }
-  }
-  else  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chord_arranger))
-  {
-    uint8_t track_count = 0;
-    display.setTextSize(1);
-    for (uint8_t x = 0; x < 8; x++)
-    {
-      if (seq.current_chain[track_count] != 99)
-      {
-        display.setCursor(x * (CHAR_width_small * 5) + CHAR_width_small, CHAR_height_small * 6);
-        set_pattern_content_type_color(seq.current_pattern[track_count]);
-        if (seq.content_type[seq.current_pattern[track_count]] > 0) // it is a Inst. pattern
-        {
-          if (seq.note_data[seq.current_pattern[track_count]][seq.step] > 12 && seq.note_data[seq.current_pattern[track_count]][seq.step] != 130 && seq.note_data[seq.current_pattern[track_count]][seq.step] != 99)
-          {
-            display.print(noteNames[seq.note_data[seq.current_pattern[track_count]][seq.step] % 12][0]);
-            if (noteNames[seq.note_data[seq.current_pattern[track_count]][seq.step] % 12][1] != '\0')
-            {
-              display.print(noteNames[seq.note_data[seq.current_pattern[track_count]][seq.step] % 12][1]);
-            }
-            display.print((seq.note_data[seq.current_pattern[track_count]][seq.step] / 12) - 1);
-          }
-          else if (seq.note_data[seq.current_pattern[track_count]][seq.step] == 130) // latch
-            display.print(F("LAT"));
-          else
-          {
-            display.print(F("   "));
-          }
-        }
-        else   // it is a drum pattern
-          if (seq.vel[seq.current_pattern[track_count]][seq.step] < 210) // is Drumtrack and not a pitched sample
-          {
-            bool found = false;
-            for (uint8_t n = 0; n < NUM_DRUMSET_CONFIG - 1; n++)
-            {
-              if (seq.note_data[seq.current_pattern[track_count]][seq.step] == drum_config[n].midinote)
-              {
-                display.print(drum_config[n].shortname);
-                found = true;
-                break;
-              }
-            }
-            if (found == false)
-            {
-              display.print(F("- "));
-            }
-          }
-          else if (seq.vel[seq.current_pattern[track_count]][seq.step] > 209) // pitched sample
-            display.print(F("PS"));
-      }
-      track_count++;
-    }
-  }
-}
 
 uint8_t screensaver_mode_active;
 int screensaver_switcher_timer;
@@ -3363,9 +1803,9 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
     encoderDir[ENC_R].reset();
     // remove compiler warnings when the param variable is not used:
     LCDML_UNUSED(param);
-
+#if defined LED_RINGS
     oled_ring_screensaver_start();
-
+#endif
     if (configuration.sys.screen_saver_mode == ScreenSaver::RANDOM)
     {
       // randomSeed(analogRead(0));
@@ -3415,7 +1855,9 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
+#if defined LED_RINGS
     oled_ring_screensaver_update();
+#endif
     checkWebRemote();
     if (wakeScreenFlag || LCDML.BT_checkAny()) {
       // fast wakeup from MIDI noteOn event and touch presses
@@ -3470,7 +1912,9 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
+#if defined LED_RINGS
     oled_ring_screensaver_stop();
+#endif
     if (configuration.sys.screen_saver_mode != ScreenSaver::DISABLED)
     {
       encoderDir[ENC_L].reset();
@@ -3494,7 +1938,10 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
   {
+#if defined LED_RINGS
     oled_ring_screensaver_start();
+#endif
+
     fade_text = 255;
     encoderDir[ENC_R].reset();
     // remove compiler warnings when the param variable is not used:
@@ -3536,7 +1983,9 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
+#if defined LED_RINGS
     oled_ring_screensaver_update();
+#endif
     checkWebRemote();
     if (wakeScreenFlag || LCDML.BT_checkAny()) {
       // fast wakeup from MIDI noteOn event and touch presses
@@ -3643,7 +2092,9 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
+#if defined LED_RINGS
     oled_ring_screensaver_stop();
+#endif
     if (configuration.sys.screen_saver_mode != ScreenSaver::DISABLED)
     {
       encoderDir[ENC_L].reset();
@@ -3702,14 +2153,10 @@ FLASHMEM void setup_ui(void)
 
 FLASHMEM void toggle_sequencer_play_status()
 {
-  if (seq.running == false && seq.recording == false)
-  {
-    handleStart();
-  }
-  else if (seq.running == true && seq.recording == false)
-  {
+  if (seq_any_running())
     handleStop();
-  }
+  else
+    handleStart();
 }
 
 FLASHMEM boolean key_right()
@@ -3728,7 +2175,7 @@ FLASHMEM boolean key_right()
     setled(LED_RIGHT, HIGH);
 #endif
     return true;
-}
+  }
 #endif
 
   if (joysticks[0].getAxis(0) == GAMEPAD_RIGHT_0 && joysticks[0].getAxis(1) == GAMEPAD_RIGHT_1)
@@ -3755,7 +2202,7 @@ FLASHMEM boolean key_left()
     setled(LED_LEFT, HIGH);
 #endif
     return true;
-}
+  }
 #endif
 
   if (joysticks[0].getAxis(0) == GAMEPAD_LEFT_0 && joysticks[0].getAxis(1) == GAMEPAD_LEFT_1)
@@ -3783,7 +2230,7 @@ FLASHMEM boolean key_up()
     setled(LED_UP, HIGH);
 #endif
     return true;
-}
+  }
 #endif
 
   if (joysticks[0].getAxis(0) == GAMEPAD_UP_0 && joysticks[0].getAxis(1) == GAMEPAD_UP_1)
@@ -3811,7 +2258,7 @@ FLASHMEM boolean key_down()
     setled(LED_DOWN, HIGH);
 #endif
     return true;
-}
+  }
 #endif
 
   if (joysticks[0].getAxis(0) == GAMEPAD_DOWN_0 && joysticks[0].getAxis(1) == GAMEPAD_DOWN_1)
@@ -3823,69 +2270,6 @@ FLASHMEM boolean key_down()
   return false;
 }
 
-FLASHMEM void gamepad_seq_navigation_func(uint32_t buttons)
-{
-  if (gamepad_millis > configuration.sys.gamepad_speed && seq.cycle_touch_element < 6 && buttons == GAMEPAD_SELECT && key_right())
-  {
-    seq.cycle_touch_element = 6; // goto chain edit
-    seq.help_text_needs_refresh = true;
-    seq.edit_state = true;
-    print_chain_steps_in_song_page();
-    print_transpose_in_song_page();
-    print_chain_matrix_in_song_page();
-    print_shortcut_navigator();
-    print_song_mode_help();
-    gamepad_millis = 0;
-  }
-  else if ((seq.cycle_touch_element == 6 && buttons == GAMEPAD_SELECT && key_left()) || (seq.cycle_touch_element == 7 && buttons == GAMEPAD_SELECT && key_left()))
-  {
-    seq.cycle_touch_element = 0; // goto main song mode
-    seq.help_text_needs_refresh = true;
-    seq.edit_state = false;
-    print_chain_steps_in_song_page();
-    print_transpose_in_song_page();
-    print_chain_matrix_in_song_page();
-    print_shortcut_navigator();
-    print_song_mode_help();
-    gamepad_millis = 0;
-  }
-  else if ((seq.cycle_touch_element == 8 && buttons == GAMEPAD_SELECT && key_left()) || (seq.cycle_touch_element == 9 && buttons == GAMEPAD_SELECT && key_left()))
-  {
-    seq.cycle_touch_element = 6; // go back from transpose to chain
-    seq.help_text_needs_refresh = true;
-    seq.edit_state = true;
-    print_chain_steps_in_song_page();
-    print_transpose_in_song_page();
-    print_chain_matrix_in_song_page();
-    print_shortcut_navigator();
-    print_song_mode_help();
-    gamepad_millis = 0;
-  }
-  else if ((seq.cycle_touch_element == 6 && buttons == GAMEPAD_SELECT && key_right()) || (seq.cycle_touch_element == 7 && buttons == GAMEPAD_SELECT && key_right()))
-  {
-    seq.cycle_touch_element = 8; // goto transpose from chain
-    seq.help_text_needs_refresh = true;
-    seq.edit_state = true;
-    print_chain_steps_in_song_page();
-    print_transpose_in_song_page();
-    print_chain_matrix_in_song_page();
-    print_shortcut_navigator();
-    print_song_mode_help();
-    gamepad_millis = 0;
-  }
-  else if (buttons == GAMEPAD_SELECT && key_up())
-  {
-    generic_temp_select_menu = 6; // preselect BPM
-    LCDML.OTHER_jumpToFunc(UI_func_seq_settings);
-    gamepad_millis = 0;
-  }
-  else if (seq.cycle_touch_element > 7 && buttons == GAMEPAD_SELECT && key_right())
-  { // go to pattern editor
-    gamepad_millis = 0;
-    seq.quicknav_song_to_pattern_jump = true;
-    LCDML.OTHER_jumpToFunc(UI_func_mdtracker_pattern_editor);
-  }
-}
 
 /***********************************************************************
    GENERAL UI ELEMENTS
@@ -3927,7 +2311,7 @@ FLASHMEM void setModeColor(uint8_t selected_option)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   }
 
-  if (generic_temp_select_menu == selected_option && seq.edit_state == 1)
+  if (generic_temp_select_menu == selected_option && global_edit_state == 1)
   {
     display.setTextColor(COLOR_SYSTEXT, RED);
   }
@@ -4052,12 +2436,12 @@ FLASHMEM void print_small_scaled_bar(uint8_t x, uint8_t y, int16_t input_value,
     glow_input_value = input_value;
     glow_limit_min = limit_min;
     glow_limit_max = limit_max;
-}
+  }
 #endif
 
   setCursor_textGrid_small(x, y);
 #if defined GLOW
-  if (seq.edit_state == 0)
+  if (global_edit_state == 0)
     set_glow_bargraph(x, y, input_value, selected_option, limit_min, limit_max,
       zero_name, pad_zeros);
 #endif
@@ -4065,7 +2449,7 @@ FLASHMEM void print_small_scaled_bar(uint8_t x, uint8_t y, int16_t input_value,
 #if defined(ESP_DISPLAY)
   uint8_t highlight = 0;
   if (generic_temp_select_menu == selected_option) {
-    highlight = seq.edit_state ? 2 : 1;
+    highlight = global_edit_state ? 2 : 1;
   }
   if ((limit_max - limit_min) > 255) {
     display.drawESPParamBar16(x, y, (uint16_t)input_value, (uint16_t)limit_min,
@@ -4197,7 +2581,7 @@ FLASHMEM void print_small_panbar(uint8_t x, uint8_t y, uint8_t input_value, uint
 #if defined(ESP_DISPLAY)
   uint8_t highlight = 0;
   if (generic_temp_select_menu == selected_option) {
-    highlight = seq.edit_state ? 2 : 1;
+    highlight = global_edit_state ? 2 : 1;
   }
   display.drawESPPanBar(x, y, input_value, highlight);
 #endif
@@ -4408,7 +2792,7 @@ public:
   void reset()
   {
     clear();
-    seq.edit_state = 0;
+    global_edit_state = 0;
     generic_temp_select_menu = 0;
   };
 
@@ -4561,9 +2945,9 @@ public:
     // toggle between navigate and value editing
     if (LCDML.BT_checkEnter() && encoderDir[ENC_R].ButtonShort())
     {
-      seq.edit_state = 1 - seq.edit_state;
+      global_edit_state = 1 - global_edit_state;
       // #if defined ESP_DISPLAY
-      // sendEditMode(seq.edit_state);  
+      // sendEditMode(global_edit_state);  
       // #endif
       editors[generic_temp_select_menu].draw_editor(true);
       flush_sysex();
@@ -4573,7 +2957,7 @@ public:
 
     // handle right encoder
     if (e.turned) {
-      if (seq.edit_state == 0) {
+      if (global_edit_state == 0) {
         // handle parameter selection
         uint8_t last = generic_temp_select_menu;
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, num_editors - 1);
@@ -4702,7 +3086,7 @@ FLASHMEM void update_right_led_ring() {
 #endif
   static int16_t lastShownValue = -1;
 
-  if (!seq.edit_state) {
+  if (!global_edit_state) {
     if (lastShownValue != -1) {
       lastShownValue = -1;
       for (uint8_t i = 0; i < 24; i++) setLEDRing(1, i, 0, 0, 0);
@@ -4715,11 +3099,6 @@ FLASHMEM void update_right_led_ring() {
   // feed the generic UI editor stack.
   int16_t value = 0, minVal = 0, maxVal = 100;
   bool hasValue = false;
-
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)) {
-    extern bool mdtracker_get_ring_feedback(int16_t*, int16_t*, int16_t*);
-    hasValue = mdtracker_get_ring_feedback(&value, &minVal, &maxVal);
-  }
 
   if (!hasValue && ui.hasEditors()) {
     value = ui.getLEDRingValue();
@@ -4811,7 +3190,7 @@ FLASHMEM void update_left_led_ring() {
   // - Show volume if sequencer is stopped OR the user is on the master volume page
   // - Otherwise show sequencer step (when running and not on volume page)
   bool show_volume = true;
-  if (seq.running && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)) {
+  if (seq_any_running() && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)) {
     show_volume = false;
   }
 
@@ -4830,7 +3209,7 @@ FLASHMEM void update_left_led_ring() {
     scheme = configuration.sys.left_seq_color_scheme;
     custom_start = configuration.sys.left_seq_custom_start;
     custom_end = configuration.sys.left_seq_custom_end;
-    value = seq.step;
+    value = seq_current_step();
     maxVal = 15;
   }
 
@@ -5011,19 +3390,13 @@ FLASHMEM void processMidiDataFromESP(uint8_t* data, uint8_t len) {
         if (cmd == 0x90 && velocity == 0) isNoteOn = false;
 
         if (isNoteOn) {
-          handleNoteOn(channel, note, velocity, 0);
-
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_livesequencer) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_liveseq_graphic) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_melodic_pattern_editor))
-            liveSeq.handleMidiEvent(channel, midi::NoteOn, note, velocity);
+          // the sequencer takes the note where it records / plays the selected track
+          if (!useq_midi_input(channel, 0x90, note, velocity))
+            handleNoteOn(channel, note, velocity, 0);
         }
         else {
-          handleNoteOff(channel, note, velocity, 0);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_livesequencer) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_liveseq_graphic) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_melodic_pattern_editor))
-            liveSeq.handleMidiEvent(channel, midi::NoteOff, note, velocity);
+          if (!useq_midi_input(channel, 0x80, note, velocity))
+            handleNoteOff(channel, note, velocity, 0);
         }
       }
       // Control Change
@@ -5070,18 +3443,12 @@ FLASHMEM void processMidiDataFromESP(uint8_t* data, uint8_t len) {
         if (cmd == 0x90 && velocity == 0) isNoteOn = false;
         uint8_t channel = (runningStatus & 0x0F) + 1;
         if (isNoteOn) {
-          handleNoteOn(channel, note, velocity, 0);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_livesequencer) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_liveseq_graphic) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_melodic_pattern_editor))
-            liveSeq.handleMidiEvent(channel, midi::NoteOn, note, velocity);
+          if (!useq_midi_input(channel, 0x90, note, velocity))
+            handleNoteOn(channel, note, velocity, 0);
         }
         else {
-          handleNoteOff(channel, note, velocity, 0);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_livesequencer) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_liveseq_graphic) ||
-            LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_melodic_pattern_editor))
-            liveSeq.handleMidiEvent(channel, midi::NoteOff, note, velocity);
+          if (!useq_midi_input(channel, 0x80, note, velocity))
+            handleNoteOff(channel, note, velocity, 0);
         }
       }
       else {
@@ -5605,7 +3972,7 @@ FLASHMEM void lcdml_menu_control(void)
   default:
     esp_buttonNumber = 99;
     break;
-}
+  }
 #endif
 
 
@@ -5651,10 +4018,8 @@ FLASHMEM void lcdml_menu_control(void)
   // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
   // from the joystick isn't throttled by gamepad_speed.
   if (ra_panel_virt_right || ra_panel_virt_left) {
-    const bool xy = !seq.edit_state && (
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor));
+    const bool xy = !global_edit_state &&
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay);
     if (ra_panel_virt_right) { ra_panel_virt_right = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = -4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = -4; }
     if (ra_panel_virt_left) { ra_panel_virt_left = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = 4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = 4; }
   }
@@ -5663,8 +4028,7 @@ FLASHMEM void lcdml_menu_control(void)
 #ifdef MUSIKANDMORE
   if (configuration.sys.vol_control && fm.wav_recorder_mode != 1)
   {
-    if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_song) && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) &&
-      LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
+    if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
     {
       // analog_volume_value = 1024 - analogRead(ANALOG_VOLUME_IN);
       analog_volume_value = analogRead(ANALOG_VOLUME_IN);
@@ -5721,7 +4085,7 @@ FLASHMEM void lcdml_menu_control(void)
       display.console = remote_active;
 
       // if sequencer is running, alert remote
-      if (seq.running)
+      if (seq_any_running())
       {
         usbMIDI.sendRealTime(midi::Start);
       }
@@ -5827,102 +4191,36 @@ FLASHMEM void lcdml_menu_control(void)
   if (gamepad_millis + (gamepad_accelerate) >= configuration.sys.gamepad_speed)
   {
 
-    // LSDJ Style Navigation:
-    if (buttons == GAMEPAD_SELECT && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song))
-    {
-      gamepad_seq_navigation_func(buttons);
-    }
-    else if ((buttons != 0 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)))
-    {
-      if (buttons == GAMEPAD_SELECT && key_left())
-      { // go back to song-transpose
-        seq.help_text_needs_refresh = true;
-        seq.edit_state = true;
-        seq.quicknav_pattern_to_song_jump = true;
-        seq.quicknav_song_to_pattern_jump = false;
-        gamepad_millis = 0;
-        LCDML.OTHER_jumpToFunc(UI_func_song);
-      }
-    }
-    else if (buttons == GAMEPAD_SELECT && key_down() && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_settings))
-    {
-      LCDML.OTHER_jumpToFunc(UI_func_song); // go back from seq.settings to song
-    }
-
     //else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_map_gamepad))
     //{
 
     bool reverse_y = false;
     bool xy_navigation = false;
 
-    if (seq.edit_state) // is in edit state
-      if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_song))
-        reverse_y = true;
-
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
-    {
-      if (seq.active_function != 99 || seq.quicknav_song_to_pattern_jump)
-        reverse_y = true;
-      if (seq.active_function == 99)
-        reverse_y = false;
-    }
+    if (global_edit_state) // is in edit state
+      reverse_y = true;
 
     // Legacy "2-line" pages change their value directly with up/down (there is
     // no separate edit state), so they need the same reversed y as edit mode.
     if (legacy_name_page())
       reverse_y = edit_mode_global;   // char edit: reversed, cursor move: normal
     else if (legacy_touch_button_back_page() &&
-      LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midi_soft_thru)) // list page, uses seq.edit_state
+      LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midi_soft_thru)) // list page, uses global_edit_state
       reverse_y = true;
     else if (direct_value_page())
       reverse_y = true;
 
 
     // some pages do x/y navigation using ENC[R]for y and ENC[L] for x movement - depending on that and the edit state of the field, this needs special handling for gamepad usage
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor))
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
     {
-
-      if (seq.edit_state)
-      {
-        ;
-      }
-      else
-      {
+      if (!global_edit_state)
         xy_navigation = true;
-      }
-    }
-
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song))
-    {
-      if (seq.edit_state == false && seq.cycle_touch_element == 0)
-      {
-        reverse_y = false;
-      }
-      else if (seq.edit_state && seq.cycle_touch_element == 5)
-      {
-        reverse_y = true;
-      }
-      else if (seq.edit_state && seq.cycle_touch_element == 6)
-      {
-        reverse_y = false;
-      }
-      else if (seq.edit_state && seq.cycle_touch_element == 7)
-      {
-        reverse_y = true;
-      }
-      else if (seq.edit_state && seq.cycle_touch_element == 8)
-      {
-        reverse_y = false;
-      }
-      else if (seq.edit_state && seq.cycle_touch_element == 9)
-      {
-        reverse_y = true;
-      }
     }
 
     //Volume control by button interface or USB Gamepad
 
-    else if ((buttons == GAMEPAD_SELECT && key_down()) || (buttons == GAMEPAD_SELECT && key_up()))
+    if ((buttons == GAMEPAD_SELECT && key_down()) || (buttons == GAMEPAD_SELECT && key_up()))
     {
       if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_volume))
       {
@@ -5947,10 +4245,8 @@ FLASHMEM void lcdml_menu_control(void)
           gamepad_last_dir = 2;
         }
       }
-      else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) &&
-        LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_seq_settings) &&
-        LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) &&
-        LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_song))
+      else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) &&
+        LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
       {
         if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
           ambient_garden_adjust_volume(key_up() ? +1 : -1);
@@ -6034,7 +4330,7 @@ FLASHMEM void lcdml_menu_control(void)
       gamepad_millis = 0;
       gamepad_accelerate = 0;
 
-      if (!seq.running)
+      if (!seq_any_running())
         handleStart();
       else
         handleStop();
@@ -6071,7 +4367,7 @@ FLASHMEM void lcdml_menu_control(void)
       LCDML.BT_down();
     }
     ENCODER[ENC_R].write(g_LCDML_CONTROL_Encoder_position[ENC_R] + 4);
-    }
+  }
   else if (g_LCDML_CONTROL_Encoder_position[ENC_R] >= 3)
   {
     if (!button[ENC_R])
@@ -6094,7 +4390,7 @@ FLASHMEM void lcdml_menu_control(void)
       LCDML.BT_up();
     }
     ENCODER[ENC_R].write(g_LCDML_CONTROL_Encoder_position[ENC_R] - 4);
-    }
+  }
   else
   {
     if (!button[ENC_R] && g_LCDML_CONTROL_button_prev[ENC_R]) // falling edge, button pressed
@@ -6131,7 +4427,7 @@ FLASHMEM void lcdml_menu_control(void)
 
         LCDML.BT_enter();
       }
-      }
+    }
   }
   if (encoderDir[ENC_R].ButtonPressed() == true && (millis() - g_LCDML_CONTROL_button_press_time[ENC_R]) >= LONG_BUTTON_PRESS)
   {
@@ -6182,112 +4478,21 @@ FLASHMEM void lcdml_menu_control(void)
       LCDML.BT_down();
       if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)
 
-        && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)
-
+        && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)
         )
       {
-        // special case : if is in tracker/song edit, left ENC controls x axis, right ENC controls y axis
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign == 0)
+        // MultiSamplePlayer: left ENC selects the zone
+        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && global_edit_state == false)
         {
-
-          if (seq.cycle_touch_element == 8) // is in song transpose column - junp to pattern editor
-          {
-            seq.quicknav_song_to_pattern_jump = true;
-            LCDML.OTHER_jumpToFunc(UI_func_mdtracker_pattern_editor);
-          }
+          if (seq.selected_track == 8)
+            seq.selected_track = 0;
           else
-            if (seq.cycle_touch_element < 5 || seq.cycle_touch_element > 9) // is not in song/chain edit
-            {
-              if (seq.loop_edit_step < 2) // not in loop edit mode
-              {
-                seq.previous_track = seq.selected_track;
-                seq.cursor_scroll_previous = seq.cursor_scroll;
-                seq.selected_track++;
-                if (seq.loop_edit_step == 1)
-                {
-                  seq.loop_edit_step = 0;
-                  seq.selected_track = 0;
-                  print_song_loop_arrows();
-                }
-                if (seq.selected_track > NUM_SEQ_TRACKS - 1)
-                {
-                  seq.loop_edit_step = 1;
-                  seq.selected_track = 0;
-                }
-              }
-            }
-            else if (seq.cycle_touch_element == 5) // is in song edit
-            {
-              seq.cycle_touch_element = 6; // switch to chain edit
-              song_page_full_draw_chain_complete = false;
-            }
-            else if (seq.cycle_touch_element == 6) // is in chain edit
-            {
-              seq.cycle_touch_element = 8; // switch to transpose edit
-              song_page_full_draw_chain_complete = false;
-            }
-          seq.help_text_needs_refresh = true;
-
-
-        }
-        else if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign == 1) || (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign == 5) ||
-          // select track for instrument or select track for tracktype change
-          (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.edit_state == false) || (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && seq.edit_state == false))
-
-        {
-
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && seq.edit_state == false)
-          {
-            if (seq.selected_track == 8)
-              seq.selected_track = 0;
-            else
-            {
-
-              seq.selected_track++;
-            }
-          }
-          else
-          {
-            if (seq.selected_track == NUM_SEQ_TRACKS - 1)
-            {
-
-              seq.selected_track = 0;
-            }
-            else
-            {
-
-              seq.selected_track++;
-            }
-          }
-        }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign != 0)
-        { // do nothing
-          ;
+            seq.selected_track++;
         }
         else if (ui.handlesLeftEncoder())
         { // do nothing
           ;
         }
-
-        // else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
-        // {
-        //   if (seq.menu == 18)
-        //   {
-        //     seq.menu_status = 1;
-        //     LCDML.OTHER_jumpToFunc(UI_func_seq_vel_editor);
-        //   }
-        //   else
-        //   {
-        //     seq.menu_status = 0;
-        //     seq.menu = constrain(seq.menu + 1, 0, 18);
-        //   }
-
-        // }
-        // else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
-        // {
-        //   prev_menu_item = seq.menu;
-        //   seq.menu = constrain(seq.menu + 1, 0, 17);
-        // }
         else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
           ambient_garden_adjust_volume(+1); //+1
         else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
@@ -6295,7 +4500,7 @@ FLASHMEM void lcdml_menu_control(void)
       }
     }
     ENCODER[ENC_L].write(g_LCDML_CONTROL_Encoder_position[ENC_L] + 4);
-    }
+  }
   else if (g_LCDML_CONTROL_Encoder_position[ENC_L] >= 3)
   {
     if (!button[ENC_L])
@@ -6317,99 +4522,21 @@ FLASHMEM void lcdml_menu_control(void)
       LCDML.BT_up();
       if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)
 
-        && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor)
-
+        && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)
         )
       {
-        // special case : if is in tracker edit, left ENC controls x axis, right ENC controls y axis
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign == 0)
+        // MultiSamplePlayer: left ENC selects the zone
+        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && global_edit_state == false)
         {
-          if (seq.cycle_touch_element < 5 || seq.cycle_touch_element > 9) // is not in song/chain edit
-          {
-            if (seq.loop_edit_step < 2) // not in loop edit mode
-            {
-              if (seq.selected_track == 0)
-              {
-                seq.loop_edit_step = 1;
-                seq.selected_track = NUM_SEQ_TRACKS - 1;
-              }
-              else if (seq.loop_edit_step == 1)
-              {
-                seq.loop_edit_step = 0;
-                seq.selected_track = NUM_SEQ_TRACKS - 1;
-                print_song_loop_arrows();
-              }
-              else
-              {
-                seq.previous_track = seq.selected_track;
-                seq.cursor_scroll_previous = seq.cursor_scroll;
-                seq.selected_track--;
-              }
-            }
-          }
-          else if (seq.cycle_touch_element == 8) // is in transpose edit
-          {
-            seq.cycle_touch_element = 6; // switch to chain edit
-          }
-          else if (seq.cycle_touch_element == 6) // is in chain edit
-          {
-            seq.cycle_touch_element = 5; // switch to song edit
-          }
-          seq.help_text_needs_refresh = true;
-        }
-        else if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign == 1) || (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign == 5) ||
-          // select track for instrument or select track for tracktype change
-          (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && seq.edit_state == false))
-        {
-
           if (seq.selected_track == 0)
-          {
-            if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && seq.edit_state == false)
-              seq.selected_track = 8;
-            else
-              seq.selected_track = NUM_SEQ_TRACKS - 1;
-          }
+            seq.selected_track = 8;
           else
             seq.selected_track--;
-        }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_song) && seq.tracktype_or_instrument_assign != 0)
-        { // do nothing
-          ;
         }
         else if (ui.handlesLeftEncoder())
         { // do nothing
           ;
         }
-
-        // else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
-        // {
-        //   if (seq.menu == 0 && seq.quicknav_song_to_pattern_jump == true)
-        //   {
-        //     // go back to song-transpose when previously navigated in from song edit
-        //     seq.help_text_needs_refresh = true;
-        //     seq.edit_state = true;
-        //     seq.quicknav_pattern_to_song_jump = true;
-        //     seq.quicknav_song_to_pattern_jump = false;
-        //     LCDML.OTHER_jumpToFunc(UI_func_song);
-        //   }
-        //   else
-        //     seq.menu = constrain(seq.menu - 1, 0, 18);
-
-        // }
-        // else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
-        // {
-        //   if (seq.menu == 0)
-        //   {
-        //     seq.menu_status = 2;
-        //     LCDML.OTHER_jumpToFunc(UI_func_seq_pattern_editor);
-        //   }
-        //   else
-        //   {
-        //     seq.menu_status = 0;
-        //     seq.menu = constrain(seq.menu - 1, 0, 17);
-        //   }
-
-        // }
         else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
           ambient_garden_adjust_volume(-1);
         else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
@@ -6417,7 +4544,7 @@ FLASHMEM void lcdml_menu_control(void)
       }
     }
     ENCODER[ENC_L].write(g_LCDML_CONTROL_Encoder_position[ENC_L] - 4);
-    }
+  }
   else
   {
     if (!button[ENC_L] && g_LCDML_CONTROL_button_prev[ENC_L]) // falling edge, button pressed
@@ -6452,13 +4579,14 @@ FLASHMEM void lcdml_menu_control(void)
 #endif
         encoderDir[ENC_L].ButtonShort(true);
 
-        // damster@09.03.2024: commented out as this bugs initial page back behavior 
-        //        if ((LCDML.MENU_getLastActiveFunctionID() == 0xff && LCDML.MENU_getLastCursorPositionID() == 0) || menu_init == true)
-        //        {
-        //          LCDML.MENU_goRoot();
-        //          menu_init = false;
-        //        }
-        //        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_volume))
+        // Unified sequencer: the page handles ENC_L itself (first press:
+        // editor -> tab strip, second press: close page). Don't let the
+        // menu close it via BT_quit on the first press.
+        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)) {
+          LCDML.SCREEN_resetTimer();
+          return;
+        }
+
         if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_volume))
         {
           encoderDir[ENC_L].reset();
@@ -6470,23 +4598,12 @@ FLASHMEM void lcdml_menu_control(void)
             LCDML.OTHER_setCursorToID(LCDML.MENU_getLastCursorPositionID());
         }
         else {
-          const bool liveSeqGridConsumesBack =
-            (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_livesequencer)) &&
-            (ui_liveSeq != nullptr) &&
-            ui_liveSeq->isGridEditorActive();
-
-          if (liveSeqGridConsumesBack) {
-            ui_liveSeq->notifyLeftEncoderShort();
-          }
-          else {
-
-            LCDML.BT_quit();
-            LCDML.SCREEN_resetTimer(); // reset timer on exiting screensaver through back key
-          }
+          LCDML.BT_quit();
+          LCDML.SCREEN_resetTimer(); // reset timer on exiting screensaver through back key
         }
       }
-      }
     }
+  }
 
   if (encoderDir[ENC_L].ButtonPressed() == true && (millis() - g_LCDML_CONTROL_button_press_time[ENC_L]) >= LONG_BUTTON_PRESS)
   {
@@ -6515,9 +4632,8 @@ FLASHMEM void lcdml_menu_control(void)
     encoderDir[ENC_L].reset();
     encoderDir[ENC_R].reset();
   }
-  }
+}
 
-extern bool disableDirectMIDIinput;
 extern void sendGlowClear();
 
 // static variables that persist between calls
@@ -6528,8 +4644,7 @@ static uint8_t prev_cursor = 0xFF;
  ***********************************************************************/
 FLASHMEM void lcdml_menu_clear(void)
 {
-  if (seq.menu_status == 0)
-    border1_clear();
+  border1_clear();
 
   ts.touch_ui_drawn_in_menu = false;
   back_button_touch_page_check_and_init_done = false;
@@ -6541,7 +4656,9 @@ FLASHMEM void lcdml_menu_clear(void)
   prev_scroll = 0xFF;      // force scroll change detection
   prev_cursor = 0xFF;
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+  ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   UI_bluetooth_status_cache_invalidate();
 #endif
 
@@ -6549,7 +4666,6 @@ FLASHMEM void lcdml_menu_clear(void)
 
 FLASHMEM void lcdml_menu_display(void)
 {
-  disableDirectMIDIinput = false;
 #if defined ESP_DISPLAY
   sendGlowClear();
 #endif
@@ -6608,7 +4724,7 @@ FLASHMEM void lcdml_menu_display(void)
 
       draw_back_touchbutton();
       display.setTextSize(2);
-      seq.edit_state = false;
+      global_edit_state = false;
 
       // ---- Menu lines ----
       do
@@ -6668,7 +4784,9 @@ FLASHMEM void lcdml_menu_display(void)
       LCDML.MENU_getCursorPosAbs(),
       CHAR_height);
   }
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+  ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
   UI_refresh_bluetooth_status();
 #endif
 
@@ -6703,7 +4821,7 @@ FLASHMEM void draw_instance_editor(Editor* editor, bool refresh)
     setModeColor(editor->select_id);
     helptext_r(F("< > SELECT INSTANCE"));
     display.setTextSize(1);
-    if (seq.edit_state == 0)
+    if (global_edit_state == 0)
       display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
     else
       display.setTextColor(COLOR_SYSTEXT, RED);
@@ -7138,7 +5256,7 @@ FLASHMEM void drawDrumsSampleWave(bool fullRedraw) {
     drawSampleWaveform(plotX, plotY, plotW, plotH, (int16_t*)slot.drum_data, slot.len, slot.numChannels, plotX, plotX + plotW);
   }
 #endif
-  }
+}
 
 FLASHMEM void handleCustomSliceEditor(bool isCustom, bool refreshTitle) {
   if (refreshTitle) {
@@ -7644,28 +5762,6 @@ FLASHMEM void UI_handle_OP(uint8_t param)
   }
 }
 
-FLASHMEM void pattern_preview_in_probability_editor(uint8_t line, uint8_t patternno)
-{
-  char buf[17];  // 16 chars + null terminator
-  uint8_t old = seq.active_pattern;
-  seq.active_pattern = patternno;
-
-  for (uint8_t i = 0; i < 16; i++)
-    buf[i] = (patternno == 99) ? ' ' : seq_find_shortname(i)[0];
-  buf[16] = '\0';
-
-  seq.active_pattern = old;
-
-  uint16_t col;
-  if (patternno == 99) col = COLOR_SYSTEXT;
-  else if (seq.content_type[patternno] == 0) col = COLOR_DRUMS;
-  else if (seq.content_type[patternno] == 1) col = COLOR_INSTR;
-  else col = COLOR_CHORDS;
-
-  display.setTextColor(col, GREY4);
-  display.print(buf);          // prints the 16 characters
-
-}
 
 // FLASHMEM void pattern_preview_in_probability_editor(uint8_t line, uint8_t patternno)
 // {
@@ -7703,150 +5799,7 @@ FLASHMEM void pattern_preview_in_probability_editor(uint8_t line, uint8_t patter
 
 
 
-FLASHMEM void print_probabilities()
-{
-  for (uint8_t y = 0; y < 14; y++)
-  {
-    display.setTextSize(1);
-    if (y == temp_int - generic_temp_select_menu && generic_menu == 0)
-      display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-    else
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(1, y + 6);
-    print_formatted_number(y + generic_temp_select_menu, 2);
-    display.print(F("        "));
-    setCursor_textGrid_small(11, y + 6);
-    if (y == temp_int - generic_temp_select_menu && generic_menu == 1)
-      display.setTextColor(RED, GREY4);
-    print_formatted_number(seq.pat_chance[y + generic_temp_select_menu], 3);
-    display.print(F(" %"));
-    if (y == temp_int - generic_temp_select_menu && generic_menu == 1)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.print(F("    "));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(20, y + 6);
-    if (y == temp_int - generic_temp_select_menu && generic_menu == 2)
-      display.setTextColor(RED, GREY4);
-    else if (y == temp_int - generic_temp_select_menu && generic_menu == 0)
-      display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-    else
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    print_formatted_number(seq.pat_vel_variation[y + generic_temp_select_menu], 3);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    if (y == temp_int - generic_temp_select_menu && generic_menu == 2)
-      display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F(" STP"));
-    setCursor_textGrid_small(29, y + 6);
-    pattern_preview_in_probability_editor(y + 6, y + generic_temp_select_menu);
-  }
 
-  // scrollbar
-  drawScrollbar(DISPLAY_WIDTH - 6 - CHAR_width_small, 6 * (CHAR_height_small + 2), 14, NUM_SEQ_PATTERN, temp_int, CHAR_height_small + 2);
-}
-
-FLASHMEM void UI_func_seq_probabilities(uint8_t param)
-{
-  display.setTextSize(1);
-
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    temp_int = 0;
-    generic_temp_select_menu = 0;
-    generic_menu = 0;
-    encoderDir[ENC_R].reset();
-    display.fillScreen(COLOR_BACKGROUND);
-    helptext_l(back_text);
-    helptext_r(F("SELECT PATTERN"));
-    display.setCursor(1 * CHAR_width_small, DISPLAY_HEIGHT - CHAR_height_small * 3);
-    display.setTextColor(COLOR_INSTR);
-    display.print(F("INSTR  "));
-    display.setTextColor(COLOR_DRUMS);
-    display.print(F("DRUM/SMP  "));
-    display.setTextColor(COLOR_PITCHSMP);
-    display.print(F("PITCHED SAMPLE  "));
-    display.setTextColor(COLOR_CHORDS);
-    display.print(F("CHORD  "));
-    display.setTextColor(COLOR_ARP);
-    display.print(F("ARP"));
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.setTextSize(1);
-    setCursor_textGrid_small(1, 1);
-    display.print(F("SEQUENCER TRIGGER"));
-    setCursor_textGrid_small(1, 2);
-    display.print(F("PROBABILITIES"));
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    setCursor_textGrid_small(20, 0);
-    display.print(F("T"));
-    setCursor_textGrid_small(20, 1);
-    display.print(F("P"));
-    setCursor_textGrid_small(20, 2);
-    display.print(F("N"));
-    print_live_probability_pattern_info();
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(1, 4);
-    display.print(F("PATTERN   CHANCE   VEL.+-   PREVIEW"));
-
-    // Draw all brackets once (they never change)
-    display.setTextSize(1);
-    display.setTextColor(GREY1, COLOR_BACKGROUND);
-    for (uint8_t line = 0; line < 14; line++) {
-      // Opening bracket at column 20 (adjust as needed)
-      setCursor_textGrid_small(28, 6 + line);
-      display.print("[");
-      // Closing bracket after 16 characters (column 20+16 = 36)
-      setCursor_textGrid_small(45, 6 + line);
-      display.print("]");
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    }
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.turned) {
-      if (generic_menu == 0) {
-        if (e.down) {
-          temp_int = constrain(temp_int + 1, 0, NUM_SEQ_PATTERN - 1);
-          if (generic_temp_select_menu < NUM_SEQ_PATTERN - 1 - 13 && temp_int > 13) {
-            generic_temp_select_menu++;
-          }
-        }
-        else { // up
-          temp_int = constrain(temp_int - 1, 0, NUM_SEQ_PATTERN - 1);
-          if (generic_temp_select_menu > 0) {
-            generic_temp_select_menu--;
-          }
-        }
-      }
-      else if (generic_menu == 1) {
-        seq.pat_chance[temp_int] = constrain(seq.pat_chance[temp_int] + e.dir, 0, 100);
-      }
-      else if (generic_menu == 2) {
-        seq.pat_vel_variation[temp_int] = constrain(seq.pat_vel_variation[temp_int] + e.dir, 0, 100);
-      }
-    }
-
-    if (e.pressed) {
-      generic_menu++;
-      if (generic_menu > 2) {
-        generic_menu = 0;
-      }
-
-      if (generic_menu == 0)
-        helptext_r(F("SELECT PATTERN"));
-      else if (generic_menu == 1)
-        helptext_r(F("SET PROBABILITY"));
-      else if (generic_menu == 2)
-        helptext_r(F("SET VEL. VARIATION"));
-    }
-
-    print_probabilities();
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-  }
-}
 
 FLASHMEM void print_custom_mappings()
 {
@@ -8015,11 +5968,11 @@ FLASHMEM void print_custom_mapping_ui()
 
 FLASHMEM void print_mapping_help_text()
 {
-  if (seq.edit_state == false && generic_temp_select_menu == 0)
+  if (global_edit_state == false && generic_temp_select_menu == 0)
     print_custom_mapping_drums();
-  else if (seq.edit_state == false && generic_temp_select_menu == 1)
+  else if (global_edit_state == false && generic_temp_select_menu == 1)
     print_custom_mapping_cc();
-  else if (seq.edit_state == false && generic_temp_select_menu == 2)
+  else if (global_edit_state == false && generic_temp_select_menu == 2)
     print_custom_mapping_ui();
 }
 
@@ -8043,7 +5996,7 @@ FLASHMEM void UI_func_custom_mappings(uint8_t param)
     generic_menu = 0;
     generic_temp_select_menu = 0;
 
-    seq.edit_state = false;
+    global_edit_state = false;
     helptext_l(back_text);
     helptext_r(F("SELECT MAPPING TYPE"));
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -8067,7 +6020,7 @@ FLASHMEM void UI_func_custom_mappings(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state) {
+      if (global_edit_state) {
         switch (generic_temp_select_menu) {
         case 0:
           selectSample(findSmartFilteredSample(activeSample, e.dir));
@@ -8096,9 +6049,9 @@ FLASHMEM void UI_func_custom_mappings(uint8_t param)
     {
       if (generic_temp_select_menu < 3)
       {
-        seq.edit_state = !seq.edit_state;
+        global_edit_state = !global_edit_state;
 
-        if (seq.edit_state == false)
+        if (global_edit_state == false)
           helptext_r(F("SELECT MAPPING TYPE"));
         else
         {
@@ -8135,7 +6088,7 @@ FLASHMEM void UI_func_custom_mappings(uint8_t param)
     {
       setModeColor(2);
       display.print(F("NOTES TO UI"));
-      if (seq.edit_state == false)
+      if (global_edit_state == false)
         helptext_r(F("SELECT MAPPING TYPE"));
       else
         helptext_r(F("SELECT DESTINATION"));
@@ -8143,7 +6096,7 @@ FLASHMEM void UI_func_custom_mappings(uint8_t param)
     display.setTextSize(2);
     if (generic_temp_select_menu < 3)
     {
-      if (seq.edit_state)
+      if (global_edit_state)
       {
         display.setTextColor(GREY2, COLOR_BACKGROUND);
         setCursor_textGrid_small(1, 1);
@@ -8840,7 +6793,7 @@ FLASHMEM void UI_func_analog_synths(uint8_t param)
     }
 
     /* same as ui.reset(), as_build_page() does the screen clear */
-    seq.edit_state = 0;
+    global_edit_state = 0;
     generic_temp_select_menu = 0;
 
     as_build_page();
@@ -9117,65 +7070,10 @@ FLASHMEM uint8_t findSmartFilteredSample(uint8_t sample, int8_t direction) {
           break;
         }
 
-        // Check step sequencer (original code)
-        for (uint8_t pattern = 0; (found == false) && (pattern < NUM_SEQ_PATTERN); pattern++)
-        {
-          if (seq.content_type[pattern] == 0)
-          {
-            for (uint8_t step = 0; step < 16; step++)
-            {
-              found = (drum_config[note].midinote == seq.note_data[pattern][step] && seq.vel[pattern][step] < 210)
-                || (drum_config[note].midinote == seq.vel[pattern][step] && seq.vel[pattern][step] > 209);
-              if (found) {
-                result = note;
-                break;
-              }
-            }
-          }
-        }
-
-        // Check Live Sequencer
-        if (!found) {
-          // Use the existing global instance
-          LiveSequencer::LiveSeqData* data = liveSeq.getData();
-
-          // Check pattern events in LiveSequencer
-          for (const auto& event : data->eventsList) {
-            // Only check NoteOn events with velocity > 0
-            if (event.event == midi::NoteOn && event.note_in_velocity > 0) {
-              // Check if this event is on a drum track
-              if (data->trackSettings[event.track].device == LiveSequencer::DEVICE_INTERNAL &&
-                data->trackSettings[event.track].instrument == LiveSequencer::INSTR_DRUM) {
-
-                if (drum_config[note].midinote == event.note_in) {
-                  found = true;
-                  result = note;
-                  break;
-                }
-              }
-            }
-          }
-
-          // Also check song events in LiveSequencer
-          if (!found) {
-            for (const auto& songEventPair : data->songEvents) {
-              for (const auto& event : songEventPair.second) {
-                if (event.event == midi::NoteOn && event.note_in_velocity > 0) {
-                  // Check if this event is on a drum track
-                  if (data->trackSettings[event.track].device == LiveSequencer::DEVICE_INTERNAL &&
-                    data->trackSettings[event.track].instrument == LiveSequencer::INSTR_DRUM) {
-
-                    if (drum_config[note].midinote == event.note_in) {
-                      found = true;
-                      result = note;
-                      break;
-                    }
-                  }
-                }
-              }
-              if (found) break;
-            }
-          }
+        // used by the sequencer (drum notes on drum tracks / patterns, pitched drums)
+        if (useq_drum_sample_in_use(useqStore, note, drum_config[note].midinote)) {
+          found = true;
+          result = note;
         }
       }
     }
@@ -9484,7 +7382,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
         checkWebRemote();
         if (generic_temp_select_menu != 0)
           display.fillRect(240, 0, 80, CHAR_height - 1, COLOR_BACKGROUND);
-        else if (seq.edit_state)
+        else if (global_edit_state)
           display.fillRect(240, 0, 80, CHAR_height - 1, RED);
         else
           display.fillRect(240, 0, 80, CHAR_height - 1, COLOR_SYSTEXT);
@@ -9657,13 +7555,13 @@ static FLASHMEM void voice_group_voices_set(Editor* editor, int16_t value)
   uint8_t group_idx = (ptr - (uint8_t*)&sample_voice_group_config[0].max_voices) / sizeof(voice_group_config_t);
 
   // Bounds check: ensure group_idx is valid
-  if (group_idx >= NUM_DRUMS) {
+  if (group_idx >= NUM_VOICE_GROUPS) {
     DBG_LOG(printf("ERROR: voice_group_voices_set - invalid group_idx %d\n", group_idx));
     return;  // Silently ignore corrupted pointer
   }
 
   uint8_t used = 0;
-  for (uint8_t g = 0; g < NUM_DRUMS; g++) {
+  for (uint8_t g = 0; g < NUM_VOICE_GROUPS; g++) {
     if (g != group_idx && sample_voice_group_config[g].max_voices > 0) {
       used += sample_voice_group_config[g].max_voices;
     }
@@ -9822,34 +7720,6 @@ FLASHMEM void UI_func_voice_group_config(uint8_t param)
 }
 
 
-FLASHMEM void pattern_editor_play_current_step(uint8_t step)  //for old and new pattern editor
-{
-  if (seq.running == false && seq.note_data[seq.active_pattern][step] > 0 && step < 16)
-  {
-    if (seq.content_type[seq.active_pattern] == 0)
-    { // Drumtrack
-
-      if (seq.vel[seq.active_pattern][step] > 209) // it is a pitched sample
-      {
-        // Drum[slot]->setPlaybackRate( pow (2, (inNote - 72) / 12.00) * drum_config[sample].pitch ); get_sample_vol_max(sample)
-        set_sample_pitch(seq.vel[seq.active_pattern][step] - 210, (float)pow(2, (seq.note_data[seq.active_pattern][step] - 72) / 12.00) * get_sample_p_offset(seq.vel[seq.active_pattern][step] - 210));
-        handleNoteOn(drum_midi_channel, seq.vel[seq.active_pattern][step], 90, 0);
-      }
-      else // else play normal drum sample
-        handleNoteOn(drum_midi_channel, seq.note_data[seq.active_pattern][step], seq.vel[seq.active_pattern][step], 0);
-    }
-    else if (seq.content_type[seq.active_pattern] == 3)
-    { // Slices
-      handleNoteOn(slices_midi_channel, seq.note_data[seq.active_pattern][step], seq.vel[seq.active_pattern][step], 0);
-    }
-    else  // is not a sample, preview note with epiano by default
-    {
-      handleNoteOn(configuration.epiano.midi_channel, seq.note_data[seq.active_pattern][step], seq.vel[seq.active_pattern][step], 0);
-
-      handleNoteOff(configuration.epiano.midi_channel, seq.note_data[seq.active_pattern][step], 0, 0);
-    }
-  }
-}
 
 
 // Static callback for uint8_t auto-update (FLASHMEM)
@@ -10573,350 +8443,11 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
 }
 #endif
 
-FLASHMEM void set_seq_timing()
-{
-  if (seq.clock == 0) // INTERNAL TIMING
-    seq.ticks_max = 7; //(0-7 = 8)
-  else // MIDI SLAVE or MIDI MASTER
-    seq.ticks_max = 5; //(0-5 = 6)
-}
 
 
-FLASHMEM void print_arr_split_range(uint8_t x, uint8_t y) {
-  setCursor_textGrid_small(x, y);
-  // Use chord_zone_end instead of arr_split_note
-  if (seq.chord_zone_end != 0 && seq.chord_zone_end > seq.chord_zone_start)
-  {
-    display.print("C-0");
-    setCursor_textGrid_small(x + 6, y);
-    display.print(midiToNote(seq.chord_zone_end));
-    display.print(F("-"));
-    display.print(seq.chord_zone_end / 12);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F(" "));
-  }
-  else
-  {
-    display.print(F("OFF"));
-    setCursor_textGrid_small(x + 6, y);
-    display.print(F("OFF"));
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F(" "));
-  }
-}
-
-FLASHMEM void print_arranger_zone_info() {
-  // Define column positions for each zone based on mode
-  uint8_t chord_col = 1;
-  uint8_t song_col, live_col;
-  if (seq.song_position_mode == 0) {
-    song_col = 20;
-    live_col = 38;
-  }
-  else {
-    live_col = 20;
-    song_col = 38;
-  }
-
-  struct ZoneInfo {
-    const char* label;
-    uint8_t start;
-    uint8_t end;
-    uint8_t col;
-  };
-
-  ZoneInfo chordZone = { "CHORD", seq.chord_zone_start, seq.chord_zone_end, chord_col };
-  ZoneInfo songZone = { "SONG", seq.song_zone_start, seq.song_zone_end, song_col };
-  ZoneInfo liveZone = { "LIVE", seq.live_zone_start, 95, live_col };
-
-  ZoneInfo zones[3] = { chordZone, songZone, liveZone };
-
-  display.setTextSize(1);
-
-  const uint8_t FIXED_WIDTH = 17;
-
-  for (uint8_t i = 0; i < 3; i++) {
-    ZoneInfo& z = zones[i];
-    setCursor_textGrid_small(z.col, 10);
-
-    bool isSelected = false;
-    if (strcmp(z.label, "CHORD") == 0 && generic_temp_select_menu == 8) isSelected = true;
-    if (strcmp(z.label, "SONG") == 0 && generic_temp_select_menu == 9) isSelected = true;
-
-    if (isSelected && !seq.edit_state) {
-      display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-    }
-    else if (isSelected && seq.edit_state) {
-      display.setTextColor(COLOR_SYSTEXT, RED);
-    }
-    else {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    }
-
-    char lowName[6], highName[6];
-    getNoteName(lowName, z.start);
-    getNoteName(highName, z.end);
-
-    // Build the core string: label (exactly as given), a single space, start note, " - ", end note.
-    // No fixed‑width padding for the label – only one space after it.
-    char core[25];
-    snprintf(core, sizeof(core), "%s %s - %s", z.label, lowName, highName);
-
-    // Truncate if it somehow exceeds the fixed width (shouldn't happen)
-    uint8_t coreLen = strlen(core);
-    if (coreLen > FIXED_WIDTH) coreLen = FIXED_WIDTH;
-
-    // Print the core (may be shorter than FIXED_WIDTH)
-    display.print(core);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    // Fill the remaining characters with spaces in the background colour.
-    // This erases any leftover pixels from previous content, including any
-    // extra spaces that might have been printed before.
-    if (coreLen < FIXED_WIDTH) {
-
-      for (uint8_t p = coreLen; p < FIXED_WIDTH; p++) {
-        display.print(" ");
-      }
-    }
-  }
-
-  // Restore default text colour
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-}
 
 
-FLASHMEM void UI_func_seq_settings(uint8_t param)
-{
-  //char displayname[5] = { 0, 0, 0, 0, 0 };
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    if (generic_temp_select_menu != 6) // preselect BPM when coming from song edit by quick navigation
-      generic_temp_select_menu = 0;
-    seq.edit_state = false;
-    encoderDir[ENC_R].reset();
-    helptext_l(back_text);
-    display.setTextSize(1);
-    display.setTextColor(RED);
 
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 0);
-    display.setTextColor(RED);
-    display.print("ARP/CHORD TRANSPOSE");
-
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 2);
-    display.print("OCTAVE SHIFT -/+");
-    setCursor_textGrid_small(1, 3);
-    display.print("NOTE (INTERVAL) SHIFT");
-    setCursor_textGrid_small(1, 4);
-    display.print("MAX. CHORD NOTES");
-    setCursor_textGrid_small(26, 4);
-    display.setTextColor(GREY2);
-    display.print(F("KEYS"));
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 5);
-    display.print("MAX. ARP NOTES/STEP");
-    setCursor_textGrid_small(26, 5);
-    display.setTextColor(GREY2);
-    display.print(F("STEPS"));
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 6);
-    display.print(F("CHRD/ARP VELOCITY"));
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 7);
-    display.print(F("ARRANGER SPLIT NOTE"));
-    setCursor_textGrid_small(27, 7);
-    display.print("-");
-
-    display.setTextColor(RED);
-    setCursor_textGrid_small(1, 9);
-    display.print(F("SAMPLES"));
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 11);
-    display.print(F("HIHAT RANDOMIZER"));
-    display.setTextColor(GREY2);
-    setCursor_textGrid_small(28, 11);
-    display.print(F("SAMPLES"));
-
-    display.setTextColor(RED);
-    setCursor_textGrid_small(1, 13);
-    display.print(F("SONG"));
-
-    display.setTextColor(COLOR_SYSTEXT);
-    setCursor_textGrid_small(1, 15);
-    display.print(F("SONG TEMPO"));
-    setCursor_textGrid_small(27, 15);
-    display.print("BPM");
-    display.setTextColor(GREY2);
-    setCursor_textGrid_small(12, 15);
-    display.print("(");
-    setCursor_textGrid_small(16, 15);
-    display.print("ms)");
-    setCursor_textGrid_small(1, 16);
-    display.print(F("PATTERN LENGTH"));
-    setCursor_textGrid_small(1, 17);
-    display.print(F("STEP RECORDING:"));
-    setCursor_textGrid_small(1, 18);
-    display.print(F("TIMING CLOCK:"));
-  }
-
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.turned) {
-      if (seq.edit_state == 0) {
-        // navigate through menu
-        generic_temp_select_menu = constrain(generic_temp_select_menu + (e.dir * 1), 0, 10);
-      }
-      else {
-        // handle setting change
-        switch (generic_temp_select_menu) {
-        case 0:
-          seq.oct_shift = constrain(seq.oct_shift + (e.dir * 1), -2, 2);
-          break;
-
-        case 1:
-          seq.element_shift = constrain(seq.element_shift + (e.dir * 1), 0, 6);
-          break;
-
-        case 2:
-          seq.chord_key_ammount = constrain(seq.chord_key_ammount + (e.dir * 1), 1, 7);
-          break;
-
-        case 3:
-          seq.arp_num_notes_max = constrain(seq.arp_num_notes_max + (e.dir * 1), 1, 64);
-          break;
-
-        case 4:
-          seq.chord_vel = constrain(seq.chord_vel + (e.dir * 1), 10, 120);
-          break;
-
-        case 5:
-          seq.chord_zone_end = constrain(seq.chord_zone_end + (e.dir * 1), 0, 72);
-          // If chord_zone_end changes, make sure it's >= chord_zone_start
-          if (seq.chord_zone_end < seq.chord_zone_start) {
-            seq.chord_zone_start = seq.chord_zone_end - 11;
-            if (seq.chord_zone_start < 0) seq.chord_zone_start = 0;
-          }
-          break;
-
-        case 6:
-          seq.hihat_randomizer = constrain(seq.hihat_randomizer + (e.dir * 1), 0, 100);
-          break;
-
-        case 7:
-          seq.bpm = constrain(seq.bpm + (e.dir * 1), 50, 240);
-          update_seq_speed();
-          break;
-
-        case 8:
-          seq.pattern_len_dec = constrain(seq.pattern_len_dec - (e.dir * 1), 0, 8);  // dir reversed as this is decreased from 16
-          break;
-
-        case 9:
-          seq.auto_advance_step = constrain(seq.auto_advance_step + (e.dir * 1), 0, 2);
-          break;
-
-        case 10:
-          seq.clock = constrain(seq.clock + (e.dir * 1), 0, 2);
-
-          if (seq.clock == 1 && seq.running == true) {// stop when switching to MIDI Slave
-            handleStop();
-          }
-          else {
-            update_seq_speed();
-          }
-          break;
-        }
-      }
-    }
-    if (e.pressed) {
-      seq.edit_state = !seq.edit_state;
-    }
-
-    setModeColor(0);
-    setCursor_textGrid_small(23, 2);
-    display.printf("%02d", seq.oct_shift);
-    //print_formatted_number(seq.oct_shift, 2,0);
-    setModeColor(1);
-    setCursor_textGrid_small(23, 3);
-    print_formatted_number(seq.element_shift, 2, 1, 1);
-    setModeColor(2);
-    setCursor_textGrid_small(23, 4);
-    print_formatted_number(seq.chord_key_ammount, 2, 2, 1);
-    setModeColor(3);
-    setCursor_textGrid_small(23, 5);
-    print_formatted_number(seq.arp_num_notes_max, 2, 3, 1);
-    setModeColor(4);
-    setCursor_textGrid_small(23, 6);
-    print_formatted_number(seq.chord_vel, 3, 4, 1);
-    setModeColor(5);
-    print_arr_split_range(23, 7);
-    setModeColor(6);
-    setCursor_textGrid_small(23, 11);
-    print_formatted_number(seq.hihat_randomizer * 50, 4, 6, 1);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    setCursor_textGrid_small(13, 15);
-    display.printf("%03d", seq.tempo_ms / 1000);
-
-    setModeColor(7);
-    setCursor_textGrid_small(23, 15);
-    //display.printf("%03d", seq.bpm);
-    print_formatted_number(seq.bpm, 3, 7, 1);
-
-    setModeColor(8);
-    setCursor_textGrid_small(23, 16);
-    print_formatted_number(16 - seq.pattern_len_dec, 2, 8, 1);
-
-    setModeColor(9);
-    setCursor_textGrid_small(23, 17);
-    if (seq.auto_advance_step == 1)
-      display.print(F("AUTO ADVANCE STEP"));
-    else if (seq.auto_advance_step == 2)
-      display.print(F("AUTO ADVANCE+STOP"));
-    else
-      display.print(F("KEEP CURRENT STEP"));
-
-    setModeColor(10);
-    setCursor_textGrid_small(23, 18);
-    if (seq.clock == 0)
-      display.print(F("INTERNAL (NO MIDI SYNC)   "));
-    else if (seq.clock == 1)
-      display.print(F("MIDI SLAVE (RECEIVE CLOCK)"));
-    else if (seq.clock == 2)
-      display.print(F("MIDI MASTER (SEND CLOCK)  "));
-
-    set_seq_timing();
-
-    //warning message
-    if (seq.clock == 0) {
-      display.setTextSize(1);
-      display.setTextColor(DARKGREEN, COLOR_BACKGROUND);
-      setCursor_textGrid_small(1, 20);
-      display.print(F("TIMING IS SET TO INTERNAL FOR BEST PERFORMANCE"));
-      setCursor_textGrid_small(1, 21);
-      display.print(F("YOU CAN USE EXTERNAL MIDI GEAR BUT NO MIDI CLOCK"));
-    }
-    else if (seq.clock == 1) {
-      display.setTextSize(1);
-      display.setTextColor(RED, COLOR_BACKGROUND);
-      setCursor_textGrid_small(1, 20);
-      display.print(F("WARNING: CLOCK IS SET TO EXTERNAL (MIDI CLOCK)"));
-      setCursor_textGrid_small(1, 21);
-      display.print(F("SEQ. WILL DEPEND ON THE EXTERNAL DEVICE TO WORK "));
-    }
-    else {
-      checkWebRemote();
-      display.fillRect(4, 12 * CHAR_height - 4, 300, 19, COLOR_BACKGROUND);
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_R].reset();
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
 
 FLASHMEM void print_performance_name(int x, int y)
 {
@@ -11046,7 +8577,7 @@ FLASHMEM void print_updated_slices_text()
       snprintf_P(tmp, sizeof(tmp), PSTR("%02d"), y + 1 + (field_offset));
       display.print(tmp);
 
-      if (generic_temp_select_menu - 5 == i + 1 + (field_offset * 2) && seq.edit_state)
+      if (generic_temp_select_menu - 5 == i + 1 + (field_offset * 2) && global_edit_state)
         display.setTextColor(COLOR_SYSTEXT, RED);
       else if (generic_temp_select_menu - 5 == i + 1 + (field_offset * 2))
         display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
@@ -11059,7 +8590,7 @@ FLASHMEM void print_updated_slices_text()
 
       i++;
 
-      if (generic_temp_select_menu - 5 == i + 1 + (field_offset * 2) && seq.edit_state)
+      if (generic_temp_select_menu - 5 == i + 1 + (field_offset * 2) && global_edit_state)
         display.setTextColor(COLOR_SYSTEXT, RED);
       else if (generic_temp_select_menu - 5 == i + 1 + (field_offset * 2))
         display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
@@ -11347,7 +8878,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
 
     fm.psram_sum_files = 0;
     fm.sd_sum_files = 0;
-    seq.edit_state = 0;
+    global_edit_state = 0;
     generic_temp_select_menu = 0;
     encoderDir[ENC_R].reset();
     display.fillScreen(COLOR_BACKGROUND);
@@ -11381,7 +8912,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0)
+      if (global_edit_state == 0)
       {
         if (fm.sample_source == 2 || fm.sample_source == 3) {
           generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 5);
@@ -11393,7 +8924,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
           generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 2);
         }
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu == 0)
+      else if (global_edit_state == 1 && generic_temp_select_menu == 0)
       {
         stop_all_drum_slots();
         if (fm.sample_source == 0) {
@@ -11412,7 +8943,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
         draw_header_slice_editor();
 
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu == 1)
+      else if (global_edit_state == 1 && generic_temp_select_menu == 1)
       {
         stop_all_drum_slots();
         if (fm.sample_source == 4)
@@ -11420,7 +8951,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
           assign_free_slices_or_increment();
         }
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu == 2)
+      else if (global_edit_state == 1 && generic_temp_select_menu == 2)
       {
         stop_all_drum_slots();
 
@@ -11453,9 +8984,9 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
         {
           menuhelper_previous_val = fm.sample_source;
         }
-    }
+      }
 
-      else if (seq.edit_state == 1 && generic_temp_select_menu == 3 && fm.sample_source > 1 && fm.sample_source < 4)  // loop start
+      else if (global_edit_state == 1 && generic_temp_select_menu == 3 && fm.sample_source > 1 && fm.sample_source < 4)  // loop start
       {
         stop_all_drum_slots();
         if (LCDML.BT_checkDown())
@@ -11473,7 +9004,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
         if (msz[fm.sample_source - 2][temp_int].loop_start < 0)
           msz[fm.sample_source - 2][temp_int].loop_start = 0;
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu == 4 && fm.sample_source > 1 && fm.sample_source < 4) //loop end
+      else if (global_edit_state == 1 && generic_temp_select_menu == 4 && fm.sample_source > 1 && fm.sample_source < 4) //loop end
       {
         stop_all_drum_slots();
         if (LCDML.BT_checkDown())
@@ -11493,12 +9024,12 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
         if (msz[fm.sample_source - 2][temp_int].loop_end <= 1)
           msz[fm.sample_source - 2][temp_int].loop_end = 1;
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu == 5 && fm.sample_source > 1)
+      else if (global_edit_state == 1 && generic_temp_select_menu == 5 && fm.sample_source > 1)
       {
         stop_all_drum_slots();
         msz[fm.sample_source - 2][temp_int].loop_type = constrain(msz[fm.sample_source - 2][temp_int].loop_type + e.dir, 0, 2);
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu > 5)
+      else if (global_edit_state == 1 && generic_temp_select_menu > 5)
       {
         if ((generic_temp_select_menu - 6) % 2 == 0)
         {
@@ -11518,11 +9049,11 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
 
         draw_waveform_slice_editor((generic_temp_select_menu - 6) / 2);
       }
-  }
+    }
     if (e.pressed)// handle button presses during menu >>>>>>>>>>>>>>>>
     {
       stop_all_drum_slots();
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
       draw_loop_buttons();
     }
     // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -11585,7 +9116,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
       print_updated_slices_text();
     }
 #endif
-}
+  }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
     unregisterTouchHandler();
@@ -12381,76 +9912,17 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
 // }
 
 
-FLASHMEM void seq_clear_active_pattern()
-{
-  memset(seq.note_data[seq.active_pattern], 0, sizeof(seq.note_data[seq.active_pattern]));
-  memset(seq.vel[seq.active_pattern], 0, sizeof(seq.vel[seq.active_pattern]));
-}
 
-FLASHMEM void seq_clear_all_patterns()
-{
-  for (uint8_t i = 0; i < NUM_SEQ_PATTERN - 1; i++)
-  {
-    memset(seq.note_data[i], 0, sizeof(seq.note_data[i]));
-    memset(seq.vel[i], 0, sizeof(seq.vel[i]));
-    seq.content_type[i] = 0;
-  }
-  for (uint8_t i = 0; i < NUM_SEQ_TRACKS - 1; i++)
-  {
-    seq.track_type[i] = 0;
-  }
-}
 
-FLASHMEM void seq_clear_song_data()
-{
-  for (uint8_t i = 0; i < NUM_SEQ_TRACKS; i++)
-  {
-    memset(seq.song[i], 99, sizeof(seq.song[i]));
-  }
-}
 
-FLASHMEM void seq_clear_chain_data()
-{
-  for (uint8_t i = 0; i < NUM_CHAINS; i++)
-  {
-    memset(seq.chain[i], 99, sizeof(seq.chain[i]));
-    memset(seq.chain_transpose[i], 99, sizeof(seq.chain_transpose[i]));
-  }
-}
 
-FLASHMEM void seq_refresh_display_play_status()
-{
-  display.fillRect(12 * CHAR_width, 0, 13, 16, COLOR_BACKGROUND);
-  if (seq.running == false && seq.recording == false)
-  {
-    drawBitmap(12 * CHAR_width + 3, 0 + 3, special_chars[19], 8, 8, GREEN);
-  }
-  else if (seq.running == true && seq.recording == false)
-  {
-    seq.note_in = 0;
-    drawBitmap(12 * CHAR_width + 3, 0 + 3, special_chars[20], 8, 8, RED);
-  }
-  else if (seq.running == true && seq.recording == true)
-  {
-    seq.note_in = 0;
-    drawBitmap(12 * CHAR_width + 3, 0 + 3, special_chars[21], 8, 8, COLOR_PITCHSMP);
-  }
-}
-FLASHMEM void check_variable_samples_basespeed()
-{
-  for (uint8_t i = 0; i < 6; i++)
-  {
-    if (drum_config[i].p_offset == 0)
-      drum_config[i].p_offset = 100; // %
-  }
-}
 
 FLASHMEM void print_sample_type(bool dir)
 {
   char text[13];
   uint8_t len = 0;
 
-  if (activeSample < NUM_DRUMSET_CONFIG - 1 && seq.content_type[seq.active_pattern] != 3)
+  if (activeSample < NUM_DRUMSET_CONFIG - 1)
   {
     if (drum_config[activeSample].drum_class == 0)
       strcpy(text, "NONE");
@@ -12478,10 +9950,6 @@ FLASHMEM void print_sample_type(bool dir)
       strcpy(text, "POLY/SYNTH");
     else
       strcpy(text, "other");
-  }
-  else if (seq.content_type[seq.active_pattern] == 3) // sliced
-  {
-    strcpy(text, "SLICES");
   }
   else
     strcpy(text, "NONE");
@@ -12591,69 +10059,8 @@ FLASHMEM void set_sample_type_color_of(uint8_t samplekey)
 
 
 
-FLASHMEM uint8_t find_track_in_song_where_pattern_is_used(uint8_t pattern)
-{
-  uint8_t result = 99;
-  for (uint8_t s = 0; s < SONG_LENGTH; s++)
-  {
-    for (uint8_t t = 0; t < NUM_SEQ_TRACKS; t++)
-    {
-      for (uint8_t c = 0; c < 16; c++)
-      {
-        if (seq.chain[seq.song[t][s]][c] == pattern)
-        {
-          result = t;
-          seq.current_track_type_of_active_pattern = seq.track_type[t];
-          return result;
-          break;
-        }
-      }
-    }
-  }
-  return result;
-}
 
-FLASHMEM uint8_t find_first_song_step_with_pattern(uint8_t pattern)
-{
-  uint8_t result = 99;
-  for (uint8_t s = 0; s < SONG_LENGTH; s++)
-  {
-    for (uint8_t t = 0; t < NUM_SEQ_TRACKS; t++)
-    {
-      for (uint8_t c = 0; c < 16; c++)
-      {
-        if (seq.chain[seq.song[t][s]][c] == pattern)
-        {
-          result = s;
-          return result;
-          break;
-        }
-      }
-    }
-  }
-  return result;
-}
 
-FLASHMEM uint8_t find_first_chain_step_with_pattern(uint8_t pattern)
-{
-  uint8_t result = 99;
-  for (uint8_t s = 0; s < SONG_LENGTH; s++)
-  {
-    for (uint8_t t = 0; t < NUM_SEQ_TRACKS; t++)
-    {
-      for (uint8_t c = 0; c < 16; c++)
-      {
-        if (seq.chain[seq.song[t][s]][c] == pattern)
-        {
-          result = c;
-          return result;
-          break;
-        }
-      }
-    }
-  }
-  return result;
-}
 
 
 FLASHMEM void play_sample(uint8_t note) {
@@ -12662,17 +10069,6 @@ FLASHMEM void play_sample(uint8_t note) {
 
 extern bool apc_shift_key;
 
-FLASHMEM void UI_toplineInfoText(uint8_t s)
-{
-  // s=size 1/2 lines
-  checkWebRemote();
-  if (s == 2)
-    display.fillRect(0, 0, DISPLAY_WIDTH, CHAR_height_small * 2 + 3, DX_DARKCYAN);
-  else if (s == 1)
-    display.fillRect(0, 0, DISPLAY_WIDTH, CHAR_height_small * 1 + 3, DX_DARKCYAN);
-  if (remote_active)
-    display.console = false;
-}
 
 FLASHMEM void update_microsynth_instance_icons()
 {
@@ -12936,11 +10332,11 @@ FLASHMEM void update_selective_values_epiano()
   char note_name[4];
   if (menu_item_check(0))
     print_small_intbar(13, 3, configuration.epiano.sound_intensity, 0, 1, 0);
-  if (generic_temp_select_menu == 0 && seq.edit_state)
+  if (generic_temp_select_menu == 0 && global_edit_state)
     ep.setVolume(mapfloat(configuration.epiano.sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 1.0));
   if (menu_item_check(1))
     print_small_panbar(13, 4, configuration.epiano.pan, 1);
-  if (generic_temp_select_menu == 1 && seq.edit_state)
+  if (generic_temp_select_menu == 1 && global_edit_state)
     ep_stereo_panorama.panorama(mapfloat(configuration.epiano.pan, PANORAMA_MIN, PANORAMA_MAX, -1.0, 1.0));
   if (menu_item_check(2))
   {
@@ -12950,23 +10346,23 @@ FLASHMEM void update_selective_values_epiano()
   }
   if (menu_item_check(3))
     print_small_intbar(13, 9, configuration.epiano.decay, 3, 1, 1);
-  if (generic_temp_select_menu == 3 && seq.edit_state)
+  if (generic_temp_select_menu == 3 && global_edit_state)
     ep.setDecay(mapfloat(configuration.epiano.decay, EP_DECAY_MIN, EP_DECAY_MAX, 0, 1.0));
   if (menu_item_check(4))
     print_small_intbar(13, 10, configuration.epiano.release, 4, 1, 1);
-  if (generic_temp_select_menu == 4 && seq.edit_state)
+  if (generic_temp_select_menu == 4 && global_edit_state)
     ep.setRelease(mapfloat(configuration.epiano.release, EP_RELEASE_MIN, EP_RELEASE_MAX, 0, 1.0));
   if (menu_item_check(5))
     print_small_intbar(13, 11, configuration.epiano.hardness, 5, 1, 1);
-  if (generic_temp_select_menu == 5 && seq.edit_state)
+  if (generic_temp_select_menu == 5 && global_edit_state)
     ep.setHardness(mapfloat(configuration.epiano.hardness, EP_HARDNESS_MIN, EP_HARDNESS_MAX, 0, 1.0));
   if (menu_item_check(6))
     print_small_intbar(13, 12, configuration.epiano.treble, 6, 1, 1);
-  if (generic_temp_select_menu == 6 && seq.edit_state)
+  if (generic_temp_select_menu == 6 && global_edit_state)
     ep.setTreble(mapfloat(configuration.epiano.treble, EP_TREBLE_MIN, EP_TREBLE_MAX, 0, 1.0));
   if (menu_item_check(7))
     print_small_intbar(13, 13, configuration.epiano.stereo, 7, 1, 1);
-  if (generic_temp_select_menu == 7 && seq.edit_state)
+  if (generic_temp_select_menu == 7 && global_edit_state)
     ep.setStereo(mapfloat(configuration.epiano.stereo, EP_STEREO_MIN, EP_STEREO_MAX, 0, 1.0));
   if (menu_item_check(8))
   {
@@ -12974,11 +10370,11 @@ FLASHMEM void update_selective_values_epiano()
     setCursor_textGrid_small(13, 15);
     print_formatted_number_signed(configuration.epiano.tune - 100, 3, 8, 1);
   }
-  if (generic_temp_select_menu == 8 && seq.edit_state)
+  if (generic_temp_select_menu == 8 && global_edit_state)
     ep.setTune(mapfloat(configuration.epiano.tune, EP_TUNE_MIN, EP_TUNE_MAX, 0.0, 1.0));
   if (menu_item_check(9))
     print_small_intbar(13, 16, configuration.epiano.detune, 9, 1, 1);
-  if (generic_temp_select_menu == 9 && seq.edit_state)
+  if (generic_temp_select_menu == 9 && global_edit_state)
     ep.setDetune(mapfloat(configuration.epiano.detune, EP_DETUNE_MIN, EP_DETUNE_MAX, 0, 1.0));
   if (menu_item_check(10))
   {
@@ -12986,19 +10382,19 @@ FLASHMEM void update_selective_values_epiano()
     setCursor_textGrid_small(17, 20);
     print_formatted_number(configuration.epiano.polyphony, 2, 10, 1);
   }
-  if (generic_temp_select_menu == 10 && seq.edit_state)
+  if (generic_temp_select_menu == 10 && global_edit_state)
     ep.setPolyphony(configuration.epiano.polyphony);
   if (menu_item_check(11))
     print_small_intbar(17, 21, configuration.epiano.velocity_sense, 11, 0, 1);
-  if (generic_temp_select_menu == 11 && seq.edit_state)
+  if (generic_temp_select_menu == 11 && global_edit_state)
     ep.setVelocitySense(mapfloat(configuration.epiano.velocity_sense, EP_VELOCITY_SENSE_MIN, EP_VELOCITY_SENSE_MAX, 0, 1.0));
   if (menu_item_check(12))
     print_small_intbar(34, 3, configuration.epiano.overdrive, 12, 1, 0);
-  if (generic_temp_select_menu == 12 && seq.edit_state)
+  if (generic_temp_select_menu == 12 && global_edit_state)
     ep.setOverdrive(mapfloat(configuration.epiano.overdrive, EP_OVERDRIVE_MIN, EP_OVERDRIVE_MAX, 0, 1.0));
   if (menu_item_check(13))
     print_small_intbar(34, 6, configuration.epiano.pan_tremolo, 13, 1, 0);
-  if (generic_temp_select_menu == 13 && seq.edit_state)
+  if (generic_temp_select_menu == 13 && global_edit_state)
   {
     if (configuration.epiano.pan_tremolo == 0)
       ep.setPanTremolo(0.0);
@@ -13007,7 +10403,7 @@ FLASHMEM void update_selective_values_epiano()
   }
   if (menu_item_check(14))
     print_small_intbar(34, 7, configuration.epiano.pan_lfo, 14, 1, 0);
-  if (generic_temp_select_menu == 14 && seq.edit_state)
+  if (generic_temp_select_menu == 14 && global_edit_state)
   {
     if (configuration.epiano.pan_lfo == 0)
       ep.setPanLFO(0.0);
@@ -13016,7 +10412,7 @@ FLASHMEM void update_selective_values_epiano()
   }
   if (menu_item_check(15))
     print_small_intbar(34, 10, configuration.fx.ep_chorus_frequency, 15, 1, 0);
-  if (generic_temp_select_menu == 15 && seq.edit_state)
+  if (generic_temp_select_menu == 15 && global_edit_state)
     ep_chorus_modulator.frequency(configuration.fx.ep_chorus_frequency / 10.0);
   if (menu_item_check(16))
   {
@@ -13025,17 +10421,17 @@ FLASHMEM void update_selective_values_epiano()
     switch (configuration.fx.ep_chorus_waveform)
     {
     case 0:
-      if (generic_temp_select_menu == 16 && seq.edit_state)
+      if (generic_temp_select_menu == 16 && global_edit_state)
         ep_chorus_modulator.begin(WAVEFORM_TRIANGLE);
       display.print(F("TRIANGLE"));
       break;
     case 1:
-      if (generic_temp_select_menu == 16 && seq.edit_state)
+      if (generic_temp_select_menu == 16 && global_edit_state)
         ep_chorus_modulator.begin(WAVEFORM_SINE);
       display.print(F("SINE    "));
       break;
     default:
-      if (generic_temp_select_menu == 16 && seq.edit_state)
+      if (generic_temp_select_menu == 16 && global_edit_state)
         ep_chorus_modulator.begin(WAVEFORM_TRIANGLE);
       display.print(F("TRIANGLE"));
       break;
@@ -13043,11 +10439,11 @@ FLASHMEM void update_selective_values_epiano()
   }
   if (menu_item_check(17))
     print_small_intbar(34, 12, configuration.fx.ep_chorus_depth, 17, 1, 0);
-  if (generic_temp_select_menu == 17 && seq.edit_state)
+  if (generic_temp_select_menu == 17 && global_edit_state)
     ep_chorus_modulator.amplitude(mapfloat(configuration.fx.ep_chorus_depth, EP_CHORUS_DEPTH_MIN, EP_CHORUS_DEPTH_MAX, 0.0, 1.0));
   if (menu_item_check(18))
     print_small_intbar(34, 13, configuration.fx.ep_chorus_level, 18, 1, 0);
-  if (generic_temp_select_menu == 18 && seq.edit_state)
+  if (generic_temp_select_menu == 18 && global_edit_state)
   {
     ep_chorus_mixer_r.gain(1, mapfloat(configuration.fx.ep_chorus_level, EP_CHORUS_LEVEL_MIN, EP_CHORUS_LEVEL_MAX, 0.0, 0.5));
     ep_chorus_mixer_l.gain(1, mapfloat(configuration.fx.ep_chorus_level, EP_CHORUS_LEVEL_MIN, EP_CHORUS_LEVEL_MAX, 0.0, 0.5));
@@ -13058,7 +10454,7 @@ FLASHMEM void update_selective_values_epiano()
     setCursor_textGrid_small(34, 15);
     print_formatted_number(configuration.fx.ep_delay_send_1, 3, 19, 1);
   }
-  if (generic_temp_select_menu == 19 && seq.edit_state)
+  if (generic_temp_select_menu == 19 && global_edit_state)
   {
     global_delay_in_mixer[0]->gain(7, mapfloat(configuration.fx.ep_delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//prev 5
     global_delay_in_mixer[0]->gain(8, mapfloat(configuration.fx.ep_delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//prev 6 
@@ -13069,14 +10465,14 @@ FLASHMEM void update_selective_values_epiano()
     setModeColor(20);
     print_formatted_number(configuration.fx.ep_delay_send_2, 3, 20, 1);
   }
-  if (generic_temp_select_menu == 20 && seq.edit_state)
+  if (generic_temp_select_menu == 20 && global_edit_state)
   {
     global_delay_in_mixer[1]->gain(7, mapfloat(configuration.fx.ep_delay_send_2, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//prev 5
     global_delay_in_mixer[1]->gain(8, mapfloat(configuration.fx.ep_delay_send_2, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//prev 6
   }
   if (menu_item_check(21))
     print_small_intbar(34, 17, configuration.fx.ep_reverb_send, 21, 1, 0);
-  if (generic_temp_select_menu == 21 && seq.edit_state)
+  if (generic_temp_select_menu == 21 && global_edit_state)
   {
     reverb_mixer_r.gain(REVERB_MIX_CH_EPIANO, volume_transform(mapfloat(configuration.fx.ep_reverb_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
     reverb_mixer_l.gain(REVERB_MIX_CH_EPIANO, volume_transform(mapfloat(configuration.fx.ep_reverb_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
@@ -13134,7 +10530,7 @@ FLASHMEM void UI_func_epiano(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0) {
+      if (global_edit_state == 0) {
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 24);
       }
       else {
@@ -13210,7 +10606,7 @@ FLASHMEM void UI_func_epiano(uint8_t param)
       }
     }
     if (e.pressed) {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
     }
     // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
     update_selective_values_epiano();
@@ -13299,7 +10695,7 @@ FLASHMEM void print_static_texts_microsynth()
 FLASHMEM void update_selective_values_microsynth()
 {
   display.setTextSize(1);
-  if (seq.edit_state == 1)
+  if (global_edit_state == 1)
     microsynth_update_single_setting(microsynth_selected_instance);
   if (generic_temp_select_menu == 0)
     display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
@@ -13476,7 +10872,7 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0) {
+      if (global_edit_state == 0) {
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 35);
       }
       else {
@@ -13561,7 +10957,7 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
     }
 
     if (e.pressed) {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
       generic_full_draw_required = true;
     }
     if (e.longPressed) {
@@ -13589,1246 +10985,7 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
   }
 }
 
-FLASHMEM void sub_song_print_tracknumbers()
-{
-  char str[3];
 
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-  {
-    display.setCursor(6 * CHAR_width_small + (4 * CHAR_width_small) * x, CHAR_height_small * 4);
-    if (seq.tracktype_or_instrument_assign == 0)
-      set_track_type_color(x);
-    else
-      display.setTextColor(GREY3, COLOR_BACKGROUND);
-
-    sprintf(str, "T%d", x + 1);
-    display.print(str);
-  }
-}
-
-FLASHMEM void print_song_loop_text()
-{
-  // print loop
-  if (seq.tracktype_or_instrument_assign < 8) // not in loop clear
-  {
-    display.setCursor(CHAR_width_small * 11, 10);
-    display.setTextColor(COLOR_BACKGROUND, DX_DARKCYAN);
-    if (seq.loop_start != 99)
-      print_formatted_number(seq.loop_start + 1, 2);
-    else
-      display.print(F("--"));
-
-    display.setCursor(CHAR_width_small * 13, 10);
-    display.print(F(" - "));
-
-    display.setCursor(CHAR_width_small * 16, 10);
-    if (seq.loop_end != 99)
-      print_formatted_number(seq.loop_end + 1, 2);
-    else
-      display.print(F("--"));
-  }
-  else if (seq.tracktype_or_instrument_assign == 8) //clear loop mode
-  {
-    display.setCursor(CHAR_width_small * 11, 10);
-    display.setTextColor(COLOR_SYSTEXT, RED);
-    display.print(F("CLEAR ?"));
-    print_song_loop_arrows();
-    print_chain_matrix_in_song_page();
-  }
-  else if (seq.tracktype_or_instrument_assign == 10) //copy loop mode
-  {
-    display.setCursor(CHAR_width_small * 11, 10);
-    display.setTextColor(COLOR_SYSTEXT, RED);
-    display.print(F("COPY  ?"));
-    print_song_loop_arrows();
-    print_chain_matrix_in_song_page();
-  }
-  else
-  {
-    display.setCursor(CHAR_width_small * 11, 10);
-    display.setTextColor(COLOR_SYSTEXT, RED);
-    display.print(F("???????")); //error
-  }
-
-}
-
-FLASHMEM void print_song_length()
-{
-  // print song length
-  display.setCursor(CHAR_width_small * 21, 10);
-  display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-  print_formatted_number(get_song_length(), 2);
-}
-
-FLASHMEM void print_chain_header()
-{
-  if (seq.cycle_touch_element < 6)
-  {
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-  }
-  else
-  {
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  }
-  display.setCursor(40 * CHAR_width_small, CHAR_height_small * 4);
-  display.print(F("CHAIN:"));
-  display.setCursor(50 * CHAR_width_small, CHAR_height_small * 4);
-  display.print(F("L"));
-  display.setTextColor(GREY2, COLOR_BACKGROUND);
-  display.setCursor(40 * CHAR_width_small, CHAR_height_small * 6);
-  display.print(F("ST"));
-  display.setCursor(43 * CHAR_width_small, CHAR_height_small * 6);
-  if (seq.cycle_touch_element == 6 || seq.cycle_touch_element == 7)
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.print(F("PAT"));
-  display.setTextColor(GREY2, COLOR_BACKGROUND);
-  if (seq.cycle_touch_element == 8 || seq.cycle_touch_element == 9)
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.setCursor(48 * CHAR_width_small, CHAR_height_small * 6);
-  display.print(F("TRANS"));
-  display.setTextColor(GREY2, COLOR_BACKGROUND);
-  for (uint8_t y = 0; y < 16; y++) // chain
-  {
-    display.setCursor(CHAR_width_small * 40, CHAR_height_small * 8 + y * 10);
-    print_formatted_number(y + 1, 2);
-    display.setCursor(CHAR_width_small * 43, CHAR_height_small * 8 + y * 10);
-    display.print("P");
-    display.setCursor(CHAR_width_small * 48, CHAR_height_small * 8 + y * 10);
-    display.print("T");
-  }
-}
-
-FLASHMEM void adjust_scroll_pos_for_loop_visible_on_screen()
-{
-  if (seq.loop_start > 7) // loop start is below half of screen
-  {
-    if (seq.loop_start > seq.scrollpos)
-      seq.scrollpos = seq.loop_start;
-  }
-}
-
-FLASHMEM void UI_func_song(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-#if defined ESP_DISPLAY
-    sendVolumeIconsMode(false);
-#endif
-
-    // setup function
-#if defined APC
-    APC_MODE = APC_SONG;
-    apc_clear_right_buttons();
-#endif
-
-    encoderDir[ENC_R].reset();
-    song_page_full_draw_pattern_complete = false;
-    seq.help_text_needs_refresh = true;
-    seq.loop_edit_step = 0;
-    seq.cycle_touch_element = 0;
-    display.fillScreen(COLOR_BACKGROUND);
-    display.setTextSize(1);
-    if (seq.quicknav_pattern_to_song_jump == false)
-    {
-      seq.edit_state = false;
-      seq.song_menu = 0;
-      temp_int_song_page = 0;
-      seq.cursor_scroll = 0;
-      seq.scrollpos = 0;
-    }
-    else
-    {
-      seq.edit_state = true;
-      print_chain_matrix_in_song_page();
-      seq.quicknav_pattern_to_song_jump = false;
-      seq.cycle_touch_element = 8;
-    }
-
-    UI_toplineInfoText(2);
-
-    display.setCursor(1, 1);
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.print(F("SONG"));
-    display.setCursor(CHAR_width_small * 11, 1);
-    display.print(F("LOOP"));
-    display.setCursor(CHAR_width_small * 21, 1);
-    display.print(F("SLEN"));
-    display.setCursor(CHAR_width_small * 26, 1);
-
-#ifndef ESP_DISPLAY
-    display.print(F("LC"));
-    print_chain_header();
-#endif
-
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    show_no_grid(10, 1, 10, seq.name);
-    // print loop text
-    print_song_loop_text();
-    print_song_loop_arrows();
-    // print song length
-    print_song_length();
-    // print currently playing chain steps
-    print_playing_chains();
-    sub_song_print_tracknumbers();
-    sub_song_print_tracktypes();
-    sub_song_print_instruments(GREY2, COLOR_BACKGROUND);
-
-    display.setTextSize(1);
-  }
-
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-
-    if (e.down) {
-      if (seq.edit_state == false)
-      {
-        if (seq.cursor_scroll == 15)
-        {
-          seq.scrollpos++;
-          if (seq.scrollpos > SONG_LENGTH - 16)
-            seq.scrollpos = SONG_LENGTH - 16;
-          print_song_loop_arrows();
-        }
-
-        else if (seq.tracktype_or_instrument_assign == 10) // go back from loop copy to tracktype
-        {
-          seq.tracktype_or_instrument_assign = 8;
-          print_song_loop_text();
-          seq.help_text_needs_refresh = true;
-        }
-
-        else if (seq.tracktype_or_instrument_assign == 8 && seq.loop_edit_step != 3) // go back from loop clear to tracktype
-        {
-          seq.tracktype_or_instrument_assign = 5;
-          print_song_loop_text();
-          seq.help_text_needs_refresh = true;
-        }
-        else if (seq.tracktype_or_instrument_assign == 8 && seq.loop_edit_step == 3) // exit clear song loop
-        {
-          seq.tracktype_or_instrument_assign = 0;
-          seq.loop_edit_step = 0;
-          seq.selected_track = 0;
-          print_song_loop_text();
-          print_song_loop_arrows();
-          seq.help_text_needs_refresh = true;
-        }
-        else if (seq.tracktype_or_instrument_assign == 1 && seq.loop_edit_step == 0) // disable edit instruments for tracks
-        {
-          seq.tracktype_or_instrument_assign = 0;
-          sub_song_print_tracknumbers();
-          sub_song_print_tracktypes();
-          sub_song_print_instruments(GREY2, COLOR_BACKGROUND);
-          seq.help_text_needs_refresh = true;
-        }
-        else if (seq.tracktype_or_instrument_assign == 2 && seq.loop_edit_step == 0) // select instruments for track
-        {
-          if (seq.instrument[seq.selected_track] < 64 && seq.instrument[seq.selected_track] != 1)
-            seq.instrument[seq.selected_track]++;
-          else if (seq.instrument[seq.selected_track] == 1)
-            seq.instrument[seq.selected_track] = 70;
-          else if (seq.instrument[seq.selected_track] == 70)
-            seq.instrument[seq.selected_track] = 71;
-          else if (seq.instrument[seq.selected_track] == 71)
-            seq.instrument[seq.selected_track] = 72;
-          else if (seq.instrument[seq.selected_track] == 72)
-            seq.instrument[seq.selected_track] = 2;
-
-          // if (seq.instrument[seq.selected_track] > 5 && seq.instrument[seq.selected_track] < 16)
-          // {
-          //   if (seq.instrument[seq.selected_track] > 5 + NUM_MULTISAMPLES)
-          //     seq.instrument[seq.selected_track] = 16;
-          // }
-
-        // Preserve 6 (MSP1), 7 (MSP2), 8 (TRIO), 9 (ANALOG).
-        // Snap the never-populated ghost slots 10..15 to USB1 (16).
-          if (seq.instrument[seq.selected_track] > MDT_INST_ANALOG &&
-            seq.instrument[seq.selected_track] < 16)
-            seq.instrument[seq.selected_track] = 16;
-
-        }
-        else if (seq.tracktype_or_instrument_assign == 6 && seq.loop_edit_step == 0) // tracktype change
-        {
-          if (seq.track_type[seq.selected_track] < 4)
-            seq.track_type[seq.selected_track]++;
-        }
-        else if (seq.tracktype_or_instrument_assign == 5 && seq.loop_edit_step == 0) // disable edit tracktype select
-        {
-          seq.help_text_needs_refresh = true;
-          seq.tracktype_or_instrument_assign = 1;
-          sub_song_print_instruments(GREY2, COLOR_BACKGROUND);
-          sub_song_print_tracktypes();
-        }
-        else if (seq.tracktype_or_instrument_assign == 0 || seq.tracktype_or_instrument_assign == 11)
-        {
-          seq.cursor_scroll_previous = seq.cursor_scroll;
-          seq.previous_track = seq.selected_track;
-          seq.cursor_scroll = constrain(seq.cursor_scroll + 1, 0, 15);
-        }
-      }
-      else if (seq.edit_state == true && seq.cycle_touch_element == 5)
-      {
-        if (temp_int_song_page == NUM_CHAINS)
-          temp_int_song_page = 0;
-        else
-          temp_int_song_page = constrain(temp_int_song_page + 1, 0, NUM_CHAINS);
-      }
-      else if ((seq.edit_state == true && seq.cycle_touch_element == 6) || (seq.edit_state == true && seq.cycle_touch_element == 8))
-      {
-        seq.song_menu = constrain(seq.song_menu + 1, 0, 15);
-      }
-      else if (seq.edit_state == true && seq.cycle_touch_element == 7)
-      {
-        if (seq.sub_menu == 99)
-          seq.sub_menu = 0;
-        else
-          seq.sub_menu = constrain(seq.sub_menu + 1, 0, NUM_CHAINS);
-        song_page_full_draw_chain_complete = false;
-
-      }
-      else if (seq.edit_state == true && seq.cycle_touch_element == 9)
-      {
-        if (seq.sub_menu > NUM_CHAINS)
-          seq.sub_menu = seq.sub_menu - 1;
-        else if (seq.sub_menu >= 0 && seq.sub_menu < NUM_CHAINS - 1)
-          seq.sub_menu = seq.sub_menu + 1;
-        if (seq.sub_menu == NUM_CHAINS)
-          seq.sub_menu = 0;
-      }
-    }
-    else if (e.up) {
-      if (seq.edit_state == false)
-      {
-        if ((seq.cursor_scroll == 0 && seq.scrollpos > 0 && seq.tracktype_or_instrument_assign == 0)
-          || (seq.cursor_scroll == 0 && seq.scrollpos > 0 && seq.tracktype_or_instrument_assign == 11))
-        {
-          seq.scrollpos--;
-          print_song_loop_arrows();
-        }
-
-        else if (seq.cursor_scroll == 0 && seq.scrollpos == 0 && seq.tracktype_or_instrument_assign == 0 && seq.loop_edit_step == 0)
-        {
-          seq.tracktype_or_instrument_assign = 1;
-          seq.help_text_needs_refresh = true;
-          sub_song_print_tracknumbers();
-          sub_song_print_tracktypes();
-          sub_song_print_instruments(GREY1, COLOR_BACKGROUND);
-        }
-
-        else if (seq.cursor_scroll == 0 && seq.scrollpos == 0 && seq.tracktype_or_instrument_assign == 0 && seq.loop_edit_step != 0)
-        {
-          if (seq.loop_start != 99 || seq.loop_end != 99)
-          {
-            seq.tracktype_or_instrument_assign = 8;
-            seq.loop_edit_step = 3;
-            print_song_loop_arrows();
-            sub_song_print_tracktypes();
-            print_song_loop_text();
-            seq.help_text_needs_refresh = true;
-            clear_song_playhead();
-          }
-        }
-        else if (seq.tracktype_or_instrument_assign == 2 && seq.loop_edit_step == 0)
-        {
-          if (seq.instrument[seq.selected_track] > 0 && seq.instrument[seq.selected_track] < 65 && seq.instrument[seq.selected_track] != 2)
-          {
-            seq.instrument[seq.selected_track]--;
-            if (seq.instrument[seq.selected_track] == 5)
-              sub_song_print_tracktypes();
-          }
-          else if (seq.instrument[seq.selected_track] == 2)
-            seq.instrument[seq.selected_track] = 72;
-          else if (seq.instrument[seq.selected_track] == 70)
-            seq.instrument[seq.selected_track] = 1;
-          else if (seq.instrument[seq.selected_track] == 71)
-            seq.instrument[seq.selected_track] = 70;
-          else if (seq.instrument[seq.selected_track] == 72)
-            seq.instrument[seq.selected_track] = 71;
-
-          // if (seq.instrument[seq.selected_track] > 5 && seq.instrument[seq.selected_track] < 16)
-          // {
-          //   if (seq.instrument[seq.selected_track] > 5 + NUM_MULTISAMPLES)
-          //     seq.instrument[seq.selected_track] = 5 + NUM_MULTISAMPLES;
-          // }
-
-                  // 16 → 9(ANALOG) → 8(TRIO) → 7(MSP2) → 6(MSP1) → 5(Braids) → ...
-          if (seq.instrument[seq.selected_track] > MDT_INST_ANALOG &&
-            seq.instrument[seq.selected_track] < 16)
-            seq.instrument[seq.selected_track] = MDT_INST_ANALOG;
-
-        }
-        else if (seq.tracktype_or_instrument_assign == 1 && seq.loop_edit_step == 0)
-        {
-          seq.tracktype_or_instrument_assign = 5;
-          seq.help_text_needs_refresh = true;
-          sub_song_print_instruments(GREY3, COLOR_BACKGROUND);
-        }
-
-        else if (seq.tracktype_or_instrument_assign == 6)
-        {
-          if (seq.track_type[seq.selected_track] > 0)
-            seq.track_type[seq.selected_track]--;
-        }
-
-        else if (seq.tracktype_or_instrument_assign == 5)
-        {
-          if (seq.loop_start != 99 || seq.loop_end != 99)
-          {
-            seq.tracktype_or_instrument_assign = 8;
-            seq.loop_edit_step = 3;
-            sub_song_print_tracktypes();
-            adjust_scroll_pos_for_loop_visible_on_screen();
-            print_song_loop_text();
-            seq.help_text_needs_refresh = true;
-            clear_song_playhead();
-          }
-        }
-
-        else if (seq.tracktype_or_instrument_assign == 8)
-        {
-          if (seq.loop_start != 99 || seq.loop_end != 99)
-          {
-            seq.tracktype_or_instrument_assign = 10;
-            adjust_scroll_pos_for_loop_visible_on_screen();
-            print_song_loop_text();
-            seq.help_text_needs_refresh = true;
-            clear_song_playhead();
-          }
-        }
-
-        if (seq.tracktype_or_instrument_assign == 0 || seq.tracktype_or_instrument_assign == 11)
-        {
-          seq.cursor_scroll_previous = seq.cursor_scroll;
-          seq.previous_track = seq.selected_track;
-          seq.cursor_scroll = constrain(seq.cursor_scroll - 1, 0, 15);
-        }
-      }
-
-      else if (seq.edit_state == true && seq.cycle_touch_element == 5)
-      {
-        if (temp_int_song_page == 0)
-          temp_int_song_page = NUM_CHAINS;
-        else
-          temp_int_song_page = constrain(temp_int_song_page - 1, 0, NUM_CHAINS);
-      }
-      else if ((seq.edit_state == true && seq.cycle_touch_element == 6) || (seq.edit_state == true && seq.cycle_touch_element == 8))
-      {
-        seq.song_menu = constrain(seq.song_menu - 1, 0, 15);
-
-      }
-      else if ((seq.edit_state == true && seq.cycle_touch_element == 7))
-      {
-        if (seq.sub_menu == 0)
-          seq.sub_menu = 99;
-        else if (seq.sub_menu == 99)
-          ;
-        else
-          seq.sub_menu = constrain(seq.sub_menu - 1, 0, NUM_CHAINS);
-        song_page_full_draw_chain_complete = false;
-      }
-
-      else if (seq.edit_state == true && seq.cycle_touch_element == 9)
-      {
-        if (seq.sub_menu > 0 && seq.sub_menu < NUM_CHAINS)
-          seq.sub_menu--;
-        else if (seq.sub_menu > NUM_CHAINS)
-          seq.sub_menu = seq.sub_menu + 1;
-        else if (seq.sub_menu == 0)
-          seq.sub_menu = NUM_CHAINS + 1;
-        if (seq.sub_menu > NUM_CHAINS * 2 - 1)
-          seq.sub_menu = NUM_CHAINS * 2 - 1;
-      }
-    }
-    else if (e.pressed)
-    {
-      if (seq.tracktype_or_instrument_assign == 5)
-      {
-        seq.tracktype_or_instrument_assign = 6;
-        seq.help_text_needs_refresh = true;
-      }
-      else if (seq.tracktype_or_instrument_assign == 6)
-      {
-        seq.tracktype_or_instrument_assign = 5;
-        seq.help_text_needs_refresh = true;
-      }
-      else if (seq.tracktype_or_instrument_assign == 1)
-      {
-        if (seq.track_type[seq.selected_track] != 0)
-        {
-          seq.tracktype_or_instrument_assign = 2;
-          seq.help_text_needs_refresh = true;
-        }
-        else
-        {
-          helptext_l(back_text);
-          helptext_r(F("TRACKTYPE [DRUMS] NOT VALID FOR INSTR"));
-        }
-      }
-      else if (seq.tracktype_or_instrument_assign == 2)
-      {
-        seq.tracktype_or_instrument_assign = 1;
-        sub_song_print_tracktypes();
-        seq.help_text_needs_refresh = true;
-      }
-
-      else if (seq.tracktype_or_instrument_assign == 8)
-      {
-        seq.tracktype_or_instrument_assign = 0;
-        seq.loop_start = 99;
-        seq.loop_end = 99;
-        seq.scrollpos = 0;
-        seq.loop_edit_step = 0;
-        seq.selected_track = 0;
-        print_song_loop_arrows();
-        print_song_loop_text();
-        clear_song_playhead();
-        seq.help_text_needs_refresh = true;
-      }
-
-      else if (seq.tracktype_or_instrument_assign == 10)
-      {
-        seq.tracktype_or_instrument_assign = 11;
-        if (seq.scrollpos == 0)
-          seq.cursor_scroll = seq.loop_end + 1;
-
-        if (seq.loop_end > 15) {
-          seq.cursor_scroll = seq.loop_end - seq.loop_start + 1;
-          seq.scrollpos = seq.loop_start;
-        }
-
-        seq.help_text_needs_refresh = true;
-      }
-      else if (seq.tracktype_or_instrument_assign == 11)
-      {
-        for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++)
-        {
-          for (uint8_t y = 0; y < seq.loop_end - seq.loop_start + 1; y++)
-          {
-            if (seq.cursor_scroll + seq.scrollpos + y < SONG_LENGTH - 1)
-              seq.song[x][seq.cursor_scroll + seq.scrollpos + y] = seq.song[x][seq.loop_start + y];
-          }
-        }
-
-        seq.tracktype_or_instrument_assign = 0;
-        seq.scrollpos = 0;
-        seq.selected_track = 0;
-        seq.loop_edit_step = 0;
-        print_song_loop_arrows();
-        print_song_loop_text();
-        clear_song_playhead();
-        seq.cursor_scroll = 0;
-        seq.help_text_needs_refresh = true;
-      }
-
-      else if (seq.tracktype_or_instrument_assign == 0)
-      {
-        seq.help_text_needs_refresh = true;
-        if (seq.loop_edit_step == 1)
-        {
-          seq.loop_edit_step = 2;
-          seq.loop_start = seq.cursor_scroll + seq.scrollpos;
-        }
-        else if (seq.loop_edit_step == 2)
-        {
-          seq.loop_edit_step = 0;
-          seq.selected_track = 0;
-          seq.loop_end = seq.cursor_scroll + seq.scrollpos;
-          print_song_loop_arrows();
-          clear_song_playhead();
-        }
-        else if (seq.cycle_touch_element == 5 && seq.edit_state)
-        {
-          seq.edit_state = !seq.edit_state;
-          seq.cycle_touch_element = 0;
-        }
-        else if (seq.cycle_touch_element == 0)
-        {
-          seq.edit_state = !seq.edit_state;
-          seq.cycle_touch_element = 5;
-          temp_int_song_page = seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos];
-        }
-        else if (seq.edit_state && seq.cycle_touch_element == 6)
-        {
-          const uint8_t currentChain =
-            seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos];
-          if (currentChain < NUM_CHAINS)
-          {
-            seq.cycle_touch_element = 7;
-            seq.help_text_needs_refresh = true;
-            seq.sub_menu = seq.chain[currentChain][seq.song_menu];
-          }
-          else
-          {
-            helptext_r(F("FIRST ASSIGN A CHAIN TO THIS STEP"));
-          }
-        }
-        else if (seq.edit_state && seq.cycle_touch_element == 7)
-        {
-          seq.cycle_touch_element = 6;
-          // The END marker may have moved during pattern selection.
-// Force a full redraw on the next frame so any stale "END"
-// or "--" text on other rows is cleared.
-          song_page_full_draw_chain_complete = false;
-        }
-        else if (seq.edit_state && seq.cycle_touch_element == 8)
-        {
-          seq.cycle_touch_element = 9;
-          if (seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][seq.song_menu] != 99)
-            seq.sub_menu = seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][seq.song_menu];
-          else
-            seq.sub_menu = 0;
-          song_page_full_draw_transpose_complete = false;
-        }
-        else if (seq.edit_state && seq.cycle_touch_element == 9)
-        {
-          if (seq.sub_menu == 0)
-            seq.chain_transpose[seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos]][seq.song_menu] = 99;
-          seq.cycle_touch_element = 8;
-        }
-        else if (seq.edit_state == false)
-        {
-          seq.cycle_touch_element = 0;
-        }
-
-        if (seq.cycle_touch_element < 7)
-        {
-          print_song_loop_text();
-          print_song_length();
-        }
-        seq.help_text_needs_refresh = true;
-      }
-    }
-
-    if (seq.help_text_needs_refresh)
-    {
-      print_chain_header();
-      print_song_mode_help();
-      seq.help_text_needs_refresh = false;
-    }
-
-    // ========== Song Arranger - Display status and current part name ==========
-    // Position at x=6, y=3 (directly above T1), moved 3 pixels up
-    display.setTextSize(1);
-
-    if (seq.song_arranger_active) {
-      // Display "ARRANGER:" in white
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display.setCursor(CHAR_width_small * 6, CHAR_height_small * 3 - 3);
-      display.print(F("ARRANGER:"));
-
-      // Display "ON" in green
-      display.setTextColor(GREEN, COLOR_BACKGROUND);
-      display.print(F("ON "));
-
-      // Display the part name in the part's color (limited to 6 chars)
-      uint8_t current_step = seq.cursor_scroll + seq.scrollpos;
-      uint8_t part = get_song_arranger_part_for_song_step(current_step);
-      if (part < 10) {
-        display.setTextColor(seq.song_arranger_parts[part].color, COLOR_BACKGROUND);
-        display.print(F("P:"));
-        // Show only first 6 characters of the part name
-        char short_name[7];
-        strncpy(short_name, seq.song_arranger_parts[part].name, 6);
-        short_name[6] = '\0';
-        display.setTextColor(seq.song_arranger_parts[part].color, COLOR_BACKGROUND);
-        display.print(short_name);
-        // Clear any remaining space
-        print_empty_spaces(4, 1);
-      }
-      else {
-        // Clear the area if no part is assigned to this step
-        display.setTextColor(GREY2, COLOR_BACKGROUND);
-        display.print(F("P:--"));
-        print_empty_spaces(4, 1);
-      }
-    }
-    else {
-      // Display "ARRANGER:OFF" in grey
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.setCursor(CHAR_width_small * 6, CHAR_height_small * 3 - 3);
-      display.print(F("ARRANGER:OFF"));
-      print_empty_spaces(8, 1);
-    }
-    // ========== END Song Arranger ==========
-
-    if (seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos] != song_previous_displayed_chain)
-    {
-      song_page_full_draw_chain_complete = false;
-      song_page_full_draw_transpose_complete = false;
-      song_previous_displayed_chain = seq.song[seq.selected_track][seq.cursor_scroll + seq.scrollpos];
-      chain_endline = 99;
-    }
-
-    if (seq.loop_edit_step == 1 || seq.loop_edit_step == 2)
-      edit_song_loop();
-
-    print_song_playhead();
-    print_chain_matrix_in_song_page();
-    print_chain_steps_in_song_page();
-    print_transpose_in_song_page();
-    empty_chain_warning_text_in_song_page();
-  }
-
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-#if defined ESP_DISPLAY
-    sendVolumeIconsMode(true);
-#endif
-    encoderDir[ENC_R].reset();
-    seq.cycle_touch_element = 0;
-    seq.tracktype_or_instrument_assign = 0;
-    song_page_full_draw_pattern_complete = false;
-    song_page_full_draw_chain_complete = false;
-    song_page_full_draw_transpose_complete = false;
-
-    chain_endline = 99;
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-      }
-
-FLASHMEM void arp_refresh_display_play_status()
-{
-  if (seq.running == false)
-  {
-    // play symbol
-    drawBitmap(4 * CHAR_width - 4, CHAR_height * 11 + 3, special_chars[19], 8, 8, GREEN);
-  }
-  else if (seq.running == true)
-  {
-    // stop symbol
-    drawBitmap(4 * CHAR_width - 4, CHAR_height * 11 + 3, special_chars[21], 8, 8, COLOR_SYSTEXT);
-  }
-}
-
-FLASHMEM void print_arp_start_stop_button()
-{
-  if (seq.running)
-    draw_button_on_grid(2, 23, "SEQ.", "STOP", 1);
-  else
-    draw_button_on_grid(2, 23, "SEQ.", "START", 0);
-  arp_refresh_display_play_status();
-}
-
-FLASHMEM void draw_euclidean_circle()
-{
-  uint8_t r = 61;
-  int a = 300;
-  int b = 210;
-  for (int i = 0; i < 16; i++)
-  {
-    double t = 2 * PI * i / 16;
-    int x = (int)a + r * cos(t);
-    int y = (int)b + r * sin(t);
-    if (i > 3)
-    {
-      if (seq.euclidean_state[i - 4])
-        display.fillCircle(x - r, y - r, 10, RED);
-      else
-        display.fillCircle(x - r, y - r, 10, GREY3);
-    }
-    else
-    {
-      if (seq.euclidean_state[i + 12])
-        display.fillCircle(x - r, y - r, 10, RED);
-      else
-        display.fillCircle(x - r, y - r, 10, GREY3);
-    }
-  }
-  r = 41;
-  a = 300 - 20;
-  b = 210 - 20;
-  for (int i = 0; i < 16; i++)
-  {
-    double t = 2 * PI * i / 16;
-    int x = (int)a + r * cos(t);
-    int y = (int)b + r * sin(t);
-    if (seq.step > 4)
-    {
-      if (i == seq.step - 5)
-        display.fillCircle(x - r, y - r, 6, RED);
-      else
-        display.fillCircle(x - r, y - r, 6, GREY3);
-    }
-    else
-    {
-      if (i == seq.step + 11)
-        display.fillCircle(x - r, y - r, 6, RED);
-      else
-        display.fillCircle(x - r, y - r, 6, GREY3);
-    }
-  }
-}
-
-//----------------------------- Euclid calculation functions ---------------------------------------//
-//--- the three functions below are taken directly from http://clsound.com/euclideansequenc.html ---//
-//--- acknowledgment to Craig Lee ------------------------------------------------------------------//
-
-//------------Function to right rotate n by d bits---------------------------------//
-FLASHMEM uint16_t rightRotate(int shift, uint16_t value, uint8_t pattern_length)
-{
-  uint16_t mask = ((1 << pattern_length) - 1);
-  value &= mask;
-  return ((value >> shift) | (value << (pattern_length - shift))) & mask;
-}
-
-//----1---------Function to find the binary length of a number by counting bitwise-------//
-FLASHMEM int findlength(unsigned int bnry)
-{
-  boolean lengthfound = false;
-  int length = 1; // no number can have a length of zero - single 0 has a length of one, but no 1s for the sytem to count
-  for (int q = 32; q >= 0; q--)
-  {
-    int r = bitRead(bnry, q);
-    if (r == 1 && lengthfound == false)
-    {
-      length = q + 1;
-      lengthfound = true;
-    }
-  }
-  return length;
-}
-
-//-----2--------Function to concatenate two binary numbers bitwise----------------------//
-FLASHMEM unsigned int ConcatBin(unsigned int bina, unsigned int binb)
-{
-  int binb_len = findlength(binb);
-  unsigned int sum = (bina << binb_len);
-  sum = sum | binb;
-  return sum;
-}
-
-//------3-------------------Euclidean bit sorting funciton-------------------------------//
-FLASHMEM unsigned int euclid(int n, int k, int o)
-{ // inputs: n=total, k=beats, o = offset
-  int pauses = n - k;
-  int pulses = k;
-  int offset = o;
-  int steps = n;
-  int per_pulse = pauses / k;
-  int remainder = pauses % pulses;
-  unsigned int workbeat[n];
-  unsigned int outbeat;
-  uint16_t outbeat2;
-  int workbeat_count = n;
-  int a;
-  int b;
-  int trim_count;
-
-  for (a = 0; a < n; a++)
-  { // Populate workbeat with unsorted pulses and pauses
-    if (a < pulses)
-    {
-      workbeat[a] = 1;
-    }
-    else
-    {
-      workbeat[a] = 0;
-    }
-  }
-
-  if (per_pulse > 0 && remainder < 2)
-  { // Handle easy cases where there is no or only one remainer
-    for (a = 0; a < pulses; a++)
-    {
-      for (b = workbeat_count - 1; b > workbeat_count - per_pulse - 1; b--)
-      {
-        workbeat[a] = ConcatBin(workbeat[a], workbeat[b]);
-      }
-      workbeat_count = workbeat_count - per_pulse;
-    }
-
-    outbeat = 0; // Concatenate workbeat into outbeat - according to workbeat_count
-    for (a = 0; a < workbeat_count; a++)
-    {
-      outbeat = ConcatBin(outbeat, workbeat[a]);
-    }
-
-    if (offset > 0)
-    {
-      outbeat2 = rightRotate(offset, outbeat, steps); // Add offset to the step pattern
-    }
-    else
-    {
-      outbeat2 = outbeat;
-    }
-
-    return outbeat2;
-  }
-
-  else
-  {
-    if (pulses == 0)
-    {
-      pulses = 1; // Prevent crashes when k=0 and n goes from 0 to 1
-    }
-    int groupa = pulses;
-    int groupb = pauses;
-    int iteration = 0;
-    if (groupb <= 1)
-    {
-    }
-
-    while (groupb > 1)
-    { // main recursive loop
-
-      if (groupa > groupb)
-      {                                    // more Group A than Group B
-        int a_remainder = groupa - groupb; // what will be left of groupa once groupB is interleaved
-        trim_count = 0;
-        for (a = 0; a < groupa - a_remainder; a++)
-        { // count through the matching sets of A, ignoring remaindered
-          workbeat[a] = ConcatBin(workbeat[a], workbeat[workbeat_count - 1 - a]);
-          trim_count++;
-        }
-        workbeat_count = workbeat_count - trim_count;
-
-        groupa = groupb;
-        groupb = a_remainder;
-      }
-
-      else if (groupb > groupa)
-      {                                    // More Group B than Group A
-        int b_remainder = groupb - groupa; // what will be left of group once group A is interleaved
-        trim_count = 0;
-        for (a = workbeat_count - 1; a >= groupa + b_remainder; a--)
-        { // count from right back through the Bs
-          workbeat[workbeat_count - a - 1] = ConcatBin(workbeat[workbeat_count - a - 1], workbeat[a]);
-
-          trim_count++;
-        }
-        workbeat_count = workbeat_count - trim_count;
-        groupb = b_remainder;
-      }
-
-      else if (groupa == groupb)
-      { // groupa = groupb
-        trim_count = 0;
-        for (a = 0; a < groupa; a++)
-        {
-          workbeat[a] = ConcatBin(workbeat[a], workbeat[workbeat_count - 1 - a]);
-          trim_count++;
-        }
-        workbeat_count = workbeat_count - trim_count;
-        groupb = 0;
-      }
-
-      else
-      {
-        // LOG.println(F("ERROR"));
-      }
-      iteration++;
-    }
-
-    outbeat = 0; // Concatenate workbeat into outbeat - according to workbeat_count
-    for (a = 0; a < workbeat_count; a++)
-    {
-      outbeat = ConcatBin(outbeat, workbeat[a]);
-    }
-
-    if (offset > 0)
-    {
-      outbeat2 = rightRotate(offset, outbeat, steps); // Add offset to the step pattern
-    }
-    else
-    {
-      outbeat2 = outbeat;
-    }
-
-    return outbeat2;
-  }
-}
-//------------------end euclidian math-------------------------------------//
-
-FLASHMEM void update_euclidean()
-{
-  for (uint8_t i = 0; i < 16; i++)
-  {
-    if (bitRead(euclid(16, seq.arp_length, 16 - seq.euclidean_offset), i))
-      seq.euclidean_state[i] = true;
-    else
-      seq.euclidean_state[i] = false;
-  }
-}
-
-FLASHMEM void show_euclidean()
-{
-  update_euclidean();
-  draw_euclidean_circle();
-}
-
-FLASHMEM void UI_func_arpeggio(uint8_t param)
-{
-  char displayname[8] = { 0, 0, 0, 0, 0, 0, 0 };
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    registerTouchHandler(handle_touchscreen_arpeggio);
-    registerScope(180, 0, 128, 50);
-    encoderDir[ENC_R].reset();
-    generic_temp_select_menu = 0;
-    seq.temp_active_menu = 0;
-    display.fillScreen(COLOR_BACKGROUND);
-    display.setTextSize(1);
-    seq.edit_state = false;
-    setCursor_textGrid_large(1, 1);
-    display.setTextColor(RED);
-    display.print(F("ARPEGGIO SETTINGS"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(2, 4);
-    display.print(F("LENGTH"));
-    setCursor_textGrid_small(15, 4);
-    display.print(F("STEPS"));
-    setCursor_textGrid_small(2, 5);
-    display.print(F("STYLE"));
-    setCursor_textGrid_small(2, 6);
-    display.print(F("SPEED"));
-    setCursor_textGrid_small(17, 6);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("32/64 MICROSYNTH ONLY [SID STYLE]"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(2, 7);
-    display.print(F("OFFSET"));
-    setCursor_textGrid_small(2, 8);
-    display.print(F("MODE"));
-    setCursor_textGrid_small(2, 9);
-    display.print(F("MX NOTES"));
-    display.setTextColor(GREY1, COLOR_BACKGROUND);
-
-    setCursor_textGrid_small(2, 11);
-    display.print(F("FROM ADV. SETTINGS:"));
-
-    setCursor_textGrid_small(2, 13);
-    display.print(F("VELOCITY"));
-
-    setCursor_textGrid_small(17, 13);
-    print_formatted_number(seq.chord_vel, 3);
-
-    setCursor_textGrid_small(2, 14);
-    display.print(F("OCTAVE SHIFT"));
-
-    setCursor_textGrid_small(17, 14);
-    snprintf_P(displayname, sizeof(displayname), PSTR("%02d"), seq.oct_shift);
-    display.print(displayname);
-
-    setCursor_textGrid_small(2, 15);
-    display.print(F("NOTE SHIFT"));
-
-    setCursor_textGrid_small(17, 15);
-    display.print(seq.element_shift);
-
-    setCursor_textGrid_small(2, 17);
-    display.print(F("PLAYING:"));
-    setCursor_textGrid_small(11, 17);
-    display.print(F("["));
-    setCursor_textGrid_small(19, 17);
-    display.print(F("]"));
-    print_arp_start_stop_button();
-
-    helptext_l(back_text);
-    display.setTextSize(2);
-    show_euclidean();
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.turned) {
-      if (seq.edit_state == false)
-        generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 5);
-      else if (generic_temp_select_menu == 0)
-        seq.arp_length = constrain(seq.arp_length + e.dir * e.speed, 0, 16);
-      else if (generic_temp_select_menu == 1)
-        seq.arp_style = constrain(seq.arp_style + e.dir * e.speed, 0, 3);
-      else if (generic_temp_select_menu == 2)
-        seq.arp_speed = constrain(seq.arp_speed + e.dir * e.speed, 0, 3);
-      else if (generic_temp_select_menu == 3)
-        seq.euclidean_offset = constrain(seq.euclidean_offset + e.dir * e.speed, 0, 15);
-      else if (generic_temp_select_menu == 4)
-        seq.euclidean_active = !seq.euclidean_active;
-      else if (generic_temp_select_menu == 5)
-        seq.arp_num_notes_max = constrain(seq.arp_num_notes_max + e.dir, 1, 64);
-    }
-    if (e.pressed) // handle button presses during menu >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
-    {
-      seq.edit_state = !seq.edit_state;
-    }
-    // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
-    show_euclidean();
-
-    if (seq.edit_state == false)
-      helptext_r(F("< > SELECT OPTION TO EDIT"));
-    else
-      helptext_r(F("< > EDIT VALUE"));
-    display.setTextSize(1);
-
-    setModeColor(0);
-    setCursor_textGrid_small(11, 4);
-    if (seq.arp_length == 0)
-      display.print("ALL");
-    else
-      print_formatted_number(seq.arp_length, 3); // play all elements or from 1-xx elements
-
-    setModeColor(1);
-    setCursor_textGrid_small(11, 5);
-    for (uint8_t i = 0; i < 4; i++)
-    {
-      if (i == seq.arp_style && generic_temp_select_menu == 1)
-        setModeColor(1);
-      else if (i == seq.arp_style)
-        display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      else
-        display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.print(seq.arp_style_names[i][0]);
-      display.print(seq.arp_style_names[i][1]);
-      display.print(seq.arp_style_names[i][2]);
-      display.setTextColor(GREY1, COLOR_BACKGROUND);
-      display.print(" ");
-    }
-    setModeColor(2);
-    setCursor_textGrid_small(11, 6);
-    if (seq.arp_speed == 0)
-      display.print(F("1/16 "));
-    else if (seq.arp_speed == 1)
-      display.print(F("1/8  "));
-    else if (seq.arp_speed == 2)
-      display.print(F("1/32 "));
-    else if (seq.arp_speed == 3)
-      display.print(F("1/64 "));
-
-    setModeColor(3);
-    setCursor_textGrid_small(11, 7);
-    print_formatted_number(seq.euclidean_offset, 2, 3, 1);
-
-    setCursor_textGrid_small(11, 8);
-    if (!seq.euclidean_active && generic_temp_select_menu == 4)
-      setModeColor(4);
-    else if (!seq.euclidean_active)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("LINEAR"));
-    setCursor_textGrid_small(18, 8);
-    if (seq.euclidean_active && generic_temp_select_menu == 4)
-      setModeColor(4);
-    else if (seq.euclidean_active)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("EUCLIDEAN"));
-
-    setModeColor(5);
-
-    setCursor_textGrid_small(11, 9);
-    //snprintf_P(displayname, sizeof(displayname), PSTR("%02d"), seq.arp_num_notes_max);
-    //display.print(displayname);
-    print_formatted_number(seq.arp_num_notes_max, 2, 5, 1);
-
-
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    unregisterTouchHandler();
-    unregisterScope();
-    seq.menu = 0;
-    seq.edit_state = false;
-    encoderDir[ENC_R].reset();
-
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
-
-FLASHMEM void UI_func_seq_mute_matrix(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-#if defined APC
-    APC_MODE = APC_MUTE_MATRIX;
-    apc_clear_grid();
-    apc_clear_right_buttons();
-#endif
-
-    // setup function
-    registerTouchHandler(handle_touchscreen_mute_matrix);
-    display.fillScreen(COLOR_BACKGROUND);
-    UI_toplineInfoText(1);
-    display.setTextSize(1);
-    display.setCursor(1, 2);
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.print(F("MUTE"));
-    display.setCursor(1 + 5 * CHAR_width_small, 2);
-    display.print(F("MATRIX"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(0, 4);
-    display.print(F("MUTE/UNMUTE"));
-    setCursor_textGrid_small(0, 5);
-    display.print(F("AT/IN:"));
-    helptext_l(back_text);
-    helptext_r(F("TOUCH SCREEN TO MUTE/UNMUTE"));
-    }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    uint8_t button_count = 0;
-    char buf[4];
-    uint8_t spacerx = 90;
-
-    for (uint8_t y = 0; y < 3; y++)
-    {
-      for (uint8_t x = 0; x < 4; x++)
-      {
-        if (y < 2)
-        {
-          if (!seq.track_mute[button_count])
-          {
-            TouchButton::drawButton(x * spacerx, 95 + y * 55, "TRACK:", itoa(button_count + 1, buf, 10), TouchButton::BUTTON_ACTIVE);
-#if defined APC
-            apc(64 - 16 + x * 2 - 8 * y * 3, 78, 6);
-#endif
-          }
-          else
-          {
-            TouchButton::drawButton(x * spacerx, 95 + y * 55, "TRACK:", itoa(button_count + 1, buf, 10), TouchButton::BUTTON_NORMAL);
-#if defined APC
-            apc(64 - 16 + x * 2 - 8 * y * 3, 1, 6);
-#endif
-          }
-          button_count++;
-        }
-        else
-        {
-          if (x == 1)
-          {
-            if (seq.mute_mode == 0)
-              TouchButton::drawButton(x * spacerx, 35, "REAL", "TIME", TouchButton::BUTTON_ACTIVE);
-            else
-              TouchButton::drawButton(x * spacerx, 35, "REAL", "TIME", TouchButton::BUTTON_NORMAL);
-          }
-          else if (x == 2)
-          {
-            if (seq.mute_mode == 1)
-              TouchButton::drawButton(x * spacerx, 35, "NEXT", "PATTRN", TouchButton::BUTTON_ACTIVE);
-            else
-              TouchButton::drawButton(x * spacerx, 35, "NEXT", "PATTRN", TouchButton::BUTTON_NORMAL);
-          }
-          else if (x == 3)
-          {
-            if (seq.mute_mode == 2)
-              TouchButton::drawButton(x * spacerx, 35, "SONG", "STEP", TouchButton::BUTTON_ACTIVE);
-            else
-              TouchButton::drawButton(x * spacerx, 35, "SONG", "STEP", TouchButton::BUTTON_NORMAL);
-          }
-        }
-      }
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    unregisterTouchHandler();
-    encoderDir[ENC_R].reset();
-    display.fillScreen(COLOR_BACKGROUND);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-  }
-  }
 
 FLASHMEM uint8_t count_omni()
 {
@@ -14957,7 +11114,7 @@ FLASHMEM bool load_performance_and_check_midi(uint8_t perf)
   }
 
   if ((count_omni() != 0 || count_midi_channel_duplicates(false) != 0)
-      && configuration.sys.skip_midi_channel_warning == false)
+    && configuration.sys.skip_midi_channel_warning == false)
     LCDML.OTHER_jumpToFunc(UI_func_midi_channels);
 
   return ret;
@@ -15015,7 +11172,7 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
 
     TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT", "SET.", bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ", "DATA", bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA", bitRead(perf_load_options, perf_liveseq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO", "", bitRead(perf_load_options, perf_trio) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG", "", bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
 
@@ -15031,7 +11188,7 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, RED);
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0)
+      if (global_edit_state == 0)
       {
         temp_int = constrain(temp_int + e.dir, 0, 99);
       }
@@ -15053,7 +11210,6 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
       else
       {
         setCursor_textGrid(1, 2);
-        seq.play_mode = false;
         display.setTextColor(GREEN, COLOR_BACKGROUND);
         display.print(F("Done.           "));
       }
@@ -15214,10 +11370,10 @@ FLASHMEM void set_delay_sync(uint8_t sync, uint8_t instance)
 {
   if (instance == 0 || instance == 1)
   {
-    if (seq.running == false)
+    if (!seq_any_running())
     {
       // uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[sync] / midi_bpm + 0.5);
-      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[sync] / seq.bpm);
+      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[sync] / seq_current_bpm());
       delay_fx[instance]->delay(0, constrain(midi_sync_delay_time * configuration.fx.delay_multiplier[instance], DELAY_TIME_MIN, DELAY_TIME_MAX * 10));
       if (midi_sync_delay_time > DELAY_MAX_TIME)
       {
@@ -15229,15 +11385,15 @@ FLASHMEM void set_delay_sync(uint8_t sync, uint8_t instance)
         LOG.print(midi_sync_delay_time, DEC);
         LOG.println(F("ms"));
 #endif
+      }
     }
-  }
     else
     {
-      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[sync] / seq.bpm);
+      uint16_t midi_sync_delay_time = uint16_t(60000.0 * midi_ticks_factor[sync] / seq_current_bpm());
       delay_fx[instance]->delay(0, constrain(midi_sync_delay_time * configuration.fx.delay_multiplier[instance], DELAY_TIME_MIN, DELAY_TIME_MAX * 10));
     }
-}
   }
+}
 
 FLASHMEM void print_sync_timing(uint8_t sync)
 {
@@ -15493,7 +11649,7 @@ FLASHMEM void print_delay_time(uint8_t instance, uint8_t param)
 
   if (configuration.fx.delay_sync[instance] > 0)
   {
-    uint16_t synced_delay_time = uint16_t(60000.0 * midi_ticks_factor[configuration.fx.delay_sync[instance]] / seq.bpm) * configuration.fx.delay_multiplier[instance];
+    uint16_t synced_delay_time = uint16_t(60000.0 * midi_ticks_factor[configuration.fx.delay_sync[instance]] / seq_current_bpm()) * configuration.fx.delay_multiplier[instance];
     if (synced_delay_time <= DELAY_MAX_TIME)
     {
       if (instance == 0)
@@ -15502,13 +11658,13 @@ FLASHMEM void print_delay_time(uint8_t instance, uint8_t param)
       else if (instance == 1)
         //setCursor_textGrid_small(22 + 3, 3);
         print_formatted_number(synced_delay_time, 4, 19, 1);
-      if (seq.edit_state == 1)
+      if (global_edit_state == 1)
         helptext_r(F("SCROLL > FOR TIME IN MS"));
     }
     else
     {
       display.print(F("---"));
-      if (seq.edit_state == 1)
+      if (global_edit_state == 1)
         helptext_r(F("NOT ENOUGH MEMORY"));
     }
   }
@@ -15518,7 +11674,7 @@ FLASHMEM void print_delay_time(uint8_t instance, uint8_t param)
       print_formatted_number(configuration.fx.delay_time[instance] * 10, 4, 1, 1);
     else
       print_formatted_number(configuration.fx.delay_time[instance] * 10, 4, 19, 1);
-    if (seq.edit_state == 1)
+    if (global_edit_state == 1)
       helptext_r(F("SCROLL < FOR SYNCED TIME"));
   }
 }
@@ -15785,7 +11941,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
     }
     else {
       display.print(F("NO VALID PSRAM FOUND"));
-  }
+    }
 #else
     display.print(F("FOR LONGER DELAYS ADD PSRAM"));
 #endif
@@ -15803,22 +11959,22 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
 
     helptext_l(back_text);
     helptext_r(F("SELECT PARAM."));
-}
+  }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     if (LCDML.BT_checkEnter()) {
-      seq.edit_state = !seq.edit_state;
-      if (seq.edit_state == 0 && generic_temp_select_menu == 0) {
+      global_edit_state = !global_edit_state;
+      if (global_edit_state == 0 && generic_temp_select_menu == 0) {
         helptext_r(F("SELECT PARAM"));
       }
-      else if (seq.edit_state == 1 && generic_temp_select_menu != 0) {
+      else if (global_edit_state == 1 && generic_temp_select_menu != 0) {
         helptext_r(F("EDIT VALUE"));
       }
       update_selective_values_master_effects();
     }
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0) {
+      if (global_edit_state == 0) {
         if (e.down && generic_temp_select_menu < 48)
           generic_temp_select_menu++;
         else if (e.down)
@@ -16149,7 +12305,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
 
 FLASHMEM void sysinfo_reload_prev_voice(DxPoolSettings settings)
 {
-  if (seq.running == false) {
+  if (!seq_any_running()) {
     MicroDexed[0]->keyup(MIDI_E4);
     MicroDexed[0]->keyup(MIDI_G3);
     MicroDexed[0]->keyup(MIDI_AIS5);
@@ -16320,7 +12476,7 @@ FLASHMEM void UI_func_information(uint8_t param)
     //  display.print("MHz");
     // #endif
 
-    if (seq.running == false) {
+    if (!seq_any_running()) {
       oldSettings.pool = configuration.dexed[0].pool;
       oldSettings.bank = configuration.dexed[0].bank;
       oldSettings.voice = configuration.dexed[0].voice;
@@ -16364,7 +12520,7 @@ FLASHMEM void UI_func_information(uint8_t param)
       draw_logo2(0, loopMs / 50);
     }
 
-    if (seq.running == false) {
+    if (!seq_any_running()) {
       switch (sysinfo_chord_state) {
       case 1:
         if (loopMs >= 200) {
@@ -16429,7 +12585,9 @@ FLASHMEM void UI_func_information(uint8_t param)
 
 // Draws the BT status right-aligned on the menu header line.
 
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
 
 #include "xiao_midi.h"
 
@@ -17055,7 +13213,7 @@ FLASHMEM void UI_func_recorder(uint8_t param)
 FLASHMEM void print_braids_static_texts()
 {
   display.setTextSize(1);
-  seq.edit_state = 0;
+  global_edit_state = 0;
 
   setCursor_textGrid_small(1, 1);
   display.setTextColor(RED, COLOR_BACKGROUND);
@@ -17141,7 +13299,7 @@ FLASHMEM void _print_braids_patchname(uint8_t number, uint8_t mode)
 {
   if (check_sd_braids_patch_exists(number))
   {
-    if (generic_temp_select_menu == 1 && seq.edit_state == 1)  //while in selection of destination patch 
+    if (generic_temp_select_menu == 1 && global_edit_state == 1)  //while in selection of destination patch 
     {
       get_sd_braids_name(number, 1);
       display.print(braids_osc.temp_name);
@@ -17177,7 +13335,7 @@ FLASHMEM void update_selective_values_braids()
   {
     setModeColor(1);
     setCursor_textGrid_small(30, 1);
-    if (seq.edit_state == 0)
+    if (global_edit_state == 0)
       display.print(F(" SAVE "));
     else
     {
@@ -17511,9 +13669,9 @@ FLASHMEM void UI_func_braids(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0) {
+      if (global_edit_state == 0) {
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 25);
-        if (generic_temp_select_menu == 1 && seq.edit_state == false)
+        if (generic_temp_select_menu == 1 && global_edit_state == false)
           seq.cycle_touch_element = braids_presetno;
       }
       else {
@@ -17521,7 +13679,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
         {
           braids_presetno = constrain(braids_presetno + e.dir * e.speed, 0, 99);
 
-          if (seq.edit_state) // load preset 
+          if (global_edit_state) // load preset 
           {
             if (check_sd_braids_patch_exists(braids_presetno))
             {
@@ -17532,7 +13690,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
             }
           }
         }
-        else if (generic_temp_select_menu == 1 && seq.edit_state) // save slot select
+        else if (generic_temp_select_menu == 1 && global_edit_state) // save slot select
         {
           seq.cycle_touch_element = constrain(seq.cycle_touch_element + e.dir * e.speed, 1, 99);
           // load_sd_braids_json(seq.cycle_touch_element, 2);
@@ -17593,7 +13751,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
     if (e.pressed) // handle button presses during menu >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
 
     {
-      if (generic_temp_select_menu == 1 && seq.edit_state) // save 
+      if (generic_temp_select_menu == 1 && global_edit_state) // save 
       {
         display.setTextSize(1);
         setCursor_textGrid_small(30, 1);
@@ -17615,17 +13773,17 @@ FLASHMEM void UI_func_braids(uint8_t param)
           flush_sysex();
         }
         delay(500);
-        seq.edit_state = 0;
+        global_edit_state = 0;
         setCursor_textGrid_small(13, 1);
         _print_braids_patchname(braids_presetno, 1);
       }
-      else if (generic_temp_select_menu == 2 && seq.edit_state == false) // edit name
+      else if (generic_temp_select_menu == 2 && global_edit_state == false) // edit name
       {
         LCDML.OTHER_jumpToFunc(UI_func_set_braids_name);
-        seq.edit_state = 0;
+        global_edit_state = 0;
       }
       else
-        seq.edit_state = !seq.edit_state;
+        global_edit_state = !global_edit_state;
     }
 
     // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
@@ -17660,7 +13818,7 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
     drawVirtualKeyboard();
 
     display.setTextSize(1);
-    seq.edit_state = 0;
+    global_edit_state = 0;
     generic_temp_select_menu = 0;
 
     setCursor_textGrid_small(1, 1);
@@ -17727,7 +13885,7 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == false)
+      if (global_edit_state == false)
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 3);
       else if (generic_temp_select_menu == 0)
       {
@@ -17744,7 +13902,7 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
     }
     if (e.pressed) // handle button presses during menu >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
     {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
     }
     // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -17768,7 +13926,7 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
     display.fillScreen(COLOR_BACKGROUND);
 
     seq.cycle_touch_element = 0;
-    seq.edit_state = 0;
+    global_edit_state = 0;
     generic_temp_select_menu = 0;
 
     unregisterTouchHandler();
@@ -17779,422 +13937,16 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
 
 extern bool chord_autostart;
 
-FLASHMEM void _print_arranger_labels() {
-  display.setTextSize(1);
-  setCursor_textGrid_small(0, 0);
-  display.setTextColor(RED);
-  display.print(F("CHORD ARRANGER"));
 
-  // Track numbers and types
-  display.setTextSize(1);
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++) {
-    setCursor_textGrid_small(1 + (x * 5), 6);
-    display.setTextColor(GREY1);
-    display.print(x + 1);
-    set_track_type_color(x);
-    setCursor_textGrid_small(1 + (x * 5), 7);
-    if (seq.track_type[x] == 0)
-      display.print(F("DRM"));
-    else if (seq.track_type[x] == 1)
-      display.print(F("INS"));
-    else if (seq.track_type[x] == 2)
-      display.print(F("CHD"));
-    else if (seq.track_type[x] == 3)
-      display.print(F("ARP"));
-    else if (seq.track_type[x] == 4)
-      display.print(F("SLC"));
-  }
-
-  // Zone info labels
-  display.setTextColor(GREY2);
-  const uint16_t yPos = 157;
-  const uint16_t xPositions[6] = { 0, 54, 108, 162, 216, 270 };
-
-  display.setCursor(xPositions[0] + 2, yPos);
-  display.print(F("DOMINANT"));
-  display.setCursor(xPositions[1] + 2, yPos);
-  display.print(F("SUBDOM"));
-  display.setCursor(xPositions[2] + 2, yPos);
-  display.print(F("RELATIVE"));
-  display.setCursor(xPositions[3] + 2, yPos);
-  display.print(F("PARALLEL"));
-  display.setCursor(xPositions[4] + 2, yPos);
-  display.print(F("DIATONIC"));
-  display.setCursor(xPositions[5] + 2, yPos);
-  display.print(F("CHROMA"));
-
-  for (int i = 0; i < 6; i++)
-    TouchButton::drawButton(GRID.X[i], GRID.Y[4] + 2, "NONE", "", TouchButton::BUTTON_NORMAL);
-
-  // Help text
-  display.setTextSize(1);
-  setCursor_textGrid_small(9, 21);
-  display.setTextColor(COLOR_INSTR);
-  display.print(F("INST"));
-  display.setTextColor(COLOR_SYSTEXT);
-  display.print(F(", "));
-  display.setTextColor(COLOR_CHORDS);
-  display.print(F("CHORD "));
-  display.setTextColor(COLOR_SYSTEXT);
-  display.print(F("AND "));
-  display.setTextColor(COLOR_ARP);
-  display.print(F("ARP "));
-  display.setTextColor(GREY1);
-  display.print(F("TRACKS ARE TRANSFORMED"));
-
-  setCursor_textGrid_small(9, 22);
-  display.setTextColor(COLOR_SYSTEXT);
-  display.print(F("OFF:  "));
-  display.setTextColor(GREY2);
-  display.print(F("PLAY UNALTERED  "));
-  display.setTextColor(COLOR_SYSTEXT);
-  display.print(F("ON: "));
-  display.setTextColor(GREY2);
-  display.print(F("TRANSFORM TO CHORD"));
-
-  setCursor_textGrid_small(9, 23);
-  display.setTextColor(COLOR_SYSTEXT);
-  display.print(F("BASS: "));
-  display.setTextColor(GREY2);
-  display.print(F("ADV.BASSLINE "));
-  display.setTextColor(COLOR_SYSTEXT);
-  setCursor_textGrid_small(29, 23);
-  display.print(F("ROOT: "));
-  display.setTextColor(GREY2);
-  display.print(F("ROOT NOTES ONLY"));
-
-  // Auto-start button
-  TouchButton::drawButton(GRID.X[5], GRID.Y[1] + 16, "AUTO", "START", chord_autostart ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
-}
-
-FLASHMEM void _print_arranger_values() {
-  display.setTextSize(1);
-
-  // Print arr_type for each track (with highlighting)
-  for (uint8_t x = 0; x < NUM_SEQ_TRACKS; x++) {
-    setCursor_textGrid_small(1 + (x * 5), 8);
-    setModeColor(x);
-    if (seq.arr_type[x] == 0)
-      display.print(F("OFF "));
-    else if (seq.arr_type[x] == 1)
-      display.print(F("ON  "));
-    else if (seq.arr_type[x] == 2)
-      display.print(F("MELO"));
-    else if (seq.arr_type[x] == 3)
-      display.print(F("BASS"));
-    else if (seq.arr_type[x] == 4)
-      display.print(F("ROOT"));
-  }
-
-  // Print the zone info line (start/end note labels)
-  print_arranger_zone_info();
-
-  // NOTE: Zone bars are drawn separately via draw_chord_arranger_indicators()
-  // only when chord_arranger_indicators_dirty is true.
-}
 
 extern void print_sampler_keyboard(int x, int y);
 extern uint8_t chord_input[];
 
-FLASHMEM void set_chord_split_and_song_base(uint8_t newSplit) {
-  // When song arranger is active, limit split note to 85 (leaving 10 notes for song-part zone)
-  uint8_t maxSplit = (seq.song_zone_active) ? 85 : 95;
-  newSplit = constrain(newSplit, 0, maxSplit);
-
-  // Update chord zone end
-  seq.chord_zone_end = newSplit;
-
-  // Make sure chord_zone_start is at least 11 notes below end
-  if (seq.chord_zone_end > 11) {
-    seq.chord_zone_start = seq.chord_zone_end - 11;
-  }
-  else {
-    seq.chord_zone_start = 0;
-  }
-
-  if (seq.song_zone_active) {
-    seq.song_zone_start = newSplit;
-    seq.song_zone_end = newSplit + 9;
-    if (seq.song_zone_end > 95) seq.song_zone_end = 95;
-    update_song_arranger_midi_notes();
-    chord_arranger_indicators_dirty = true;
-  }
-  _print_arranger_values();  // redraws the zone bars
-}
-
-FLASHMEM void updateDerivedZones() {
-  // Clamp chord zone to a reasonable maximum
-  if (seq.chord_zone_end > 85) {
-    seq.chord_zone_end = 85;
-    if (seq.chord_zone_start > seq.chord_zone_end - 2) {
-      seq.chord_zone_start = max(0, seq.chord_zone_end - 2);
-    }
-  }
-
-  if (seq.song_position_mode == 0) {
-    // BELOW mode: CHORD → SONG → LIVE
-    seq.song_zone_start = seq.chord_zone_end + 1;
-    seq.song_zone_end = seq.song_zone_start + 9;
-    seq.live_zone_start = seq.song_zone_end + 1;
-  }
-  else {
-    // ABOVE mode: CHORD → LIVE → SONG
-    seq.live_zone_start = seq.chord_zone_end + 1;
-
-    // Enforce that song zone starts at least one note above live zone
-    if (seq.song_zone_start < seq.live_zone_start + 1) {
-      seq.song_zone_start = seq.live_zone_start + 1;
-    }
-    // Ensure the 10‑note song zone fits within the keyboard (max note 95)
-    if (seq.song_zone_start + 9 > 95) {
-      seq.song_zone_start = 95 - 9; // = 86
-    }
-    seq.song_zone_end = seq.song_zone_start + 9;
-
-    // If live zone overlaps song zone, shrink chord zone
-    if (seq.live_zone_start >= seq.song_zone_start) {
-      seq.chord_zone_end = seq.song_zone_start - 2;
-      if (seq.chord_zone_end < seq.chord_zone_start + 2) {
-        seq.chord_zone_start = max(0, seq.chord_zone_end - 2);
-      }
-      seq.live_zone_start = seq.chord_zone_end + 1;
-      // Re‑enforce minimum
-      if (seq.song_zone_start < seq.live_zone_start + 1) {
-        seq.song_zone_start = seq.live_zone_start + 1;
-      }
-      if (seq.song_zone_start + 9 > 95) {
-        seq.song_zone_start = 95 - 9;
-      }
-      seq.song_zone_end = seq.song_zone_start + 9;
-    }
-  }
-
-  // Safety clamp
-  if (seq.live_zone_start > 95) seq.live_zone_start = 95;
-}
 
 
-FLASHMEM void handleChordEndChange(const EncoderEvents& e) {
-  int16_t newEnd = seq.chord_zone_end + e.dir;
-  newEnd = constrain(newEnd, seq.chord_zone_start + 2, 85);
-  seq.chord_zone_end = newEnd;
 
-  updateDerivedZones();
 
-  if (seq.chord_zone_end - seq.chord_zone_start < 2) {
-    seq.chord_zone_start = max(0, seq.chord_zone_end - 2);
-  }
 
-  chord_arranger_indicators_dirty = true;
-  chord_arranger_keyboard_dirty = true;
-  _print_arranger_values();
-  draw_chord_arranger_indicators();
-  helptext_r(F("EDIT CHORD END"));
-}
-
-FLASHMEM void handleSongStartChange(const EncoderEvents& e) {
-  int16_t newStart = seq.song_zone_start + e.dir;
-
-  if (seq.song_position_mode == 0) {
-    // BELOW mode: song_start = chord_end + 1
-    int16_t newChordEnd = newStart - 1;
-    if (newChordEnd >= seq.chord_zone_start + 2 && newChordEnd <= 85 && newStart <= 86) {
-      seq.chord_zone_end = newChordEnd;
-      seq.song_zone_start = newStart;
-      seq.song_zone_end = seq.song_zone_start + 9;
-      updateDerivedZones();
-    }
-    else {
-      helptext_r(F("INVALID RANGE"));
-      return;
-    }
-  }
-  else {
-    // ABOVE mode: song moves freely above live zone, no fixed minimum
-    uint8_t minStart = seq.live_zone_start + 1;
-    uint8_t maxStart = 86; // ensure song zone fits (end <= 95)
-    newStart = constrain(newStart, minStart, maxStart);
-    seq.song_zone_start = newStart;
-    seq.song_zone_end = seq.song_zone_start + 9;
-    seq.live_zone_start = seq.chord_zone_end + 1;
-    if (seq.chord_zone_end >= seq.live_zone_start) {
-      seq.chord_zone_end = seq.live_zone_start - 1;
-      if (seq.chord_zone_end < seq.chord_zone_start + 2) {
-        seq.chord_zone_start = max(0, seq.chord_zone_end - 2);
-      }
-    }
-    updateDerivedZones();
-  }
-
-  update_song_arranger_midi_notes();
-  chord_arranger_indicators_dirty = true;
-  chord_arranger_keyboard_dirty = true;
-  _print_arranger_values();
-  draw_chord_arranger_indicators();
-  helptext_r(F("EDIT SONG START"));
-}
-
-FLASHMEM void UI_func_chord_arranger(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    registerTouchHandler(handle_touchscreen_chord_arranger);
-    encoderDir[ENC_R].reset();
-    display.fillScreen(COLOR_BACKGROUND);
-
-    chord_input[0] = 0;
-    chord_input[1] = 0;
-    chord_input[2] = 0;
-    chord_input[3] = 0;
-
-    chord_arranger_indicators_dirty = true;
-
-    // Ensure valid state
-    if (seq.chord_zone_end > 85) {
-      seq.chord_zone_end = 85;
-      if (seq.chord_zone_start > seq.chord_zone_end - 2) {
-        seq.chord_zone_start = seq.chord_zone_end - 2;
-      }
-    }
-    seq.song_zone_active = true;
-    updateDerivedZones();
-
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(1);
-
-    for (uint8_t oct = 0; oct < 8; oct++) {
-      draw_chord_arranger_keyboard(oct * 7 + 1, 100, oct * 12);
-    }
-
-    memset(prev_chord_key_state, 0, sizeof(prev_chord_key_state));
-    draw_chord_arranger_indicators();
-
-    // Mode toggle button
-    TouchButton::drawButton(GRID.X[4], GRID.Y[0], "MODE", seq.song_position_mode ? "ABOVE" : "BELOW", TouchButton::BUTTON_ACTIVE);
-
-    // Song arranger button
-    TouchButton::drawButton(GRID.X[5], GRID.Y[0], "SONG", "ARR", TouchButton::BUTTON_NORMAL);
-
-    seq.edit_state = 0;
-    generic_menu = 0;
-
-    _print_arranger_labels();
-    _print_arranger_values();
-
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) &&
-      LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
-    {
-      generic_temp_select_menu = 8; // start at chord start
-    }
-
-    helptext_l(back_text);
-    helptext_r(F("SELECT PARAMETER"));
-  }
-
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-
-    // Handle mode toggle button
-    if (TouchButton::isPressed(GRID.X[4], GRID.Y[0])) {
-      seq.song_position_mode = !seq.song_position_mode;
-      updateDerivedZones();
-      chord_arranger_indicators_dirty = true;
-      chord_arranger_keyboard_dirty = true;
-      _print_arranger_values();
-      draw_chord_arranger_indicators();
-      TouchButton::drawButton(GRID.X[4], GRID.Y[0], "MODE", seq.song_position_mode ? "ABOVE" : "BELOW", TouchButton::BUTTON_ACTIVE);
-      helptext_r(F("TOGGLED MODE"));
-      return;
-    }
-
-    if (e.turned) {
-      if (seq.edit_state == 0) {
-        // Navigation – update selection highlight and help text.
-        int8_t newIndex = generic_temp_select_menu + e.dir;
-        if (newIndex < 0) newIndex = 9;
-        if (newIndex > 9) newIndex = 0;
-        generic_temp_select_menu = newIndex;
-
-        // Help texts
-        if (generic_temp_select_menu < 8) {
-          helptext_r(F("CHANGE MODE"));
-        }
-        else if (generic_temp_select_menu == 8) {
-          helptext_r(F("EDIT CHORD END"));
-        }
-        else if (generic_temp_select_menu == 9) {
-          helptext_r(F("EDIT SONG START"));
-        }
-
-        // Redraw only the values (highlights) – bars are NOT redrawn.
-        _print_arranger_values();
-      }
-      else {
-        // Edit mode – value changed.
-        if (generic_temp_select_menu < 8) {
-          seq.arr_type[generic_temp_select_menu] = constrain(seq.arr_type[generic_temp_select_menu] + e.dir, 0, 4);
-          _print_arranger_values();
-          helptext_r(F("EDIT VALUE"));
-        }
-        else if (generic_temp_select_menu == 8) {
-          handleChordEndChange(e);   // sets chord_arranger_indicators_dirty = true
-        }
-        else if (generic_temp_select_menu == 9) {
-          handleSongStartChange(e);  // sets dirty flag
-        }
-      }
-    }
-
-    if (e.pressed) {
-      seq.edit_state = !seq.edit_state;
-      if (seq.edit_state) {
-        helptext_r(F("EDIT VALUE"));
-      }
-      else {
-        helptext_r(F("SELECT PARAMETER"));
-      }
-      _print_arranger_values();
-    }
-
-    // Redraw zone indicators only if dirty (i.e., actual values changed).
-    if (chord_arranger_indicators_dirty) {
-      draw_chord_arranger_indicators();
-      chord_arranger_indicators_dirty = false;
-    }
-
-    // Redraw keyboard only if note state changed.
-    if (chord_arranger_keyboard_dirty) {
-      chord_arranger_keyboard_dirty = false;
-      for (uint8_t oct = 0; oct < 8; oct++) {
-        uint8_t startNote = oct * 12;
-        if (startNote > 95) break;
-        bool octaveChanged = false;
-        for (uint8_t i = 0; i < 12; i++) {
-          uint8_t note = startNote + i;
-          if (note > 95) break;
-          if (chord_arranger_key_state[note] != prev_chord_key_state[note]) {
-            octaveChanged = true;
-            prev_chord_key_state[note] = chord_arranger_key_state[note];
-          }
-        }
-        if (octaveChanged) {
-          int x = oct * 7 + 1;
-          display.fillRect(x * CHAR_width_small, 123, 7 * CHAR_width_small, 23, COLOR_BACKGROUND);
-          draw_chord_arranger_keyboard(x, 100, startNote);
-        }
-      }
-    }
-  }
-
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    unregisterTouchHandler();
-    unregisterScope();
-    encoderDir[ENC_R].reset();
-  }
-}
 
 FLASHMEM void show_empty_folder_notice() {
   if (fm.sd_sum_files == 0)
@@ -18444,8 +14196,8 @@ FLASHMEM void sd_printDirectory(bool forceReload)
       fm.sd_is_folder = true;
 
     rows_drawn++;
-    } // end for
-  }
+  } // end for
+}
 
 
 #if defined COMPILE_FOR_PSRAM
@@ -18534,103 +14286,7 @@ FLASHMEM void print_sampler_keyboard(int x, int y)
   }
 }
 
-FLASHMEM uint16_t getNotePixelX(uint8_t note) {
-  if (note > 95) return 0;
-  uint8_t oct = note / 12;
-  uint8_t semitone = note % 12;
-  const uint8_t whiteOffsets[7] = { 0, 2, 4, 5, 7, 9, 11 };
-  const uint8_t blackOffsets[5] = { 1, 3, 6, 8, 10 };
-  const uint8_t offset[5] = { 1, 2, 2, 4, 6 };
 
-  // White key
-  for (uint8_t i = 0; i < 7; i++) {
-    if (whiteOffsets[i] == semitone) {
-      uint16_t x = (oct * 7 + 1) * CHAR_width_small + 6 * i;
-      return (x < DISPLAY_WIDTH - 12) ? x : (DISPLAY_WIDTH - 1 - 12);
-    }
-  }
-
-  // Black key
-  uint8_t offcount = 0;
-  for (uint8_t b = 0; b < 5; b++) {
-    if (blackOffsets[b] < semitone) offcount++;
-  }
-  uint16_t x = (oct * 7 + 1) * CHAR_width_small + 4 * semitone - offset[offcount];
-  return (x < DISPLAY_WIDTH - 12) ? x : (DISPLAY_WIDTH - 1 - 12);
-}
-
-FLASHMEM void draw_chord_arranger_keyboard(int x, int y, uint8_t startNote) {
-  uint8_t offset[5] = { 1, 2, 2, 4, 6 };
-  int offcount = 0;
-  const uint8_t whiteOffsets[7] = { 0, 2, 4, 5, 7, 9, 11 };
-
-  // Make sure we only draw notes that are in range
-  uint8_t maxNote = min(startNote + 11, 95);  // Only draw up to note 95
-
-  // Draw white keys
-  for (uint8_t i = 0; i < 7; i++) {
-    uint8_t note = startNote + whiteOffsets[i];
-    if (note > maxNote) break;
-
-    uint16_t color;
-    // CHECK: Is this note being played? If so, show RED regardless of zone
-    if (note < 128 && chord_arranger_key_state[note]) {
-      color = RED;  // Key is being played - show red!
-    }
-    else {
-      color = COLOR_SYSTEXT;  // Not played - normal white
-    }
-
-    int xPos = x * CHAR_width_small + 6 * i;
-    if (xPos < DISPLAY_WIDTH - 8) {
-      checkWebRemote();
-      display.fillRect(xPos, y + 23, 5, 15, color);
-    }
-  }
-
-  // Draw black keys
-  offcount = 0;
-  for (uint8_t i = 0; i < 12; i++) {
-    if (seq.piano[i] == 1) {
-      uint8_t note = startNote + i;
-      if (note > maxNote) break;
-
-      uint16_t color;
-      // CHECK: Is this note being played? If so, show RED regardless of zone
-      if (note < 128 && chord_arranger_key_state[note]) {
-        color = RED;  // Key is being played - show red!
-      }
-      else {
-        color = COLOR_BACKGROUND;  // Not played - normal black
-      }
-
-      int xPos = x * CHAR_width_small + 4 * i - offset[offcount];
-      if (xPos < DISPLAY_WIDTH - 10) {
-        checkWebRemote();
-        display.fillRect(xPos, y + 23, 4, 8, color);
-      }
-      offcount++;
-      if (offcount == 5) offcount = 0;
-    }
-  }
-
-  // Draw octave numbers below each C key
-  display.setTextSize(1);
-  display.setTextColor(GREY1, COLOR_BACKGROUND);
-  for (uint8_t oct = 0; oct < 8; oct++) {
-    uint8_t note = startNote + oct * 12;
-    if (note > maxNote) break;
-    uint16_t xPos = getNotePixelX(note);
-    if (xPos > 0 && xPos < DISPLAY_WIDTH) {
-      display.setCursor(xPos + 1, y + 23 + 15 + 2);
-      int8_t octaveNum = note / 12 - 1;
-      display.print(octaveNum);
-    }
-  }
-
-  // The split indicator is handled by draw_chord_arranger_indicators()
-  // No need to draw it here as well
-}
 
 
 FLASHMEM void print_note_name_and_octave(uint8_t note)
@@ -18730,7 +14386,7 @@ FLASHMEM void sub_MultiSample_setColor(uint8_t row, uint8_t column) {
 
   if (generic_temp_select_menu == row + 3) {
     // This is the selected row
-    if (!seq.edit_state) {
+    if (!global_edit_state) {
       // When navigating: highlight if this is the selected column
       should_highlight = (seq.selected_track == column);
     }
@@ -18741,7 +14397,7 @@ FLASHMEM void sub_MultiSample_setColor(uint8_t row, uint8_t column) {
   }
 
   if (should_highlight) {
-    if (!seq.edit_state) {
+    if (!global_edit_state) {
       // Navigation highlight: inverted colors
       temp_color = COLOR_BACKGROUND;
       temp_background = COLOR_SYSTEXT;
@@ -18769,7 +14425,7 @@ FLASHMEM void print_multisampler_panbar(uint8_t x, uint8_t y, uint8_t input_valu
 {
   checkWebRemote();
 
-  if (selected_option == generic_temp_select_menu - 3 && seq.selected_track == 5 && seq.edit_state)
+  if (selected_option == generic_temp_select_menu - 3 && seq.selected_track == 5 && global_edit_state)
     display.drawRect(CHAR_width_small * x + 4 * CHAR_width_small, 10 * y, 3 * CHAR_width_small + 1, 7, RED);
   else if (selected_option == generic_temp_select_menu - 3 && seq.selected_track == 5)
     display.drawRect(CHAR_width_small * x + 4 * CHAR_width_small, 10 * y, 3 * CHAR_width_small + 1, 7, COLOR_SYSTEXT);
@@ -18790,7 +14446,7 @@ FLASHMEM void print_multisampler_tunebar(uint8_t x, uint8_t y, uint8_t input_val
 {
   checkWebRemote();
 
-  if (selected_option == generic_temp_select_menu - 3 && seq.selected_track == 7 && seq.edit_state)
+  if (selected_option == generic_temp_select_menu - 3 && seq.selected_track == 7 && global_edit_state)
     display.drawRect(CHAR_width_small * x + 4 * CHAR_width_small, 10 * y, 3 * CHAR_width_small + 1, 7, RED);
   else if (selected_option == generic_temp_select_menu - 3 && seq.selected_track == 7)
     display.drawRect(CHAR_width_small * x + 4 * CHAR_width_small, 10 * y, 3 * CHAR_width_small + 1, 7, COLOR_SYSTEXT);
@@ -18875,7 +14531,7 @@ FLASHMEM void print_msp_zone_text(uint8_t zone, bool fullrefresh_values) {
 
     if (offset_x < 4) {
       checkWebRemote();
-      if (seq.edit_state && seq.selected_track == 3)
+      if (global_edit_state && seq.selected_track == 3)
         display.fillRect(display.getCursorX(), display.getCursorY(), 4 - offset_x, 8, RED);
       else
         display.fillRect(display.getCursorX(), display.getCursorY(), 4 - offset_x, 8, COLOR_BACKGROUND);
@@ -18916,7 +14572,7 @@ FLASHMEM void print_msp_zone_text(uint8_t zone, bool fullrefresh_values) {
   char zoneText[18]; // enough for "[" + 14 chars + "]" + null
   const char* content;
   if (msz[seq.active_multisample][zone].entry_number == 0 &&
-    seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8) {
+    global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8) {
     content = "CLEAR ZONE ?";
   }
   else {
@@ -19101,7 +14757,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
     sendVolumeIconsMode(false);
 #endif
     registerTouchHandler(handle_touchscreen_msp);
-    seq.edit_state = false;
+    global_edit_state = false;
     generic_temp_select_menu = 0;
     seq.selected_track = 0;
     msp_scroll_offset = 0;
@@ -19180,7 +14836,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
     last_scroll_offset = msp_scroll_offset;
     last_selected_zone = (generic_temp_select_menu > 2 && generic_temp_select_menu <= 18) ? generic_temp_select_menu - 3 : 255;
     last_selected_track = seq.selected_track;
-    last_edit_state = seq.edit_state;
+    last_edit_state = global_edit_state;
     for (uint8_t i = 0; i < NUM_MULTISAMPLE_ZONES; i++) {
       last_root_notes[i] = msz[seq.active_multisample][i].rootnote;
     }
@@ -19204,7 +14860,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
 
     // ========== RIGHT ENCODER: zone navigation & value editing ==========
     // Handle scroll wheel for zone scrolling when not editing
-    if (e_right.turned && !seq.edit_state && generic_temp_select_menu >= 3 && generic_temp_select_menu <= 18) {
+    if (e_right.turned && !global_edit_state && generic_temp_select_menu >= 3 && generic_temp_select_menu <= 18) {
       bool scroll_changed = false;
       if (e_right.dir > 0 && generic_temp_select_menu == msp_scroll_offset + MSP_VISIBLE_ZONES + 2 &&
         msp_scroll_offset < NUM_MULTISAMPLE_ZONES - MSP_VISIBLE_ZONES) {
@@ -19228,7 +14884,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
     }
 
     if (e_right.turned) {
-      if (seq.edit_state && generic_temp_select_menu == 0)
+      if (global_edit_state && generic_temp_select_menu == 0)
       {
         uint8_t old_multisample = seq.active_multisample;
         int8_t dir = e_right.dir;
@@ -19275,22 +14931,22 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         }
         // If new_value == old_multisample, do absolutely nothing – no redraw
       }
-      if (seq.edit_state && generic_temp_select_menu == 1)
+      if (global_edit_state && generic_temp_select_menu == 1)
       {
         msp[seq.active_multisample].sound_intensity = constrain(msp[seq.active_multisample].sound_intensity + e_right.dir * e_right.speed, 0, 100);
         redrawCurrentZoneText();
       }
-      if (seq.edit_state && generic_temp_select_menu == 2)
+      if (global_edit_state && generic_temp_select_menu == 2)
       {
         msp[seq.active_multisample].midi_channel = constrain(msp[seq.active_multisample].midi_channel + e_right.dir, 0, 17);
         redrawCurrentZoneText();
       }
 
-      if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8) // file name selection
+      if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8) // file name selection
       {
 #if  defined COMPILE_FOR_PSRAM
         zoneEdited.entry_number = constrain(zoneEdited.entry_number + e_right.dir, 0, NUM_DRUMSET_CONFIG - 1);
-        if (seq.running == true)
+        if (seq_any_running())
           stop_all_drum_slots();
 
         if ((zoneEdited.entry_number) - 1 >= 0)
@@ -19298,27 +14954,27 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         redrawCurrentZoneText();
 #endif
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 7) // tune/pitch
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 7) // tune/pitch
       {
         zoneEdited.tune = constrain(zoneEdited.tune + e_right.dir * e_right.speed, 1, 200);
         redrawCurrentZoneText();
       }
-      if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 6) // reverb send selection
+      if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 6) // reverb send selection
       {
         zoneEdited.rev = constrain(zoneEdited.rev + e_right.dir * e_right.speed, 0, 100);
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 5) // pan selection
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 5) // pan selection
       {
         zoneEdited.pan = constrain(zoneEdited.pan + e_right.dir * e_right.speed, PANORAMA_MIN, PANORAMA_MAX);
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 4) // volume selection
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 4) // volume selection
       {
         zoneEdited.vol = constrain(zoneEdited.vol + e_right.dir * e_right.speed, 0, 100);
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 3) // playmode selection
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 3) // playmode selection
       {
         zoneEdited.playmode = constrain(zoneEdited.playmode + e_right.dir, 0, 6);
         if (zoneEdited.playmode > 1 && zoneEdited.playmode % 2 == 0)
@@ -19330,7 +14986,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         }
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 2) // high selection
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 2) // high selection
       {
         zoneEdited.high = constrain(zoneEdited.high + e_right.dir * e_right.speed, 24, 109);
         if (generic_temp_select_menu > 2) {
@@ -19338,7 +14994,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         }
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 1) // low selection
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 1) // low selection
       {
         zoneEdited.low = constrain(zoneEdited.low + e_right.dir * e_right.speed, 24, 109);
         if (generic_temp_select_menu > 2) {
@@ -19346,7 +15002,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         }
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 0) // root note selection
+      else if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 0) // root note selection
       {
         zoneEdited.rootnote = constrain(zoneEdited.rootnote + e_right.dir * e_right.speed, 24, 109);
         if (generic_temp_select_menu > 2) {
@@ -19354,7 +15010,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         }
         redrawCurrentZoneText();
       }
-      else if (seq.edit_state == false) // no option is selected, scroll parameter rows
+      else if (global_edit_state == false) // no option is selected, scroll parameter rows
       {
         // Navigation through 16 zones (menu positions 3-18)
         uint8_t old_menu = generic_temp_select_menu;
@@ -19399,12 +15055,12 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
     // ========== BUTTON PRESS: toggle edit mode / confirm ==========
     if (LCDML.BT_checkEnter())
     {
-      if (seq.edit_state && generic_temp_select_menu == 0 && seq.active_multisample == NUM_MULTISAMPLES)
+      if (global_edit_state && generic_temp_select_menu == 0 && seq.active_multisample == NUM_MULTISAMPLES)
       {
         seq.active_multisample = 0;
         LCDML.OTHER_jumpToFunc(UI_func_set_multisample_name);
       }
-      else if (zoneEdited.entry_number == 0 && seq.edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8)
+      else if (zoneEdited.entry_number == 0 && global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8)
       {
         // clear zone
         msz[seq.active_multisample][generic_temp_select_menu - 3].rootnote = 0;
@@ -19417,17 +15073,17 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         memset(msz[seq.active_multisample][generic_temp_select_menu - 3].filename, 0, sizeof(msz[seq.active_multisample][generic_temp_select_menu - 3].filename));
         redrawCurrentZoneText();
       }
-      if (seq.edit_state == false) {
-        seq.edit_state = true;
+      if (global_edit_state == false) {
+        global_edit_state = true;
       }
       else {
-        seq.edit_state = false;
+        global_edit_state = false;
       }
     }
 
     // ========== HELP TEXT ==========
     if (generic_temp_select_menu > 2) {
-      if (seq.edit_state) {
+      if (global_edit_state) {
         helptext_l(F("MOVE X"));
         helptext_r(F("EDIT VALUE"));
       }
@@ -19454,7 +15110,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
       last_scroll_offset = msp_scroll_offset;
       last_selected_zone = (generic_temp_select_menu > 2 && generic_temp_select_menu <= 18) ? generic_temp_select_menu - 3 : 255;
       last_selected_track = seq.selected_track;
-      last_edit_state = seq.edit_state;
+      last_edit_state = global_edit_state;
       for (uint8_t i = 0; i < NUM_MULTISAMPLE_ZONES; i++) {
         last_root_notes[i] = msz[seq.active_multisample][i].rootnote;
       }
@@ -19469,7 +15125,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
     }
     else {
       uint8_t current_selected_zone = (generic_temp_select_menu > 2 && generic_temp_select_menu <= 18) ? generic_temp_select_menu - 3 : 255;
-      bool edit_state_changed = (seq.edit_state != last_edit_state);
+      bool edit_state_changed = (global_edit_state != last_edit_state);
       bool selection_changed = (current_selected_zone != last_selected_zone);
       bool track_changed = (seq.selected_track != last_selected_track);
       bool root_note_changed = false;
@@ -19498,7 +15154,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         }
         last_selected_zone = current_selected_zone;
         last_selected_track = seq.selected_track;
-        last_edit_state = seq.edit_state;
+        last_edit_state = global_edit_state;
       }
 
       // 4. Root note changed
@@ -19521,7 +15177,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
     {
       display.setTextColor(GREY2, COLOR_BACKGROUND);
 
-      if (generic_temp_select_menu == 0 || (generic_temp_select_menu == 1 && seq.edit_state == false))
+      if (generic_temp_select_menu == 0 || (generic_temp_select_menu == 1 && global_edit_state == false))
       {
         setCursor_textGrid(1, 1);
         setModeColor(0);
@@ -19865,7 +15521,7 @@ FLASHMEM void previewWavSliceEditor() {
         if (generic_temp_select_menu < 6) {
           generic_temp_select_menu = 6;
         }
-        seq.edit_state = 0;
+        global_edit_state = 0;
         print_updated_slices_text();
 
         uint8_t sliceNumber = (generic_temp_select_menu - 6) / 2;
@@ -20237,7 +15893,7 @@ FLASHMEM bool deleteFolderExternalSD(const String& path) {
   if (!SD_EXTERNAL.rmdir(path.c_str())) {  // Added .c_str() here
     showError("Failed to remove dir");
     success = false;
-}
+  }
   return success;
 }
 #endif
@@ -20327,7 +15983,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
     }
     if (!SD_EXTERNAL.exists(BRAIDS)) {
       SD_EXTERNAL.mkdir(BRAIDS);
-      }
+    }
     if (!SD_EXTERNAL.exists(DRUMS)) {
       SD_EXTERNAL.mkdir(DRUMS);
     }
@@ -20369,7 +16025,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
     print_file_manager_buttons();
     print_file_manager_delete_button();
     print_file_manager_active_border();
-    }
+  }
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
@@ -20674,7 +16330,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
         }
 
         return; // folder click handled
-        }
+      }
 
       else { // is a file
         switch (fm.sd_mode) {
@@ -20748,11 +16404,11 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
 
         print_file_manager_buttons();
       }
-      }
+    }
 
-    } //loop end
+  } //loop end
 
-    // show files
+  // show files
   if (fm.active_window == 0 && fm.SD_CARD_READER_EXT == false)
   {
     fm.sd_new_name[0] = 0x2f;
@@ -20839,7 +16495,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
     display.fillScreen(COLOR_BACKGROUND);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   }
-  }
+}
 
 
 FLASHMEM void update_selective_values_midi_thru()
@@ -21008,7 +16664,7 @@ FLASHMEM void UI_func_midi_soft_thru(uint8_t param)
     bool master_on = (configuration.sys.soft_midi_thru != 0);
 
     if (e.turned) {
-      if (!seq.edit_state) {
+      if (!global_edit_state) {
         int8_t direction = e.dir;
         int8_t new_menu = generic_temp_select_menu;
 
@@ -21044,7 +16700,7 @@ FLASHMEM void UI_func_midi_soft_thru(uint8_t param)
     }
 
     if (e.pressed) {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
       generic_full_draw_required = true;
     }
 
@@ -21124,7 +16780,7 @@ FLASHMEM void UI_func_sd_content_not_found(uint8_t param)
     setCursor_textGrid_small(2, 11);
     display.print(F("/addon/SD/ (MDT release package)"));
     setCursor_textGrid_small(2, 12);
-     display.print(F("into the SD folder of MDT, PortMaster:"));
+    display.print(F("into the SD folder of MDT, PortMaster:"));
     setCursor_textGrid_small(2, 13);
     display.print(F("/roms/MDT_SD/ (e.g. /roms/MDT_SD)"));
     setCursor_textGrid_small(2, 14);
@@ -21319,7 +16975,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     const EncoderEvents e = getEncoderEvents(ENC_R);
 
     if (e.turned) {
-      if (seq.edit_state == 0)
+      if (global_edit_state == 0)
       {
         uint32_t valid = 0x7FFF
 #if (NUM_DEXED<=2)
@@ -21378,7 +17034,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     }
 
     if (e.pressed)
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
 
     display.setTextSize(1);
 
@@ -22042,7 +17698,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       case 2:  str = "MID "; break;
       case 3:  str = "HIGH"; break;
       default: str = "??? "; break;
-    }
+      }
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
@@ -22060,7 +17716,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     } // end switch
 
     display.print(val_buf);
-};
+    };
 
   if (scroll_position != previous_scroll_position) {
     for (uint8_t i = 0; i < max_visible_settings; i++) {
@@ -22086,7 +17742,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 
   drawScrollbar(308, 60, 10, total_menu_items, generic_temp_select_menu, 10);
   _system_settings_long_help_texts();
-  }
+}
 
 FLASHMEM void UI_func_system_settings(uint8_t param)
 {
@@ -22118,7 +17774,7 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
     const EncoderEvents e = getEncoderEvents(ENC_R);
 
     if (e.turned) {
-      if (!seq.edit_state) {
+      if (!global_edit_state) {
         generic_temp_select_menu = constrain(generic_temp_select_menu + (e.dir * 1), 0, total_menu_items - 1);
         if (generic_temp_select_menu < scroll_position) {
           scroll_position = generic_temp_select_menu;
@@ -22174,10 +17830,8 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
         case 17: configuration.sys.sus_pedal = !configuration.sys.sus_pedal; break;
         case 18: {
           configuration.sys.ext_clock = !configuration.sys.ext_clock;
-          if (configuration.sys.ext_clock)
-            seq.clock = 1;
-          else
-            seq.clock = 0;
+          // external clock input: the sequencer follows it (slave)
+          useq_set_clock_mode(configuration.sys.ext_clock ? USEQ_CLOCK_SLAVE : USEQ_CLOCK_INTERNAL);
           break;
         }
         case 19: configuration.sys.dac_cv_2 = constrain(configuration.sys.dac_cv_2 + (e.dir * 1), 0, 99); break;
@@ -22246,7 +17900,9 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
 
         case 35:
           configuration.sys.bluetooth_enabled = !configuration.sys.bluetooth_enabled;
-#if !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
+#if defined (NO_BLUETOOTH)
+          ;
+#elif !defined(ESP_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE) && !defined (MDT_CIRCLE)  || defined (RA_DISPLAY) && !defined (ONBOARD_BUTTON_INTERFACE)  ||  (defined(OLED_DISPLAYS) && defined (RA_DISPLAY))
           xiao_midi_set_enabled(configuration.sys.bluetooth_enabled);
 #endif
           save_sys_flag = true;
@@ -22260,7 +17916,7 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
     }
 
     if (e.pressed) {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
       _render_misc_settings(scroll_position, total_menu_items);
     }
   }
@@ -22273,11 +17929,11 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
     update_right_led_ring();
 #endif
     unregisterTouchHandler();
-    seq.edit_state = false;
+    global_edit_state = false;
     encoderDir[ENC_R].reset();
     display.fillScreen(COLOR_BACKGROUND);
     previous_scroll_position = 255;
-}
+  }
 }
 
 FLASHMEM void _setup_rotation_and_encoders(bool init)
@@ -22540,7 +18196,7 @@ FLASHMEM void UI_func_mixer(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (!seq.edit_state) // select channel
+      if (!global_edit_state) // select channel
       {
         seq.temp_active_menu = constrain(seq.temp_active_menu + e.dir, 0, 12);
       }
@@ -22592,9 +18248,9 @@ FLASHMEM void UI_func_mixer(uint8_t param)
     }
     else if (LCDML.BT_checkEnter())
     {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
       border1_clear();
-      if (!seq.edit_state)
+      if (!global_edit_state)
       {
         display.setTextSize(1);
         setCursor_textGrid_small(0, 0);
@@ -22602,14 +18258,14 @@ FLASHMEM void UI_func_mixer(uint8_t param)
         display.print(F("MIXER"));
       }
     }
-    if (seq.edit_state)
+    if (global_edit_state)
       helptext_r(F("CHANGE VOLUME"));
     else
       helptext_r(F("< > SELECT CHANNEL"));
 
     display.setTextSize(2);
 
-    if (seq.temp_active_menu < 4 && seq.edit_state) // dexed 0-3 instance selected
+    if (seq.temp_active_menu < 4 && global_edit_state) // dexed 0-3 instance selected
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       if (NUM_DEXED > 2 || seq.temp_active_menu < NUM_DEXED)
@@ -22627,14 +18283,14 @@ FLASHMEM void UI_func_mixer(uint8_t param)
         MicroDexed[seq.temp_active_menu]->setGain(midi_volume_transform(map(configuration.dexed[seq.temp_active_menu].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
       }
     }
-    else if (seq.temp_active_menu == 4 && seq.edit_state) // epiano
+    else if (seq.temp_active_menu == 4 && global_edit_state) // epiano
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display_bar_int("", configuration.epiano.sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
       setCursor_textGrid(1, 1);
       display.print("EP");
     }
-    else if (seq.temp_active_menu > 4 && seq.temp_active_menu < 7 && seq.edit_state) // microsynth
+    else if (seq.temp_active_menu > 4 && seq.temp_active_menu < 7 && global_edit_state) // microsynth
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display_bar_int("", microsynth[seq.temp_active_menu - 5].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
@@ -22642,14 +18298,14 @@ FLASHMEM void UI_func_mixer(uint8_t param)
       display.print("MICROSYNTH #");
       display.print(seq.temp_active_menu - 4);
     }
-    else if (seq.temp_active_menu == 7 && seq.edit_state) // braids
+    else if (seq.temp_active_menu == 7 && global_edit_state) // braids
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display_bar_int("", braids_osc.sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
       setCursor_textGrid(1, 1);
       display.print("BRAIDS");
     }
-    else if (seq.temp_active_menu == 8 && seq.edit_state) // msp0
+    else if (seq.temp_active_menu == 8 && global_edit_state) // msp0
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display_bar_int("", msp[0].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
@@ -22657,7 +18313,7 @@ FLASHMEM void UI_func_mixer(uint8_t param)
       display.print("MULTISAMPLE #");
       display.print(seq.temp_active_menu - 5);
     }
-    else if (seq.temp_active_menu == 9 && seq.edit_state) // msp1
+    else if (seq.temp_active_menu == 9 && global_edit_state) // msp1
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display_bar_int("", msp[1].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
@@ -22665,7 +18321,7 @@ FLASHMEM void UI_func_mixer(uint8_t param)
       display.print("MULTISAMPLE #");
       display.print(seq.temp_active_menu - 5);
     }
-    else if (seq.temp_active_menu == 10 && seq.edit_state) // drums
+    else if (seq.temp_active_menu == 10 && global_edit_state) // drums
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       temp_int = mapfloat(seq.drums_volume, 0.0, VOL_MAX_FLOAT, 0, 100);
@@ -22673,7 +18329,7 @@ FLASHMEM void UI_func_mixer(uint8_t param)
       master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(mapfloat(temp_int, 0, 100, 0.0, VOL_MAX_FLOAT)));
       master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(mapfloat(temp_int, 0, 100, 0.0, VOL_MAX_FLOAT)));
     }
-    else if (seq.temp_active_menu == 11 && seq.edit_state) // reverb level
+    else if (seq.temp_active_menu == 11 && global_edit_state) // reverb level
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       setCursor_textGrid(1, 1);
@@ -22682,7 +18338,7 @@ FLASHMEM void UI_func_mixer(uint8_t param)
       master_mixer_r.gain(MASTER_MIX_CH_REVERB, volume_transform(mapfloat(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT)));
       master_mixer_l.gain(MASTER_MIX_CH_REVERB, volume_transform(mapfloat(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT)));
     }
-    else if (seq.temp_active_menu == 12 && seq.edit_state) // master volume
+    else if (seq.temp_active_menu == 12 && global_edit_state) // master volume
     {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       setCursor_textGrid(1, 1);
@@ -22810,7 +18466,7 @@ FLASHMEM void print_sidechain_static_texts()
 
   setCursor_textGrid_small(36, 6);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
-  print_formatted_number(seq.bpm, 3);
+  print_formatted_number(seq_current_bpm(), 3);
   setCursor_textGrid_small(40, 6);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
   display.print("BPM");
@@ -22950,7 +18606,7 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
 
     seq.temp_active_menu = 0;
     generic_temp_select_menu = 0;
-    // seq.edit_state=false;
+    // global_edit_state=false;
     display.fillScreen(COLOR_BACKGROUND);
 
     print_sidechain_static_texts();
@@ -22962,12 +18618,12 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned)
     {
-      if (!seq.edit_state)
+      if (!global_edit_state)
       {
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir * 1, 0, 12);
       }
 
-      else if (seq.edit_state)
+      else if (global_edit_state)
       {
 
         if (generic_temp_select_menu == 0) // sidechain on/off
@@ -22987,7 +18643,7 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
         if (generic_temp_select_menu == 3) // sidechain 1/16 steps
         {
           sidechain_steps = constrain(sidechain_steps + e.dir * 1, 1, 16);
-          sidechain_speed = uint16_t(60000 / seq.bpm / 4) * sidechain_steps;
+          sidechain_speed = uint16_t(60000 / seq_current_bpm() / 4) * sidechain_steps;
         }
 
         else if (generic_temp_select_menu == 4) // dexed 0 target 
@@ -23032,7 +18688,7 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
 
     if (LCDML.BT_checkEnter())
     {
-      seq.edit_state = !seq.edit_state;
+      global_edit_state = !global_edit_state;
 
     } // buttons END
 
@@ -23040,7 +18696,7 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
     //print_sidechain_level_indicators();
     set_sidechain_levels();
 
-    //   if (seq.edit_state)
+    //   if (global_edit_state)
     //     helptext_r(F("SIDECHAIN TIME"));
     //   else
     //     helptext_r(F("< > SELECT INST"));
@@ -23291,7 +18947,7 @@ FLASHMEM void print_voice_settings_in_dexed_voice_select(bool fullrefresh_text, 
     {
       setModeColor(16);
       setCursor_textGrid_small(28, 6);
-      print_formatted_number(seq.bpm, 3, 16, 1);
+      print_formatted_number(seq_current_bpm(), 3, 16, 1);
     }
   }
 }
@@ -23320,8 +18976,8 @@ FLASHMEM void UI_voice_select_apply_midi_redraw(void)
   print_voice_settings_in_dexed_voice_select(false, true);
 
   if (seq.cycle_touch_element != 1 &&
-      dexed_live_mod.active_button == 0 &&
-      !category_mode_active)
+    dexed_live_mod.active_button == 0 &&
+    !category_mode_active)
   {
     draw_algo();
   }
@@ -23392,7 +19048,7 @@ FLASHMEM void print_voice_select_default_help()
 
     const __FlashStringHelper* rightHelp = nullptr;
 
-    if (seq.edit_state) {
+    if (global_edit_state) {
       rightHelp = F("EDIT VALUE");
     }
     else {
@@ -23424,7 +19080,7 @@ FLASHMEM void print_voice_select_default_help()
     display.setCursor(0, DISPLAY_HEIGHT - (CHAR_height_small * 2) - 2);
     display.print(F("LONG:"));
     display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-    if (seq.running)
+    if (seq_any_running())
       display.print(F("STOP SEQUENCER "));
     else
       display.print(F("START SEQUENCER"));
@@ -23432,7 +19088,7 @@ FLASHMEM void print_voice_select_default_help()
     display.setCursor(CHAR_width_small * 25 + 2, DISPLAY_HEIGHT - (CHAR_height_small * 2) - 2);
     display.print(F("SHORT:"));
     display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-    if (seq.edit_state == 1)
+    if (global_edit_state == 1)
       display.print(F("APPLY"));
     else
       display.print(F(" EDIT"));
@@ -23799,11 +19455,11 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
     else {
       if (e.turned) {
 
-        if (seq.edit_state == 0) {
+        if (global_edit_state == 0) {
           generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 16);
           print_voice_select_default_help();
         }
-        else if (seq.edit_state == 1) {
+        else if (global_edit_state == 1) {
           switch (generic_temp_select_menu) {
           case 0: // pool select
             configuration.dexed[selected_instance_id].pool = constrain(configuration.dexed[selected_instance_id].pool + e.dir, 0, DEXED_POOLS - 1);
@@ -23894,7 +19550,7 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
             break;
 
           case 16: // BPM
-            seq.bpm = constrain(seq.bpm + e.dir, 40, 240);
+            seq_set_bpm(constrain((int)(seq_current_bpm() + 0.5f) + e.dir, 40, 240));
             update_seq_speed();
             break;
           }
@@ -23915,7 +19571,7 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
           break;
 
         default:
-          seq.edit_state = !seq.edit_state;
+          global_edit_state = !global_edit_state;
           print_voice_select_default_help();
           break;
         }
@@ -23988,7 +19644,7 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
     unregisterScope();
     changed = true;
 #if defined ESP_DISPLAY
-    if (seq.edit_state == false)
+    if (global_edit_state == false)
       sendEditMode(false);
 #endif
 
@@ -24545,13 +20201,13 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
 #endif
           show(2, 1, 16, "Done.");
           delay(MESSAGE_WAIT_TIME);
-      }
+        }
         mode = 0xff;
         LCDML.FUNC_goBackToMenu();
         break;
+      }
     }
   }
-}
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
     if (mode < 0xff)
@@ -24562,7 +20218,7 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.fillScreen(COLOR_BACKGROUND);
   }
-  }
+}
 
 FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
 {
@@ -24943,7 +20599,7 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
             show(2, 1, 16, "Done.");
             bank_number = 0xff;
           }
-      }
+        }
         else
         {
           show(2, 1, 16, "No bank.");
@@ -24952,9 +20608,9 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
         mode = 0xff;
         delay(MESSAGE_WAIT_TIME);
         LCDML.FUNC_goBackToMenu();
+      }
     }
   }
-}
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
     encoderDir[ENC_R].reset();
@@ -24964,7 +20620,7 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
       _cancel_message_old_menus();
     }
   }
-  }
+}
 
 FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
 {
@@ -25091,7 +20747,7 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
 
             bank_number = 0xff;
           }
-      }
+        }
         else
         {
           show(2, 1, 16, "No voice.");
@@ -25101,9 +20757,9 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
         delay(MESSAGE_WAIT_TIME);
         LCDML.FUNC_goBackToMenu();
         break;
+      }
     }
   }
-}
 
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
@@ -25227,19 +20883,26 @@ FLASHMEM void UI_func_startup_page(uint8_t param)
   {
     display.setTextSize(2);
 
+    // 1 = Sequencer. 2, 4, 9 and 11 were the pages of the old sequencers
+    // (Pattern Editor, Tracker, Live Sequencer, Chord Arranger): saved
+    // settings with them open the Sequencer, the selection skips them.
+    auto oldSeqPage = [](uint8_t v) { return v == 2 || v == 4 || v == 9 || v == 11; };
+    uint8_t& sp = configuration.sys.load_at_startup_page;
+    if (oldSeqPage(sp)) sp = 1;
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.down) {
-      configuration.sys.load_at_startup_page++;
-      if (configuration.sys.load_at_startup_page > 12)
-        configuration.sys.load_at_startup_page = 50; // System Info Page
+      do {
+        sp++;
+        if (sp > 12 && sp != 50) sp = 50; // System Info Page
+      } while (oldSeqPage(sp));
     }
     else if (e.up) {
-      if (configuration.sys.load_at_startup_page > 0)
+      if (sp > 0)
       {
-        if (configuration.sys.load_at_startup_page == 50) // System Info Page
-          configuration.sys.load_at_startup_page = 12;
-        else
-          configuration.sys.load_at_startup_page--;
+        do {
+          if (sp == 50) sp = 12; // System Info Page
+          else sp--;
+        } while (sp > 0 && oldSeqPage(sp));
       }
     }
     else if (e.pressed) {
@@ -25253,13 +20916,9 @@ FLASHMEM void UI_func_startup_page(uint8_t param)
     if (configuration.sys.load_at_startup_page == 0)
       show(2, 1, 17, "DX Voice Select");
     else if (configuration.sys.load_at_startup_page == 1)
-      show(2, 1, 17, "Song");
-    else if (configuration.sys.load_at_startup_page == 2)
-      show(2, 1, 17, "Pattern Editor");
+      show(2, 1, 17, "Sequencer      ");
     else if (configuration.sys.load_at_startup_page == 3)
       show(2, 1, 17, "MicroSynth");
-    else if (configuration.sys.load_at_startup_page == 4)
-      show(2, 1, 17, "Tracker");
     else if (configuration.sys.load_at_startup_page == 5)
       show(2, 1, 17, "MultiSample");
     else if (configuration.sys.load_at_startup_page == 6)
@@ -25268,12 +20927,8 @@ FLASHMEM void UI_func_startup_page(uint8_t param)
       show(2, 1, 17, "Braids");
     else if (configuration.sys.load_at_startup_page == 8)
       show(2, 1, 17, "Master Mixer");
-    else if (configuration.sys.load_at_startup_page == 9)
-      show(2, 1, 17, "Live Sequencer");
     else if (configuration.sys.load_at_startup_page == 10)
       show(2, 1, 17, "Main Menu     ");
-    else if (configuration.sys.load_at_startup_page == 11)
-      show(2, 1, 17, "Chord Arranger");
     else if (configuration.sys.load_at_startup_page == 12)
       show(2, 1, 17, "NoiseMaker");
     else if (configuration.sys.load_at_startup_page == 50)
@@ -25447,7 +21102,7 @@ extern FLASHMEM uint8_t search_accepted_char(uint8_t c)
 #endif
     if (c == accepted_chars[i])
       return (i);
-}
+  }
   return (0);
 }
 
@@ -25834,7 +21489,7 @@ FLASHMEM bool check_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_i
 #endif
       return false;
     }
-}
+  }
   else
     return false;
 }
@@ -26474,7 +22129,7 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
       }
     }
     fm.sd_sum_files = 0;
-    seq.edit_state = 0;
+    global_edit_state = 0;
     generic_menu = 0;
 
     if (smf_playing)
@@ -26531,11 +22186,11 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (seq.edit_state == 0)
+      if (global_edit_state == 0)
       {
         generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 17 + 16);
       }
-      else if (seq.edit_state == 1)
+      else if (global_edit_state == 1)
       {
         if (generic_temp_select_menu == 0)
         {
@@ -26575,7 +22230,7 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
         smf_playing = true;
         helptext_r(F("STOP PLAYING"));
         play_midi_file();
-        seq.edit_state = false;
+        global_edit_state = false;
         print_smf_parameters();
 
       }
@@ -26589,12 +22244,12 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
 
         SMF.close();
         smf_playing = false;
-        seq.edit_state = false;
+        global_edit_state = false;
         print_smf_parameters();
         helptext_r(F("START PLAYING"));
       }
       else
-        seq.edit_state = !seq.edit_state;
+        global_edit_state = !global_edit_state;
     }
 
     if (fm.sd_sum_files == 0)
@@ -26616,7 +22271,7 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
         {
           storage_file_t sd_entry = sdcard_infos.files[fm.sd_skip_files + f];
 
-          if (f == fm.sd_selected_file && fm.sd_parent_folder == false && seq.edit_state && generic_temp_select_menu == 0)
+          if (f == fm.sd_selected_file && fm.sd_parent_folder == false && global_edit_state && generic_temp_select_menu == 0)
           {
             display.setTextColor(COLOR_SYSTEXT, RED);
             generic_menu = fm.sd_skip_files + f;
@@ -26648,7 +22303,7 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
       sprintf(filename, "%s", sdcard_infos.files[generic_menu].name.c_str());
       show_smallfont_noGrid(CHAR_height_small * 1 + 2, CHAR_width_small * 33, 18, filename);
 
-      if (generic_temp_select_menu == 0 && seq.edit_state == false)
+      if (generic_temp_select_menu == 0 && global_edit_state == false)
         helptext_r(F("SELECT MIDI FILE"));
       else if (generic_temp_select_menu == 1 && smf_playing == false)
         helptext_r(F("START PLAYING"));
@@ -26664,9 +22319,9 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
         helptext_r(F("SELECT INSTR."));
       }
 
-      if (seq.edit_state && generic_temp_select_menu == 1)
+      if (global_edit_state && generic_temp_select_menu == 1)
         display.setTextColor(COLOR_SYSTEXT, RED);
-      else   if (seq.edit_state == false && generic_temp_select_menu == 1)
+      else   if (global_edit_state == false && generic_temp_select_menu == 1)
         display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
 
       else
@@ -26755,7 +22410,7 @@ FLASHMEM void UI_func_test_mute(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.fillScreen(COLOR_BACKGROUND);
   }
-  }
+}
 
 #if !defined PSRAM  //PSRAM TEST can only run when a non-psram firmware is loaded
 extern void psram_test();
@@ -26827,7 +22482,7 @@ FLASHMEM void UI_func_test_psram(uint8_t param)
   }
 }
 
-#if defined(ESP_DISPLAY) || (!defined(OLED_DISPLAYS) && defined (MUSIKANDMORE)) || (!defined (MUSIKANDMORE) && defined( ONBOARD_BUTTON_INTERFACE)) || (defined (MUSIKANDMORE) && !defined (RA_DISPLAY) ) || defined (MDT_CIRCLE) 
+#if defined(ESP_DISPLAY) || defined (NO_BLUETOOTH) || (!defined(OLED_DISPLAYS) && defined (MUSIKANDMORE)) || (!defined (MUSIKANDMORE) && defined( ONBOARD_BUTTON_INTERFACE)) || (defined (MUSIKANDMORE) && !defined (RA_DISPLAY) ) || defined (MDT_CIRCLE) 
 
 FLASHMEM void UI_func_bluetooth_devices(uint8_t param)
 {
@@ -27218,219 +22873,9 @@ FLASHMEM void UI_func_test_touchscreen(uint8_t param)
   }
 }
 
-FLASHMEM void UI_func_clear_song(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-    helptext_r(F("CLEAR SONG"));
-    helptext_l(back_text);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-    setCursor_textGrid(1, 1);
-    display.print(F("CLEAR SONG?  "));
-    setCursor_textGrid(1, 2);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("PUSH "));
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.print(F("[ENC R]"));
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F(" TO CONFIRM"));
-    display.setTextSize(1);
-    setCursor_textGrid(1, 6);
-    display.print(F("ALL SONG DATA WILL BE DELETED !"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid(1, 7);
-    display.print(F("CHAINS, CHAIN TRANSPOSES AND PATTERNS"));
-    setCursor_textGrid(1, 8);
-    display.print(F("WILL NOT BE TOUCHED."));
-    display.setTextSize(2);
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    if (LCDML.BT_checkEnter())
-    {
-      seq_clear_song_data();
-      setCursor_textGrid(1, 1);
-      display.print(F("Done."));
-      print_empty_spaces(10, 1);
-      setCursor_textGrid(1, 2);
-      print_empty_spaces(23, 1);
-      helptext_l("");
-      border3_large_clear();
-      delay(MESSAGE_WAIT_TIME);
-      LCDML.FUNC_goBackToMenu();
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    unregisterTouchHandler();
-    encoderDir[ENC_R].reset();
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
 
-FLASHMEM void UI_func_clear_song_chains(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-    helptext_r(F("CLEAR ALL CHAINS"));
-    helptext_l(back_text);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-    setCursor_textGrid(1, 1);
-    display.print(F("CLEAR CHAINS?"));
-    setCursor_textGrid(1, 2);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("PUSH "));
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.print(F("[ENC R]"));
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F(" TO CONFIRM"));
-    display.setTextSize(1);
-    setCursor_textGrid(1, 6);
-    display.print(F("ALL CHAINS + CHAIN TRANSPOSES"));
-    setCursor_textGrid(1, 7);
-    display.print(F("WILL BE DELETED !"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid(1, 8);
-    display.print(F("SONG DATA AND PATTERNS WILL NOT BE TOUCHED."));
 
-    display.setTextSize(2);
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    if (LCDML.BT_checkEnter())
-    {
-      seq_clear_chain_data();
-      setCursor_textGrid(1, 1);
-      display.print(F("Done."));
-      print_empty_spaces(10, 1);
-      setCursor_textGrid(1, 2);
-      print_empty_spaces(23, 1);
-      helptext_l("");
-      border3_large_clear();
-      delay(MESSAGE_WAIT_TIME);
-      LCDML.FUNC_goBackToMenu();
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_R].reset();
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
 
-FLASHMEM void UI_func_clear_patterns(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-    helptext_r(F("CLEAR ALL PATTERNS"));
-    helptext_l(back_text);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-    setCursor_textGrid(1, 1);
-    display.print(F("CLEAR PATTERNS? "));
-    setCursor_textGrid(1, 2);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("PUSH "));
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.print(F("[ENC R]"));
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F(" TO CONFIRM"));
-    display.setTextSize(1);
-    setCursor_textGrid(1, 6);
-    display.print(F("ALL PATTERNS WILL BE DELETED !"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid(1, 8);
-    display.print(F("SONG, CHAINS AND CHAIN TRANSPOSES"));
-    setCursor_textGrid(1, 9);
-    display.print(F("WILL NOT BE TOUCHED."));
-    display.setTextSize(2);
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    if (LCDML.BT_checkEnter())
-    {
-      seq_clear_all_patterns();
-      setCursor_textGrid(1, 1);
-      display.print(F("Done."));
-      print_empty_spaces(10, 1);
-      setCursor_textGrid(1, 2);
-      print_empty_spaces(23, 1);
-      helptext_l("");
-      border3_large_clear();
-      delay(MESSAGE_WAIT_TIME);
-      LCDML.FUNC_goBackToMenu();
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_R].reset();
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
-
-FLASHMEM void UI_func_clear_all(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-    helptext_r(F("CLEAR ALL"));
-    helptext_l(back_text);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-    setCursor_textGrid(1, 1);
-    display.print(F("CLEAR EVERYTHING?"));
-    setCursor_textGrid(1, 2);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("PUSH "));
-    display.setTextColor(COLOR_SYSTEXT, DX_DARKCYAN);
-    display.print(F("[ENC R]"));
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F(" TO CONFIRM"));
-    display.setTextSize(1);
-    setCursor_textGrid(1, 6);
-    display.print(F("ALL SONG, CHAIN, CHAIN TRANSPOSES, "));
-    setCursor_textGrid(1, 7);
-    display.print(F("AND PATTERN DATA WILL BE CLEARED!"));
-    display.setTextSize(2);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    if (LCDML.BT_checkEnter())
-    {
-      seq_clear_song_data();
-      seq_clear_chain_data();
-      seq_clear_all_patterns();
-      setCursor_textGrid(1, 1);
-      display.print(F("Done.  "));
-      print_empty_spaces(10, 1);
-      setCursor_textGrid(1, 2);
-      print_empty_spaces(23, 1);
-      helptext_l("");
-      border3_large_clear();
-      delay(MESSAGE_WAIT_TIME);
-      LCDML.FUNC_goBackToMenu();
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_R].reset();
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
 
 FLASHMEM void draw_favorite_icon(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id)
 {
@@ -27494,7 +22939,7 @@ FLASHMEM bool quick_check_favorites_in_bank(uint8_t p, uint8_t b, uint8_t instan
       LOG.println(F(" - It is no Favorite in current Bank."));
 #endif
     }
-}
+  }
   else
     return false;
 }
@@ -27536,7 +22981,7 @@ FLASHMEM void save_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
 #ifdef DEBUG
       LOG.println(F("Added to Favorites..."));
 #endif
-      }
+    }
     else
     { // delete the file, is no longer a favorite
       SD.remove(tmp);
@@ -27559,7 +23004,7 @@ FLASHMEM void save_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
         LOG.print(countfavs);
         LOG.println(F("Removed folder since no voice in bank flagged as favorite any more"));
 #endif
-    }
+      }
 
       ////remove fav symbol
       draw_favorite_icon(p, b, v, instance_id);
@@ -27567,7 +23012,7 @@ FLASHMEM void save_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
 #ifdef DEBUG
       LOG.println(F("Removed from Favorites..."));
 #endif
-}
+    }
   }
 }
 
@@ -27671,7 +23116,7 @@ FLASHMEM void fill_msz(char filename[], const uint8_t preset_number, const uint8
   LOG.print(F(" root: "));
   LOG.println(msz[preset_number][zone_number].rootnote);
 #endif
-  }
+}
 #endif
 
 /*************************************************************************
@@ -29273,7 +24718,7 @@ FLASHMEM void UI_func_i2c_scanner(uint8_t param)
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.fillScreen(COLOR_BACKGROUND);
-    }
+  }
 }
 #endif
 
@@ -30005,7 +25450,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.fillScreen(COLOR_BACKGROUND);
-}
+  }
 }
 
 #undef MAM_STR
@@ -30035,7 +25480,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 
 #endif
 
-#include "ambient_garden_impl.h"
+#include "ambient/ambient_garden_impl.h"
 
 #ifdef MDT_CIRCLE
 bool ui_screensaver_running(void)

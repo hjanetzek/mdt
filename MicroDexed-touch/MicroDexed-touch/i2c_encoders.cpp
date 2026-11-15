@@ -94,7 +94,7 @@ FLASHMEM static void _apply_encoder_config(void) {
   enc1.autoconfigInterrupt();
   enc2.autoconfigInterrupt();
 
-  enc1.writeCounter(seq.bpm);
+  enc1.writeCounter(seq_current_bpm());
   enc2.writeCounter(configuration.dexed[selected_instance_id].sound_intensity);
 
   enc1.onIncrement  = onEncoder1Decrement;   // reversed

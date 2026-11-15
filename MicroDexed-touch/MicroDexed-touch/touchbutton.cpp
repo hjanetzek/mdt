@@ -3,9 +3,9 @@
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 
 #if defined ESP_DISPLAY

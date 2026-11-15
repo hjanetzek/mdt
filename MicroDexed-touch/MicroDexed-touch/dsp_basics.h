@@ -129,7 +129,7 @@ static inline int32_t tsvf_lp(const tsvf_t *c, int32_t in,
 }
 
 /* Per-sample amplitude from vmod_t; requires vmod_t from synth_shared.h */
-#include "synth_shared.h"
+#include "analog/synth_shared.h"
 
 static inline int32_t amp_at(const vmod_t *m, uint32_t i) {
     return m->amp0 + ((m->amp1 - m->amp0) * (int32_t)i) / (int32_t)CTL;

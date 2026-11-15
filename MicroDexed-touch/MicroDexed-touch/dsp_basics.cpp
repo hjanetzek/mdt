@@ -17,7 +17,7 @@ int16_t TANH_Q15[TANH_N + 1]   DMAMEM;
 static int32_t POW2_16[192]    DMAMEM;
 int32_t CUT_PARAM_TO_IDX[128]  DMAMEM;
 
-void dsp_basics_init(void) {
+FLASHMEM void dsp_basics_init(void) {
     for (int i = 0; i <= SINE_N; i++)
         SINE[i] = (int32_t)(sin(2.0 * M_PI * i / (double)SINE_N) * 32767.0 + 0.5);
 

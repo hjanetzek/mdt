@@ -27,7 +27,6 @@
 #include <USBHost_t36.h>
 #endif
 #include "sequencer.h"
-#include "livesequencer.h"
 
 // override default sysex size settings
 struct MicroDexedSettings : public midi::DefaultSettings
@@ -98,10 +97,8 @@ extern uint8_t chord_input[4];
 extern uint8_t LED_MIDI_IN_counter;
 #endif
 
-extern LiveSequencer liveSeq;
 extern config_t configuration;
 extern sequencer_t seq;
-extern bool disableDirectMIDIinput;
 
 extern void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, byte device);
 extern void handleAfterTouch(byte inChannel, byte inPressure);
@@ -118,6 +115,9 @@ extern void handleContinue(void);
 extern void handleActiveSensing(void);
 extern void handleSystemReset(void);
 extern void handleStart(void);
+extern void handleMidiStart(void);
+extern void handleMidiContinue(void);
+extern void handleMidiStop(void);
 extern void handleStop(void);
 extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
 extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
@@ -294,6 +294,7 @@ extern uint8_t APC_SAMPLE_SCROLL_OFFSET;
 extern uint8_t APC_MODE;
 extern void print_apc_source_selection_pads();
 extern void apc_fader_control(uint8_t in1, uint8_t in2);
+extern bool apc_pattern_is_drum(void);
 
 extern void start_MIDI_input_timer();
 extern void stop_MIDI_input_timer();
@@ -339,224 +340,28 @@ FLASHMEM void apc(uint8_t a, uint8_t b, uint8_t c)
 
 #endif
 
-uint8_t chord_input[MAX_CHORD_NOTES] = { 0 };
-uint8_t chord_note_count = 0;
-elapsedMillis since_last_note;
-extern void printSuggestions();
-extern void  show_chord();
-
-FLASHMEM void resetChordBuffer() {
-  memset(chord_input, 0, sizeof(chord_input));
-  chord_note_count = 0;
-}
-
-extern void resetCurrentChord();
-extern void resetChordTransformation();
-extern ChordInfo currentChord;
-extern void updateCurrentChord(const uint8_t midiNotes[], uint8_t size);
-extern bool chord_autostart;
-
-// midi_devices.cpp - Refactored with proper on/off guards
+#include "sequencer/unified_seq_input.h"
 
 // ============================================================================
-// CHORD ARRANGER PROCESSING - Only runs if chord_zone_end > chord_zone_start
-// ============================================================================
-static FLASHMEM void processChordArranger(byte inChannel, byte inData1, byte inData2, midi::MidiType event) {
-    // GUARD: Check if chord arranger is active (zone has valid range)
-    if (seq.chord_zone_end <= seq.chord_zone_start) return;
-    
-    // Check if note is in the chord zone
-    if (inData1 < seq.chord_zone_start || inData1 > seq.chord_zone_end) return;
-    
-    if (event == midi::NoteOn && inData2 > 0) {
-        seq.note_in = inData1;
-        seq.note_in_velocity = inData2;
-
-        // Chord note handling
-        if (since_last_note > CHORD_CAPTURE_WINDOW || chord_note_count >= MAX_CHORD_NOTES) {
-            resetChordBuffer();
-            resetCurrentChord();
-        }
-
-        // Store the note (sorted insertion)
-        for (int i = 0; i < MAX_CHORD_NOTES; i++) {
-            if (chord_input[i] == 0) { // Empty slot
-                chord_input[i] = inData1;
-                break;
-            }
-            if (inData1 < chord_input[i]) { // Insert in order
-                memmove(&chord_input[i + 1], &chord_input[i], MAX_CHORD_NOTES - i - 1);
-                chord_input[i] = inData1;
-                break;
-            }
-        }
-
-        chord_note_count++;
-        since_last_note = 0;
-
-        // Process chord if we have enough notes
-        if (chord_note_count >= 3) {
-            updateCurrentChord(chord_input, min(chord_note_count, MAX_CHORD_NOTES));
-            printSuggestions();
-            show_chord();
-            if (chord_autostart && !seq.running) {
-                handleStart();
-            }
-            resetChordTransformation();
-        }
-    }
-    else if (event == midi::NoteOff || (event == midi::NoteOn && inData2 == 0)) {
-        // Remove the released note from the buffer
-        for (int i = 0; i < MAX_CHORD_NOTES; i++) {
-            if (chord_input[i] == inData1) {
-                memmove(&chord_input[i], &chord_input[i + 1], MAX_CHORD_NOTES - i - 1);
-                chord_input[MAX_CHORD_NOTES - 1] = 0;
-                chord_note_count--;
-                break;
-            }
-        }
-    }
-}
-
-// ============================================================================
-// SONG ARRANGER PROCESSING - Only runs if seq.song_arranger_active == true
-// ============================================================================
-static FLASHMEM void processSongArranger(byte inChannel, byte inData1, byte inData2, midi::MidiType event) {
-    // GUARD: Check if song arranger is active
-    if (!seq.song_arranger_active) return;
-    
-    // GUARD: Check if song zone is valid
-    if (!seq.song_zone_active || seq.song_zone_end <= seq.song_zone_start) return;
-    
-    // Check if note is in the song zone
-    if (inData1 < seq.song_zone_start || inData1 > seq.song_zone_end) return;
-    
-    // Only trigger on NoteOn
-    if (event == midi::NoteOn && inData2 > 0) {
-        uint8_t part_index = inData1 - seq.song_zone_start;
-        if (part_index < 10) {
-            if (seq.running) {
-                // Sequencer is running – queue the part change for the next pattern end
-                seq.song_arranger_requested_part = part_index;
-                seq.song_arranger_part_change_pending = true;
-            } else {
-                // Sequencer is stopped – start it and apply the part immediately
-                song_arranger_part_t& part = seq.song_arranger_parts[part_index];
-                if (part.active && part.start_step < SONG_LENGTH) {
-                    handleStart();  // start the sequencer
-                    seq.song_arranger_current_part = part_index;
-                    seq.song_arranger_playing = true;
-                    seq.song_arranger_next_part = 99;
-                    seq.song_arranger_requested_part = 99;
-                    seq.song_arranger_part_change_pending = false;
-                    seq.current_song_step = part.start_step;
-                    for (uint8_t d = 0; d < NUM_SEQ_TRACKS; d++) {
-                        seq.chain_counter[d] = 0;
-                        seq.current_chain[d] = seq.song[d][seq.current_song_step];
-                    }
-                    seq.step = 0;
-                    // Signal UI to redraw buttons
-                    seq.song_arranger_need_redraw_buttons = true;
-                }
-            }
-        }
-    }
-}
-
-// ============================================================================
-// VISUAL FEEDBACK - Track all notes for keyboard visualization
-// ============================================================================
-static FLASHMEM void updateKeyboardVisuals(byte inData1, byte inData2, midi::MidiType event) {
-    if (event == midi::NoteOn && inData2 > 0) {
-        chord_arranger_key_state[inData1] = 1;
-        chord_arranger_keyboard_dirty = true;
-    }
-    else if (event == midi::NoteOff || (event == midi::NoteOn && inData2 == 0)) {
-        chord_arranger_key_state[inData1] = 0;
-        chord_arranger_keyboard_dirty = true;
-    }
-}
-
-// ============================================================================
-// ZONE DETECTION - Priority: CHORD > SONG > LIVE
-// ============================================================================
-static FLASHMEM uint8_t getNoteZone(byte inData1) {
-    // Priority 1: CHORD zone (highest priority - chord detection)
-    // Only check if chord arranger is active (zone has valid range)
-    if (seq.chord_zone_end > seq.chord_zone_start && 
-        inData1 >= seq.chord_zone_start && 
-        inData1 <= seq.chord_zone_end) {
-        return 1; // CHORD zone
-    }
-    
-    // Priority 2: SONG zone (medium priority - song part changes)
-    // Only check if song arranger is active AND song zone is valid
-    if (seq.song_arranger_active && 
-        seq.song_zone_active && 
-        seq.song_zone_end > seq.song_zone_start &&
-        inData1 >= seq.song_zone_start && 
-        inData1 <= seq.song_zone_end) {
-        return 2; // SONG zone
-    }
-    
-    // Priority 3: LIVE zone (default - normal instrument playback)
-    return 0; // LIVE zone
-}
-
-// ============================================================================
-// MAIN handle_generic FUNCTION (refactored with proper guards)
+// handle_generic: every note / controller from DIN, USB and USB host
 // ============================================================================
 FLASHMEM void handle_generic(byte inChannel, byte inData1, byte inData2, const char* midi_device, midi::MidiType event)
 {
-    // ====================================================================
-    // 1. Live Sequencer - always process first
-    // ====================================================================
-    liveSeq.handleMidiEvent(inChannel, event, inData1, inData2);
+    // The sequencer first: its keyboard zones (Chord / Song Arranger) on every
+    // page, and on its own page (or while recording) the notes of the
+    // selected track. Everything else takes the normal routing below.
+#if defined APC
+    // the APC Mini (USB host, channel 1) controls the sequencer through its
+    // own pad / fader handling below and is never recorded or played as notes
+    const bool fromApc = APC_MODE != APC_OFF && strcmp(MIDI_BY_USB, midi_device) && inChannel == 1;
+    if (!fromApc && useq_midi_input(inChannel, (uint8_t)event, inData1, inData2)) return;
+#else
+    if (useq_midi_input(inChannel, (uint8_t)event, inData1, inData2)) return;
+#endif
 
     // ====================================================================
-    // 2. Visual Feedback - track ALL notes for keyboard visualization
+    // MIDI Device Processing
     // ====================================================================
-    updateKeyboardVisuals(inData1, inData2, event);
-
-    // ====================================================================
-    // 3. Zone Detection - determine which zone the note belongs to
-    // ====================================================================
-    uint8_t zone = getNoteZone(inData1);
-    
-    // ====================================================================
-    // 4. Process by zone (each function has its own internal guards)
-    // ====================================================================
-    switch (zone) {
-        case 1: // CHORD zone
-            processChordArranger(inChannel, inData1, inData2, event);
-            // CHORD zone notes do NOT trigger instruments
-            return;
-            
-        case 2: // SONG zone
-            processSongArranger(inChannel, inData1, inData2, event);
-            // SONG zone notes do NOT trigger instruments
-            return;
-            
-        case 0: // LIVE zone - continue to instrument processing
-        default:
-            // Update sequencer note tracking
-            if (event == midi::NoteOn && inData2 > 0) {
-                seq.note_in = inData1;
-                seq.note_in_velocity = inData2;
-            }
-            else if (event == midi::NoteOff || (event == midi::NoteOn && inData2 == 0)) {
-                seq.note_in = inData1;
-                seq.note_in_velocity = inData2;
-            }
-            break;
-    }
-
-    // ====================================================================
-    // 5. MIDI Device Processing (only for LIVE zone notes that reach here)
-    // ====================================================================
-    if (disableDirectMIDIinput)
-        return;
-
 #ifdef DEBUG
     char text[10];
 #endif
@@ -573,9 +378,9 @@ FLASHMEM void handle_generic(byte inChannel, byte inData1, byte inData2, const c
             if (APC_MODE == APC_PATTERN_EDITOR)
             {
                 apc_NoteOn(inChannel, inData1, inData2);
-                if ((inData1 > 7 && inData1 < 16) && (seq.content_type[seq.active_pattern] == 0 || seq.content_type[seq.active_pattern] == 3)) // drum sample
+                if ((inData1 > 7 && inData1 < 16) && apc_pattern_is_drum()) // drum sample
                     inData1 = inData1 + APC_SAMPLE_SCROLL_OFFSET;
-                else if ((inData1 < 24) && (seq.content_type[seq.active_pattern] == 1 || seq.content_type[seq.active_pattern] == 2)) // tonal instrument
+                else if ((inData1 < 24) && !apc_pattern_is_drum()) // tonal instrument
                     inData1 = inData1 + APC_TONAL_SCROLL_OFFSET;
 
                 inChannel = apc_out_channel;
@@ -611,7 +416,7 @@ FLASHMEM void handle_generic(byte inChannel, byte inData1, byte inData2, const c
             apc_shift_key = false;
         if (APC_MODE == APC_PATTERN_EDITOR)
         {
-            if ((inData1 < 24) && (seq.content_type[seq.active_pattern] == 1 || seq.content_type[seq.active_pattern] == 2)) // tonal instrument
+            if ((inData1 < 24) && !apc_pattern_is_drum()) // tonal instrument
                 inData1 = inData1 + APC_TONAL_SCROLL_OFFSET;
             apc_print_right_buttons();
         }
@@ -1018,15 +823,15 @@ FLASHMEM void handleRealtime_generic(const char* midi_device, midi::MidiType eve
     //strcpy(text, "Clock");
     break;
   case midi::Start:
-    handleStart();
+    handleMidiStart();
     //strcpy(text, "Start");
     break;
   case midi::Continue:
-    handleContinue();
+    handleMidiContinue();
     //strcpy(text, "Continue");
     break;
   case midi::Stop:
-    handleStop();
+    handleMidiStop();
     //strcpy(text, "Stop");
     break;
   case midi::ActiveSensing:
@@ -1753,7 +1558,7 @@ FLASHMEM void setup_midi_devices(void)
 extern void midi_activity_leds();
 #endif
 
-void check_midi_devices(void)
+FLASHMEM void check_midi_devices(void)
 {
 #ifdef MIDI_DEVICE_DIN
   midi_serial.read();

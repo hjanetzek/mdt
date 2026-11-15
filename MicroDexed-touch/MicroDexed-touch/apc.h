@@ -118,5 +118,12 @@ void apc_trigger_print_in_lcd(void);
 void apc_print_volume_pads();
 void apc_NoteOn(byte inChannel, byte inData1, byte inData2);
 void apc_fader_control(uint8_t in1, uint8_t in2);
+// the sequencer (unified_seq_*): pattern of the pattern editor
+bool apc_pattern_is_drum(void);         // drum / slice pattern (else tonal)
+void apc_force_redraw(void);            // the pattern grid is drawn again
+void apc_mute_matrix(void);
+void apc_song(void);
+void apc_sequencer_page_opened(void);   // APC to pattern mode
+void apc_sequencer_page_closed(void);   // APC off, pads dark
 #endif
 #endif

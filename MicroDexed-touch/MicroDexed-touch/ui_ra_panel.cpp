@@ -3,12 +3,13 @@
 #if defined(RA_DISPLAY) 
 
 #include <LCDMenuLib2.h>
-#include "RA8875.h"
+#include "display/RA8875.h"
 #include "config.h"
 #include "sequencer.h"
 #include "touch.h"
 #include "UI.h"
-#include "livesequencer.h"
+
+extern bool global_edit_state;
 
 extern RA8875        display;
 extern LCDMenuLib2   LCDML;
@@ -153,6 +154,8 @@ static uint8_t  flash_btn = 255;  // button showing save-flash (255 = none)
 static uint32_t flash_end_ms = 0;
 
 // ── Assignable target descriptors ────────────────────────────────────────
+// The index of a target is stored in sys.json (ra_btn_target): the entries of
+// the removed sequencer pages stay in place and open the sequencer.
 // All pages that can be assigned to a panel button.
 // Long-pressing a button saves the currently active page to that slot.
 // label / sub: two display lines, each ≤4 chars.
@@ -200,15 +203,15 @@ static const BtnTarget TARGETS[RA_NUM_TARGETS] = {
   { "MULTI", "BAND",   UI_func_multiband_dynamics      },  // 15
 
   // ── Sequencer submenu ───────────────────────────────────────────────────
-  { "SEQ",   "SNG",    UI_func_song                    },  // 16
-  { "TRKR",  "",       UI_func_mdtracker_pattern_editor},  // 17
-  { "LIVE",  "SEQ",    UI_func_livesequencer           },  // 18
-  { "LIVE",  "GFX",    UI_func_liveseq_graphic         },  // 19
-  { "ARP",   "",       UI_func_arpeggio                },  // 20
-  { "MUTE",  "MTX",    UI_func_seq_mute_matrix         },  // 21
-  { "PROB",  "",       UI_func_seq_probabilities       },  // 22
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 16  (was Song)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 17  (was Tracker)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 18  (was Live Seq)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 19  (was Live Seq Editor)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 20  (was Arpeggio)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 21  (was Mute Matrix)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 22  (was Probabilities)
   { "SMRT",  "FLT",    UI_func_smart_filter            },  // 23
-  { "SEQ",   "SET",    UI_func_seq_settings            },  // 24
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 24  (was Seq Settings)
   { "VCE",   "GRP",    UI_func_voice_group_config      },  // 25
 
   // ── Main menu — utilities ───────────────────────────────────────────────
@@ -232,7 +235,7 @@ static const BtnTarget TARGETS[RA_NUM_TARGETS] = {
 
   // ── Extras / Test submenu ───────────────────────────────────────────────
   { "AMBI",  "GRDN",   UI_func_ambient_garden          },  // 37
-  { "CHRD",  "ARR",    UI_func_chord_arranger          },  // 38
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 38  (was Chord Arranger)
 
   // ── MAM Functions submenu (MAM builds only) ─────────────────────────────
   { "CV",    "",       UI_func_cv_page                 },  // 39
@@ -242,8 +245,8 @@ static const BtnTarget TARGETS[RA_NUM_TARGETS] = {
 
   // ── Hidden system pages (reachable but not shown in the menu) ───────────
   { "VOL",   "",       UI_func_volume                  },  // 41
-  { "DRM",   "PAT",    UI_func_drum_pattern_editor     },  // 42  (legacy pad)
-  { "MELO",  "PAT",    UI_func_melodic_pattern_editor  },  // 43  (legacy pad)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 42  (was drum pattern editor)
+  { "SEQ",   "",       UI_func_unified_sequencer       },  // 43  (was melodic pattern editor)
 
   // ── Standalone extras (no menu entry; reachable via voice-select / mixer) ─
   { "FILT",  "CUT",    UI_func_filter_cutoff           },  // 44
@@ -295,7 +298,7 @@ FLASHMEM static void draw_engine_button(uint8_t idx, bool active) {
 // L: short press = back/up in menu · long press = sequencer start/stop
 // Colour: GREY3 idle, RED while sequencer is running, cyan while held
 FLASHMEM static void gp_draw_l(bool pressed) {
-  const uint16_t bg = pressed ? COL_PRESSED : (seq.running ? COL_ACTIVE : GREY3);
+  const uint16_t bg = pressed ? COL_PRESSED : (seq_any_running() ? COL_ACTIVE : GREY3);
   checkWebRemote();
   display.fillCircle(BTN_L_CX, BTN_LR_CY, BTN_RL_R, bg);
   display.setTextSize(1);
@@ -307,7 +310,7 @@ FLASHMEM static void gp_draw_l(bool pressed) {
 // R: enter / confirm selection
 // Colour: GREY3 idle, RED while in seq parameter-edit mode, cyan while held
 FLASHMEM static void gp_draw_r(bool pressed) {
-  const uint16_t bg = pressed ? COL_PRESSED : (seq.edit_state == 1 ? COL_ACTIVE : GREY3);
+  const uint16_t bg = pressed ? COL_PRESSED : (global_edit_state == 1 ? COL_ACTIVE : GREY3);
   checkWebRemote();
   display.fillCircle(BTN_R_CX, BTN_LR_CY, BTN_RL_R, bg);
   display.setTextSize(1);
@@ -483,8 +486,8 @@ FLASHMEM void ra_panel_draw() {
   }
   last_active_btn = active;
 
-  last_seq_running = seq.running;
-  last_edit_mode = (seq.edit_state == 1);
+  last_seq_running = seq_any_running();
+  last_edit_mode = (global_edit_state == 1);
   panel_drawn = true;
 
 }
@@ -561,13 +564,13 @@ FLASHMEM void ra_panel_handle_touch() {
   }
 
   // ── Refresh L button colour when sequencer state changes ─────────────
-  if (seq.running != last_seq_running && !btn_l_held) {
+  if (seq_any_running() != last_seq_running && !btn_l_held) {
     gp_draw_l(false);
-    last_seq_running = seq.running;
+    last_seq_running = seq_any_running();
   }
 
   // ── Refresh R button colour when edit mode changes ───────────────────
-  const bool cur_edit_mode = (seq.edit_state == 1);
+  const bool cur_edit_mode = (global_edit_state == 1);
   if (cur_edit_mode != last_edit_mode && !btn_r_held) {
     gp_draw_r(false);
     last_edit_mode = cur_edit_mode;
@@ -647,15 +650,15 @@ FLASHMEM void ra_panel_handle_touch() {
   }
   if (btn_l_held) {
     if (down && !btn_l_long_fired && (millis() - btn_l_press_time >= LONG_PRESS_MS)) {
-      if (seq.running) handleStop();
+      if (seq_any_running()) handleStop();
       else             handleStart();
       btn_l_long_fired = true;
-      last_seq_running = seq.running;
+      last_seq_running = seq_any_running();
     }
     if (!down) {
       if (!btn_l_long_fired) ra_panel_btn_l = true;
       btn_l_held = false;
-      last_seq_running = seq.running;
+      last_seq_running = seq_any_running();
       gp_draw_l(false);
     }
   }

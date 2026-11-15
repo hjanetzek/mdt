@@ -38,8 +38,8 @@ using namespace TeensyTimerTool;
 #include "touch.h"
 #include "noisemaker.h"
 
-#include "trio.h"
-#include "analog.h"
+#include "analog/trio.h"
+#include "analog/analog.h"
 
 #if NUM_DRUMS > 0
 #include "drums.h"
@@ -66,7 +66,8 @@ extern void check_configuration_dexed(uint8_t instance_id);
 extern void check_configuration_performance(void);
 extern void check_configuration_fx(void);
 extern void check_configuration_epiano(void);
-extern void update_euclidean(void);
+
+extern void loadDexedOrigADSR(int instance);
 
 extern microsynth_t microsynth[NUM_MICROSYNTH];
 
@@ -154,8 +155,6 @@ extern uint8_t sidechain_sample_number;
 extern int sidechain_speed;
 extern uint8_t sidechain_steps;
 
-extern bool song_arranger_data_loaded_from_performance;
-
 File json;
 char filename[CONFIG_FILENAME_LEN];
 const char* sError = "*ERROR*";
@@ -167,9 +166,9 @@ static StaticJsonDocument<JSON_BUFFER_SIZE> g_json_doc;
 static StaticJsonDocument<JSON_BUFFER_SIZE> DMAMEM g_json_doc; //phtodo
 #endif
 
-#include "livesequencer.h"
-#include "ui_livesequencer.h"
-extern LiveSequencer liveSeq;
+// the sequencer's project is part of the performance (unified_seq_io_sd.cpp)
+void useq_performance_save(uint8_t number);   // writes /PERFORMANCE/<n>/useq.txt
+void useq_performance_load(uint8_t number);   // reads it, or imports the old sequencers' data
 
 /******************************************************************************
    SD BANK/VOICE LOADING
@@ -1812,47 +1811,8 @@ FLASHMEM bool save_sd_epiano_json(uint8_t number)
   return (false);
 }
 
-FLASHMEM void serializeEventToJSON(JsonObject& o, LiveSequencer::EventVector::iterator it) {
-  o["source"] = it->source;
-  o["patternMs"] = it->patternMs;
-  o["patternNumber"] = it->patternNumber;
-  o["track"] = it->track;
-  o["layer"] = it->layer;
-  o["event"] = it->event;
-  o["note_in"] = it->note_in;
-  o["note_in_velocity"] = it->note_in_velocity;
-}
 
-FLASHMEM void deserializeJSONToEvent(JsonObject& o, LiveSequencer::MidiEvent& e) {
-  e.source = o["source"];
-  e.patternMs = o["patternMs"];
-  e.patternNumber = o["patternNumber"];
-  e.track = o["track"];
-  e.layer = o["layer"];
-  e.event = o["event"];
-  e.note_in = o["note_in"];
-  e.note_in_velocity = o["note_in_velocity"];
-}
 
-FLASHMEM void writeChunk(const char* filename, int chunkNumber, const int& NUM_EVENTS_PER_FILE, uint16_t numEvents, LiveSequencer::EventVector::iterator& it) {
-  SD.remove(filename);
-  json = SD.open(filename, FILE_WRITE);
-  if (json) {
-    const uint16_t eventsWritten = chunkNumber * NUM_EVENTS_PER_FILE;
-    const uint16_t numChunkEvents = min(numEvents - eventsWritten, NUM_EVENTS_PER_FILE);
-    auto& doc = g_json_doc; doc.clear();
-    doc["number_of_events"] = numChunkEvents;
-    //Serial.printf("save: %i chunk events\n", numChunkEvents);
-    // Serial.printf("has %i events\n", numChunkEvents);
-    for (uint16_t i = 0; i < numChunkEvents; i++) {
-      JsonObject o = doc.createNestedObject(i);
-      serializeEventToJSON(o, it++);
-    }
-    serializeJsonPretty(doc, json);
-    //serializeJsonPretty(doc, Serial);
-    json.close();
-  }
-}
 
 /**
  * Converts old layer mute events to the new format.
@@ -1867,420 +1827,11 @@ FLASHMEM void writeChunk(const char* filename, int chunkNumber, const int& NUM_E
  *
  * This should be used when loading legacy song chunks to ensure compatibility.
  */
-static void convert_old_layer_mute_event(LiveSequencer::MidiEvent& e) {
-  // Only process if note_in_velocity is 0 or 1 and layer is valid
-  if (e.note_in_velocity > 1 || e.note_in >= LiveSequencer::LIVESEQUENCER_NUM_LAYERS)
-    return;
 
-#ifdef DEBUG
-  LOG.print("Converting layer mute event ");
-  LOG.print(F("[old : note_in="));
-  LOG.print(e.note_in);
-  LOG.print(F(", note_in_velocity="));
-  LOG.print(e.note_in_velocity);
-  LOG.print(F("] "));
-#endif
 
-  // from old automation:
-  uint8_t layer = e.note_in;
-  bool isMuted = e.note_in_velocity == 0; // old automation: 0 - muted, 1 - unmuted
 
-  // to new automation:
-  e.note_in = isMuted ? LiveSequencer::AutomationType::TYPE_MUTE_ON
-    : LiveSequencer::AutomationType::TYPE_MUTE_OFF;
-  e.note_in_velocity = layer;
 
-#ifdef DEBUG
-  LOG.print(F("[new: note_in="));
-  LOG.print(e.note_in);
-  LOG.print(F(", note_in_velocity="));
-  LOG.print(e.note_in_velocity);
-  LOG.println(F("]"));
-#endif
-}
 
-FLASHMEM void readChunk(const char* filename, LiveSequencer::EventVector& list, bool isSongChunk = false) {
-  if (SD.exists(filename)) {
-    // Serial.printf("success\n", c, filename);
-    auto& doc = g_json_doc; doc.clear();
-    json = SD.open(filename, FILE_READ);
-    doc.clear();
-    deserializeJson(doc, json);
-    json.close();
-
-    uint16_t numChunkEvents = doc["number_of_events"];
-    //Serial.printf("load: %i chunk events\n", numChunkEvents);
-
-    for (uint16_t i = 0; i < numChunkEvents; i++) {
-      LiveSequencer::MidiEvent e;
-      JsonObject o = doc[String(i)];
-      deserializeJSONToEvent(o, e);
-      if (e.event == midi::MidiType::ControlChange && isSongChunk) {
-        // If this is a song chunk, convert old layer mute events to the current format
-        convert_old_layer_mute_event(e);
-      }
-      list.emplace_back(e);
-    }
-  }
-}
-
-FLASHMEM bool save_sd_livesequencer_json(uint8_t number)
-{
-  if (sd_card_internal > 0) {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, LIVESEQUENCER_CONFIG_NAME);
-
-#ifdef DEBUG
-    LOG.print(F("Saving live sequencer config "));
-    LOG.print(number);
-    LOG.print(F(" to "));
-    LOG.println(filename);
-#endif
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    uint16_t numPatternChunks = 0;
-    uint8_t lastSongPattern = 0;
-    LiveSequencer::LiveSeqData* data = liveSeq.getData();
-
-    static constexpr int NUM_EVENTS_PER_FILE = 50; // never change this!
-    uint16_t numPatternEvents = data->eventsList.size();
-
-    if (json) {
-      auto& data_json = g_json_doc; data_json.clear();
-      data_json["num_bars"] = data->numberOfBars;
-      data_json["num_tracks"] = LiveSequencer::LIVESEQUENCER_NUM_TRACKS;
-      data_json["hasTrackInstruments"] = true; // has individual track instrument mapping
-      for (uint8_t track = 0; track < LiveSequencer::LIVESEQUENCER_NUM_TRACKS; track++) {
-        data_json["device"][track] = data->trackSettings[track].device;
-        data_json["instrument"][track] = data->trackSettings[track].instrument;
-        data_json["layer_count"][track] = data->trackSettings[track].layerCount;
-        data_json["quant_denom"][track] = data->trackSettings[track].quantizeDenom;
-        data_json["velocity"][track] = data->trackSettings[track].velocityLevel;
-        // if we already have recorded a song start, save its start mute states. otherwise save pattern mutes
-        if (data->songLayerCount == 0) {
-          data->trackSettings[track].songStartLayerMutes = data->tracks[track].layerMutes;
-        }
-        data_json["layer_mutes"][track] = data->trackSettings[track].songStartLayerMutes;
-      }
-
-      data_json["hasArpSettings"] = true; // has arp settings
-      data_json["arpAmount"] = data->arpSettings.amount;
-      data_json["arpEnabled"] = data->arpSettings.enabled;
-      data_json["arpFreerun"] = data->arpSettings.freerun;
-      data_json["arpLatch"] = data->arpSettings.latch;
-      data_json["arpLength"] = data->arpSettings.length;
-      data_json["arpLoadPerBar"] = data->arpSettings.loadPerBar;
-      data_json["arpMode"] = data->arpSettings.mode;
-      data_json["arpNoteRepeat"] = data->arpSettings.noteRepeat;
-      data_json["arpOctaves"] = data->arpSettings.octaves;
-      data_json["arpSource"] = data->arpSettings.source;
-      data_json["arpSwing"] = data->arpSettings.swing;
-      data_json["arpVelocity"] = data->arpSettings.velocityLevel;
-
-      data_json["num_pattern_events"] = numPatternEvents;
-      lastSongPattern = data->lastSongEventPattern;
-      data_json["last_song_pattern"] = lastSongPattern;
-      data_json["song_layer_count"] = data->songLayerCount;
-      for (int i = 0; i <= lastSongPattern; i++) {
-        // write num song pattern events per song pattern
-        data_json["song_pattern_events"][i] = data->songEvents[i].size();
-      }
-      data_json["chunk_size"] = NUM_EVENTS_PER_FILE;
-      numPatternChunks = ceil(numPatternEvents / float(NUM_EVENTS_PER_FILE)); // 50 events per file
-
-      serializeJsonPretty(data_json, json);
-      //serializeJsonPretty(data_json, Serial);
-      json.close();
-    }
-
-    // save pattern event chunks
-    //Serial.printf("pattern chunks: %i:\n", numPatternChunks);
-    LiveSequencer::EventVector::iterator it = data->eventsList.begin();
-    for (int chunkNumber = 0; chunkNumber < numPatternChunks; chunkNumber++) {
-      snprintf(filename, sizeof(filename), "/%s/%d/%s_pattern%03i.json", PERFORMANCE_CONFIG_PATH, number, LIVESEQUENCER_CONFIG_NAME, chunkNumber);
-      writeChunk(filename, chunkNumber, NUM_EVENTS_PER_FILE, numPatternEvents, it);
-    }
-
-    // loop through song patterns
-    for (uint8_t songPattern = 0; songPattern <= lastSongPattern; songPattern++) {
-      LiveSequencer::EventVector songPatternEvents = data->songEvents[songPattern];
-      const uint16_t numSongPatternEvents = songPatternEvents.size();
-      const uint16_t numSongPatternChunks = ceil(numSongPatternEvents / float(NUM_EVENTS_PER_FILE)); // 50 events per file
-      //Serial.printf("song pattern %i has %i chunks:\n", songPattern, numSongPatternChunks);
-      // save song pattern event chunks
-      LiveSequencer::EventVector::iterator it = songPatternEvents.begin();
-      for (int chunkNumber = 0; chunkNumber < numSongPatternChunks; chunkNumber++) {
-        snprintf(filename, sizeof(filename), "/%s/%d/%s_song%03i_%03i.json", PERFORMANCE_CONFIG_PATH, number, LIVESEQUENCER_CONFIG_NAME, songPattern, chunkNumber);
-        writeChunk(filename, chunkNumber, NUM_EVENTS_PER_FILE, numSongPatternEvents, it);
-      }
-    }
-  }
-
-  AudioInterrupts();
-  return (true);
-}
-
-FLASHMEM bool load_sd_livesequencer_json(uint8_t number)
-{
-  AudioNoInterrupts();
-
-  liveSeq.deleteLiveSequencerData();
-
-  if (sd_card_internal > 0) {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, LIVESEQUENCER_CONFIG_NAME);
-    if (SD.exists(filename)) {
-#ifdef DEBUG
-      LOG.print(F("Found livesequencer configuration ["));
-      LOG.print(filename);
-      LOG.println(F("]... loading..."));
-#endif
-      json = SD.open(filename, FILE_READ);
-      if (json) {
-        LiveSequencer::LiveSeqData* data = liveSeq.getData();
-        uint16_t numPatternEvents = 0;
-        int numPatternChunks = 0;
-        uint16_t chunksize = 0;
-        uint8_t lastSongPattern = 0;
-        auto& doc = g_json_doc; doc.clear();
-        std::vector<int> numSongPatternEvents;
-        {
-          doc.clear();
-          deserializeJson(doc, json);
-          json.close();
-          data->numberOfBars = doc["num_bars"];
-          const uint8_t numTracksLoaded = doc["num_tracks"];
-          const uint8_t numTracks = std::min(numTracksLoaded, LiveSequencer::LIVESEQUENCER_NUM_TRACKS); // clamp for compatibility
-          const bool hasTrackInstruments = doc["hasTrackInstruments"];
-          if (hasTrackInstruments == false) {
-            liveSeq.loadOldTrackInstruments();
-          }
-
-          const bool hasArpSettings = doc["hasArpSettings"];
-          if (hasArpSettings) {
-            data->arpSettings.amount = doc["arpAmount"];
-            data->arpSettings.enabled = doc["arpEnabled"];
-            data->arpSettings.freerun = doc["arpFreerun"];
-            data->arpSettings.latch = doc["arpLatch"];
-            data->arpSettings.length = doc["arpLength"];
-            data->arpSettings.loadPerBar = doc["arpLoadPerBar"];
-            data->arpSettings.mode = doc["arpMode"];
-            data->arpSettings.noteRepeat = doc["arpNoteRepeat"];
-            data->arpSettings.octaves = doc["arpOctaves"];
-            data->arpSettings.source = doc["arpSource"];
-            data->arpSettings.swing = doc["arpSwing"];
-            data->arpSettings.velocityLevel = doc["arpVelocity"];
-          }
-
-          for (uint8_t track = 0; track < numTracks; track++) {
-            if (hasTrackInstruments) {
-              data->trackSettings[track].device = doc["device"][track];
-              data->trackSettings[track].instrument = doc["instrument"][track];
-            }
-            const uint8_t numLayersLoaded = doc["layer_count"][track];
-            data->trackSettings[track].layerCount = std::min(numLayersLoaded, LiveSequencer::LIVESEQUENCER_NUM_LAYERS); // clamp for compatibility;
-            data->trackSettings[track].quantizeDenom = doc["quant_denom"][track];
-            data->trackSettings[track].quantizeGrid = LiveSequencer::mapQuantizeDenom(data->trackSettings[track].quantizeDenom);
-            data->trackSettings[track].velocityLevel = doc["velocity"][track];
-            data->trackSettings[track].songStartLayerMutes = doc["layer_mutes"][track];
-            data->tracks[track].layerMutes = data->trackSettings[track].songStartLayerMutes;
-          }
-
-          numPatternEvents = doc["num_pattern_events"];
-          lastSongPattern = doc["last_song_pattern"];
-          data->songLayerCount = doc["song_layer_count"];
-          for (int i = 0; i <= lastSongPattern; i++) {
-            int num = doc["song_pattern_events"][i];
-            numSongPatternEvents.push_back(num);
-          }
-          chunksize = doc["chunk_size"];
-          numPatternChunks = ceil(numPatternEvents / float(chunksize)); // 50 events per file
-        }
-
-        if (numPatternChunks > 0) {
-          // load pattern chunks
-          for (int patternChunk = 0; patternChunk < numPatternChunks; patternChunk++) {
-            snprintf(filename, sizeof(filename), "/%s/%d/%s_pattern%03i.json", PERFORMANCE_CONFIG_PATH, number, LIVESEQUENCER_CONFIG_NAME, patternChunk);
-            //Serial.printf("load chunk %i from file %s...", c, filename);
-            readChunk(filename, data->eventsList);
-          }
-        }
-
-        for (uint8_t songPattern = 0; songPattern <= lastSongPattern; songPattern++) {
-          // read numSongPatternEvents per song pattern
-          const uint16_t numSongPatternChunks = ceil(numSongPatternEvents[songPattern] / float(chunksize)); // 50 events per file
-
-          for (int chunkNumber = 0; chunkNumber < numSongPatternChunks; chunkNumber++) {
-            snprintf(filename, sizeof(filename), "/%s/%d/%s_song%03i_%03i.json", PERFORMANCE_CONFIG_PATH, number, LIVESEQUENCER_CONFIG_NAME, songPattern, chunkNumber);
-            readChunk(filename, data->songEvents[songPattern], true);
-          }
-        }
-        data->currentBpm = seq.bpm;
-        data->performanceID = number;
-        data->songPatternCount = lastSongPattern;
-        liveSeq.init();
-
-        AudioInterrupts();
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E : Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-    }
-    else
-    {
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-  AudioInterrupts();
-  return (true);
-}
-
-FLASHMEM bool save_sd_gridsong_json(uint8_t number)
-{
-  if (sd_card_internal > 0) {
-    LiveSequencer::LiveSeqData* data = liveSeq.getData();
-    number = constrain(number, 0, 99);
-
-    // Use the GRID_STEP macro for accessing grid data
-#define GRID_STEP(step, track, layer) \
-        data->gridSongSteps[(step) * (LiveSequencer::LIVESEQUENCER_NUM_TRACKS * LiveSequencer::LIVESEQUENCER_NUM_LAYERS) + \
-                           (track) * LiveSequencer::LIVESEQUENCER_NUM_LAYERS + (layer)]
-
-    for (uint8_t track = 0; track < LiveSequencer::LIVESEQUENCER_NUM_TRACKS; track++) {
-      // check if track is completely empty
-      bool emptyTrack = true;
-      for (uint8_t step = 0; step < LiveSequencer::LiveSeqData::GRIDSONGLEN && emptyTrack; step++) {
-        for (uint8_t layer = 0; layer < LiveSequencer::LIVESEQUENCER_NUM_LAYERS && emptyTrack; layer++) {
-          if (GRID_STEP(step, track, layer) != 0) {
-            emptyTrack = false;
-          }
-        }
-      }
-
-      if (emptyTrack) {
-        // remove old file if it exists
-        snprintf(filename, sizeof(filename), "/%s/%d/gridsng%02d.json",
-          PERFORMANCE_CONFIG_PATH, number, track + 1);
-        if (SD.exists(filename)) {
-          SD.remove(filename);
-        }
-        continue;
-      }
-
-      // create JSON
-      snprintf(filename, sizeof(filename), "/%s/%d/gridsng%02d.json",
-        PERFORMANCE_CONFIG_PATH, number, track + 1);
-
-#ifdef DEBUG
-      LOG.print(F("Saving grid song track "));
-      LOG.print(track + 1);
-      LOG.print(F(" -> "));
-      LOG.println(filename);
-#endif
-
-      SD.remove(filename);
-      File json = SD.open(filename, FILE_WRITE);
-      if (json) {
-        auto& doc = g_json_doc; doc.clear();
-        doc["track"] = track + 1;
-        JsonArray stepsArr = doc.createNestedArray("steps");
-
-        for (uint8_t step = 0; step < LiveSequencer::LiveSeqData::GRIDSONGLEN; step++) {
-          JsonArray layersArr = stepsArr.createNestedArray();
-          for (uint8_t layer = 0; layer < LiveSequencer::LIVESEQUENCER_NUM_LAYERS; layer++) {
-            layersArr.add(GRID_STEP(step, track, layer));
-          }
-        }
-
-        serializeJsonPretty(doc, json);
-        json.close();
-      }
-    }
-
-#undef GRID_STEP
-  }
-  return true;
-}
-
-FLASHMEM bool load_sd_gridsong_json(uint8_t number)
-{
-  // get pointer to sequencer data
-  LiveSequencer::LiveSeqData* data = liveSeq.getData();
-
-  // start with empty grid (zeros) - use memset for the linear array
-  if (data->gridSongSteps) {
-    memset(data->gridSongSteps, 0,
-      LiveSequencer::LiveSeqData::GRIDSONGLEN *
-      LiveSequencer::LIVESEQUENCER_NUM_TRACKS *
-      LiveSequencer::LIVESEQUENCER_NUM_LAYERS);
-  }
-
-  liveSeq.resetGridEditorDefaults();
-
-  if (sd_card_internal > 0) {
-    number = constrain(number, 0, 99);
-
-    // Use the GRID_STEP macro for accessing grid data
-#define GRID_STEP(step, track, layer) \
-        data->gridSongSteps[(step) * (LiveSequencer::LIVESEQUENCER_NUM_TRACKS * LiveSequencer::LIVESEQUENCER_NUM_LAYERS) + \
-                           (track) * LiveSequencer::LIVESEQUENCER_NUM_LAYERS + (layer)]
-
-    for (uint8_t track = 0; track < LiveSequencer::LIVESEQUENCER_NUM_TRACKS; track++) {
-      snprintf(filename, sizeof(filename),
-        "/%s/%d/gridsng%02d.json",
-        PERFORMANCE_CONFIG_PATH, number, track + 1);
-
-      if (!SD.exists(filename)) {
-        continue; // missing file → keep zeros
-      }
-
-#ifdef DEBUG
-      LOG.print(F("Loading grid song track "));
-      LOG.print(track + 1);
-      LOG.print(F(" <- "));
-      LOG.println(filename);
-#endif
-
-      File json = SD.open(filename, FILE_READ);
-      if (json) {
-        auto& doc = g_json_doc; doc.clear();
-        DeserializationError err = deserializeJson(doc, json);
-        json.close();
-
-        if (!err) {
-          JsonArray stepsArr = doc["steps"];
-          uint8_t stepIndex = 0;
-
-          for (JsonArray layersArr : stepsArr) {
-            if (stepIndex >= LiveSequencer::LiveSeqData::GRIDSONGLEN) break;
-
-            uint8_t layerIndex = 0;
-            for (JsonVariant val : layersArr) {
-              if (layerIndex >= LiveSequencer::LIVESEQUENCER_NUM_LAYERS) break;
-
-              GRID_STEP(stepIndex, track, layerIndex) = val.as<uint8_t>();
-              layerIndex++;
-            }
-            stepIndex++;
-          }
-        }
-      }
-    }
-
-#undef GRID_STEP
-  }
-  liveSeq.sanitizeGridSongSteps();
-  return true;
-}
 
 
 /******************************************************************************
@@ -3290,7 +2841,7 @@ FLASHMEM bool save_sd_analog_json(uint8_t number)
 /******************************************************************************
    SD MULTIBAND
  ******************************************************************************/
-#include "MultiBandCompressor.h"
+#include "effect/MultiBandCompressor.h"
 extern MultiBandCompressor_UI_t MultiBandUIparams;
 extern AudioMultiBandCompressor MultiBandCompressor;
 
@@ -3997,414 +3548,20 @@ FLASHMEM bool save_sd_granular_json(uint8_t number)
    SD SEQUENCER
  ******************************************************************************/
 
-FLASHMEM bool load_sd_chain_json(uint8_t number)
-{
-  if (number < 0)
-    return (false);
 
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, CHAIN_CONFIG_NAME);
-    // first check if file exists...
-    AudioNoInterrupts();
-    if (SD.exists(filename))
-    {
-      // ... and if: load
-      json = SD.open(filename);
-      if (json)
-      {
-        auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
-        json.close();
-        AudioInterrupts();
-        int total = sizeof(seq.chain);
-        int columns = sizeof(seq.chain[0]);
-        int rows = total / columns;
-        int count = 0;
-        for (uint8_t i = 0; i < rows; i++)
-        {
-          for (uint8_t j = 0; j < columns; j++)
-          {
-            seq.chain[i][j] = data_json["c"][count];
-            count++;
-          }
-        }
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E: Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-    }
-    else
-    {
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-  return (false);
-}
 
-FLASHMEM bool save_sd_chain_json(uint8_t number)
-{
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, CHAIN_CONFIG_NAME);
 
-    int count = 0;
-    int total = sizeof(seq.chain);
-    int columns = sizeof(seq.chain[0]);
-    int rows = total / columns;
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    if (json)
-    {
-      auto& data_json = g_json_doc; data_json.clear();
-      for (uint8_t i = 0; i < rows; i++)
-      {
-        for (uint8_t j = 0; j < columns; j++)
-        {
-          data_json["c"][count] = seq.chain[i][j];
-          count++;
-        }
-      }
-      serializeJsonPretty(data_json, json);
-      json.close();
-      AudioInterrupts();
-      return (true);
-    }
-    json.close();
-  }
-  else
-  {
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-  }
-  return (false);
-}
 
-FLASHMEM bool load_sd_transpose_json(uint8_t number)
-{
-  if (number < 0)
-    return (false);
 
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, TRANSPOSE_CONFIG_NAME);
-    // first check if file exists...
-    AudioNoInterrupts();
-    if (SD.exists(filename))
-    {
-      // ... and if: load
-      json = SD.open(filename);
-      if (json)
-      {
-        auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
-        json.close();
-        AudioInterrupts();
-        int total = sizeof(seq.chain_transpose);
-        int columns = sizeof(seq.chain_transpose[0]);
-        int rows = total / columns;
-        int count = 0;
-        for (uint8_t i = 0; i < rows; i++)
-        {
-          for (uint8_t j = 0; j < columns; j++)
-          {
-            seq.chain_transpose[i][j] = data_json["t"][count];
-            count++;
-          }
-        }
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E: Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-    }
-    else
-    {
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-  return (false);
-}
 
-FLASHMEM bool save_sd_transpose_json(uint8_t number)
-{
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, TRANSPOSE_CONFIG_NAME);
 
-    int count = 0;
-    int total = sizeof(seq.chain_transpose);
-    int columns = sizeof(seq.chain_transpose[0]);
-    int rows = total / columns;
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    if (json)
-    {
-      auto& data_json = g_json_doc; data_json.clear();
-      for (uint8_t i = 0; i < rows; i++)
-      {
-        for (uint8_t j = 0; j < columns; j++)
-        {
-          data_json["t"][count] = seq.chain_transpose[i][j];
-          count++;
-        }
-      }
-      serializeJsonPretty(data_json, json);
-      json.close();
-      AudioInterrupts();
-      return (true);
-    }
-    json.close();
-  }
-  else
-  {
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-  }
-  return (false);
-}
-
-FLASHMEM bool load_sd_song_json(uint8_t number)
-{
-  if (number < 0)
-    return (false);
-
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SONG_CONFIG_NAME);
-    // first check if file exists...
-    AudioNoInterrupts();
-    if (SD.exists(filename))
-    {
-      // ... and if: load
-      json = SD.open(filename);
-      if (json)
-      {
-        auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
-        json.close();
-        AudioInterrupts();
-        int total = sizeof(seq.song);
-        int columns = sizeof(seq.song[0]);
-        int rows = total / columns;
-        int count = 0;
-        for (uint8_t i = 0; i < rows; i++)
-        {
-          for (uint8_t j = 0; j < columns; j++)
-          {
-            //  if (i<6)
-            seq.song[i][j] = data_json["s"][count];
-            //    else
-            //    seq.song[i][j] = 99;
-            count++;
-          }
-        }
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E: Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-    }
-    else
-    {
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-  return (false);
-}
-
-FLASHMEM bool save_sd_song_json(uint8_t number)
-{
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SONG_CONFIG_NAME);
-
-    int count = 0;
-    int total = sizeof(seq.song);
-    int columns = sizeof(seq.song[0]);
-    int rows = total / columns;
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    if (json)
-    {
-      auto& data_json = g_json_doc; data_json.clear();
-      for (uint8_t i = 0; i < rows; i++)
-      {
-        for (uint8_t j = 0; j < columns; j++)
-        {
-          data_json["s"][count] = seq.song[i][j];
-          count++;
-        }
-      }
-      serializeJsonPretty(data_json, json);
-      json.close();
-      AudioInterrupts();
-      return (true);
-    }
-    json.close();
-  }
-  else
-  {
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-  }
-  return (false);
-}
-
-FLASHMEM bool save_sd_seq_sub_vel_json(uint8_t number)
-{
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, VELOCITY_CONFIG_NAME);
-#ifdef DEBUG
-    LOG.print(F("Saving sequencer velocity "));
-    LOG.print(number);
-    LOG.print(F(" to "));
-    LOG.println(filename);
-#endif
-    int count = 0;
-    int total = sizeof(seq.vel);
-    int columns = sizeof(seq.vel[0]);
-    int rows = total / columns;
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    if (json)
-    {
-      auto& data_json = g_json_doc; data_json.clear();
-      for (uint8_t i = 0; i < rows; i++)
-      {
-        for (uint8_t j = 0; j < columns; j++)
-        {
-          data_json["seq_velocity"][count] = seq.vel[i][j];
-          count++;
-        }
-      }
-
-#if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
-      LOG.println(F("Write JSON data:"));
-      serializeJsonPretty(data_json, Serial);
-      LOG.println();
-#endif
-      serializeJsonPretty(data_json, json);
-      json.close();
-      AudioInterrupts();
-      return (true);
-    }
-    json.close();
-  }
-  else
-  {
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-  }
-  return (false);
-}
-
-FLASHMEM bool save_sd_seq_sub_patterns_json(uint8_t number)
-{
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, PATTERN_CONFIG_NAME);
-#ifdef DEBUG
-    LOG.print(F("Saving sequencer patterns "));
-    LOG.print(number);
-    LOG.print(F(" to "));
-    LOG.println(filename);
-#endif
-    int count = 0;
-    int total = sizeof(seq.note_data);
-    int columns = sizeof(seq.note_data[0]);
-    int rows = total / columns;
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    if (json)
-    {
-      auto& data_json = g_json_doc; data_json.clear();
-      for (uint8_t i = 0; i < rows; i++)
-      {
-        for (uint8_t j = 0; j < columns; j++)
-        {
-          data_json["seq_data"][count] = seq.note_data[i][j];
-          count++;
-        }
-      }
-
-#if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
-      LOG.println(F("Write JSON data:"));
-      serializeJsonPretty(data_json, Serial);
-      LOG.println();
-#endif
-      serializeJsonPretty(data_json, json);
-      json.close();
-      AudioInterrupts();
-      return (true);
-    }
-    json.close();
-  }
-  else
-  {
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-  }
-  return (false);
-}
 
 FLASHMEM bool save_sd_performance_json(uint8_t number)
 {
   bool seq_was_running = false;
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
 
-  if (seq.running == true)
+  if (seq_any_running())
   {
     seq_was_running = true;
     handleStop();
@@ -4423,17 +3580,11 @@ FLASHMEM bool save_sd_performance_json(uint8_t number)
 save_sd_trio_json(number);
 save_sd_analog_json(number);
 
-  save_sd_seq_sub_vel_json(number);
-  save_sd_seq_sub_patterns_json(number);
-  // MDTracker FX arrays – kept in their own files for backward compatibility
-  save_sd_seq_fx_inst_json(number);
-  save_sd_seq_fx_cmd_json(number);
-  save_sd_seq_fx_val_json(number);
+  // The sequencer data is saved by useq_performance_save() (useq.txt).
+  // The files of the old sequencers (patterns, velocity, chain, transp, song,
+  // fx_*, liveseq*, gridsng*, song_arranger) are left untouched, so an old
+  // performance can still be imported again.
   save_sd_drummappings_json(number);
-
-  save_sd_song_json(number);
-  save_sd_transpose_json(number);
-  save_sd_chain_json(number);
   save_sd_fx_json(number);
   save_sd_epiano_json(number);
 #if defined COMPILE_FOR_PSRAM
@@ -4443,8 +3594,6 @@ save_sd_analog_json(number);
   save_sd_braids_json(number, 0);
   save_sd_multiband_json(number);
   save_sd_sidechain_json(number);
-  save_sd_livesequencer_json(number);
-  save_sd_gridsong_json(number);
   save_sd_envelopes_json(number);
 #ifdef COMPILE_FOR_PSRAM
   save_sd_samples_json(number);
@@ -4454,10 +3603,6 @@ save_sd_analog_json(number);
 #ifdef GRANULAR
   save_sd_granular_json(number);
 #endif
-
-  // ========== Song Arranger SAVE ==========
-  save_sd_song_arranger_json(number);
-  // ========== END Song Arranger SAVE ==========
 
 
   for (uint8_t i = 0; i < NUM_DEXED; i++)
@@ -4484,64 +3629,14 @@ save_sd_analog_json(number);
 
     LOG.print(F("  "));
     SD.remove(filename);
-    LiveSequencer::LiveSeqData* data = liveSeq.getData();
     json = SD.open(filename, FILE_WRITE);
     if (json)
     {
       auto& data_json = g_json_doc; data_json.clear();
-      data_json["seq_tempo_ms"] = seq.tempo_ms;
-      data_json["pattern_len_dec"] = seq.pattern_len_dec;
-      data_json["clock"] = seq.clock;
-      data_json["seq_bpm"] = seq.bpm;
-      data_json["arp_speed"] = seq.arp_speed;
-      data_json["arp_length"] = seq.arp_length;
-      data_json["arp_volume_fade"] = seq.arp_volume_fade;
-      data_json["arp_style"] = seq.arp_style;
-      data_json["arp_num_notes_max"] = seq.arp_num_notes_max;
-      data_json["seq_chord_vel"] = seq.chord_vel;
-      //data_json["arr_split_note"] = seq.arr_split_note;
-      data_json["chord_zone_start"] = seq.chord_zone_start;
-      data_json["chord_zone_end"] = seq.chord_zone_end;
-      data_json["song_zone_start"] = seq.song_zone_start;
-      data_json["song_zone_end"] = seq.song_zone_end;
-      data_json["song_zone_active"] = seq.song_zone_active;
-      data_json["chord_key_ammount"] = seq.chord_key_ammount;
-      data_json["seq_oct_shift"] = seq.oct_shift;
-      data_json["seq_element_shift"] = seq.element_shift;
-      data_json["euclidean_active"] = seq.euclidean_active;
-      data_json["euclidean_offset"] = seq.euclidean_offset;
-      data_json["hihat_randomizer"] = seq.hihat_randomizer;
-      data_json["grid_song_mode"] = data->LiveSequencer::LiveSeqData::useGridSongMode;
-
-      if (data->LiveSequencer::LiveSeqData::songLayerCount > 0)
-        data_json["isSongMode"] = data->LiveSequencer::LiveSeqData::isSongMode;
-
-
-      for (uint8_t track = 0; track < NUM_SEQ_TRACKS; track++)
-      {
-        data_json["arr_type"][track] = seq.arr_type[track];
-      }
-
-      for (uint8_t i = 0; i < sizeof(seq.track_type); i++)
-      {
-        data_json["track_type"][i] = seq.track_type[i];
-      }
-      for (uint8_t i = 0; i < sizeof(seq.content_type); i++)
-      {
-        data_json["content_type"][i] = seq.content_type[i];
-      }
-      for (uint8_t i = 0; i < sizeof(seq.instrument); i++)
-      {
-        data_json["seq_inst_dexed"][i] = seq.instrument[i];
-      }
+      // sequencer.json keeps the settings that are not sequencer data
       for (uint8_t i = 0; i < FILENAME_LEN; i++)
       {
         data_json["seq_name"][i] = seq.name[i];
-      }
-      for (uint8_t pat = 0; pat < NUM_SEQ_PATTERN; pat++)
-      {
-        data_json["chance"][pat] = seq.pat_chance[pat];
-        data_json["vel_variation"][pat] = seq.pat_vel_variation[pat];
       }
       data_json["drum_midi_channel"] = drum_midi_channel;
       data_json["slices_midi_channel"] = slices_midi_channel;
@@ -4566,7 +3661,9 @@ save_sd_analog_json(number);
 #endif
       serializeJsonPretty(data_json, json);
       json.close();
+
       AudioInterrupts();
+      useq_performance_save(number);         // the sequencer: useq.txt
       dac_unmute();
       if (seq_was_running == true)
         handleStart();
@@ -4676,307 +3773,22 @@ FLASHMEM void get_sd_performance_name_json(uint8_t number)
   }
 }
 
-FLASHMEM bool load_sd_seq_sub_vel_json(uint8_t number)
-{
-  if (number < 0)
-    return (false);
 
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, VELOCITY_CONFIG_NAME);
 
-    // first check if file exists...
-    AudioNoInterrupts();
-    if (SD.exists(filename))
-    {
-      // ... and if: load
-#ifdef DEBUG
-      LOG.print(F("Found velocity data ["));
-      LOG.print(filename);
-      LOG.println(F("]... loading..."));
-      LOG.println(F(" "));
-#endif
-      json = SD.open(filename);
-      if (json)
-      {
-        auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
-        json.close();
-        AudioInterrupts();
 
-#if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
-        LOG.println(F("Read JSON data:"));
-        serializeJsonPretty(data_json, Serial);
-        LOG.println();
-#endif
-        int total = sizeof(seq.vel);
-        int columns = sizeof(seq.vel[0]);
-        int rows = total / columns;
-        int count = 0;
-        for (uint8_t i = 0; i < rows; i++)
-        {
-          for (uint8_t j = 0; j < columns; j++)
-          {
-            seq.vel[i][j] = data_json["seq_velocity"][count];
-            count++;
-          }
-        }
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E: Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-    }
-    else
-    {
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-  return (false);
-}
 
-FLASHMEM bool load_sd_seq_sub_patterns_json(uint8_t number)
-{
-  if (number < 0)
-    return (false);
 
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, PATTERN_CONFIG_NAME);
 
-    // first check if file exists...
-    AudioNoInterrupts();
-    if (SD.exists(filename))
-    {
-      // ... and if: load
-#ifdef DEBUG
-      LOG.print(F("Found pattern data ["));
-      LOG.print(filename);
-      LOG.println(F("]... loading..."));
-      LOG.println(F(" "));
-#endif
-      json = SD.open(filename);
-      if (json)
-      {
-        auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
 
-        json.close();
-        AudioInterrupts();
 
-#if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
-        LOG.println(F("Read JSON data:"));
-        serializeJsonPretty(data_json, Serial);
-        LOG.println();
-#endif
-        int total = sizeof(seq.note_data);
-        int columns = sizeof(seq.note_data[0]);
-        int rows = total / columns;
-        int count = 0;
 
-        for (uint8_t i = 0; i < rows; i++)
-        {
-          for (uint8_t j = 0; j < columns; j++)
-          {
-            seq.note_data[i][j] = data_json["seq_data"][count];
-            count++;
-          }
-        }
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E : Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-    }
-    else
-    {
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-  return (false);
-}
-
-/******************************************************************************
-   SD MDTRACKER FX ARRAYS
-   Each array is stored in its own file as a single hex string so that:
-     - patterns.json stays byte-compatible with old firmware,
-     - the JSON pool usage is ~1 KB per file instead of ~15 KB.
- ******************************************************************************/
-
- // 1025 bytes in BSS – never on the stack.
-static char s_fx_hex[NUM_SEQ_PATTERN * 16 * 2 + 1];
-
-// ---- Generic saver ---------------------------------------------------------
-FLASHMEM static bool save_sd_fx_array_json(uint8_t number,
-  const char* configName,
-  const uint8_t* flat_arr)
-{
-  if (sd_card_internal <= 0) return false;
-
-  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/%s.json",
-    PERFORMANCE_CONFIG_PATH, number, configName);
-
-#ifdef DEBUG
-  LOG.print(F("Saving "));
-  LOG.print(configName);
-  LOG.print(F(" for performance "));
-  LOG.println(number);
-#endif
-
-  const size_t n = (size_t)NUM_SEQ_PATTERN * 16;
-
-  static const char hx[] = "0123456789ABCDEF";
-  size_t k = 0;
-  for (size_t i = 0; i < n; i++) {
-    uint8_t v = flat_arr[i];
-    s_fx_hex[k++] = hx[(v >> 4) & 0x0F];
-    s_fx_hex[k++] = hx[v & 0x0F];
-  }
-  s_fx_hex[k] = 0;
-
-  AudioNoInterrupts();
-  SD.remove(filename);
-  json = SD.open(filename, FILE_WRITE);
-  if (!json) {
-    AudioInterrupts();
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-    return false;
-  }
-
-  auto& data_json = g_json_doc; data_json.clear();
-  data_json["fx"] = s_fx_hex;
-
-  if (data_json.overflowed()) {
-#ifdef DEBUG
-    LOG.println(F("E: fx array JSON overflowed"));
-#endif
-    json.close();
-    AudioInterrupts();
-    return false;
-  }
-
-  serializeJson(data_json, json);
-  json.close();
-  AudioInterrupts();
-  return true;
-}
-
-// ---- Generic loader --------------------------------------------------------
-FLASHMEM static bool load_sd_fx_array_json(uint8_t number,
-  const char* configName,
-  uint8_t* flat_arr,
-  uint8_t default_value)
-{
-  const size_t n = (size_t)NUM_SEQ_PATTERN * 16;
-
-  // Always start from a known state.  Missing file => defaults.
-  memset(flat_arr, default_value, n);
-
-  if (number < 0) return false;
-  if (sd_card_internal <= 0) return false;
-
-  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/%s.json",
-    PERFORMANCE_CONFIG_PATH, number, configName);
-
-  AudioNoInterrupts();
-  if (!SD.exists(filename)) {
-    AudioInterrupts();
-    return false;   // not an error: caller keeps the defaults
-  }
-
-  json = SD.open(filename);
-  if (!json) {
-    AudioInterrupts();
-    return false;
-  }
-
-  auto& data_json = g_json_doc; data_json.clear();
-  deserializeJson(data_json, json);
-  json.close();
-  AudioInterrupts();
-
-  const char* s = data_json["fx"].as<const char*>();
-  if (!s || strlen(s) < n * 2) return false;
-
-  auto nib = [](char c) -> uint8_t {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    return 0;
-    };
-
-  for (size_t i = 0; i < n; i++) {
-    flat_arr[i] = (uint8_t)((nib(s[i * 2]) << 4) | nib(s[i * 2 + 1]));
-  }
-  return true;
-}
-
-// ---- Thin wrappers ---------------------------------------------------------
-FLASHMEM bool save_sd_seq_fx_inst_json(uint8_t number)
-{
-  return save_sd_fx_array_json(number, FX_INST_CONFIG_NAME,
-    (const uint8_t*)seq.fx_inst);
-}
-FLASHMEM bool load_sd_seq_fx_inst_json(uint8_t number)
-{
-  // 0xFF is the "use track default" marker for fx_inst
-  return load_sd_fx_array_json(number, FX_INST_CONFIG_NAME,
-    (uint8_t*)seq.fx_inst, 0xFF);
-}
-
-FLASHMEM bool save_sd_seq_fx_cmd_json(uint8_t number)
-{
-  return save_sd_fx_array_json(number, FX_CMD_CONFIG_NAME,
-    (const uint8_t*)seq.fx_cmd);
-}
-FLASHMEM bool load_sd_seq_fx_cmd_json(uint8_t number)
-{
-  // 0x00 == MDT_FX_NONE
-  return load_sd_fx_array_json(number, FX_CMD_CONFIG_NAME,
-    (uint8_t*)seq.fx_cmd, 0x00);
-}
-
-FLASHMEM bool save_sd_seq_fx_val_json(uint8_t number)
-{
-  return save_sd_fx_array_json(number, FX_VAL_CONFIG_NAME,
-    (const uint8_t*)seq.fx_val);
-}
-FLASHMEM bool load_sd_seq_fx_val_json(uint8_t number)
-{
-  return load_sd_fx_array_json(number, FX_VAL_CONFIG_NAME,
-    (uint8_t*)seq.fx_val, 0x00);
-}
-
+extern uint16_t perf_load_options;
 extern void update_seq_speed();
-extern uint16_t perf_load_options; 
-extern void set_seq_timing();
 
 FLASHMEM bool load_sd_performance_json(uint8_t number)
 {
   bool seq_was_running = false;
-  if (seq.running)
+  if (seq_any_running())
   {
     seq_was_running = true;
     handleStop();
@@ -4987,19 +3799,6 @@ FLASHMEM bool load_sd_performance_json(uint8_t number)
 
 if (bitRead(perf_load_options, perf_trio))   load_sd_trio_json(number);
 if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
-
-  if (bitRead(perf_load_options, perf_seq))
-  {
-    load_sd_seq_sub_patterns_json(number);
-    load_sd_seq_sub_vel_json(number);
-    // MDTracker FX arrays – missing files leave the defaults in place
-    load_sd_seq_fx_inst_json(number);
-    load_sd_seq_fx_cmd_json(number);
-    load_sd_seq_fx_val_json(number);
-    load_sd_song_json(number);
-    load_sd_transpose_json(number);
-    load_sd_chain_json(number);
-  }
 
   if (bitRead(perf_load_options, perf_epiano))
   {
@@ -5034,10 +3833,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
   load_sd_granular_json(number);
 #endif
 
-  // ========== Song Arranger LOAD ==========
-  load_sd_song_arranger_json(number);
-  // ========== END Song Arranger LOAD ==========
-
   configuration.sys.performance_number = number;
 
   if (sd_card_internal > 0)
@@ -5054,7 +3849,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
       LOG.println(F("]... loading..."));
 #endif
 
-      LiveSequencer::LiveSeqData* data = liveSeq.getData();
       json = SD.open(filename);
       if (json)
       {
@@ -5074,19 +3868,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 
         if (bitRead(perf_load_options, perf_seq))
         {
-          for (uint8_t i = 0; i < sizeof(seq.track_type); i++)
-          {
-            seq.track_type[i] = data_json["track_type"][i];
-          }
-          for (uint8_t i = 0; i < sizeof(seq.content_type); i++)
-          {
-            seq.content_type[i] = data_json["content_type"][i];
-          }
-          for (uint8_t i = 0; i < sizeof(seq.instrument); i++)
-          {
-            seq.instrument[i] = data_json["seq_inst_dexed"][i];
-          }
-
           if (data_json["seq_name"][0] != 0)
           {
             for (uint8_t i = 0; i < FILENAME_LEN; i++)
@@ -5095,87 +3876,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
             }
           }
 
-          for (uint8_t pat = 0; pat < NUM_SEQ_PATTERN; pat++)
-          {
-            if (data_json["chance"][pat] > 0)
-            {
-              seq.pat_chance[pat] = data_json["chance"][pat];
-              seq.pat_vel_variation[pat] = data_json["vel_variation"][pat];
-            }
-            else
-            {
-              seq.pat_chance[pat] = 100;
-              seq.pat_vel_variation[pat] = 0;
-            }
-          }
-
-
-          for (uint8_t track = 0; track < NUM_SEQ_TRACKS; track++)
-          {
-            seq.arr_type[track] = data_json["arr_type"][track];
-          }
-
-          seq.tempo_ms = data_json["seq_tempo_ms"];
-          seq.bpm = data_json["seq_bpm"];
-          seq.pattern_len_dec = data_json["pattern_len_dec"];
-          seq.clock = data_json["clock"];
-          seq.arp_speed = data_json["arp_speed"];
-          seq.arp_length = data_json["arp_length"];
-          seq.arp_volume_fade = data_json["arp_volume_fade"];
-          seq.arp_style = data_json["arp_style"];
-          if (data_json["arp_num_notes_max"] > 0)
-            seq.arp_num_notes_max = data_json["arp_num_notes_max"];
-          else
-            seq.arp_num_notes_max = 16;
-          seq.chord_vel = data_json["seq_chord_vel"];
-          //seq.arr_split_note = data_json["arr_split_note"];
-    // Load chord arranger zone settings
-          if (data_json.containsKey("chord_zone_start")) {
-            seq.chord_zone_start = data_json["chord_zone_start"];
-          }
-          else {
-            seq.chord_zone_start = 0;  // Default
-          }
-
-          if (data_json.containsKey("chord_zone_end")) {
-            seq.chord_zone_end = data_json["chord_zone_end"];
-          }
-          else if (data_json.containsKey("arr_split_note")) {
-            // Fallback for old format
-            seq.chord_zone_end = data_json["arr_split_note"];
-          }
-          else {
-            seq.chord_zone_end = 36;  // Default
-          }
-
-          if (data_json.containsKey("song_zone_start")) {
-            seq.song_zone_start = data_json["song_zone_start"];
-
-            seq.song_zone_end = seq.song_zone_start + 9;
-            if (seq.song_zone_end > 95) {
-              seq.song_zone_end = 95;
-              seq.song_zone_start = seq.song_zone_end - 9;
-            }
-            seq.song_zone_active = true;
-            update_song_arranger_midi_notes();
-          }
-          else {
-            seq.song_zone_start = 48;  // Default
-          }
-
-          if (data_json.containsKey("song_zone_active")) {
-            seq.song_zone_active = data_json["song_zone_active"];
-          }
-          else {
-            seq.song_zone_active = false;  // Default
-          }
-
-          seq.chord_key_ammount = data_json["chord_key_ammount"];
-          seq.oct_shift = data_json["seq_oct_shift"];
-          seq.element_shift = data_json["seq_element_shift"];
-          seq.hihat_randomizer = data_json["hihat_randomizer"];
-          seq.euclidean_active = data_json["euclidean_active"];
-          seq.euclidean_offset = data_json["euclidean_offset"];
         }
 
         if (data_json["drum_midi_channel"] > 0) //do not set to onmi when it was never saved before. Better to use the default channel in this case.
@@ -5228,9 +3928,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 #endif
         }
 
-        data->LiveSequencer::LiveSeqData::useGridSongMode = data_json["grid_song_mode"];
-        data->LiveSequencer::LiveSeqData::isSongMode = data_json["isSongMode"];
-
         AudioNoInterrupts();
 
         for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
@@ -5268,31 +3965,15 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
           load_sd_fx_json(configuration.sys.performance_number); //loaded here since bpm must be loaded first
 
         AudioInterrupts();
+        // the sequencer: useq.txt, or the data of the old sequencers imported
+        // when this performance has no useq.txt yet (after AudioInterrupts())
+        if (bitRead(perf_load_options, perf_seq))
+          useq_performance_load(number);
         dac_unmute();
-        if (seq.euclidean_active)
-          update_euclidean();
-
-        set_seq_timing();
-
-        for (uint8_t d = 0; d < NUM_SEQ_TRACKS; d++)
-        {
-          seq.chain_counter[d] = 0;
-        }
-
-        if (bitRead(perf_load_options, perf_liveseq))
-        {
-          load_sd_livesequencer_json(number); // before handleStart()
-          load_sd_gridsong_json(number);
-        }
-
-        update_seq_speed();
+        update_seq_speed();                   // tempo-synced delays follow the loaded tempo
 
         if (seq_was_running)
-        {
           handleStart();
-        }
-        else
-          sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1), false);
 
         return (true);
       }
@@ -5938,201 +4619,7 @@ FLASHMEM bool load_sd_multisample_presets_json(uint8_t number) {
     SD Song Arranger
   ******************************************************************************/
 
-FLASHMEM bool load_sd_song_arranger_json(uint8_t number)
-{
-  if (number < 0)
-    return (false);
 
-  if (sd_card_internal > 0)
-  {
-    number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, "song_arranger");
-
-    AudioNoInterrupts();
-    if (SD.exists(filename))
-    {
-#ifdef DEBUG
-      LOG.print(F("Found Song Arranger configuration"));
-#endif
-      json = SD.open(filename);
-      if (json)
-      {
-        auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
-
-        json.close();
-        AudioInterrupts();
-
-        // Mark that data has been loaded from performance
-        song_arranger_data_loaded_from_performance = true;
-
-        // Load Song Arranger data
-        seq.song_arranger_active = data_json["active"] | false;
-        seq.song_zone_start = data_json["song_zone_start"] | 60;
-
-        for (uint8_t i = 0; i < 10; i++)
-        {
-          // Load name
-          const char* name = data_json["parts"][i]["name"] | "CUSTM";
-          strncpy(seq.song_arranger_parts[i].name, name, 15);
-          seq.song_arranger_parts[i].name[15] = '\0';
-
-          // Load step values (stored as 1-indexed, convert to 0-indexed for internal storage)
-          int start_step = data_json["parts"][i]["start_step"] | 99;
-          int end_step = data_json["parts"][i]["end_step"] | 99;
-          int continue_step = data_json["parts"][i]["continue_step"] | 99;
-
-          seq.song_arranger_switch_mode = data_json["switch_mode"] | 0;
-
-          // Convert from 1-indexed (display) to 0-indexed (storage)
-          if (start_step >= 1 && start_step <= SONG_LENGTH) {
-            seq.song_arranger_parts[i].start_step = start_step - 1;
-          }
-          else {
-            seq.song_arranger_parts[i].start_step = 99;
-          }
-
-          if (end_step >= 1 && end_step <= SONG_LENGTH) {
-            seq.song_arranger_parts[i].end_step = end_step - 1;
-          }
-          else {
-            seq.song_arranger_parts[i].end_step = 99;
-          }
-
-          if (continue_step >= 1 && continue_step <= SONG_LENGTH) {
-            seq.song_arranger_parts[i].continue_step = continue_step - 1;
-          }
-          else {
-            seq.song_arranger_parts[i].continue_step = 99;
-          }
-
-          seq.song_arranger_parts[i].color = data_json["parts"][i]["color"] | 0;
-          seq.song_arranger_parts[i].active = data_json["parts"][i]["active"] | false;
-          seq.song_arranger_parts[i].midi_note = data_json["parts"][i]["midi_note"] | (60 + i);
-
-          // Ensure active flag is consistent with start_step being set
-          if (seq.song_arranger_parts[i].start_step < SONG_LENGTH) {
-            seq.song_arranger_parts[i].active = true;
-          }
-        }
-
-        // Reset playing state (don't restore active/playing state from file)
-        seq.song_arranger_playing = false;
-        seq.song_arranger_current_part = 99;
-        seq.song_arranger_next_part = 99;
-        seq.song_arranger_part_chain_counter = 0;
-        seq.song_arranger_part_chain_started = false;
-        seq.song_arranger_requested_part = 99;
-        seq.song_arranger_part_change_pending = false;
-        seq.song_arranger_last_song_step = 0;
-
-        return (true);
-      }
-#ifdef DEBUG
-      else
-      {
-        LOG.print(F("E : Cannot open "));
-        LOG.print(filename);
-        LOG.println(F(" on SD."));
-      }
-#endif
-    }
-    else
-    {
-      // No file exists - mark that we have no data loaded
-      song_arranger_data_loaded_from_performance = false;
-#ifdef DEBUG
-      LOG.print(F("No "));
-      LOG.print(filename);
-      LOG.println(F(" available."));
-#endif
-    }
-  }
-
-  AudioInterrupts();
-  return (false);
-}
-
-FLASHMEM bool save_sd_song_arranger_json(uint8_t number)
-{
-  if (sd_card_internal > 0)
-  {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, "song_arranger");
-#ifdef DEBUG
-    LOG.print(F("Saving Song Arranger"));
-    LOG.print(number);
-    LOG.print(F(" to "));
-    LOG.println(filename);
-#endif
-
-    AudioNoInterrupts();
-    SD.remove(filename);
-    json = SD.open(filename, FILE_WRITE);
-    if (json)
-    {
-      auto& data_json = g_json_doc; data_json.clear();
-
-      data_json["active"] = seq.song_arranger_active;
-      data_json["base_note"] = seq.song_zone_start;
-
-      data_json["switch_mode"] = seq.song_arranger_switch_mode;
-
-      for (uint8_t i = 0; i < 10; i++)
-      {
-        data_json["parts"][i]["name"] = seq.song_arranger_parts[i].name;
-
-        // Convert from 0-indexed (storage) to 1-indexed (display) for saving
-        // 99 means "not set" and stays as 99
-        if (seq.song_arranger_parts[i].start_step < SONG_LENGTH) {
-          data_json["parts"][i]["start_step"] = seq.song_arranger_parts[i].start_step + 1;
-        }
-        else {
-          data_json["parts"][i]["start_step"] = 99;
-        }
-
-        if (seq.song_arranger_parts[i].end_step < SONG_LENGTH) {
-          data_json["parts"][i]["end_step"] = seq.song_arranger_parts[i].end_step + 1;
-        }
-        else {
-          data_json["parts"][i]["end_step"] = 99;
-        }
-
-        if (seq.song_arranger_parts[i].continue_step < SONG_LENGTH) {
-          data_json["parts"][i]["continue_step"] = seq.song_arranger_parts[i].continue_step + 1;
-        }
-        else {
-          data_json["parts"][i]["continue_step"] = 99;
-        }
-
-        data_json["parts"][i]["color"] = seq.song_arranger_parts[i].color;
-        data_json["parts"][i]["active"] = seq.song_arranger_parts[i].active;
-        data_json["parts"][i]["midi_note"] = seq.song_arranger_parts[i].midi_note;
-      }
-
-#if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
-      LOG.println(F("Write JSON data:"));
-      serializeJsonPretty(data_json, Serial);
-      LOG.println();
-#endif
-      serializeJsonPretty(data_json, json);
-      json.close();
-      AudioInterrupts();
-      return (true);
-    }
-    json.close();
-  }
-  else
-  {
-#ifdef DEBUG
-    LOG.print(F("E : Cannot open "));
-    LOG.print(filename);
-    LOG.println(F(" on SD."));
-#endif
-  }
-
-  AudioInterrupts();
-  return (false);
-}
 
 
 FLASHMEM int compare_files_by_name(storage_file_s fileA, storage_file_s fileB)

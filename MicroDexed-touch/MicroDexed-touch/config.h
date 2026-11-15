@@ -31,6 +31,37 @@
 #include "teensy_board_detection.h"
 #include <vector>
 
+// ---------------------------------------------------------------------------
+//  Virtual MIDI devices of the internal instruments
+//
+//  handleNoteOn() / handleNoteOff() / handle*Device() take a "device":
+//    0                       MIDI input: every instrument on that channel plays
+//    1 / 2 / 3               MIDI out: USB host / DIN / USB device
+//    4                       Braids (old sequencer code)
+//    MIDI_DEVICE_INSTRUMENT(i)  exactly one internal instrument, its MIDI
+//                            channel is ignored (the sequencer, the selected
+//                            track of the sequencer's keyboard input)
+//  So the sequencer plays one instrument, whatever MIDI channels are set,
+//  and every instrument stays playable over MIDI on its own channel.
+// ---------------------------------------------------------------------------
+enum MidiInstrument : uint8_t {
+  MIDI_INST_DEXED = 0,        // + instance 0..3
+  MIDI_INST_EPIANO = 4,
+  MIDI_INST_MSYNTH = 5,       // + instance 0..1
+  MIDI_INST_BRAIDS = 7,
+  MIDI_INST_MSP = 8,          // + instance 0..1
+  MIDI_INST_DRUMS = 10,
+  MIDI_INST_SLICES = 11,
+  MIDI_INST_GRANULAR = 12,
+  MIDI_INST_TRIO = 13,
+  MIDI_INST_ANALOG = 14,
+  MIDI_INST_CV = 15,
+  MIDI_INST_COUNT,
+  MIDI_INST_NONE = 0xFF       // by MIDI channel
+};
+#define MIDI_DEVICE_INSTRUMENT_BASE 32
+#define MIDI_DEVICE_INSTRUMENT(i) ((uint8_t)(MIDI_DEVICE_INSTRUMENT_BASE + (i)))
+
 #ifdef DEBUG
 #define DBG_LOG(s) LOG.s
 #else
@@ -299,10 +330,20 @@ extern bool esp_draw;
 #define GREEN 0x07E0
 #define MIDDLEGREEN 0x0C00
 #define DARKGREEN 0x0AE0
+
+#if defined(MDT_CIRCLE)
+  // Host build (RG353V panel has steeper gamma): brightened greys so the
+  // dividers, box outlines and shadow text stay distinguishable from black.
+  #define GREY1 0xCE79
+  #define GREY2 0x8410
+  #define GREY3 0x4208
+  #define GREY4 0x2945
+#else
 #define GREY1 0xC638
 #define GREY2 0x52AA
 #define GREY3 0x2104
 #define GREY4 0x10A2
+#endif
 
 #define PINK 0xF81F
 #define YELLOW 0xFFEB
@@ -1187,7 +1228,7 @@ typedef struct sys_s
   uint8_t left_seq_custom_start;
   uint8_t left_seq_custom_end;
 
-  // Right ring: Edit mode (shown when seq.edit_state == true)
+  // Right ring: Edit mode (shown when global_edit_state == true)
   uint8_t right_edit_color_scheme;
   uint8_t right_edit_custom_start;
   uint8_t right_edit_custom_end;

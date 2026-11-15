@@ -1,13 +1,13 @@
 #include "touch.h"
 #include "sequencer.h"
-#include "livesequencer.h"
+#include "sequencer/unified_sequencer.h"
 #include <LCDMenuLib2.h>
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 #include <Audio.h>
 #include "template_mixer.hpp"
@@ -16,6 +16,8 @@
 #include "virtualkeyboard.h"
 #include "noisemaker.h"
 #include "screensaver.h"
+
+extern bool global_edit_state;
 
 #if defined OLED_DISPLAYS
 char last_right_helptext[21] = "";
@@ -74,7 +76,6 @@ bool isButtonTouched = false;
 int numTouchPoints = 0; // this must be int, not uint8_t otherwise breaks RA Touch area
 
 extern bool wakeScreenFlag;
-extern bool chord_arranger_keyboard_dirty;
 
 #if defined APC
 extern void apc_mute_matrix();
@@ -258,7 +259,7 @@ FLASHMEM void helptext_impl(const void* str, uint8_t position, bool is_flash)
 
       oled_display.setCursor(0, 16);
       oled_display.setTextColor(SSD1306_BLACK, SSD1306_WHITE);
-      if (seq.running)
+      if (seq_any_running())
         oled_display.print(F("STOP SEQ. "));
       else
         oled_display.print(F("START SEQ."));
@@ -375,7 +376,7 @@ FLASHMEM void helptext_oled(const char* str, uint8_t position)
 
     oled_display.setCursor(0, 16);
     oled_display.setTextColor(SSD1306_BLACK, SSD1306_WHITE);
-    if (seq.running) oled_display.print(F("STOP SEQ. "));
+    if (seq_any_running()) oled_display.print(F("STOP SEQ. "));
     else             oled_display.print(F("START SEQ."));
     oled_display.setTextColor(SSD1306_WHITE, SSD1306_BLACK);
 
@@ -516,13 +517,6 @@ FLASHMEM bool check_button_on_grid(uint8_t x, uint8_t y)
   return result;
 }
 
-FLASHMEM void print_current_chord()
-{
-  for (uint8_t x = 0; x < 7; x++)
-  {
-    display.print(seq.chord_names[seq.arp_chord][x]);
-  }
-}
 
 #if defined GLOW
 extern void remove_glow(void);
@@ -673,8 +667,8 @@ extern FLASHMEM void  print_dexed_bank_and_voice(bool changed);
 
 FLASHMEM void mode_switch_dexed_voice_prep()
 {
-  if (generic_temp_select_menu > 5 && seq.edit_state == 1)
-    seq.edit_state = 0;
+  if (generic_temp_select_menu > 5 && global_edit_state == 1)
+    global_edit_state = 0;
   if (generic_temp_select_menu > 5)
     generic_temp_select_menu = 3;
   print_dexed_bank_and_voice(false);
@@ -814,10 +808,7 @@ FLASHMEM void update_latch_button()
 {
   if (seq.cycle_touch_element == 1)
   {
-    if (seq.content_type[seq.active_pattern] == 0)
-      draw_button_on_grid(36, 6, "LATCH", "NOTE", 98);
-    else
-      draw_button_on_grid(36, 6, "LATCH", "NOTE", 1);
+    draw_button_on_grid(36, 6, "LATCH", "NOTE", 1);
   }
 }
 
@@ -977,7 +968,6 @@ extern void play_sample(uint8_t note);
 extern void print_small_scaled_bar(uint8_t x, uint8_t y, int16_t input_value, int16_t limit_min, int16_t limit_max, int16_t selected_option, boolean show_bar, const char* zero_name = NULL);
 #include "drums.h"
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
-extern uint8_t current_played_pitched_sample;
 
 #ifdef GRANULAR
 #include "granular.h"
@@ -1334,8 +1324,6 @@ FLASHMEM void handle_touchscreen_drums()
     LCDML.OTHER_jumpToFunc(UI_func_voice_group_config);
   }
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drums) && activeSample == current_played_pitched_sample && seq.running)
-    print_small_scaled_bar(0, 8, drum_config[activeSample].pitch, 0, 200, 1, 1, NULL); // update pitched sample info when in drums page and played sample is on screen
 
 }
 
@@ -1483,71 +1471,7 @@ FLASHMEM void handle_touchscreen_noisemaker() {
 }
 #endif
 
-FLASHMEM void handle_touchscreen_mute_matrix()
-{
-  uint8_t button_count = 0;
-  char buf[4];
-  uint8_t spacerx = 90;
-  for (uint8_t y = 0; y < 3; y++)
-  {
-    for (uint8_t x = 0; x < 4; x++)
-    {
-      if (y < 2)
-      {
-        if (TouchButton::isPressed(x * spacerx, 95 + y * 55))
-        {
-          seq.track_mute[button_count] = !seq.track_mute[button_count];
-          //const uint8_t color = seq.track_mute[button_count] ? 0 : 1; // grey or active color
-          //draw_button_on_grid(2 + x * 14, 12 + y * 8, "TRACK:", itoa(button_count + 1, buf, 10), color);
-          TouchButton::drawButton(x * spacerx, 95 + y * 55, "TRACK:", itoa(button_count + 1, buf, 10), seq.track_mute[button_count] ? TouchButton::BUTTON_NORMAL : TouchButton::BUTTON_ACTIVE);
-        }
-        button_count++;
-      }
-      else
-      {
-        if (TouchButton::isPressed(x * spacerx, 35))
-        {
-          if (x == 1)
-            seq.mute_mode = 0;
-          else if (x == 2)
-            seq.mute_mode = 1;
-          else if (x == 3)
-            seq.mute_mode = 2;
 
-          if (seq.mute_mode == 0)
-            TouchButton::drawButton(1 * spacerx, 35, "REAL", "TIME", TouchButton::BUTTON_ACTIVE);
-          else
-            TouchButton::drawButton(1 * spacerx, 35, "REAL", "TIME", TouchButton::BUTTON_NORMAL);
-          if (seq.mute_mode == 1)
-            TouchButton::drawButton(2 * spacerx, 35, "NEXT", "PATTRN", TouchButton::BUTTON_ACTIVE);
-          else
-            TouchButton::drawButton(2 * spacerx, 35, "NEXT", "PATTRN", TouchButton::BUTTON_NORMAL);
-          if (seq.mute_mode == 2)
-            TouchButton::drawButton(3 * spacerx, 35, "SONG", "STEP", TouchButton::BUTTON_ACTIVE);
-          else
-            TouchButton::drawButton(3 * spacerx, 35, "SONG", "STEP", TouchButton::BUTTON_NORMAL);
-        }
-      }
-    }
-  }
-#if defined APC
-  apc_mute_matrix();
-#endif
-}
-
-FLASHMEM void handle_touchscreen_arpeggio()
-{
-  if (numTouchPoints > 0)
-  {
-    if (check_button_on_grid(2, 23))
-    {
-      if (seq.running)
-        handleStop();
-      else
-        handleStart();
-    }
-  }
-}
 
 FLASHMEM void handle_touchscreen_braids()
 {
@@ -1571,247 +1495,6 @@ FLASHMEM void handle_touchscreen_cv_screen()
   }
 }
 
-bool chord_autostart = false;
-extern void preview_chord_suggestion(uint8_t s);
-extern SuggestedChord suggestions[6];
-
-FLASHMEM void draw_chord_arranger_indicators() {
-  const uint8_t zoneY = 117;
-  const uint8_t barHeight = 4;
-
-  checkWebRemote();
-  display.fillRect(0, zoneY - 9, DISPLAY_WIDTH, barHeight + 9, COLOR_BACKGROUND);
-
-      auto printNoteLabel = [&](uint16_t x, uint8_t note, uint16_t color) {
-    if (x >= DISPLAY_WIDTH) return;
-    char noteName[6];
-    getNoteName(noteName, note);
-    uint8_t len = strlen(noteName);
-    if (len > 4) len = 4; // safety, but getNoteName should never exceed 4
-    // Print the note name in the desired colour.
-    display.setTextSize(1);
-    display.setTextColor(color, COLOR_BACKGROUND);
-    display.setCursor(x, zoneY - 8);
-    display.print(noteName);
-    // Fill the remaining space up to 4 characters with spaces in background colour.
-    if (len < 4) {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      for (uint8_t i = len; i < 4; i++) {
-        display.print(" ");
-      }
-    }
-    checkWebRemote();
-  };
-
-  // ---- CHORD zone ----
-  if (seq.chord_zone_end > seq.chord_zone_start) {
-    uint16_t leftX = getNotePixelX(seq.chord_zone_start);
-    uint16_t rightX = getNotePixelX(seq.chord_zone_end) + 5;
-    if (rightX > leftX) {
-      checkWebRemote();
-      display.fillRect(leftX, zoneY, rightX - leftX, barHeight, DARKGREEN);
-      if (rightX - leftX > 20) {
-        printNoteLabel(leftX, seq.chord_zone_start, DARKGREEN);
-      }
-      if (rightX - leftX > 40) {
-        display.setCursor((leftX + rightX) / 2 - 12, zoneY - 8);
-        display.setTextColor(DARKGREEN, COLOR_BACKGROUND);
-        display.print("CHORD");
-      }
-    }
-  }
-
-  // ---- SONG zone ----
-  if (seq.song_zone_end > seq.song_zone_start) {
-    uint16_t leftX = getNotePixelX(seq.song_zone_start);
-    uint16_t rightX = getNotePixelX(seq.song_zone_end) + 5;
-    if (rightX > leftX) {
-      checkWebRemote();
-      display.fillRect(leftX, zoneY, rightX - leftX, barHeight, COLOR_ARP);
-      if (rightX - leftX > 20) {
-        printNoteLabel(leftX, seq.song_zone_start, COLOR_ARP);
-      }
-      if (rightX - leftX > 40) {
-        display.setCursor((leftX + rightX) / 2 - 12, zoneY - 8);
-        display.print("SONG");
-      }
-    }
-  }
-
-  // ---- LIVE zone (depends on mode) ----
-  uint8_t live_start, live_end;
-  if (seq.song_position_mode == 0) {
-    // CHORD → SONG → LIVE
-    live_start = seq.live_zone_start;
-    live_end = 95;
-  }
-  else {
-    // CHORD → LIVE → SONG
-    live_start = seq.live_zone_start;
-    live_end = seq.song_zone_start - 1;
-  }
-
-  if (live_start <= live_end) {
-    uint16_t leftX = getNotePixelX(live_start);
-    uint16_t rightX = getNotePixelX(live_end) + 5;
-    if (rightX > leftX) {
-      checkWebRemote();
-      display.fillRect(leftX, zoneY, rightX - leftX, barHeight, RED);
-      if (rightX - leftX > 20) {
-        printNoteLabel(leftX, live_start, RED);
-      }
-      if (rightX - leftX > 40) {
-        display.setCursor((leftX + rightX) / 2 - 12, zoneY - 8);
-         display.setTextColor(RED, COLOR_BACKGROUND);
-        display.print("LIVE");
-      }
-    }
-  }
-
-  display.flushSysEx();
-}
-
-uint8_t prev_chord_key_state[128] = { 0 };
-
-FLASHMEM void draw_chord_arranger_keyboard_range(uint8_t startNote, uint8_t endNote, int y) {
-  if (startNote > 95) startNote = 95;
-  if (endNote > 95) endNote = 95;
-  if (startNote > endNote) return;
-
-  // 1) Draw white keys
-  for (uint8_t note = startNote; note <= endNote; note++) {
-    if (!seq.piano[note % 12]) {
-      int x = getNotePixelX(note);
-      uint16_t color = chord_arranger_key_state[note] ? RED : COLOR_SYSTEXT;
-      display.fillRect(x, y + 23, 5, 15, color);
-    }
-  }
-
-  // 2) Draw black keys on top
-  for (uint8_t note = startNote; note <= endNote; note++) {
-    if (seq.piano[note % 12]) {
-      int x = getNotePixelX(note);
-      uint16_t color = chord_arranger_key_state[note] ? RED : COLOR_BACKGROUND;
-      display.fillRect(x, y + 23, 4, 8, color);
-    }
-  }
-}
-
-extern void updateDerivedZones();   // recompute all zone positions
-extern void    _print_arranger_values();
-
-FLASHMEM void handle_touchscreen_chord_arranger()
-{
-  // ====================================================================
-  // 1. MODE button (toggle between BELOW and ABOVE)
-  // ====================================================================
-  if (TouchButton::isPressed(GRID.X[4], GRID.Y[0])) {
-    if (seq.song_position_mode == 0) {
-      // BELOW → ABOVE
-      seq.song_position_mode = 1;
-      seq.song_zone_start = 72;               // start at C5
-      if (seq.chord_zone_end > 70) seq.chord_zone_end = 70;
-      if (seq.chord_zone_end - seq.chord_zone_start < 2) {
-        seq.chord_zone_start = max(0, seq.chord_zone_end - 2);
-      }
-    }
-    else {
-      // ABOVE → BELOW
-      seq.song_position_mode = 0;
-      // BELOW mode will recompute song_zone_start from chord_zone_end
-    }
-
-    updateDerivedZones();
-    update_song_arranger_midi_notes();
-
-    chord_arranger_indicators_dirty = true;
-    chord_arranger_keyboard_dirty = true;
-
-    _print_arranger_values();
-    draw_chord_arranger_indicators();
-
-    TouchButton::drawButton(GRID.X[4], GRID.Y[0],
-      "MODE",
-      seq.song_position_mode ? "ABOVE" : "BELOW",
-      TouchButton::BUTTON_ACTIVE);
-
-    helptext_r(F("TOGGLED MODE"));
-    return;
-  }
-
-  // ====================================================================
-  // 2. SONG ARR button – jump to Song Arranger page
-  // ====================================================================
-  if (TouchButton::isPressed(GRID.X[5], GRID.Y[0])) {
-    LCDML.OTHER_jumpToFunc(UI_func_song_arranger);
-    return;
-  }
-
-  // ====================================================================
-  // 3. AUTO START button – toggle chord_autostart
-  // ====================================================================
-  if (TouchButton::isPressed(GRID.X[5], GRID.Y[1] + 16)) {
-    chord_autostart = !chord_autostart;
-    TouchButton::drawButton(GRID.X[5], GRID.Y[1] + 16,
-      "AUTO", "START",
-      chord_autostart ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
-    helptext_r(chord_autostart ? F("AUTO-START ON") : F("AUTO-START OFF"));
-    return;
-  }
-
-  // ====================================================================
-  // 4. Chord suggestion buttons (the six bottom buttons)
-  // ====================================================================
-  if (numTouchPoints > 0) {
-    for (int i = 0; i < 6; i++) {
-      if (TouchButton::isPressed(GRID.X[i], GRID.Y[4])) {
-        TouchButton::drawButton(GRID.X[i], GRID.Y[4],
-          suggestions[i].name,
-          suggestions[i].notenames,
-          TouchButton::BUTTON_RED);
-        display.flushSysEx();
-        preview_chord_suggestion(i);
-        TouchButton::drawButton(GRID.X[i], GRID.Y[4],
-          suggestions[i].name,
-          suggestions[i].notenames,
-          TouchButton::BUTTON_NORMAL);
-        display.flushSysEx();
-        return;
-      }
-    }
-  }
-
-  // ====================================================================
-  // 5. Keyboard & zone indicator updates (if dirty)
-  // ====================================================================
-  if (chord_arranger_indicators_dirty) {
-    draw_chord_arranger_indicators();
-    chord_arranger_indicators_dirty = false;
-  }
-
-  if (chord_arranger_keyboard_dirty) {
-    chord_arranger_keyboard_dirty = false;
-    for (uint8_t oct = 0; oct < 8; oct++) {
-      uint8_t startNote = oct * 12;
-      if (startNote > 95) break;
-      bool octaveChanged = false;
-      for (uint8_t i = 0; i < 12; i++) {
-        uint8_t note = startNote + i;
-        if (note > 95) break;
-        if (chord_arranger_key_state[note] != prev_chord_key_state[note]) {
-          octaveChanged = true;
-          prev_chord_key_state[note] = chord_arranger_key_state[note];
-        }
-      }
-      if (octaveChanged) {
-        int x = oct * 7 + 1;
-        display.fillRect(x * CHAR_width_small, 123, 7 * CHAR_width_small, 23, COLOR_BACKGROUND);
-        draw_chord_arranger_keyboard(x, 100, startNote);
-      }
-    }
-  }
-}
-
 FLASHMEM void draw_menu_ui_icons()
 {
 #ifdef TOUCH_UI
@@ -1819,7 +1502,7 @@ FLASHMEM void draw_menu_ui_icons()
 
   draw_button_on_grid(45, 1, "", "", 99); // print keyboard icon
 
-  if (seq.running)
+  if (seq_any_running())
     draw_button_on_grid(45, 7, "SEQ.", "STOP", 2);
   else
     draw_button_on_grid(45, 7, "SEQ.", "START", 1);
@@ -1830,11 +1513,12 @@ FLASHMEM void draw_menu_ui_icons()
 #else
 
   TouchButton::drawButton(GRID.X[0], GRID.Y[3], "DEXED", "VOICE", TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SONG", "EDITOR", TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[2], GRID.Y[3], "PATT", "EDITOR", TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[3], GRID.Y[3], "LIVE", "SEQ", TouchButton::BUTTON_NORMAL);
+  // the sequencer page on its SONG, PATT and LIVE tab
+  TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ", "SONG", TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[3], "SEQ", "PATT", TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[3], GRID.Y[3], "SEQ", "LIVE", TouchButton::BUTTON_NORMAL);
 
-  if (seq.running)
+  if (seq_any_running())
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SEQ.", "STOP", TouchButton::BUTTON_RED);
   else
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SEQ.", "START", TouchButton::BUTTON_ACTIVE);
@@ -2056,19 +1740,19 @@ FLASHMEM void handle_touchscreen_menu()
         }
         else if (TouchButton::isPressed(GRID.X[1], GRID.Y[3]))
         {
-          LCDML.OTHER_jumpToFunc(UI_func_song);
+          useq_open_page(0);           // SONG
         }
         else if (TouchButton::isPressed(GRID.X[2], GRID.Y[3]))
         {
-          LCDML.OTHER_jumpToFunc(UI_func_mdtracker_pattern_editor);
+          useq_open_page(2);           // PATT
         }
         else if (TouchButton::isPressed(GRID.X[3], GRID.Y[3]))
         {
-          LCDML.OTHER_jumpToFunc(UI_func_livesequencer);
+          useq_open_page(3);           // LIVE
         }
         else if (TouchButton::isPressed(GRID.X[5], GRID.Y[3]))
         {
-          if (seq.running)
+          if (seq_any_running())
           {
             handleStop();
           }
@@ -2127,7 +1811,7 @@ FLASHMEM void handle_touchscreen_mixer()
   draw_volmeters_mixer();
 }
 
-#include "MultiBandCompressor.h" // Needed for MultiBandCompressor_UI_t struct definition
+#include "effect/MultiBandCompressor.h" // Needed for MultiBandCompressor_UI_t struct definition
 
 extern MultiBandCompressor_UI_t MultiBandUIparams;
 extern AudioMultiBandCompressor MultiBandCompressor;
@@ -2280,12 +1964,12 @@ FLASHMEM void handle_touchscreen_slice_editor()
       if (loop_start_button == false) {
         loop_start_button = true;
         loop_end_button = false;
-        seq.edit_state = 1;
+        global_edit_state = 1;
         generic_temp_select_menu = 3;
       }
       else {
         loop_start_button = false;
-        seq.edit_state = 0;
+        global_edit_state = 0;
       }
       draw_loop_buttons();
       print_loop_data();
@@ -2297,12 +1981,12 @@ FLASHMEM void handle_touchscreen_slice_editor()
       if (loop_end_button == false) {
         loop_end_button = true;
         loop_start_button = false;
-        seq.edit_state = 1;
+        global_edit_state = 1;
         generic_temp_select_menu = 4;
       }
       else {
         loop_end_button = false;
-        seq.edit_state = 0;
+        global_edit_state = 0;
       }
       draw_loop_buttons();
       print_loop_data();
@@ -2375,7 +2059,7 @@ FLASHMEM void draw_all_performance_load_buttons()
   TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.", "SAMPLES", bitRead(perf_load_options, perf_samples) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
   TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT", "SET.", bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
   TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ.", "DATA", bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA", bitRead(perf_load_options, perf_liveseq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+  TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
 }
 
 FLASHMEM void handle_load_performance(void)
@@ -2425,12 +2109,6 @@ FLASHMEM void handle_load_performance(void)
       bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
     return;
   }
-  if (TouchButton::isPressed(GRID.X[2], GRID.Y[3])) {
-    perf_load_options ^= (1u << perf_liveseq);
-    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",
-      bitRead(perf_load_options, perf_liveseq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    return;
-  }
   if (TouchButton::isPressed(GRID.X[3], GRID.Y[3])) {                                                          // NEW
     perf_load_options ^= (1u << perf_trio);                                                                  // NEW
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO", "",                                                 // NEW
@@ -2454,7 +2132,7 @@ FLASHMEM void handle_load_performance(void)
     TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.",   "SAMPLES", TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT",  "SET.",    TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ",     "DATA",    TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",    TouchButton::BUTTON_NORMAL);
+    TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_NORMAL);   // NEW
     return;
@@ -2468,7 +2146,7 @@ FLASHMEM void handle_load_performance(void)
     TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.",   "SAMPLES", TouchButton::BUTTON_ACTIVE);
     TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT",  "SET.",    TouchButton::BUTTON_ACTIVE);
     TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ",     "DATA",    TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",    TouchButton::BUTTON_ACTIVE);
+    TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_ACTIVE);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_ACTIVE);   // NEW
     return;
@@ -2511,87 +2189,6 @@ extern void draw_song_arranger_switch_button();
 extern void draw_song_arranger_button_states();
 extern bool song_arranger_blink_state;
 
-FLASHMEM void handle_touchscreen_song_arranger() {
-  // Blink timer for queued part
-  static elapsedMillis blinkTimer = 0;
-  const uint16_t BLINK_INTERVAL = 250; // ms
-
-  if (blinkTimer >= BLINK_INTERVAL) {
-    blinkTimer = 0;
-    song_arranger_blink_state = !song_arranger_blink_state;
-    // If there is a queued part, redraw to show the new blink state
-    if (seq.song_arranger_part_change_pending && seq.song_arranger_requested_part < 10) {
-      draw_song_arranger_button_states();
-    }
-  }
-
-  // 1. If sequencer requested a redraw (part change applied), do it now
-  if (seq.song_arranger_need_redraw_buttons) {
-    seq.song_arranger_need_redraw_buttons = false;
-    draw_song_arranger_button_states();
-  }
-
-  // 2. Touch release reset
-  if (numTouchPoints == 0) {
-    TouchButton::isAreaPressed(0, 0, 0, 0);
-    return;
-  }
-  if (ts.p.x == 0 && ts.p.y == 0) return;
-  if (ts.p.x > DISPLAY_WIDTH || ts.p.y > DISPLAY_HEIGHT) return;
-
-  // 3. Enable/disable button - now at GRID.X[3] (was X[5])
-  uint16_t btn_x = GRID.X[3];
-  uint16_t btn_y = GRID.Y[0];
-  if (TouchButton::isAreaPressed(btn_x, btn_y, TouchButton::BUTTON_SIZE_X, TouchButton::BUTTON_SIZE_Y)) {
-    seq.song_arranger_active = !seq.song_arranger_active;
-    draw_song_arranger_enable_button();  // this must also draw at the new position
-    if (!seq.song_arranger_active) {
-      if (seq.running) handleStop();
-      seq.song_arranger_playing = false;
-      seq.song_arranger_current_part = 99;
-      seq.song_arranger_next_part = 99;
-      seq.song_arranger_part_change_pending = false;
-      seq.song_arranger_requested_part = 99;
-      draw_song_arranger_buttons(); // reset all to base colors
-    }
-    else {
-      draw_song_arranger_buttons(); // redraw in case states changed
-    }
-    return;
-  }
-
-  // 4. Switch mode button (unchanged at GRID.X[4])
-  uint16_t sw_x = GRID.X[4];
-  uint16_t sw_y = GRID.Y[0];
-  if (TouchButton::isAreaPressed(sw_x, sw_y, TouchButton::BUTTON_SIZE_X, TouchButton::BUTTON_SIZE_Y)) {
-    seq.song_arranger_switch_mode = !seq.song_arranger_switch_mode;
-    draw_song_arranger_switch_button();
-    return;
-  }
-
-  // 5. Part buttons (unchanged)
-  const uint8_t BTN_W = TouchButton::BUTTON_SIZE_X;
-  const uint8_t BTN_H = TouchButton::BUTTON_SIZE_Y;
-  const uint8_t SPACING = TouchButton::BUTTON_SPACING;
-
-  for (uint8_t row = 0; row < 2; row++) {
-    for (uint8_t col = 0; col < 5; col++) {
-      uint8_t part_index = row * 5 + col;
-      uint16_t x = col * (BTN_W + SPACING);
-      uint16_t y = row * (BTN_H + SPACING) + 60;
-      if (TouchButton::isAreaPressed(x, y, BTN_W, BTN_H)) {
-        handle_song_arranger_touch(part_index);
-        return;
-      }
-    }
-  }
-
-  // 6. Jump to chord arranger - now at GRID.X[5] (was X[3])
-  if (TouchButton::isPressed(GRID.X[5], GRID.Y[0])) {
-    LCDML.OTHER_jumpToFunc(UI_func_chord_arranger);
-    return;
-  }
-}
 
 
 extern bool analog_synths_kb_open();
