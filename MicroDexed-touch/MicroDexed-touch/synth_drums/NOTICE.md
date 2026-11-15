@@ -43,3 +43,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Starter kits
+
+`addon/SD/SYNTHDRUMS/pb01.json` .. `pb11.json` are Synth Drums global presets (copy the `SYNTHDRUMS` folder to the SD
+card). Slot 1 is the default kit; slots 2..11 are
+the ten factory kits of LOOM-8 (`tools/gen_kits.py`, MPL-2.0,
+Copyright (C) 2026 Charles Vestal: Nylon, Elastane, Wire, Burlap, Sequin, Frayed, Denim, Linen, Velvet, Twill), their
+settings translated to this port's model numbers, on the General MIDI drum notes (kick 36, snare 38, closed hat 42, open hat
+46, clap 39, low tom 45, high tom 50, conga 64, maracas 70, wood block 76, cowbell 56). LOOM-8's sample bank is not part of this port: Denim and Velvet use
+the 909 circuit models where LOOM-8 plays its 909 samples, and the 909 hats and cymbals of Denim and Twill play
+MicroDexed-touch's own hat and cymbal samples (drum table slots 60 and 75), so they are silent until those are loaded.

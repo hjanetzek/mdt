@@ -68,7 +68,7 @@ public:
   uint8_t knob(uint8_t key, uint8_t knob) const;
   uint8_t keyParam(uint8_t key, KeyParam param) const;
   uint8_t note(uint8_t key) const { return key < kKeys ? notes_[key] : 0; }
-  static uint8_t defaultNote(uint8_t key);                    // the default map: the 11 black keys from C#2
+  static uint8_t defaultNote(uint8_t key);                    // the default map: General MIDI drums (36 kick, 38 snare, 42 closed hat ...)
   // The sample model's first knob is a slot of MicroDexed-touch's drum table. The kit also remembers the NAME of the
   // sample it was made with (up to kSampleNameLen letters), so the page can say when the slot holds something else.
   static constexpr uint8_t kSampleModel = 25;   // the model number of "sample"; 26..29 are the 909 cymbals (they play a sample too)

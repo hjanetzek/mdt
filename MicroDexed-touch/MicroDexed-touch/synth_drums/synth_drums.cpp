@@ -243,7 +243,8 @@ void AudioSynthDrums::setNote(uint8_t key, uint8_t note) {
 }
 
 uint8_t AudioSynthDrums::defaultNote(uint8_t key) {
-  static const uint8_t kNotes[kKeys] = { 37, 39, 42, 44, 46, 49, 51, 54, 56, 58, 61 };
+  // General MIDI drums: kick, snare, closed hat, open hat, clap, low tom, high tom, conga, maracas, wood block, cowbell
+  static const uint8_t kNotes[kKeys] = { 36, 38, 42, 46, 39, 45, 50, 64, 70, 76, 56 };
   return key < kKeys ? kNotes[key] : 0;
 }
 
