@@ -81,12 +81,14 @@ const char *const DM_KNOB2[NDM][4] DL_FLASH = {
     [DM_XFM] = {"click", "index", "drive"},
     [DM_CLANG] = {"model", "sweep", "feedback", "fold"}, [DM_SOPHIE] = {"model", "feedback", "sweep", "crush"},
     [DM_909KICK] = {"depth", "drive", "shape"}, [DM_909SNARE] = {"drive", "shape"}, [DM_909TOM] = {"drive", "shape"},
+    /* MicroDexed-touch: the cymbals' fifth knob is the drum table slot of their sample */
+    [DM_909CH] = {"sample"}, [DM_909OH] = {"sample"}, [DM_909RIDE] = {"sample"}, [DM_909CRASH] = {"sample"},
 };
 const char *const SPH_MODEL_N[7] DL_FLASH = {"fuse", "stack", "split", "shard", "pipe", "boom", "kick"};
 const char *const CLANG_MODEL_N[4] DL_FLASH = {"fuse", "boom", "pipe", "shard"};
 const char *const DM9_SHAPE_N[7] DL_FLASH = {"diode", "clip", "sat", "fuzz", "pdist", "fold", "crush"};   /* (9W9's dists) */
 const char *const DM9_SIZE_N[3] DL_FLASH = {"low", "mid", "high"};
-const uint8_t DM_NKNOB[] DL_FLASH = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 7, 3, 7, 6, 7, 3, 8, 8, 7, 6, 6, 3, 4, 4, 4, 4, 4};
+const uint8_t DM_NKNOB[] DL_FLASH = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 7, 3, 7, 6, 7, 3, 8, 8, 7, 6, 6, 3, 4, 5, 5, 5, 5};
 _Static_assert(sizeof DM_NKNOB == NDM, "a knob count for each model");
 /* the kit tuned to C (the pitch knobs, from start()'s mappings; measured by tests/host/drumline_test.c):
  *   kick   82: 16 Hz x 2^(82/127 x 2.5)       = 49.0 Hz  G1      length 42: -60 dB at about 0.17 s
@@ -122,6 +124,8 @@ const uint8_t DM_DEFAULT2[NDM][4] DL_FLASH = {
     [DM_CLANG] = {0, 64, 40, 0},
     [DM_SOPHIE] = {3, 23, 82, 38},                  /* shard, feedback 18, sweep 28, crush 30 */
     [DM_909KICK] = {0, 0, 0}, [DM_909SNARE] = {36, 0}, [DM_909TOM] = {41, 0},
+    /* MicroDexed-touch: the cymbals' samples (drum table slots): "HH Closed 808", "Hh Open 1", "Ride 808", "Crash1" */
+    [DM_909CH] = {60}, [DM_909OH] = {75}, [DM_909RIDE] = {85}, [DM_909CRASH] = {68},
 };
 const char *const PM_NAME[NPM] DL_FLASH = {"one-shot", "gated", "loop", "choke 1", "choke 2", "choke 3"};
 const char *const DL_SOUND_NAME[DL_NSOUND] DL_FLASH = {"kick", "snare", "hat", "open", "clap", "ltom", "htom", "conga",

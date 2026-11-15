@@ -21,7 +21,7 @@
 class AudioSynthDrums : public AudioStream {
 public:
   static constexpr uint8_t kKeys = 11;        // keys, each one a drum model with its own settings
-  static constexpr uint8_t kModels = 25;      // models you can pick: index 0..kModels-1 (see modelName())
+  static constexpr uint8_t kModels = 30;      // models you can pick: index 0..kModels-1 (see modelName())
   static constexpr uint8_t kKnobs = 8;        // knobs per model (a model uses 3 to 8 of them)
 
   // How a key plays.
@@ -69,6 +69,15 @@ public:
   uint8_t keyParam(uint8_t key, KeyParam param) const;
   uint8_t note(uint8_t key) const { return key < kKeys ? notes_[key] : 0; }
   static uint8_t defaultNote(uint8_t key);                    // the default map: the 11 black keys from C#2
+  // The sample model's first knob is a slot of MicroDexed-touch's drum table. The kit also remembers the NAME of the
+  // sample it was made with (up to kSampleNameLen letters), so the page can say when the slot holds something else.
+  static constexpr uint8_t kSampleModel = 25;   // the model number of "sample"; 26..29 are the 909 cymbals (they play a sample too)
+  // Which knob of a model is a slot of MicroDexed-touch's drum table: 0 for "sample", 4 (the fifth) for the 909
+  // cymbals, -1 for a model without a sample.
+  static int8_t sampleKnob(uint8_t model) { return model == kSampleModel ? 0 : model > kSampleModel && model < kModels ? 4 : -1; }
+  static constexpr uint8_t kSampleNameLen = 16;
+  const char* sampleName(uint8_t key) const { return key < kKeys ? sampleName_[key] : ""; }
+  void setSampleName(uint8_t key, const char* name);
   uint8_t hitCount(uint8_t key) const { return key < kKeys ? hits_[key] : 0; }   // +1 on every noteOn (wraps), for activity lights
   uint8_t lastHit(uint8_t key) const;         // 255 = just hit with full velocity; the UI lets it fall
 
@@ -91,6 +100,7 @@ private:
   const Impl& impl() const;
 
   volatile uint8_t hits_[kKeys] = {};
+  char sampleName_[kKeys][kSampleNameLen + 1] = {};
   uint8_t notes_[kKeys];                      // per key; two keys may share a note
   volatile uint32_t lastCycles_ = 0;
   volatile uint32_t maxCycles_ = 0;

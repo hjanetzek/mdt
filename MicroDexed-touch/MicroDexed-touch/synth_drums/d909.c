@@ -397,6 +397,14 @@ static inline float d9s_at(const uint8_t *blk, uint32_t i)   /* sample i, -1 .. 
     return (float)((int32_t)(c & 31u) - 16) * d9s_step[b[0] & 31u];
 }
 
+/* MicroDexed-touch: the sampler plays a slot of the drum table (16-bit PCM, 44.1 kHz, mono or interleaved stereo mixed
+ * to mono; synth_drums.cpp). 0 from sd_smp_info: nothing is loaded there. */
+extern int sd_smp_info(int slot, const int16_t **d, uint32_t *frames, uint32_t *rate, int *channels);
+static inline float d9p_at(const int16_t *d, int ch, uint32_t i)   /* frame i, -1 .. 1 */
+{
+    return ch == 2 ? (float)(d[2 * i] + d[2 * i + 1]) * (0.5f / 32768.0f) : (float)d[i] * (1.0f / 32768.0f);
+}
+
 /* ---- the hits (drum909.c drum909_trigger and the voices' *_trigger, with drum909_init's panels) ---- */
 D9_COLD void d909_start(d909_t *v, int which, const float *k, float semi, float lscale, int flags, uint32_t seed)
 {
@@ -500,19 +508,24 @@ D9_COLD void d909_start(d909_t *v, int which, const float *k, float semi, float 
     case D9_CH: case D9_OH: case D9_RIDE: case D9_CRASH: {   /* the sampler (er99 render_sampler; X0X's panels) */
         static const float DECAY[4][2] = {{15.0f, 300.0f}, {20.0f, 1200.0f}, {100.0f, 3000.0f}, {100.0f, 3000.0f}};
         static const float LEVEL[4] = {89.0f, 80.0f, 42.0f, 47.0f};   /* (their Level pots) */
-        static const uint8_t SAMPLE[4] = {D9S_HH, D9S_HH, D9S_RIDE, D9S_CRASH};
         const int c = which - D9_CH;
         const float rate = pot_exp(0.25f, 4.0f, k[0]) * tr, drive = drive_of(k[2]);
         const float dec = d9_len(pot_exp(DECAY[c][0], DECAY[c][1], k[1]), lscale, flags);
         d9_shape_prep(&v->shape, drive, pot_list(k[3], 7));
         v->smp.pre = 1.0f + drive * 0.5f;
-        v->smp.blk = d9s_find(SAMPLE[c], &v->smp.len);
+        {   /* the sample: the key's fifth knob (0..1) is the drum table's slot (0..127) */
+            const int16_t *pcm;
+            uint32_t frames, srate;
+            int ch;
+            v->smp.slot = (uint16_t)(k[4] * 127.0f + 0.5f);
+            v->smp.len = sd_smp_info(v->smp.slot, &pcm, &frames, &srate, &ch) ? frames : 0;
+        }
         v->smp.inc = (uint32_t)rate;
         v->smp.incf = (uint32_t)((rate - (float)v->smp.inc) * 4294967296.0f);
         d9_env_set(&v->smp.out, LEVEL[c] / 127.0f * 1.35f);
         d9_env_exp(&v->smp.out, 0.00001f, dec * D9_MS);
         v->out_gain = D9_ACCENT;
-        v->mute = v->smp.blk ? d9_ceil(dec * D9_MS) : 0;   /* (no samples: silent) */
+        v->mute = v->smp.len ? d9_ceil(dec * D9_MS) : 0;   /* (nothing loaded in the slot: silent) */
         break;
     }
     default: {                                        /* the clap: four bursts, then the tail */
@@ -689,9 +702,17 @@ static void render_clap(d909_t *v, float *out, int m)
 static void render_smp(d909_t *v, float *out, int m)
 {
     int i;
-    const uint8_t *blk = v->smp.blk;
-    const uint32_t len = v->smp.len;
+    const int16_t *pcm = 0;
+    uint32_t len = 0, srate;
+    int ch = 1;
     const float g = v->out_gain, pre = v->smp.pre;
+    if (!sd_smp_info(v->smp.slot, &pcm, &len, &srate, &ch)) {   /* the slot was unloaded: the voice ends */
+        for (i = 0; i < m; ++i)
+            out[i] = 0.0f;
+        v->mute = m;                                  /* (d909_render takes m off: none left) */
+        return;
+    }
+    v->smp.len = len;
     if (v->smp.pos >= len && v->shape.type != 6) {   /* past the sample's end (after Optimist 537fbf00): the shape's */
         const float z = d9_shape(&v->shape, 0.0f, v->crush_st) * g;   /* 0, the same every sample (but Crush, whose */
         for (i = 0; i < m; ++i)                       /* hold count runs on); the envelope is not read again before */
@@ -705,7 +726,7 @@ static void render_smp(d909_t *v, float *out, int m)
         for (i = 0; i < m; ++i) {
             float y = 0.0f;
             if (p < len) {
-                y = d9s_at(blk, p);
+                y = d9p_at(pcm, ch, p);
                 p += inc;
             }
             y *= d9_env_tick(&v->smp.out);
@@ -717,7 +738,7 @@ static void render_smp(d909_t *v, float *out, int m)
     for (i = 0; i < m; ++i) {
         float y = 0.0f;
         if (v->smp.pos < len) {                       /* linear, as 9W9's playbackRate */
-            const float a = d9s_at(blk, v->smp.pos), b = v->smp.pos + 1u < len ? d9s_at(blk, v->smp.pos + 1u) : 0.0f;
+            const float a = d9p_at(pcm, ch, v->smp.pos), b = v->smp.pos + 1u < len ? d9p_at(pcm, ch, v->smp.pos + 1u) : 0.0f;
             const uint32_t f2 = v->smp.frac + v->smp.incf;
             y = a + (b - a) * ((float)v->smp.frac * (1.0f / 4294967296.0f));
             v->smp.pos += v->smp.inc + (f2 < v->smp.frac);

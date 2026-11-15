@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See synth_drums.h. The drum engine itself is LOOM-8's (loom_drumline.c, see NOTICE.md).
 #include "synth_drums.h"
+#include "config.h"
+#include "drums.h"
+extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];   // MicroDexed-touch's drum table (drumset.h)
 #include <new>
 
 extern "C" {
@@ -10,12 +13,14 @@ extern "C" {
 namespace {
 
 // The models offered, in the order of AudioSynthDrums' model index (saved kits store that index: new models go
-// last). The sample model and the 909 cymbals (they need samples) are not offered yet.
+// last). 
 const uint8_t kModelId[AudioSynthDrums::kModels] = {
   DM_KICK, DM_SNARE, DM_HIHAT, DM_CLAP, DM_SHAKER, DM_TAMB, DM_RESO, DM_CONGA, DM_TOM, DM_FM,
   DM_XKICK, DM_XSNARE, DM_XHAT, DM_XCLAP, DM_XTOM, DM_XRIM, DM_XFM, DM_XNOISE,
   DM_CLANG, DM_SOPHIE,
-  DM_909KICK, DM_909SNARE, DM_909TOM, DM_909RIM, DM_909CLAP     // (new models go last: kits are saved by number)
+  DM_909KICK, DM_909SNARE, DM_909TOM, DM_909RIM, DM_909CLAP,
+  DM_SAMPLE,
+  DM_909CH, DM_909OH, DM_909RIDE, DM_909CRASH                   // (new models go last: kits are saved by number)
 };
 
 // engine parameter (DP_*) for each KeyParam
@@ -52,6 +57,22 @@ bool synth_drums_debug_model_stats(uint8_t model, uint32_t* n, uint32_t* avg, ui
   return true;
 }
 #endif
+
+// The sample bank the engine plays from: MicroDexed-touch's drum table. (C hooks, see loom_synth_shim.h.)
+extern "C" int sd_smp_slots(void) { return NUM_DRUMSET_CONFIG; }
+extern "C" int sd_smp_info(int slot, const int16_t** d, uint32_t* frames, uint32_t* rate, int* channels) {
+  if (slot < 0 || slot >= NUM_DRUMSET_CONFIG) return 0;
+  const drum_config_t& c = drum_config[slot];
+  const uint8_t* data = c.drum_data;                // (read once: the main loop may unload the slot)
+  const uint32_t len = c.len;                       // 16-bit values; stereo is interleaved
+  const uint8_t ch = c.numChannels == 2 ? 2 : 1;
+  if (!data || len < ch) return 0;
+  *d = reinterpret_cast<const int16_t*>(data);
+  *frames = len / ch;
+  *rate = 44100;
+  *channels = ch;
+  return 1;
+}
 
 // Everything the engine needs, in one block of the object.
 struct AudioSynthDrums::Impl {
@@ -192,6 +213,7 @@ void AudioSynthDrums::choke() { impl().push({CMD_CHOKE, 0, 0, 0}); }
 void AudioSynthDrums::setModel(uint8_t key, uint8_t model) {
   if (key >= kKeys || model >= kModels) return;
   impl().loadModelDefaults(key, kModelId[model]);
+  if (kModelId[model] == DM_SAMPLE) impl().par[TP_DRUM(key, DP_K1)] = 53;   // a drum sample to start from: "Kick 808"
 }
 
 void AudioSynthDrums::setKnob(uint8_t key, uint8_t knob, uint8_t value) {
@@ -205,8 +227,14 @@ void AudioSynthDrums::setKeyParam(uint8_t key, KeyParam param, uint8_t value) {
   impl().par[TP_DRUM(key, kKeyParamDp[param])] = value > 127 ? 127 : value;
 }
 
+void AudioSynthDrums::setSampleName(uint8_t key, const char* name) {
+  if (key >= kKeys) return;
+  strlcpy(sampleName_[key], name ? name : "", sizeof sampleName_[key]);
+}
+
 void AudioSynthDrums::loadDefaultKit() {
   impl().loadDefaultKit();
+  memset(sampleName_, 0, sizeof sampleName_);
   for (uint8_t k = 0; k < kKeys; k++) notes_[k] = defaultNote(k);
 }
 

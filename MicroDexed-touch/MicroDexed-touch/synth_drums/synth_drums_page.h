@@ -29,6 +29,7 @@ typedef AudioSynthDrums D;
 
 static uint8_t key = 0;                         // the key being edited
 static uint8_t knobs = 0;                       // knob rows shown: what the key's model uses
+static int8_t built_sk = -2;                     // which knob row was built as the sample row (-1: none)
 static uint8_t preset = 0;                      // the slot the KIT row browses (0 = the performance's kit)
 static uint8_t save_slot = 0;                   // the slot the SAVE row browses (0 = cancel)
 static uint8_t cand = 0;                        // the missed note the ASSIGN button shows (index into the list)
@@ -56,7 +57,8 @@ FLASHMEM void draw_key_buttons();               // below
 
 // After the key or model changed: the number of knob rows may differ, so rebuild the page; otherwise just redraw.
 FLASHMEM void refresh_layout() {
-  if (D::knobCount(synth_drums().model(key)) != knobs)
+  // another number of knobs, or the first knob row changing between a plain knob and the sample row: rebuild
+  if (D::knobCount(synth_drums().model(key)) != knobs || D::sampleKnob(synth_drums().model(key)) != built_sk)
     build();
   else
     ui.draw_editors(false);
@@ -75,7 +77,7 @@ static const char* const kFilterNames[] = { "off", "lowpass", "highpass", "bandp
 static const char* short_model_name(uint8_t model) {
   static const char* const n[D::kModels] = { "kick", "snare", "hat", "clap", "shake", "tamb", "strng", "conga", "tom", "fm",
                                              "xkick", "xsnr", "xhat", "xclap", "xtom", "xrim", "xfm", "xnois", "clang", "sophi",
-                                             "9kick", "9snr", "9tom", "9rim", "9clap" };
+                                             "9kick", "9snr", "9tom", "9rim", "9clap", "smpl", "9hat", "9open", "9ride", "9crsh" };
   return model < D::kModels ? n[model] : "";
 }
 
@@ -101,6 +103,8 @@ static inline bool editing(uint8_t id) { return seq.edit_state == 1 && generic_t
 FLASHMEM int16_t model_get(Editor*) { return synth_drums().model(key); }
 FLASHMEM void model_set(Editor*, int16_t v) {
   synth_drums().setModel(key, (uint8_t)v);       // loads the model's default knobs
+  const int8_t sk = D::sampleKnob((uint8_t)v);
+  if (sk >= 0) synth_drums().setSampleName(key, drum_config[synth_drums().knob(key, sk)].name);
   draw_key_buttons();                           // the key's button names its model
   refresh_layout();                             // knob names, values and count change with the model
 }
@@ -227,17 +231,56 @@ FLASHMEM void perf_render(Editor* e, bool) {
   display.print(F("PERF"));
 }
 
+// ---- the sample knob (the sample model's first, the 909 cymbals' fifth): a slot of MicroDexed-touch's drum table ----
+// The kit remembers the NAME of the sample it was made with. The row shows that name (red with a "?" if the slot has no
+// data, or holds a sample of another name: the kit then plays whatever the slot holds, nothing if it is empty), so a
+// missing sample can be found and loaded again by hand.
+
+static inline uint8_t sample_knob() { return (uint8_t)D::sampleKnob(synth_drums().model(key)); }   // (only called on a sample row)
+FLASHMEM int16_t sample_get(Editor*) { return synth_drums().knob(key, sample_knob()); }
+FLASHMEM void sample_set(Editor*, int16_t v) {
+  synth_drums().setKnob(key, sample_knob(), (uint8_t)v);
+  synth_drums().setSampleName(key, drum_config[v].name);
+}
+FLASHMEM void sample_render(Editor* e, bool refresh) {
+  const uint8_t raw = synth_drums().knob(key, sample_knob());
+  const uint8_t idx = raw < NUM_DRUMSET_CONFIG ? raw : NUM_DRUMSET_CONFIG - 1;
+  const drum_config_t& c = drum_config[idx];
+  const bool loaded = c.drum_data != nullptr && c.len > 0;
+  const char* want = synth_drums().sampleName(key);
+  const bool same = !want[0] || strcmp(want, c.name) == 0;
+  char buf[24];
+  display.setTextSize(1);
+  // the slot number (this is what the selection highlights), then the sample's name right after it: "053 Kick 808".
+  // In red, "!" before the name: nothing is loaded in the slot; "?": the slot holds a sample of another name.
+  setModeColor(e->select_id);
+  setCursor_textGrid_small(e->x, e->y);
+  snprintf(buf, sizeof buf, "%03u", (unsigned)idx);
+  display.print(buf);
+  const bool bad = !loaded || !same;
+  display.setTextColor(bad ? RED : GREY1, COLOR_BACKGROUND);
+  setCursor_textGrid_small(e->x + 3, e->y);
+  snprintf(buf, sizeof buf, "%c%-16.16s ", !loaded ? '!' : !same ? '?' : ' ', want[0] ? want : c.name);
+  display.print(buf);
+}
+
 // ---- the model's knobs: K1..K8, labelled with the model's own knob names ----
 
 FLASHMEM int16_t knob_get(Editor* e) { return synth_drums().knob(key, e->select_id - kFirstKnob); }
 FLASHMEM void knob_set(Editor* e, int16_t v) { synth_drums().setKnob(key, e->select_id - kFirstKnob, (uint8_t)v); }
 FLASHMEM void knob_render(Editor* e, bool) {
   const uint8_t k = e->select_id - kFirstKnob;
-  char buf[16];
-  snprintf(buf, sizeof buf, "%-12.12s", D::knobName(synth_drums().model(key), k));
+  char buf[24];
+  snprintf(buf, sizeof buf, "%-18.18s", D::knobName(synth_drums().model(key), k));   // (as wide as the sample row's name, so nothing of it is left)
   display.setTextSize(1);
-  setCursor_textGrid_small(e->x + 10, e->y);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
+  // The number, the bar and the label leave two one-character gaps that nothing else draws (after the number, and
+  // between the bar and the label); the sample row's name runs over them, so clear them here.
+  setCursor_textGrid_small(e->x + 3, e->y);
+  display.print(" ");
+  setCursor_textGrid_small(e->x + 9, e->y);
+  display.print(" ");
+  setCursor_textGrid_small(e->x + 10, e->y);
   display.print(buf);
   print_small_scaled_bar(e->x, e->y, e->get(), 0, 127, e->select_id, 1, NULL);
 }
@@ -422,6 +465,7 @@ FLASHMEM void update_activity() {
 FLASHMEM void build(bool full) {
   const uint8_t old_knobs = knobs;
   knobs = D::knobCount(synth_drums().model(key));
+  built_sk = D::sampleKnob(synth_drums().model(key));
   if (full) {
     ui.clear();
   } else {
@@ -451,8 +495,12 @@ FLASHMEM void build(bool full) {
 
   // left column: the model's knobs (rows 4..11)
   ui.setCursor(1, 4);
-  for (uint8_t k = 0; k < knobs; k++)
-    ui.addCustomEditor("K", 0, 127, NULL, knob_get, knob_set, knob_render);
+  for (uint8_t k = 0; k < knobs; k++) {
+    if ((int8_t)k == built_sk)
+      ui.addCustomEditor("SAMPLE", 0, NUM_DRUMSET_CONFIG - 1, NULL, sample_get, sample_set, sample_render);
+    else
+      ui.addCustomEditor("K", 0, 127, NULL, knob_get, knob_set, knob_render);
+  }
 
   // right column: the key's own settings (rows 4..11)
   ui.setCursor(30, 4);

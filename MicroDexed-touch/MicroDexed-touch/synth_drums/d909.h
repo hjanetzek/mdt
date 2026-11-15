@@ -70,9 +70,11 @@ typedef struct {
             float next_pulse, spread, burst_decay, tail_decay, tail_level;
             int32_t pulse_index;
         } clap;
-        struct {                      /* the sampler (9W9's render_sampler): its sample's blocks, read in place */
-            const uint8_t *blk;
-            uint32_t len, pos, frac, inc, incf;
+        struct {                      /* the sampler (9W9's render_sampler). MicroDexed-touch: its sample is a slot of the
+                                       * drum table (sd_smp_info), looked up again every block (the user may unload it) */
+            const uint8_t *blk;       /* (unused: LOOM-8's compressed blocks) */
+            uint32_t len, pos, frac, inc, incf;   /* len: the sample's frames */
+            uint16_t slot;
             d9_env_t out;
             float pre;                /* into the shape: 1 + drive / 2 */
         } smp;

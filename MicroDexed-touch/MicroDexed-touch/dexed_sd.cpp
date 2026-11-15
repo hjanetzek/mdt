@@ -3128,6 +3128,8 @@ static bool synth_drums_write_file(const char* path)
       JsonObject key = data_json["keys"].createNestedObject();
       key["note"] = d.note(k);
       key["model"] = d.model(k);
+      if (d.sampleName(k)[0])
+        key["sample"] = d.sampleName(k);          // the name of the drum sample the key was made with
       JsonArray knobs = key.createNestedArray("knobs");
       for (uint8_t i = 0; i < AudioSynthDrums::kKnobs; i++)
         knobs.add(d.knob(k, i));
@@ -3189,6 +3191,8 @@ static void synth_drums_apply_doc()
       if (m < AudioSynthDrums::kModels)
         d.setModel(k, m); // loads the model's default knobs first, the saved ones follow
     }
+    if (key.containsKey("sample"))
+      d.setSampleName(k, key["sample"] | "");
     JsonArray knobs = key["knobs"];
     uint8_t i = 0;
     for (JsonVariant v : knobs)
