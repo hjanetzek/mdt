@@ -281,7 +281,7 @@ struct drumline {
  * too). The kits all render on the first core, and their hits come between renders: one owner at a time */
 #define DL_POOL   /* (LOOM-8 puts these in its ".pool" section; here they are plain static RAM) */
 typedef struct { drumline_t *d; int8_t vi; } dl_own_t;
-static int16_t dl_line[NRESO][RESO_LEN] DL_RAM2;   /* (cleared when a string claims a line) */
+static int16_t dl_line[NRESO][RESO_LEN] DL_POOL;   /* (fast RAM: the heap in RAM2 has only a few KB to spare, see NOTICE) */
 static dl_own_t dl_lown[NRESO] DL_POOL;
 static d909_t d9_slot[N909] DL_POOL;               /* (d909_start sets a slot up for each hit) */
 static dl_own_t d9_own[N909] DL_POOL;
