@@ -26,14 +26,14 @@
 #define _UI_H_
 
 #if defined MUSIKANDMORE
-  #ifdef LOOM_DRUMS
-    #define _LCDML_DISP_cnt 80  // = the highest menu ID (the LOOM Drums entry); the library registers entries up to it
+  #ifdef SYNTH_DRUMS
+    #define _LCDML_DISP_cnt 80  // = the highest menu ID (the Synth Drums entry); the library registers entries up to it
   #else
     #define _LCDML_DISP_cnt 77  
   #endif
 #else
-  #ifdef LOOM_DRUMS
-    #define _LCDML_DISP_cnt 75  // = the highest menu ID (the LOOM Drums entry); the library registers entries up to it
+  #ifdef SYNTH_DRUMS
+    #define _LCDML_DISP_cnt 75  // = the highest menu ID (the Synth Drums entry); the library registers entries up to it
   #else
     #define _LCDML_DISP_cnt 73   
   #endif

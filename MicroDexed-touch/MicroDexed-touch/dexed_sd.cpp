@@ -102,8 +102,10 @@ extern sequencer_t seq;
 
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
-#ifdef LOOM_DRUMS
-extern uint8_t loom_drums_midi_channel;
+#ifdef SYNTH_DRUMS
+extern uint8_t synth_drums_midi_channel;
+#include "synth_drums/synth_drums.h"
+#include "synth_drums/synth_drums_glue.h"
 #endif
 
 extern float midi_volume_transform(uint8_t midi_amp);
@@ -3101,6 +3103,179 @@ FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
 }
 
 
+#ifdef SYNTH_DRUMS
+/******************************************************************************
+   SD SYNTH DRUMS: a kit = per key: note, model, knobs, key settings, plus the kit's name.
+   Two homes: the performance (/PERFORMANCE/<n>/synthdrm.json, saved and loaded with it) and the global presets
+   (/SYNTHDRUMS/pbNN.json, picked on the Synth Drums page). The MIDI channel is not part of a kit, it lives with the
+   other channel settings in sequencer.json. A performance without the file (saved before the synth drums existed)
+   gets the default kit.
+ ******************************************************************************/
+static bool synth_drums_write_file(const char* path)
+{
+  AudioSynthDrums& d = synth_drums();
+  AudioNoInterrupts();
+  SD.remove(path);
+  json = SD.open(path, FILE_WRITE);
+  if (json)
+  {
+    auto& data_json = g_json_doc; data_json.clear();
+    data_json["version"] = 1;
+    data_json["name"] = synth_drums_kit_name;
+    data_json["source"] = synth_drums_kit_source;
+    for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)
+    {
+      JsonObject key = data_json["keys"].createNestedObject();
+      key["note"] = d.note(k);
+      key["model"] = d.model(k);
+      JsonArray knobs = key.createNestedArray("knobs");
+      for (uint8_t i = 0; i < AudioSynthDrums::kKnobs; i++)
+        knobs.add(d.knob(k, i));
+      JsonArray params = key.createNestedArray("params");
+      for (uint8_t i = 0; i < AudioSynthDrums::kKeyParams; i++)
+        params.add(d.keyParam(k, (AudioSynthDrums::KeyParam)i));
+    }
+    serializeJsonPretty(data_json, json);
+    json.close();
+    AudioInterrupts();
+    return true;
+  }
+  AudioInterrupts();
+  return false;
+}
+
+// Reads the file into g_json_doc; false when it is missing or broken.
+static bool synth_drums_read_file(const char* path)
+{
+  AudioNoInterrupts();
+  if (!SD.exists(path))
+  {
+    AudioInterrupts();
+    return false;
+  }
+  json = SD.open(path);
+  if (!json)
+  {
+    AudioInterrupts();
+    return false;
+  }
+  auto& data_json = g_json_doc; data_json.clear();
+  DeserializationError err = deserializeJson(data_json, json);
+  json.close();
+  AudioInterrupts();
+  return !err;
+}
+
+// Replaces the current kit with what g_json_doc holds; whatever it lacks stays default.
+static void synth_drums_apply_doc()
+{
+  AudioSynthDrums& d = synth_drums();
+  auto& data_json = g_json_doc;
+  d.loadDefaultKit();
+  strlcpy(synth_drums_kit_name, data_json["name"] | "", sizeof synth_drums_kit_name);
+  synth_drums_kit_source = data_json["source"] | (int)SYNTH_DRUMS_FROM_PERFORMANCE;
+
+  JsonArray keys = data_json["keys"];
+  uint8_t k = 0;
+  for (JsonObject key : keys)
+  {
+    if (k >= AudioSynthDrums::kKeys)
+      break;
+    if (key.containsKey("note"))
+      d.setNote(k, key["note"]);
+    if (key.containsKey("model"))
+    {
+      uint8_t m = key["model"];
+      if (m < AudioSynthDrums::kModels)
+        d.setModel(k, m); // loads the model's default knobs first, the saved ones follow
+    }
+    JsonArray knobs = key["knobs"];
+    uint8_t i = 0;
+    for (JsonVariant v : knobs)
+    {
+      if (i >= AudioSynthDrums::kKnobs)
+        break;
+      d.setKnob(k, i++, constrain((int)v, 0, 127));
+    }
+    JsonArray params = key["params"];
+    i = 0;
+    for (JsonVariant v : params)
+    {
+      if (i >= AudioSynthDrums::kKeyParams)
+        break;
+      d.setKeyParam(k, (AudioSynthDrums::KeyParam)i++, constrain((int)v, 0, 127));
+    }
+    k++;
+  }
+}
+
+FLASHMEM bool save_sd_synth_drums_json(uint8_t number)
+{
+  synth_drums_drop_stash(); // what is saved is the kit as it is now
+  if (sd_card_internal <= 0)
+    return false;
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
+  return synth_drums_write_file(filename);
+}
+
+FLASHMEM bool load_sd_synth_drums_json(uint8_t number)
+{
+  synth_drums_drop_stash(); // a loaded performance brings its own kit
+  if (sd_card_internal <= 0)
+    return false;
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
+  if (!synth_drums_read_file(filename))
+  {
+    synth_drums().loadDefaultKit(); // no (or a broken) file: the default kit
+    synth_drums_kit_name[0] = 0;
+    synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
+    return false;
+  }
+  synth_drums_apply_doc();
+  return true;
+}
+
+FLASHMEM bool save_sd_synth_drums_preset(uint8_t slot)
+{
+  if (sd_card_internal <= 0 || slot > 99)
+    return false;
+  if (!SD.exists(SYNTH_DRUMS_PRESET_PATH))
+    SD.mkdir(SYNTH_DRUMS_PRESET_PATH);
+  snprintf(filename, sizeof(filename), "%s/pb%02d.json", SYNTH_DRUMS_PRESET_PATH, slot);
+  const uint8_t old_source = synth_drums_kit_source;
+  synth_drums_kit_source = slot; // the file says which slot it is
+  const bool ok = synth_drums_write_file(filename);
+  if (!ok)
+    synth_drums_kit_source = old_source;
+  return ok;
+}
+
+FLASHMEM bool load_sd_synth_drums_preset(uint8_t slot)
+{
+  if (sd_card_internal <= 0 || slot > 99)
+    return false;
+  snprintf(filename, sizeof(filename), "%s/pb%02d.json", SYNTH_DRUMS_PRESET_PATH, slot);
+  if (!synth_drums_read_file(filename))
+    return false;
+  synth_drums_apply_doc();
+  synth_drums_kit_source = slot; // from now on the kit is tagged as coming from this global slot
+  return true;
+}
+
+FLASHMEM bool get_sd_synth_drums_preset_name(uint8_t slot, char* name)
+{
+  name[0] = 0;
+  if (sd_card_internal <= 0 || slot > 99)
+    return false;
+  snprintf(filename, sizeof(filename), "%s/pb%02d.json", SYNTH_DRUMS_PRESET_PATH, slot);
+  if (!synth_drums_read_file(filename))
+    return false;
+  strlcpy(name, g_json_doc["name"] | "", SYNTH_DRUMS_NAME_LEN + 1);
+  return true;
+}
+#endif
+
 /******************************************************************************
    SD TRIO / ANALOG (Analog Synths page)
  ******************************************************************************/
@@ -4444,6 +4619,9 @@ save_sd_analog_json(number);
 #endif
 
   save_sd_braids_json(number, 0);
+#ifdef SYNTH_DRUMS
+  save_sd_synth_drums_json(number);
+#endif
   save_sd_multiband_json(number);
   save_sd_sidechain_json(number);
   save_sd_livesequencer_json(number);
@@ -4548,8 +4726,8 @@ save_sd_analog_json(number);
       }
       data_json["drum_midi_channel"] = drum_midi_channel;
       data_json["slices_midi_channel"] = slices_midi_channel;
-#ifdef LOOM_DRUMS
-      data_json["loom_drums_midi_channel"] = loom_drums_midi_channel;
+#ifdef SYNTH_DRUMS
+      data_json["synth_drums_midi_channel"] = synth_drums_midi_channel;
 #endif
 
       // Save voice group configuration
@@ -5022,6 +5200,11 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
   if (bitRead(perf_load_options, perf_braids))
     load_sd_braids_json(number, 0);
 
+#ifdef SYNTH_DRUMS
+  if (bitRead(perf_load_options, perf_synthdrums))
+    load_sd_synth_drums_json(number); // no file in older performances: the default kit
+#endif
+
 
   if (bitRead(perf_load_options, perf_effects))
   {
@@ -5188,9 +5371,11 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
           drum_midi_channel = data_json["drum_midi_channel"];
         if (data_json["slices_midi_channel"] > 0) //same as above
           slices_midi_channel = data_json["slices_midi_channel"];
-#ifdef LOOM_DRUMS
-        if (data_json["loom_drums_midi_channel"] > 0) // never saved before: stay on the default (off)
-          loom_drums_midi_channel = data_json["loom_drums_midi_channel"];
+#ifdef SYNTH_DRUMS
+        if (data_json["synth_drums_midi_channel"] > 0) // never saved before: stay on the default (off)
+          synth_drums_midi_channel = data_json["synth_drums_midi_channel"];
+        else if (data_json["loom_drums_midi_channel"] > 0) // the name test builds used before the rename
+          synth_drums_midi_channel = data_json["loom_drums_midi_channel"];
 #endif
 
         // Load voice group configuration with validation

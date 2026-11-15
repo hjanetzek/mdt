@@ -2,7 +2,7 @@
 /* digisophie's Sophie core, vendored unchanged from github.com/soejrd/digisophie (sophie.c, commit fee5f51),
  * MIT, Copyright (c) 2026 Matt Estela: a fixed-point adaptation of Sophie (github.com/mestela/schwung-sophie, MIT)
  * for the Digitakt. LOOM-8's clang model (drumline.c) runs it with the kit key's envelope and filter.
- * (Only the include names changed: digisophie.h, digisophie_sin.inc.) */
+ * (Only the include names changed: digisophie.h, digisophie_sin.inc; and the constant tables are placed in flash, DS_FLASH.) */
 /* SPDX-License-Identifier: MIT
  *
  * Fixed-point adaptation of Sophie, an original metallic percussion engine
@@ -10,6 +10,12 @@
  * Sophie's drive and filter: its stock AMP and filter stages own those jobs.
  */
 #include "digisophie.h"
+/* MicroDexed-touch: the constant tables go to flash on the Teensy 4 (it keeps plain const data in its scarce fast RAM) */
+#if defined(__IMXRT1062__)
+#define DS_FLASH __attribute__((section(".progmem")))
+#else
+#define DS_FLASH
+#endif
 
 #define Q15 32767
 
@@ -33,7 +39,7 @@ static int32_t ds_slew32(int32_t value, int32_t target)
 
 /* The fixed-point oscillator uses one cached table read per sample. The
  * previous polynomial required several multiplies for every FM oscillator. */
-static const int16_t ds_sine_full[1024] = {
+static const int16_t ds_sine_full[1024] DS_FLASH = {
 #include "digisophie_sin.inc"
 };
 
@@ -66,7 +72,7 @@ static uint32_t ds_index_phase(int32_t index_q12, int32_t mod_q15,
 /* Exact soft-clip points at 1024-unit intervals. Linear interpolation stays
  * within nine 16-bit units of the original curve and avoids two long
  * divisions per sample on ColdFire. */
-static const uint16_t ds_clip_table[65] = {
+static const uint16_t ds_clip_table[65] DS_FLASH = {
     0, 992, 1927, 2808, 3640, 4428, 5173, 5881, 6553,
     7192, 7801, 8382, 8936, 9466, 9972, 10457, 10922, 11368,
     11796, 12207, 12602, 12983, 13349, 13702, 14043, 14371, 14688,
@@ -96,7 +102,7 @@ static int32_t ds_soft_clip(int32_t x)
 /* Bipolar exponential pitch contour: roughly +/-4.5 octaves at the
  * transient, converging on the played note.  Linear interpolation inside
  * each octave is monotonic, cheap on ColdFire and close to exp2(). */
-static const uint16_t ds_inverse_octave[65] = {
+static const uint16_t ds_inverse_octave[65] DS_FLASH = {
     32768, 32264, 31775, 31301, 30840, 30394, 29959, 29537,
     29127, 28728, 28340, 27962, 27594, 27236, 26887, 26546,
     26214, 25891, 25575, 25267, 24966, 24672, 24385, 24105,

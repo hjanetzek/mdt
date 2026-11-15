@@ -151,8 +151,8 @@ using namespace TeensyTimerTool;
 #include "MultiBandCompressor.h" 
 #include "PitchSamplePlayer.h"
 #include "livesequencer.h"
-#ifdef LOOM_DRUMS
-#include "loom_drums/loom_drums_glue.h"
+#ifdef SYNTH_DRUMS
+#include "synth_drums/synth_drums_glue.h"
 #endif
 #include <vector>
 
@@ -2125,8 +2125,8 @@ create_audio_ambient_garden_chain();
   master_mixer_r.gain(MASTER_MIX_CH_BRAIDS, VOL_MAX_FLOAT);
   master_mixer_l.gain(MASTER_MIX_CH_BRAIDS, VOL_MAX_FLOAT);
 
-#ifdef LOOM_DRUMS
-  loom_drums_setup(); // synthesized drums: audio connections (the instance renders itself from update())
+#ifdef SYNTH_DRUMS
+  synth_drums_setup(); // synthesized drums: audio connections (the instance renders itself from update())
 #endif
 
 
@@ -4481,8 +4481,8 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
     LED_MIDI_OUT_counter = 1;
 #endif
 
-#ifdef LOOM_DRUMS
-    loom_drums_note_on(inChannel, inNumber, inVelocity);
+#ifdef SYNTH_DRUMS
+    synth_drums_note_on(inChannel, inNumber, inVelocity);
 #endif
 
     if ((device == 4 || braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel) && inNumber < 119)
@@ -5223,8 +5223,8 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
 
-#ifdef LOOM_DRUMS
-  loom_drums_note_off(inChannel, inNumber);
+#ifdef SYNTH_DRUMS
+  synth_drums_note_off(inChannel, inNumber);
 #endif
 
   if (device == 4 || braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)

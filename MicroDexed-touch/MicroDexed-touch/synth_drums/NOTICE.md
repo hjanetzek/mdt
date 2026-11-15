@@ -7,11 +7,12 @@ each file also says its licence in its first lines (`SPDX-License-Identifier`).
 
 | File | What it is | Licence |
 | --- | --- | --- |
-| `loom_drums.h`, `loom_drums.cpp` | the `AudioSynthLoomDrums` class (MicroDexed-touch's own code) | GPL-3.0-only (the project's licence) |
+| `synth_drums.h`, `synth_drums.cpp` | the `AudioSynthDrums` class (MicroDexed-touch's own code) | GPL-3.0-only (the project's licence) |
 | `loom_drumline.c`, `loom_drumline.h` | LOOM-8's `app/dsp/drumline.c` / `drumline.h`, Copyright (C) 2026 Charles Vestal. **Modified**: the include lines point at the `loom_*` files, the `.pool` memory section is dropped, and a third send bus (`DP_SEND3`, `gs3`, `s3`) is added next to the two sends the engine has. | MPL-2.0 (`LICENSE-MPL-2.0.txt`) |
-| `loom_synth_shim.h` | the parameter layout copied from LOOM-8's `app/dsp/synth.h` (reduced to what the drum engine uses), plus stand-ins that silence the sample and 909 models, which this port does not include | MPL-2.0 |
+| `loom_synth_shim.h` | the parameter layout copied from LOOM-8's `app/dsp/synth.h` (reduced to what the drum engine uses), plus a stand-in that silences the sample model, which this port does not include | MPL-2.0 |
+| `d909.c`, `d909.h` | LOOM-8's `app/dsp/d909.c` / `d909.h`: the TR-909 circuit models of 9W9 (athousanddetails, <https://github.com/athousanddetails/schwung-9W9>, itself grown out of ER-99 by Matthew Cieplak, GPL-3.0), through X0X's port to the FM-1. **Modified**: the include of `fastmath.h` is `loom_fastmath.h`, and its two constant tables are placed in flash (`D9_FLASH`) | **GPL-3.0-only** (the project's licence is GPL-3.0, so it combines) |
 | `loom_fastmath.h` | fm1-base's `include/fastmath.h`, Copyright (C) 2026 Charles Vestal, unchanged (renamed to avoid a clash with the project's own `fastmath.h`) | MPL-2.0 |
-| `digisophie.c`, `digisophie.h`, `digisophie_sin.inc` | digisophie's Sophie core (<https://github.com/soejrd/digisophie>), Copyright (c) 2026 Matt Estela, as vendored by LOOM-8, unchanged | MIT |
+| `digisophie.c`, `digisophie.h`, `digisophie_sin.inc` | digisophie's Sophie core (<https://github.com/soejrd/digisophie>), Copyright (c) 2026 Matt Estela, as vendored by LOOM-8; changed only to place its constant tables in flash (`DS_FLASH`) | MIT |
 
 ## Models and who they come from
 
@@ -22,7 +23,8 @@ each file also says its licence in its first lines (`SPDX-License-Identifier`).
 - **clang**: digisophie's Sophie core (above), MIT.
 - **kick, snare, hat, clap, shaker, string (Karplus-Strong), conga, tom, fm**: LOOM-8's own analytic models,
   Copyright (C) 2026 Charles Vestal, MPL-2.0.
-- Not included in this port: the sample model, the 909 models (GPL-3.0-only) and the 909 cymbals.
+- **909 kick, snare, tom, rim shot, clap**: 9W9's TR-909 circuits as LOOM-8 runs them (`d909.c`), GPL-3.0-only.
+- Not included in this port yet: the sample model and the 909 cymbals (hat, open hat, ride, crash), which need samples.
 
 MPL-2.0 files stay MPL-2.0 on their own, and MPL-2.0 section 3.3 allows combining them with GPL code, as LOOM-8 does.
 

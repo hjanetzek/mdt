@@ -2364,7 +2364,7 @@ FLASHMEM void handle_page_with_touch_back_button()
   }
 }
 
-uint16_t perf_load_options = 0x3FF;        
+uint16_t perf_load_options = 0x7FF;        
 
 FLASHMEM void draw_all_performance_load_buttons()
 {
@@ -2444,6 +2444,15 @@ FLASHMEM void handle_load_performance(void)
     return;                                                                                                   // NEW
   }                                                                                                           // NEW
 
+#ifdef SYNTH_DRUMS
+  if (TouchButton::isPressed(GRID.X[5], GRID.Y[3])) {
+    perf_load_options ^= (1u << perf_synthdrums);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS",
+      bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    return;
+  }
+#endif
+
   // ---------------- Row Y[4]: utility ----------------
   if (TouchButton::isPressed(GRID.X[4], GRID.Y[4])) {                        // NONE
     perf_load_options = 0;
@@ -2457,10 +2466,13 @@ FLASHMEM void handle_load_performance(void)
     TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",    TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_NORMAL);   // NEW
+#ifdef SYNTH_DRUMS
+    TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", TouchButton::BUTTON_NORMAL);
+#endif
     return;
   }
   if (TouchButton::isPressed(GRID.X[5], GRID.Y[4])) {                        // ALL
-    perf_load_options = 0x3FF;                                               // was 0xFF
+    perf_load_options = 0x7FF;                                               // was 0xFF
     TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED",   "",        TouchButton::BUTTON_ACTIVE);
     TouchButton::drawButton(GRID.X[1], GRID.Y[2], "MSYNTH",  "",        TouchButton::BUTTON_ACTIVE);
     TouchButton::drawButton(GRID.X[2], GRID.Y[2], "EPIANO",  "",        TouchButton::BUTTON_ACTIVE);
@@ -2471,6 +2483,9 @@ FLASHMEM void handle_load_performance(void)
     TouchButton::drawButton(GRID.X[2], GRID.Y[3], "LIVESEQ", "DATA",    TouchButton::BUTTON_ACTIVE);
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_ACTIVE);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_ACTIVE);   // NEW
+#ifdef SYNTH_DRUMS
+    TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", TouchButton::BUTTON_ACTIVE);
+#endif
     return;
   }
 }

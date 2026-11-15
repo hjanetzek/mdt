@@ -6,7 +6,7 @@
 // rendered from update(). Nothing is driven from loop(), and no other object is needed. The class header does not
 // expose any LOOM-8 type or macro.
 //
-//   AudioSynthLoomDrums drums;                         // one instance only (the engine shares a few buffers)
+//   AudioSynthDrums drums;                         // one instance only (the engine shares a few buffers)
 //   AudioConnection c1(drums, 0, mixerL, ch);          // output 0 = left, output 1 = right
 //   AudioConnection c2(drums, 1, mixerR, ch);          // output 2 = reverb send, 3 = delay 1 send, 4 = delay 2 send (mono)
 //   drums.noteOn(0, 100);                              // key 0 = kick of the default kit, velocity 1..127
@@ -18,10 +18,10 @@
 #include <Arduino.h>
 #include <Audio.h>
 
-class AudioSynthLoomDrums : public AudioStream {
+class AudioSynthDrums : public AudioStream {
 public:
   static constexpr uint8_t kKeys = 11;        // keys, each one a drum model with its own settings
-  static constexpr uint8_t kModels = 20;      // models you can pick: index 0..kModels-1 (see modelName())
+  static constexpr uint8_t kModels = 25;      // models you can pick: index 0..kModels-1 (see modelName())
   static constexpr uint8_t kKnobs = 8;        // knobs per model (a model uses 3 to 8 of them)
 
   // How a key plays.
@@ -48,7 +48,7 @@ public:
     kKeyParams
   };
 
-  AudioSynthLoomDrums();
+  AudioSynthDrums();
   virtual void update() override;
 
   // ---- playing ----
@@ -60,12 +60,16 @@ public:
   void setModel(uint8_t key, uint8_t model);                  // also loads the model's default knobs
   void setKnob(uint8_t key, uint8_t knob, uint8_t value);     // knob 0..7, value 0..127
   void setKeyParam(uint8_t key, KeyParam param, uint8_t value);
-  void loadDefaultKit();                                      // LOOM-8's default kit on the 11 keys
+  void loadDefaultKit();                                      // LOOM-8's default kit on the 11 keys, notes included
+  void setNote(uint8_t key, uint8_t note);                    // the MIDI note that plays the key (0..127)
 
   // ---- reading back (for a UI) ----
   uint8_t model(uint8_t key) const;
   uint8_t knob(uint8_t key, uint8_t knob) const;
   uint8_t keyParam(uint8_t key, KeyParam param) const;
+  uint8_t note(uint8_t key) const { return key < kKeys ? notes_[key] : 0; }
+  static uint8_t defaultNote(uint8_t key);                    // the default map: the 11 black keys from C#2
+  uint8_t hitCount(uint8_t key) const { return key < kKeys ? hits_[key] : 0; }   // +1 on every noteOn (wraps), for activity lights
   uint8_t lastHit(uint8_t key) const;         // 255 = just hit with full velocity; the UI lets it fall
 
   // ---- model information ----
@@ -86,6 +90,13 @@ private:
   Impl& impl();
   const Impl& impl() const;
 
+  volatile uint8_t hits_[kKeys] = {};
+  uint8_t notes_[kKeys];                      // per key; two keys may share a note
   volatile uint32_t lastCycles_ = 0;
   volatile uint32_t maxCycles_ = 0;
 };
+
+#ifdef SYNTH_DRUMS_DEBUG
+// Development aid: update() cost per model while one voice sounds; false if the model had no such blocks. Resets it.
+bool synth_drums_debug_model_stats(uint8_t model, uint32_t* n, uint32_t* avg, uint32_t* max);
+#endif

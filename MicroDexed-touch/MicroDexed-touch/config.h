@@ -456,6 +456,8 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define MICROSYNTH_CONFIG_NAME "msynth"
 #define MULTISAMPLE_PRESETS_CONFIG_NAME "msp_presets"
 #define BRAIDS_CONFIG_NAME "braids"
+#define SYNTH_DRUMS_CONFIG_NAME "synthdrm"
+#define SYNTH_DRUMS_PRESET_PATH "/SYNTHDRUMS" // global kits: pb00.json .. pb99.json
 #define MULTIBAND_CONFIG_NAME "mb_comp"
 #define SIDECHAIN_CONFIG_NAME "sc"
 #define LIVESEQUENCER_CONFIG_NAME "liveseq"
@@ -1274,8 +1276,8 @@ enum master_mixer_ports
   MASTER_MIX_CH_AMB,  
    MASTER_MIX_CH_TRIO,          
     MASTER_MIX_CH_ANALOG,         
-#ifdef LOOM_DRUMS
-  MASTER_MIX_CH_LOOM_DRUMS,
+#ifdef SYNTH_DRUMS
+  MASTER_MIX_CH_SYNTH_DRUMS,
 #endif
   MASTER_MIX_CH_MAX,
 };
@@ -1298,8 +1300,8 @@ enum reverb_mixer_ports
  REVERB_MIX_CH_AMB,
  REVERB_MIX_CH_TRIO,         
     REVERB_MIX_CH_ANALOG,       
-#ifdef LOOM_DRUMS
-  REVERB_MIX_CH_LOOM_DRUMS,
+#ifdef SYNTH_DRUMS
+  REVERB_MIX_CH_SYNTH_DRUMS,
 #endif
   REVERB_MIX_CH_MAX,
 };
@@ -1375,6 +1377,7 @@ enum perf_load_opt
   perf_liveseq,
   perf_trio,     
   perf_analog,     
+  perf_synthdrums, // the synth drums' kit (with SYNTH_DRUMS; the bit exists in every build)
 };
 
 typedef struct {
@@ -1412,8 +1415,8 @@ extern uint8_t selected_category_count;
 
 #define TRIO_DELAY_SLOT   30
 #define ANALOG_DELAY_SLOT 31
-#ifdef LOOM_DRUMS
-#define LOOM_DELAY_SLOT   32   // the drums' delay send (delay 1 input)
+#ifdef SYNTH_DRUMS
+#define SYNTH_DRUMS_DELAY_SLOT   32   // the drums' delay send (delay 1 input)
 #endif
 
 #define NUM_TRIO   8

@@ -50,11 +50,11 @@
 #define NRESO 2                       /* strings: string sounds past two steal the older's line */
 _Static_assert((RESO_LEN & (RESO_LEN - 1)) == 0, "a string's line wraps by a mask");
 
-const char *const DM_NAME[NDM] = {"kick", "snare", "hat", "clap", "shaker", "tambourine", "string",
+const char *const DM_NAME[NDM] DL_FLASH = {"kick", "snare", "hat", "clap", "shaker", "tambourine", "string",
                                   "conga", "tom", "fm", "sample", "x kick", "x snare", "x hat", "x clap", "x tom",
                                   "x rim", "x fm", "x noise", "clang", "sophie", "909 kick", "909 snare", "909 tom",
                                   "909 rim", "909 clap", "909 hat", "909 open", "909 ride", "909 crash"};
-const char *const DM_KNOB[NDM][4] = {
+const char *const DM_KNOB[NDM][4] DL_FLASH = {
     [DM_KICK] = {"pitch", "length", "punch", "tone"},    [DM_SNARE] = {"pitch", "length", "wires", "punch"},
     [DM_HIHAT] = {"pitch", "length", "metal", "focus"},  [DM_CLAP] = {"tone", "length", "spread", "tail"},
     [DM_SHAKER] = {"color", "length", "swell", "return"}, [DM_TAMB] = {"tone", "length", "jingle", "hiss"},
@@ -74,7 +74,7 @@ const char *const DM_KNOB[NDM][4] = {
     [DM_909RIDE] = {"pitch", "decay", "drive", "shape"},  [DM_909CRASH] = {"pitch", "decay", "drive", "shape"},
 };
 /* knobs 5..8 (a model with more than four) */
-const char *const DM_KNOB2[NDM][4] = {
+const char *const DM_KNOB2[NDM][4] DL_FLASH = {
     [DM_XKICK] = {"click", "harm", "drive"},   [DM_XSNARE] = {"wire", "body", "drive"},
     [DM_XHAT] = {"noise", "metal", "drive"},
     [DM_XTOM] = {"noise", "fm", "drive"},      [DM_XRIM] = {"noise", "drive"},
@@ -82,11 +82,11 @@ const char *const DM_KNOB2[NDM][4] = {
     [DM_CLANG] = {"model", "sweep", "feedback", "fold"}, [DM_SOPHIE] = {"model", "feedback", "sweep", "crush"},
     [DM_909KICK] = {"depth", "drive", "shape"}, [DM_909SNARE] = {"drive", "shape"}, [DM_909TOM] = {"drive", "shape"},
 };
-const char *const SPH_MODEL_N[7] = {"fuse", "stack", "split", "shard", "pipe", "boom", "kick"};
-const char *const CLANG_MODEL_N[4] = {"fuse", "boom", "pipe", "shard"};
-const char *const DM9_SHAPE_N[7] = {"diode", "clip", "sat", "fuzz", "pdist", "fold", "crush"};   /* (9W9's dists) */
-const char *const DM9_SIZE_N[3] = {"low", "mid", "high"};
-const uint8_t DM_NKNOB[] = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 7, 3, 7, 6, 7, 3, 8, 8, 7, 6, 6, 3, 4, 4, 4, 4, 4};
+const char *const SPH_MODEL_N[7] DL_FLASH = {"fuse", "stack", "split", "shard", "pipe", "boom", "kick"};
+const char *const CLANG_MODEL_N[4] DL_FLASH = {"fuse", "boom", "pipe", "shard"};
+const char *const DM9_SHAPE_N[7] DL_FLASH = {"diode", "clip", "sat", "fuzz", "pdist", "fold", "crush"};   /* (9W9's dists) */
+const char *const DM9_SIZE_N[3] DL_FLASH = {"low", "mid", "high"};
+const uint8_t DM_NKNOB[] DL_FLASH = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 7, 3, 7, 6, 7, 3, 8, 8, 7, 6, 6, 3, 4, 4, 4, 4, 4};
 _Static_assert(sizeof DM_NKNOB == NDM, "a knob count for each model");
 /* the kit tuned to C (the pitch knobs, from start()'s mappings; measured by tests/host/drumline_test.c):
  *   kick   82: 16 Hz x 2^(82/127 x 2.5)       = 49.0 Hz  G1      length 42: -60 dB at about 0.17 s
@@ -97,7 +97,7 @@ _Static_assert(sizeof DM_NKNOB == NDM, "a knob count for each model");
  *   string 36: 60 Hz x 2^(36/127 x 4)         = 131.7 Hz C3      (a knob step is 38 cents here)
  *   fm    103: 55 Hz x 2^(round(103/127 x 48) / 12) = 55 x 2^(39/12) = 523.3 Hz C5
  * Each model's DM_DEFAULT is its key's row below (the tom: the low tom's); the tambourine has no key. */
-const uint8_t DM_DEFAULT[NDM][4] = {
+const uint8_t DM_DEFAULT[NDM][4] DL_FLASH = {
     [DM_KICK] = {82, 42, 64, 64},   [DM_SNARE] = {79, 40, 84, 64},  [DM_HIHAT] = {93, 23, 64, 88},
     [DM_CLAP] = {100, 64, 64, 38},  [DM_SHAKER] = {31, 64, 64, 101}, [DM_TAMB] = {80, 34, 72, 56},
     [DM_RESO] = {36, 70, 70, 100},  [DM_CONGA] = {109, 46, 64, 0},  [DM_TOM] = {70, 46, 38, 64},
@@ -116,15 +116,15 @@ const uint8_t DM_DEFAULT[NDM][4] = {
     [DM_909CRASH] = {64, 108, 0, 0},
 };
 /* knobs 5..8 (a model with more than four) */
-const uint8_t DM_DEFAULT2[NDM][4] = {
+const uint8_t DM_DEFAULT2[NDM][4] DL_FLASH = {
     [DM_XKICK] = {13, 15, 23}, [DM_XSNARE] = {97, 15, 23}, [DM_XHAT] = {117, 15, 23},
     [DM_XTOM] = {13, 15, 23},  [DM_XRIM] = {13, 23},       [DM_XFM] = {13, 85, 23},
     [DM_CLANG] = {0, 64, 40, 0},
     [DM_SOPHIE] = {3, 23, 82, 38},                  /* shard, feedback 18, sweep 28, crush 30 */
     [DM_909KICK] = {0, 0, 0}, [DM_909SNARE] = {36, 0}, [DM_909TOM] = {41, 0},
 };
-const char *const PM_NAME[NPM] = {"one-shot", "gated", "loop", "choke 1", "choke 2", "choke 3"};
-const char *const DL_SOUND_NAME[DL_NSOUND] = {"kick", "snare", "hat", "open", "clap", "ltom", "htom", "conga",
+const char *const PM_NAME[NPM] DL_FLASH = {"one-shot", "gated", "loop", "choke 1", "choke 2", "choke 3"};
+const char *const DL_SOUND_NAME[DL_NSOUND] DL_FLASH = {"kick", "snare", "hat", "open", "clap", "ltom", "htom", "conga",
                                               "shaker", "string", "fm"};
 /* the default kit up the eleven black keys: kick, snare, closed hat, open hat (the same model with a long
  * length, choke group 1 with the closed), clap, low tom, high tom, conga, shaker, string, fm. The
@@ -134,7 +134,7 @@ const char *const DL_SOUND_NAME[DL_NSOUND] = {"kick", "snare", "hat", "open", "c
  * its sends to FX I and FX II (a little room on the clap and the fm key; the rest dry) */
 #define VOL0 76
 #define KEYN 0, 0, 127, 0, 127, 0, 64, 0, DF_OFF
-const uint8_t DL_DEFAULT_KIT[DL_NSOUND][DP_N] = {
+const uint8_t DL_DEFAULT_KIT[DL_NSOUND][DP_N] DL_FLASH = {
     {DM_KICK, 82, 42, 64, 64, 0, 64, VOL0, PM_ONESHOT, KEYN, 0, 0},
     {DM_SNARE, 79, 40, 84, 64, 0, 64, VOL0, PM_ONESHOT, KEYN, 0, 0},
     {DM_HIHAT, 93, 23, 64, 88, 0, 74, VOL0, PM_CHOKE1, KEYN, 0, 0},
@@ -151,7 +151,7 @@ volatile uint8_t drumline_hitv[DL_NSOUND];
 
 /* a model's length range, seconds to -60 dB at the length knob's ends, and its trim (the balanced gain) */
 typedef struct { float dec_lo, dec_hi, trim; } dm_spec_t;
-static const dm_spec_t SPEC[NDM] = {
+static const dm_spec_t SPEC[NDM] DL_FLASH = {
     [DM_KICK] = {0.05f, 1.5f, 0.7f},    [DM_SNARE] = {0.06f, 1.0f, 0.37f}, [DM_HIHAT] = {0.02f, 2.5f, 1.8f},
     [DM_CLAP] = {0.05f, 1.2f, 0.6f},     [DM_SHAKER] = {0.02f, 0.6f, 0.67f},  [DM_TAMB] = {0.03f, 1.5f, 1.5f},
     [DM_RESO] = {0.05f, 2.5f, 0.585f},  [DM_CONGA] = {0.05f, 0.9f, 0.55f},  [DM_TOM] = {0.08f, 1.5f, 0.47f},
@@ -171,8 +171,8 @@ static const dm_spec_t SPEC[NDM] = {
 };
 /* the 808's six metal oscillators (sc808: 205.3, 304.4, 369.6, 522.7, 540, 800 Hz) and the tambourine's
  * jingles: six inharmonic partials of a small brass disc */
-static const float METAL_HZ[6] = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
-static const float JINGLE_HZ[6] = {4120.0f, 5230.0f, 6010.0f, 7340.0f, 8560.0f, 9870.0f};
+static const float METAL_HZ[6] DL_FLASH = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
+static const float JINGLE_HZ[6] DL_FLASH = {4120.0f, 5230.0f, 6010.0f, 7340.0f, 8560.0f, 9870.0f};
 
 /* the x models' filter: a TPT state-variable section (Zavalishin), the response of Web Audio's biquads (RBJ's,
  * the same analog prototypes through the same prewarped bilinear transform). g = tan(pi f / SR), gk = g + 1/Q,
@@ -277,9 +277,9 @@ struct drumline {
  * too). The kits all render on the first core, and their hits come between renders: one owner at a time */
 #define DL_POOL   /* (LOOM-8 puts these in its ".pool" section; here they are plain static RAM) */
 typedef struct { drumline_t *d; int8_t vi; } dl_own_t;
-static int16_t dl_line[NRESO][RESO_LEN] DL_POOL;
+static int16_t dl_line[NRESO][RESO_LEN] DL_RAM2;   /* (cleared when a string claims a line) */
 static dl_own_t dl_lown[NRESO] DL_POOL;
-static d909_t d9_slot[N909] DL_POOL;
+static d909_t d9_slot[N909] DL_POOL;               /* (d909_start sets a slot up for each hit) */
 static dl_own_t d9_own[N909] DL_POOL;
 _Static_assert(sizeof(struct drumline) <= DRUMLINE_BYTES, "drumline_t does not fit DRUMLINE_BYTES");
 #ifdef PLAT_HOST
@@ -550,17 +550,17 @@ static void x_glide(float *inc, float *m, int32_t *n, float f0, float f1, float 
     *n = (int32_t)(t * SR);
     *m = *n > 0 ? fm_exp2f(fm_log2f(f1 / f0) / (float)*n) : 1.0f;
 }
-static const float XHAT_R[6] = {1.0f, 1.342f, 1.807f, 2.413f, 2.731f, 3.119f};
+static const float XHAT_R[6] DL_FLASH = {1.0f, 1.342f, 1.807f, 2.413f, 2.731f, 3.119f};
 /* the x models' knobs: which of MACHINEDRUM's PITCH DECAY TONE SWEEP NOISE FM DRIVE (0..6) each drives (-1: none;
  * a value no knob shows keeps the factory kit's: XFIX) */
 enum { XP_PITCH, XP_DECAY, XP_TONE, XP_SWEEP, XP_NOISE, XP_FM, XP_DRIVE, NXP };
-static const int8_t XMAP[DM_XNOISE - DM_XKICK + 1][8] = {
+static const int8_t XMAP[DM_XNOISE - DM_XKICK + 1][8] DL_FLASH = {
     {0, 1, 2, 3, 4, 5, 6, -1}, {0, 1, 2, 3, 4, 5, 6, -1}, {0, 1, 2, 3, 4, 5, 6, -1},
     {2, 1, 6, -1, -1, -1, -1, -1},                    /* the clap: TONE, DECAY, DRIVE (its pitch, sweep, FM unused) */
     {0, 1, 2, 3, 4, 5, 6, -1}, {0, 1, 2, 3, 4, 6, -1, -1},   /* the rim: no FM */
     {0, 1, 2, 3, 4, 5, 6, -1}, {2, 1, 6, -1, -1, -1, -1, -1},
 };
-static const float XFIX[NXP] = {60.0f, 30.0f, 76.0f, 22.0f, 92.0f, 12.0f, 18.0f};
+static const float XFIX[NXP] DL_FLASH = {60.0f, 30.0f, 76.0f, 22.0f, 92.0f, 12.0f, 18.0f};
 /* the hit: pitch the note, the rest MACHINEDRUM's 0..100; lsc the length's scale (the kit's length, a short or
  * long step) */
 static void x_start(dvoice_t *v, int model, float pitch, float decay, float tone, float sweep, float nz, float fm,
@@ -875,7 +875,7 @@ static void clang_start(dvoice_t *v, float note, const float *kn, const uint8_t 
 
 /* the hit itself, on a voice already chosen: with_lag = the envelope's delay applies (not on a loop's
  * restart) */
-static void start(drumline_t *d, dvoice_t *v, int sound, int vel, int pitch_semi, int flags, int with_lag)
+DL_COLD static void start(drumline_t *d, dvoice_t *v, int sound, int vel, int pitch_semi, int flags, int with_lag)   /* (once per hit: runs from flash) */
 {
     const uint8_t *par = d->par, *p = par + TP_DRUM(sound, 0);
     const dm_spec_t *sp;

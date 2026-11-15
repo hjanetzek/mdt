@@ -5,10 +5,10 @@
  * - The parameter byte layout (DP_*, TP_*, DF_*, FT_*) is copied from LOOM-8's app/dsp/synth.h (MPL-2.0,
  *   Copyright (C) 2026 Charles Vestal), reduced to the entries the drum engine uses. Only the names matter: the
  *   engine addresses par[] symbolically.
- * - The sample bank (sample.h) and the 909 models (d909.h) are NOT part of this port: the stubs below make the
- *   "sample" and "909" models play silence (a sample key finds no sample, a 909 hit finds no voice).
+ * - The sample bank (sample.h) is NOT part of this port: the stub below makes the "sample" model play silence (a
+ *   sample key finds no sample). The 909 circuit models (d909.h) are the real ones.
  *
- * See loom_drums/NOTICE.md for the origin and licences of the files in this folder. */
+ * See synth_drums/NOTICE.md for the origin and licences of the files in this folder. */
 #pragma once
 #include <stdint.h>
 
@@ -52,13 +52,23 @@ static inline int smp_play(smp_cache_t *c, const smp_t *s, int32_t *pos, float *
     return 0;
 }
 
-/* ---- 909 stand-in: no 909 models; a 909 hit makes no sound ---- */
-enum { D9_KICK, D9_SNARE, D9_TOM, D9_RIM, D9_CLAP, D9_CH, D9_OH, D9_RIDE, D9_CRASH, ND9 };
-#define D9_F_SHORT 1
-#define D9_F_LONG 2
-typedef struct { uint8_t unused; } d909_t;
-static inline void d909_start(d909_t *v, int which, const float *k, float semi, float lscale, int flags, uint32_t seed)
-{
-    (void)v; (void)which; (void)k; (void)semi; (void)lscale; (void)flags; (void)seed;
-}
-static inline int d909_render(d909_t *v, float *out, int n) { (void)v; (void)out; (void)n; return 0; }
+/* ---- MicroDexed-touch memory placement ----
+ * On the Teensy 4 a plain `const` table lives in the fast RAM (DTCM), which is scarce. DL_FLASH puts a table into the
+ * flash instead (read through the cache, so it costs a little speed); DL_RAM2 puts a large scratch array into the
+ * bigger RAM2 (not cleared at start-up: whatever is placed there must be initialised before use). Elsewhere (the PC
+ * test harness) both are empty. */
+#if defined(__IMXRT1062__)
+#define DL_FLASH __attribute__((section(".progmem")))
+#define DL_RAM2  __attribute__((section(".dmabuffers"), used))
+/* DL_COLD: code that runs once per hit (not per sample) runs from flash, which keeps the fast RAM's code area (ITCM,
+ * handed out in 32 KB blocks) from growing a block */
+#define DL_COLD  __attribute__((section(".flashmem"), noinline))
+#else
+#define DL_FLASH
+#define DL_RAM2
+#define DL_COLD
+#endif
+
+/* ---- the 909 models: 9W9's circuits (d909.h, GPL-3.0-only). Their cymbal samples are not part of this port:
+ * d909_res_get stays 0, so the four sampler models (D9_CH .. D9_CRASH) stay silent and are not offered. ---- */
+#include "d909.h"
