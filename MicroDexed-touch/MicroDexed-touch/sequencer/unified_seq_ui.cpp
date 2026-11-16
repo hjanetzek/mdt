@@ -250,7 +250,7 @@ USEQ_FLASHMEM void ug_note_name(uint8_t note, char* out) {
 USEQ_FLASHMEM const char* useq_instrument_name(uint8_t ins) {
   static const char* const n[USEQ_INS_COUNT] = {
     "DRUMS", "DEXED 1", "DEXED 2", "DEXED 3", "DEXED 4", "E-PIANO", "MSYNTH 1", "MSYNTH 2",
-    "BRAIDS", "MSP 1", "MSP 2", "SLICES", "GRANULAR", "TRIO", "ANALOG"
+    "BRAIDS", "MSP 1", "MSP 2", "SLICES", "GRANULAR", "TRIO", "ANALOG", "SYNTHDR"
   };
   return ins < USEQ_INS_COUNT ? n[ins] : "?";
 }

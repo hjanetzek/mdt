@@ -4376,7 +4376,8 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
 #endif
 
 #ifdef SYNTH_DRUMS
-    synth_drums_note_on(inChannel, inNumber, inVelocity);
+    if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))   // MIDI input by channel (the glue checks it), or a track aimed at the Synth Drums
+      synth_drums_note_on(inChannel, inNumber, inVelocity, midi_targeted());
 #endif
 
     if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
@@ -5081,7 +5082,8 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
   }
 
 #ifdef SYNTH_DRUMS
-  synth_drums_note_off(inChannel, inNumber);
+  if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))
+    synth_drums_note_off(inChannel, inNumber, midi_targeted());
 #endif
 
   if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))

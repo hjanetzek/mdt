@@ -17,8 +17,9 @@ void synth_drums_setup();
 
 // Notes from handleNoteOn / handleNoteOff. Only notes on synth_drums_midi_channel play; the note picks the key
 // through each key's own note (AudioSynthDrums::note()).
-void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity);
-void synth_drums_note_off(uint8_t channel, uint8_t note);
+// anyChannel: the note comes from a track aimed at the Synth Drums (a virtual device), so the MIDI channel is ignored.
+void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity, bool anyChannel = false);
+void synth_drums_note_off(uint8_t channel, uint8_t note, bool anyChannel = false);
 
 // The kit's name and where it came from (saved with the performance's kit): kit_source is 255 for the
 // performance's own kit, or the global preset slot (0..99) it was loaded from or saved to.

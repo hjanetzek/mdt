@@ -151,8 +151,8 @@ static void remember_missed(uint8_t note) {
   missed_ver = missed_ver + 1;
 }
 
-void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
-  if (!listening(channel)) return;
+void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity, bool anyChannel) {
+  if (!anyChannel && !listening(channel)) return;
   AudioSynthDrums& d = synth_drums();
   bool played = false;
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)   // every key set to this note (usually one)
@@ -163,8 +163,8 @@ void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity) {
 #endif
 }
 
-void synth_drums_note_off(uint8_t channel, uint8_t note) {
-  if (!listening(channel)) return;
+void synth_drums_note_off(uint8_t channel, uint8_t note, bool anyChannel) {
+  if (!anyChannel && !listening(channel)) return;
   AudioSynthDrums& d = synth_drums();
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)
     if (d.note(k) == note) d.noteOff(k);

@@ -56,6 +56,7 @@ enum MidiInstrument : uint8_t {
   MIDI_INST_TRIO = 13,
   MIDI_INST_ANALOG = 14,
   MIDI_INST_CV = 15,
+  MIDI_INST_SYNTH_DRUMS = 16,
   MIDI_INST_COUNT,
   MIDI_INST_NONE = 0xFF       // by MIDI channel
 };
@@ -1294,6 +1295,7 @@ enum virtual_keyboard_instruments
   VK_PS_2,        // 14  (was 12)
   VK_PS_3,        // 15  (was 13)
   VK_CV1,         // 16  (was 14)
+  VK_SYNTHDRUMS,  // 17  (appended: the numbers above are used in arithmetic)
 };
 
 enum master_mixer_ports

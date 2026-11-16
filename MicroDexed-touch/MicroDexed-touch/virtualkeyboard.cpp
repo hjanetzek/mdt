@@ -34,6 +34,20 @@ extern ts_t ts;
 extern sequencer_t seq;
 extern uint8_t selected_instance_id; // dexed
 extern uint8_t drum_midi_channel;
+#ifdef SYNTH_DRUMS
+#include "synth_drums/synth_drums_glue.h"   // synth_drums_midi_channel
+#include "synth_drums/synth_drums.h"        // AudioSynthDrums (the pads show the kit)
+void UI_func_synth_drums(uint8_t param);
+#endif
+
+// instruments the keyboard shows as a grid of pads (not as piano keys)
+static inline bool vk_pad_instrument(uint8_t ins)
+{
+#ifdef SYNTH_DRUMS
+  if (ins == VK_SYNTHDRUMS) return true;
+#endif
+  return ins == VK_DRUMS;
+}
 extern config_t configuration;
 extern microsynth_t microsynth[NUM_MICROSYNTH];
 extern braids_t braids_osc;
@@ -76,6 +90,7 @@ static uint8_t vk_instrument(void)
   case VK_BRAIDS:      return MIDI_INST_BRAIDS;
   case VK_GRANULAR:    return MIDI_INST_GRANULAR;
   case VK_CV1:         return MIDI_INST_CV;
+  case VK_SYNTHDRUMS:  return MIDI_INST_SYNTH_DRUMS;
   default:             return MIDI_INST_DRUMS;    // VK_PS_1..3: pitched samples
   }
 }
@@ -308,7 +323,7 @@ FLASHMEM void drawVirtualKeyboard(uint8_t drawFlags)
     drawFlags &= ~VK_DRAW_INSTRUMENT_BUTTONS;
   }
   else {
-    ts.current_virtual_keyboard_display_mode = (ts.virtual_keyboard_instrument == VK_DRUMS) ? 1 : 0;
+    ts.current_virtual_keyboard_display_mode = vk_pad_instrument(ts.virtual_keyboard_instrument) ? 1 : 0;
   }
   const bool modeChanged = ts.current_virtual_keyboard_display_mode != ts.previous_virtual_keyboard_display_mode;
   if (modeChanged) {
@@ -425,8 +440,13 @@ FLASHMEM void touch_button_inst_up()
   if (ts.virtual_keyboard_instrument == VK_DRUMS && ts.virtual_keyboard_octave > 6) {
     ts.virtual_keyboard_octave = 6;
   }
-  if (ts.virtual_keyboard_instrument > VK_CV1) {   // <-- was `> 14`
-    ts.virtual_keyboard_instrument = VK_CV1;       // <-- was `= 14`
+#ifdef SYNTH_DRUMS
+  const uint8_t vk_last = VK_SYNTHDRUMS;
+#else
+  const uint8_t vk_last = VK_CV1;
+#endif
+  if (ts.virtual_keyboard_instrument > vk_last) {
+    ts.virtual_keyboard_instrument = vk_last;
   }
   drawVirtualKeyboard(VK_DRAW_INSTRUMENT_NAME);
 }
@@ -497,6 +517,11 @@ FLASHMEM void virtual_keyboard_print_current_instrument(bool drawName)
   case VK_CV1:
     ts.virtual_keyboard_midi_channel = configuration.sys.cv_midi_channel;
     break;
+#ifdef SYNTH_DRUMS
+  case VK_SYNTHDRUMS:
+    ts.virtual_keyboard_midi_channel = synth_drums_midi_channel;
+    break;
+#endif
   case VK_DEXED0:
     ts.virtual_keyboard_midi_channel = configuration.dexed[0].midi_channel;
     break;
@@ -551,6 +576,9 @@ case VK_ANALOG:
     case VK_CV1:
       display.print(F("CV1 OUT"));
       break;
+    case VK_SYNTHDRUMS:
+      display.print(F("SYNTHDR"));
+      break;
     case VK_DEXED0:
       display.print(F("DEXED1 "));
       break;
@@ -597,6 +625,23 @@ FLASHMEM void printDrumPad(uint8_t padIndex, TouchButton::Color color) {
   static constexpr uint8_t offset = 18;
   std::string line1;
   std::string line2;
+#ifdef SYNTH_DRUMS
+  if (ts.virtual_keyboard_instrument == VK_SYNTHDRUMS) {
+    // one pad per key of the kit: the sample's name (sample models) or the model's name
+    if (padIndex < AudioSynthDrums::kKeys) {
+      AudioSynthDrums& d = synth_drums();
+      const uint8_t m = d.model(padIndex);
+      const char* name = (AudioSynthDrums::sampleKnob(m) >= 0 && d.sampleName(padIndex)[0])
+        ? d.sampleName(padIndex) : AudioSynthDrums::modelName(m);
+      char b[2 * LINECHARS + 1];
+      snprintf(b, sizeof(b), "%-12.12s", name);
+      line1 = std::string(&b[0], LINECHARS);
+      line2 = std::string(&b[LINECHARS], LINECHARS);
+    }
+    TouchButton::drawButton(GRID.X[padIndex % 6], GRID.Y[4 + (padIndex / 6)], line1, line2, color);
+    return;
+  }
+#endif
   const int16_t sampleIndex = padIndex + ts.virtual_keyboard_octave * 12 - offset;
   if (sampleIndex >= 0 && sampleIndex < NUM_DRUMSET_CONFIG) {
     line1 = std::string(&drum_config[sampleIndex].name[0], LINECHARS);
@@ -651,7 +696,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
         uint8_t note = ts.virtual_keyboard_octave * 12 + layout.whiteNote[i];
 
         // -------- EXACT instrument logic from original code --------
-        if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1) {
+        if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1 && ts.virtual_keyboard_instrument != VK_SYNTHDRUMS) {
           set_sample_pitch(ts.virtual_keyboard_instrument - 10,
             (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
           vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
@@ -732,7 +777,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
         uint8_t note = ts.virtual_keyboard_octave * 12 + layout.blackNote[b];
 
         // -------- SAME instrument logic --------
-        if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1) {
+        if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1 && ts.virtual_keyboard_instrument != VK_SYNTHDRUMS) {
           set_sample_pitch(ts.virtual_keyboard_instrument - 10,
             (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
           vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
@@ -762,7 +807,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
   }
 
   else if (ts.current_virtual_keyboard_display_mode == 1) {
-    if (ts.virtual_keyboard_instrument == VK_DRUMS || ts.virtual_keyboard_instrument == 0) {
+    if (vk_pad_instrument(ts.virtual_keyboard_instrument) || ts.virtual_keyboard_instrument == 0) {
       TouchButton::Color normalColor = dark_keyboard ? TouchButton::BUTTON_NORMAL : TouchButton::BUTTON_ACTIVE;
 
       for (uint8_t x = 0; x < 12; x++) {
@@ -770,11 +815,22 @@ FLASHMEM void handleTouchVirtualKeyboard()
         const bool isPadPress = (ts.virtual_keyboard_state_white & (1 << x)) == 0 && isWithinPad;
         const bool isPadRelease = (ts.virtual_keyboard_state_white & (1 << x)) != 0 && !isWithinPad;
         const uint8_t note = x + ts.virtual_keyboard_octave * 12 - 18;
+        // the MIDI note of the pad: a drum table entry, or the note set for the key of the Synth Drums kit
+        uint8_t padNote = 0;
+        bool padValid = true;
+#ifdef SYNTH_DRUMS
+        if (ts.virtual_keyboard_instrument == VK_SYNTHDRUMS) {
+          padValid = x < AudioSynthDrums::kKeys;
+          if (padValid) padNote = synth_drums().note(x);
+        }
+        else
+#endif
+          padNote = drum_config[note].midinote;
 
-        if (isPadPress) {
+        if (isPadPress && padValid) {
           printDrumPad(x, TouchButton::BUTTON_HIGHLIGHTED);
           ts.virtual_keyboard_state_white |= (1 << x);
-          vk_note_on(drum_config[note].midinote, ts.virtual_keyboard_velocity);
+          vk_note_on(padNote, ts.virtual_keyboard_velocity);
         }
         if (isPadRelease) {
           printDrumPad(x, normalColor);
@@ -782,7 +838,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
           // Release with velocity 0, like the piano keys. A non-zero velocity
           // here is stored in seq.note_in_velocity and is seen as a second
           // note-on by the MDTracker step recorder (double insert).
-          vk_note_off(drum_config[note].midinote);
+          vk_note_off(padNote);
         }
       }
     }
@@ -808,6 +864,13 @@ FLASHMEM void virtual_keyboard_smart_preselect_mode()
     ts.current_virtual_keyboard_display_mode = 0;
     ts.virtual_keyboard_instrument = VK_BRAIDS;
   }
+#ifdef SYNTH_DRUMS
+  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_synth_drums))
+  {
+    ts.current_virtual_keyboard_display_mode = 1;
+    ts.virtual_keyboard_instrument = VK_SYNTHDRUMS;
+  }
+#endif
   else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth))
   {
     ts.current_virtual_keyboard_display_mode = 0;
