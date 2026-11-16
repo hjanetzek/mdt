@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See synth_drums.h. The drum engine itself is LOOM-8's (loom_drumline.c, see NOTICE.md).
 #include "synth_drums.h"
+#include "sd_flash.h"
 #include "config.h"
 #include "drums.h"
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];   // MicroDexed-touch's drum table (drumset.h)
@@ -36,7 +37,7 @@ enum CmdType : uint8_t { CMD_HIT, CMD_RELEASE, CMD_CHOKE };
 struct Cmd { uint8_t type, key, velocity; int8_t semitones; };
 constexpr uint8_t kQueueSize = 32;   // power of two
 
-inline int16_t toS16(float x) {
+SD_CODE inline int16_t toS16(float x) {
   const float v = x * 32767.0f;
   return v > 32767.0f ? 32767 : (v < -32767.0f ? -32767 : (int16_t)v);
 }
@@ -48,7 +49,7 @@ inline int16_t toS16(float x) {
 // time), attributed to the model of the key hit last.
 static uint8_t dbg_last_key = 0;
 static uint32_t dbg_n[AudioSynthDrums::kModels], dbg_sum[AudioSynthDrums::kModels], dbg_max[AudioSynthDrums::kModels];
-bool synth_drums_debug_model_stats(uint8_t model, uint32_t* n, uint32_t* avg, uint32_t* max) {
+SD_CODE bool synth_drums_debug_model_stats(uint8_t model, uint32_t* n, uint32_t* avg, uint32_t* max) {
   if (model >= AudioSynthDrums::kModels || dbg_n[model] == 0) return false;
   *n = dbg_n[model];
   *avg = dbg_sum[model] / dbg_n[model];
@@ -59,8 +60,8 @@ bool synth_drums_debug_model_stats(uint8_t model, uint32_t* n, uint32_t* avg, ui
 #endif
 
 // The sample bank the engine plays from: MicroDexed-touch's drum table. (C hooks, see loom_synth_shim.h.)
-extern "C" int sd_smp_slots(void) { return NUM_DRUMSET_CONFIG; }
-extern "C" int sd_smp_info(int slot, const int16_t** d, uint32_t* frames, uint32_t* rate, int* channels) {
+extern "C" SD_CODE int sd_smp_slots(void) { return NUM_DRUMSET_CONFIG; }
+extern "C" SD_CODE int sd_smp_info(int slot, const int16_t** d, uint32_t* frames, uint32_t* rate, int* channels) {
   if (slot < 0 || slot >= NUM_DRUMSET_CONFIG) return 0;
   const drum_config_t& c = drum_config[slot];
   const uint8_t* data = c.drum_data;                // (read once: the main loop may unload the slot)
@@ -85,16 +86,7 @@ struct AudioSynthDrums::Impl {
 
   drumline_t* dl() { return reinterpret_cast<drumline_t*>(engine); }
 
-  void push(const Cmd& c) {
-    uint32_t primask;                           // callable from the main loop and from interrupts
-    __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(primask) :: "memory");
-    const uint8_t next = (head + 1) & (kQueueSize - 1);
-    if (next != tail) {                         // a full queue drops the newest command
-      queue[head] = c;
-      head = next;
-    }
-    __asm__ volatile("msr primask, %0" :: "r"(primask) : "memory");
-  }
+  void push(const Cmd& c);                    // defined below (out of the class: it is flash code)
 
   void drain() {
     while (tail != head) {
@@ -121,21 +113,34 @@ struct AudioSynthDrums::Impl {
     }
   }
 
-  void loadDefaultKit() {
-    memset(par, 0, sizeof par);
-    for (uint8_t s = 0; s < DL_NSOUND; s++)
-      for (uint8_t k = 0; k < DP_N; k++)
-        par[TP_DRUM(s, k)] = DL_DEFAULT_KIT[s][k];
-    par[TP_R] = 64;                                // kit length scale 1x; lag, attack and random off
-    // LOOM-8's default kit keeps its sends: the second one (a little room on the clap and fm keys) is our reverb send,
-    // the first (none) our delay send. See kKeyParamDp.
-  }
+  void loadDefaultKit();                      // defined below
 };
 
-AudioSynthDrums::Impl& AudioSynthDrums::impl() { return *reinterpret_cast<Impl*>(implStorage_); }
-const AudioSynthDrums::Impl& AudioSynthDrums::impl() const { return *reinterpret_cast<const Impl*>(implStorage_); }
+SD_CODE void AudioSynthDrums::Impl::push(const Cmd& c) {
+  uint32_t primask;                           // callable from the main loop and from interrupts
+  __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(primask) :: "memory");
+  const uint8_t next = (head + 1) & (kQueueSize - 1);
+  if (next != tail) {                         // a full queue drops the newest command
+    queue[head] = c;
+    head = next;
+  }
+  __asm__ volatile("msr primask, %0" :: "r"(primask) : "memory");
+}
 
-AudioSynthDrums::AudioSynthDrums() : AudioStream(0, nullptr) {
+SD_CODE void AudioSynthDrums::Impl::loadDefaultKit() {
+  memset(par, 0, sizeof par);
+  for (uint8_t s = 0; s < DL_NSOUND; s++)
+    for (uint8_t k = 0; k < DP_N; k++)
+      par[TP_DRUM(s, k)] = DL_DEFAULT_KIT[s][k];
+  par[TP_R] = 64;                                // kit length scale 1x; lag, attack and random off
+  // LOOM-8's default kit keeps its sends: the second one (a little room on the clap and fm keys) is our reverb send,
+  // the first (none) our delay send. See kKeyParamDp.
+}
+
+SD_CODE AudioSynthDrums::Impl& AudioSynthDrums::impl() { return *reinterpret_cast<Impl*>(implStorage_); }
+SD_CODE const AudioSynthDrums::Impl& AudioSynthDrums::impl() const { return *reinterpret_cast<const Impl*>(implStorage_); }
+
+SD_CODE AudioSynthDrums::AudioSynthDrums() : AudioStream(0, nullptr) {
   static_assert(sizeof(Impl) <= kImplBytes, "kImplBytes is too small for Impl");
   static_assert(kKeys == DL_NSOUND, "the engine's key count");
   Impl* p = new (implStorage_) Impl();
@@ -145,7 +150,7 @@ AudioSynthDrums::AudioSynthDrums() : AudioStream(0, nullptr) {
   drumline_init(p->dl(), p->par);
 }
 
-void AudioSynthDrums::update() {
+SD_CODE void AudioSynthDrums::update() {
   const uint32_t t0 = ARM_DWT_CYCCNT;
   Impl& m = impl();
   m.drain();
@@ -197,58 +202,58 @@ void AudioSynthDrums::update() {
 #endif
 }
 
-void AudioSynthDrums::noteOn(uint8_t key, uint8_t velocity, int8_t semitones) {
+SD_CODE void AudioSynthDrums::noteOn(uint8_t key, uint8_t velocity, int8_t semitones) {
   if (key >= kKeys || velocity == 0) return;
   hits_[key] = hits_[key] + 1;                  // (for the activity lights on the page)
   impl().push({CMD_HIT, key, velocity > 127 ? (uint8_t)127 : velocity, semitones});
 }
 
-void AudioSynthDrums::noteOff(uint8_t key) {
+SD_CODE void AudioSynthDrums::noteOff(uint8_t key) {
   if (key >= kKeys) return;
   impl().push({CMD_RELEASE, key, 0, 0});
 }
 
-void AudioSynthDrums::choke() { impl().push({CMD_CHOKE, 0, 0, 0}); }
+SD_CODE void AudioSynthDrums::choke() { impl().push({CMD_CHOKE, 0, 0, 0}); }
 
-void AudioSynthDrums::setModel(uint8_t key, uint8_t model) {
+SD_CODE void AudioSynthDrums::setModel(uint8_t key, uint8_t model) {
   if (key >= kKeys || model >= kModels) return;
   impl().loadModelDefaults(key, kModelId[model]);
   if (kModelId[model] == DM_SAMPLE) impl().par[TP_DRUM(key, DP_K1)] = 53;   // a drum sample to start from: "Kick 808"
 }
 
-void AudioSynthDrums::setKnob(uint8_t key, uint8_t knob, uint8_t value) {
+SD_CODE void AudioSynthDrums::setKnob(uint8_t key, uint8_t knob, uint8_t value) {
   if (key >= kKeys || knob >= kKnobs) return;
   Impl& m = impl();
   m.par[knob < 4 ? TP_DRUM(key, DP_K1 + knob) : TP_DRUMX(key, knob - 4)] = value > 127 ? 127 : value;
 }
 
-void AudioSynthDrums::setKeyParam(uint8_t key, KeyParam param, uint8_t value) {
+SD_CODE void AudioSynthDrums::setKeyParam(uint8_t key, KeyParam param, uint8_t value) {
   if (key >= kKeys || param >= kKeyParams) return;
   impl().par[TP_DRUM(key, kKeyParamDp[param])] = value > 127 ? 127 : value;
 }
 
-void AudioSynthDrums::setSampleName(uint8_t key, const char* name) {
+SD_CODE void AudioSynthDrums::setSampleName(uint8_t key, const char* name) {
   if (key >= kKeys) return;
   strlcpy(sampleName_[key], name ? name : "", sizeof sampleName_[key]);
 }
 
-void AudioSynthDrums::loadDefaultKit() {
+SD_CODE void AudioSynthDrums::loadDefaultKit() {
   impl().loadDefaultKit();
   memset(sampleName_, 0, sizeof sampleName_);
   for (uint8_t k = 0; k < kKeys; k++) notes_[k] = defaultNote(k);
 }
 
-void AudioSynthDrums::setNote(uint8_t key, uint8_t note) {
+SD_CODE void AudioSynthDrums::setNote(uint8_t key, uint8_t note) {
   if (key < kKeys) notes_[key] = note > 127 ? 127 : note;
 }
 
-uint8_t AudioSynthDrums::defaultNote(uint8_t key) {
+SD_CODE uint8_t AudioSynthDrums::defaultNote(uint8_t key) {
   // General MIDI drums: kick, snare, closed hat, open hat, clap, low tom, high tom, conga, maracas, wood block, cowbell
   static const uint8_t kNotes[kKeys] = { 36, 38, 42, 46, 39, 45, 50, 64, 70, 76, 56 };
   return key < kKeys ? kNotes[key] : 0;
 }
 
-uint8_t AudioSynthDrums::model(uint8_t key) const {
+SD_CODE uint8_t AudioSynthDrums::model(uint8_t key) const {
   if (key >= kKeys) return 0;
   const uint8_t id = impl().par[TP_DRUM(key, DP_MODEL)];
   for (uint8_t i = 0; i < kModels; i++)
@@ -256,31 +261,31 @@ uint8_t AudioSynthDrums::model(uint8_t key) const {
   return 0;
 }
 
-uint8_t AudioSynthDrums::knob(uint8_t key, uint8_t knob) const {
+SD_CODE uint8_t AudioSynthDrums::knob(uint8_t key, uint8_t knob) const {
   if (key >= kKeys || knob >= kKnobs) return 0;
   return impl().par[knob < 4 ? TP_DRUM(key, DP_K1 + knob) : TP_DRUMX(key, knob - 4)];
 }
 
-uint8_t AudioSynthDrums::keyParam(uint8_t key, KeyParam param) const {
+SD_CODE uint8_t AudioSynthDrums::keyParam(uint8_t key, KeyParam param) const {
   if (key >= kKeys || param >= kKeyParams) return 0;
   return impl().par[TP_DRUM(key, kKeyParamDp[param])];
 }
 
-uint8_t AudioSynthDrums::lastHit(uint8_t key) const { return key < kKeys ? drumline_hitv[key] : 0; }
+SD_CODE uint8_t AudioSynthDrums::lastHit(uint8_t key) const { return key < kKeys ? drumline_hitv[key] : 0; }
 
-const char* AudioSynthDrums::modelName(uint8_t model) {
+SD_CODE const char* AudioSynthDrums::modelName(uint8_t model) {
   return model < kModels ? DM_NAME[kModelId[model]] : "";
 }
 
-uint8_t AudioSynthDrums::knobCount(uint8_t model) {
+SD_CODE uint8_t AudioSynthDrums::knobCount(uint8_t model) {
   return model < kModels ? DM_NKNOB[kModelId[model]] : 0;
 }
 
-const char* AudioSynthDrums::knobName(uint8_t model, uint8_t knob) {
+SD_CODE const char* AudioSynthDrums::knobName(uint8_t model, uint8_t knob) {
   if (model >= kModels || knob >= kKnobs) return "";
   const uint8_t id = kModelId[model];
   const char* n = knob < 4 ? DM_KNOB[id][knob] : DM_KNOB2[id][knob - 4];
   return n ? n : "";
 }
 
-const char* AudioSynthDrums::keyName(uint8_t key) { return key < kKeys ? DL_SOUND_NAME[key] : ""; }
+SD_CODE const char* AudioSynthDrums::keyName(uint8_t key) { return key < kKeys ? DL_SOUND_NAME[key] : ""; }

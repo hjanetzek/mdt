@@ -122,7 +122,7 @@ static const float d9_tanh_tab[D9_TANH_N + 2] D9_FLASH = {
     0.999999702f, 0.999999702f, 0.999999702f, 0.999999762f, 0.999999762f, 0.999999762f,
     0.999999762f, 0.999999762f, 0.999999762f, 0.999999762f,
 };
-static inline float d9_tanh(float u)              /* drum909_dsp.h's: from the table */
+SD_CODE static inline float d9_tanh(float u)              /* drum909_dsp.h's: from the table */
 {
     const float a = fm_fabsf(u) * D9_TANH_SCALE;
     float t;
@@ -137,7 +137,7 @@ static inline float d9_tanh(float u)              /* drum909_dsp.h's: from the t
 }
 
 /* ---- drum909_dsp.h's blocks ---- */
-static inline float d9_exp_small(float x)       /* exp(x) to about an ulp for |x| < 0.35 */
+SD_CODE static inline float d9_exp_small(float x)       /* exp(x) to about an ulp for |x| < 0.35 */
 {
     float p;
     if (x < -0.35f || x > 0.35f)
@@ -151,12 +151,12 @@ static inline float d9_exp_small(float x)       /* exp(x) to about an ulp for |x
     p = 1.0f + x * 0.5f * p;
     return 1.0f + x * p;
 }
-static inline int32_t d9_ceil(float x)
+SD_CODE static inline int32_t d9_ceil(float x)
 {
     int32_t i = (int32_t)x;
     return (float)i < x ? i + 1 : i;
 }
-static void d9_env_set(d9_env_t *e, float v)
+SD_CODE static void d9_env_set(d9_env_t *e, float v)
 {
     e->v = v;
     e->cur = v;
@@ -164,7 +164,7 @@ static void d9_env_set(d9_env_t *e, float v)
     e->left = 0;
 }
 /* exponentialRampToValueAtTime(v1, now + t1 samples) */
-static void d9_env_exp(d9_env_t *e, float v1, float t1)
+SD_CODE static void d9_env_exp(d9_env_t *e, float v1, float t1)
 {
     float v0 = e->cur < D9_MIN_EXP ? D9_MIN_EXP : e->cur;
     if (v1 < D9_MIN_EXP)
@@ -187,7 +187,7 @@ static void d9_env_exp(d9_env_t *e, float v1, float t1)
     e->v = v0;
     e->cur = v0;
 }
-static inline float d9_env_tick(d9_env_t *e)
+SD_CODE static inline float d9_env_tick(d9_env_t *e)
 {
     const float o = e->v;
     e->cur = o;
@@ -199,12 +199,12 @@ static inline float d9_env_tick(d9_env_t *e)
     }
     return o;
 }
-static inline void d9_env_anchor(d9_env_t *e)     /* back onto the closed form, once a call */
+SD_CODE static inline void d9_env_anchor(d9_env_t *e)     /* back onto the closed form, once a call */
 {
     if (e->left)
         e->v = e->v0 * fm_exp2f(e->l2r * ((float)(e->k - e->left) / e->t1));
 }
-static void d9_biquad_set(d9_biquad_t *f, int type, float freq, float q)
+SD_CODE static void d9_biquad_set(d9_biquad_t *f, int type, float freq, float q)
 {
     float fc = freq / (D9_SR * 0.5f), w0, sh, cosw0, sinw0, alpha, b0, b1, b2, a0, a1, a2, inv;
     if (fc >= 1.0f) fc = 0.9999f;
@@ -230,26 +230,26 @@ static void d9_biquad_set(d9_biquad_t *f, int type, float freq, float q)
     f->a1 = a1 * inv; f->a2 = a2 * inv;
     f->x1 = f->x2 = f->y1 = f->y2 = 0.0f;
 }
-static inline float d9_biquad_tick(d9_biquad_t *f, float in)
+SD_CODE static inline float d9_biquad_tick(d9_biquad_t *f, float in)
 {
     const float y = f->b0 * in + f->b1 * f->x1 + f->b2 * f->x2 - f->a1 * f->y1 - f->a2 * f->y2;
     f->x2 = f->x1; f->x1 = in;
     f->y2 = f->y1; f->y1 = y;
     return y;
 }
-static inline void d9_biquad_flush(d9_biquad_t *f)
+SD_CODE static inline void d9_biquad_flush(d9_biquad_t *f)
 {
     f->x1 = fm_flush(f->x1); f->x2 = fm_flush(f->x2); f->y1 = fm_flush(f->y1); f->y2 = fm_flush(f->y2);
 }
-static inline uint32_t d9_inc(float hz) { return (uint32_t)(hz * D9_PHASE_PER_HZ); }
-static inline float d9_tri(uint32_t ph)           /* 4p - 1 rising over the first half, 3 - 4p falling after */
+SD_CODE static inline uint32_t d9_inc(float hz) { return (uint32_t)(hz * D9_PHASE_PER_HZ); }
+SD_CODE static inline float d9_tri(uint32_t ph)           /* 4p - 1 rising over the first half, 3 - 4p falling after */
 {
     const uint32_t u = ph ^ (uint32_t)((int32_t)ph >> 31);
     return (float)(int32_t)u * (1.0f / 1073741824.0f) - 1.0f;
 }
-static inline float d9_diode16(float x) { return d9_tanh(1.6f * x) * D9_INV_TANH_1_6; }
-static inline float d9_diode20(float x) { return d9_tanh(2.0f * x) * D9_INV_TANH_2_0; }
-static void d9_shape_prep(d9_shape_t *s, float drive, int type)
+SD_CODE static inline float d9_diode16(float x) { return d9_tanh(1.6f * x) * D9_INV_TANH_1_6; }
+SD_CODE static inline float d9_diode20(float x) { return d9_tanh(2.0f * x) * D9_INV_TANH_2_0; }
+SD_CODE static void d9_shape_prep(d9_shape_t *s, float drive, int type)
 {
     const float k = drive > 0.01f ? drive : 0.01f;
     s->type = type;
@@ -273,7 +273,7 @@ static void d9_shape_prep(d9_shape_t *s, float drive, int type)
     default: break;
     }
 }
-static float d9_shape_other(const d9_shape_t *s, float x, float *st)   /* types 1..6 */
+SD_CODE static float d9_shape_other(const d9_shape_t *s, float x, float *st)   /* types 1..6 */
 {
     const float k = s->k;
     switch (s->type) {
@@ -313,13 +313,13 @@ static float d9_shape_other(const d9_shape_t *s, float x, float *st)   /* types 
         return d9_tanh(k * x) * s->g;
     }
 }
-static inline float d9_shape(const d9_shape_t *s, float x, float *st)
+SD_CODE static inline float d9_shape(const d9_shape_t *s, float x, float *st)
 {
     if (s->type == 0)                                 /* diode: every voice's default */
         return d9_tanh(s->k * x) * s->g;
     return d9_shape_other(s, x, st);
 }
-static inline float d9_noise(uint32_t *s)         /* xorshift32, uniform [-1, 1) (9W9's wa_noise) */
+SD_CODE static inline float d9_noise(uint32_t *s)         /* xorshift32, uniform [-1, 1) (9W9's wa_noise) */
 {
     uint32_t x = *s;
     x ^= x << 13;
@@ -330,15 +330,15 @@ static inline float d9_noise(uint32_t *s)         /* xorshift32, uniform [-1, 1)
 }
 
 /* ---- 9W9's pots (er99_pots.h): EXP min * (max / min)^t, LIN min + (max - min) t ---- */
-static inline float pot_exp(float lo, float hi, float t) { return lo * fm_powf(hi / lo, t); }
-static inline float pot_lin(float lo, float hi, float t) { return lo + (hi - lo) * t; }
-static inline int pot_list(float t, int n)
+SD_CODE static inline float pot_exp(float lo, float hi, float t) { return lo * fm_powf(hi / lo, t); }
+SD_CODE static inline float pot_lin(float lo, float hi, float t) { return lo + (hi - lo) * t; }
+SD_CODE static inline int pot_list(float t, int n)
 {
     int i = (int)(t * 127.0f + 0.5f);
     return i < 0 ? 0 : i >= n ? n - 1 : i;
 }
-static inline float drive_of(float t) { return pot_exp(0.85f, 12.0f, t); }
-static float d9_len(float ms, float lscale, int flags)   /* a decay with the kit's length and the step's */
+SD_CODE static inline float drive_of(float t) { return pot_exp(0.85f, 12.0f, t); }
+SD_CODE static float d9_len(float ms, float lscale, int flags)   /* a decay with the kit's length and the step's */
 {
     ms *= lscale;
     if (flags & D9_F_SHORT)
@@ -354,8 +354,8 @@ static float d9_len(float ms, float lscale, int flags)   /* a decay with the kit
 #define D9S_BLOCK_B 21u                        /* an exponent byte, 32 codes of 5 bits */
 enum { D9S_HH, D9S_RIDE, D9S_CRASH, ND9S };
 const uint8_t *(*d909_res_get)(uint32_t *len);
-static uint32_t d9s_rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
-static const uint8_t *d9s_find(int s, uint32_t *n)   /* sample s's blocks and length, 0 when absent */
+SD_CODE static uint32_t d9s_rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+SD_CODE static const uint8_t *d9s_find(int s, uint32_t *n)   /* sample s's blocks and length, 0 when absent */
 {
     uint32_t len = 0, off, cnt;
     const uint8_t *p = d909_res_get ? d909_res_get(&len) : 0;
@@ -373,7 +373,7 @@ static const uint8_t *d9s_find(int s, uint32_t *n)   /* sample s's blocks and le
     }
     return p + off;
 }
-int d909_res_ok(void)
+SD_CODE int d909_res_ok(void)
 {
     uint32_t n;
     int s;
@@ -390,7 +390,7 @@ static const float d9s_step[32] D9_FLASH = {
     1.56250000e-02f, 2.20970865e-02f, 3.12500000e-02f, 4.41941731e-02f, 6.25000000e-02f, 8.83883461e-02f,
     1.25000000e-01f, 1.76776692e-01f, 2.50000000e-01f, 3.53553385e-01f, 5.00000000e-01f, 7.07106769e-01f,
     1.00000000e+00f, 1.41421354e+00f};
-static inline float d9s_at(const uint8_t *blk, uint32_t i)   /* sample i, -1 .. 1 */
+SD_CODE static inline float d9s_at(const uint8_t *blk, uint32_t i)   /* sample i, -1 .. 1 */
 {
     const uint8_t *b = blk + (i >> 5) * D9S_BLOCK_B;
     const uint32_t bit = (i & 31u) * 5u, c = ((uint32_t)b[1 + (bit >> 3)] | (uint32_t)b[2 + (bit >> 3)] << 8) >> (bit & 7u);
@@ -400,7 +400,7 @@ static inline float d9s_at(const uint8_t *blk, uint32_t i)   /* sample i, -1 .. 
 /* MicroDexed-touch: the sampler plays a slot of the drum table (16-bit PCM, 44.1 kHz, mono or interleaved stereo mixed
  * to mono; synth_drums.cpp). 0 from sd_smp_info: nothing is loaded there. */
 extern int sd_smp_info(int slot, const int16_t **d, uint32_t *frames, uint32_t *rate, int *channels);
-static inline float d9p_at(const int16_t *d, int ch, uint32_t i)   /* frame i, -1 .. 1 */
+SD_CODE static inline float d9p_at(const int16_t *d, int ch, uint32_t i)   /* frame i, -1 .. 1 */
 {
     return ch == 2 ? (float)(d[2 * i] + d[2 * i + 1]) * (0.5f / 32768.0f) : (float)d[i] * (1.0f / 32768.0f);
 }
@@ -547,7 +547,7 @@ D9_COLD void d909_start(d909_t *v, int which, const float *k, float semi, float 
 }
 
 /* ---- the renders (drum909.c d9_render_*), into out[] ---- */
-static void render_kick(d909_t *v, float *out, int m)
+SD_CODE static void render_kick(d909_t *v, float *out, int m)
 {
     int i;
     const float attack = v->bt.attack, g = v->out_gain;
@@ -580,7 +580,7 @@ static void render_kick(d909_t *v, float *out, int m)
     }
     d9_biquad_flush(&v->bt.dc_block);
 }
-static void render_snare(d909_t *v, float *out, int m)
+SD_CODE static void render_snare(d909_t *v, float *out, int m)
 {
     int i;
     const float ratio = v->bt.ratio, mix2 = v->bt.mix2, inv_mix = v->bt.inv_mix, g = v->out_gain;
@@ -615,7 +615,7 @@ static void render_snare(d909_t *v, float *out, int m)
     d9_biquad_flush(&v->bt.noise_hpf);
     d9_biquad_flush(&v->bt.noise_lpf);
 }
-static void render_tom(d909_t *v, float *out, int m)
+SD_CODE static void render_tom(d909_t *v, float *out, int m)
 {
     int i;
     const float stick_g = v->tom.noise_level * 1.5f, g = v->out_gain;
@@ -646,7 +646,7 @@ static void render_tom(d909_t *v, float *out, int m)
     }
     d9_biquad_flush(&v->tom.dc_block);
 }
-static void render_rim(d909_t *v, float *out, int m)
+SD_CODE static void render_rim(d909_t *v, float *out, int m)
 {
     int i;
     const float g = v->rim.level * v->out_gain;
@@ -667,7 +667,7 @@ static void render_rim(d909_t *v, float *out, int m)
     d9_biquad_flush(&v->rim.bp2);
     d9_biquad_flush(&v->rim.hp);
 }
-static void render_clap(d909_t *v, float *out, int m)
+SD_CODE static void render_clap(d909_t *v, float *out, int m)
 {
     static const float AMP[4] = {1.22f, 1.35f, 1.68f, 1.0f};
     int i;
@@ -699,7 +699,7 @@ static void render_clap(d909_t *v, float *out, int m)
     d9_biquad_flush(&v->clap.hp);
 }
 
-static void render_smp(d909_t *v, float *out, int m)
+SD_CODE static void render_smp(d909_t *v, float *out, int m)
 {
     int i;
     const int16_t *pcm = 0;
@@ -749,7 +749,7 @@ static void render_smp(d909_t *v, float *out, int m)
     }
 }
 
-int d909_render(d909_t *v, float *out, int n)
+SD_CODE int d909_render(d909_t *v, float *out, int n)
 {
     int m = n < v->mute ? n : v->mute, i;
     if (m > 0) {

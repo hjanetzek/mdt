@@ -287,23 +287,23 @@ static d909_t d9_slot[N909] DL_POOL;               /* (d909_start sets a slot up
 static dl_own_t d9_own[N909] DL_POOL;
 _Static_assert(sizeof(struct drumline) <= DRUMLINE_BYTES, "drumline_t does not fit DRUMLINE_BYTES");
 #ifdef PLAT_HOST
-int drumline_sizeof(void) { return (int)sizeof(struct drumline); }
+SD_CODE int drumline_sizeof(void) { return (int)sizeof(struct drumline); }
 #endif
 
-static inline float noise(uint32_t *r)
+SD_CODE static inline float noise(uint32_t *r)
 {
     *r = *r * 1664525u + 1013904223u;
     return (float)(int32_t)*r * (1.0f / 2147483648.0f);
 }
 /* a key's envelope time from its knob: 0 = none, else 1 ms .. 10 s (as the synth's envelopes, synth.c
  * env_seconds; the screen prints the same) */
-static inline float key_secs(int v) { return v <= 0 ? 0.0f : 0.001f * fm_exp2f((float)v * (13.2877124f / 127.0f)); }
+SD_CODE static inline float key_secs(int v) { return v <= 0 ? 0.0f : 0.001f * fm_exp2f((float)v * (13.2877124f / 127.0f)); }
 /* the multiplier that takes an envelope to -60 dB in t seconds */
-static inline float dec_k(float t) { return fm_expf(-6.9078f / (fm_maxf(t, 0.001f) * SR)); }
+SD_CODE static inline float dec_k(float t) { return fm_expf(-6.9078f / (fm_maxf(t, 0.001f) * SR)); }
 /* a one-pole's coefficient for a cutoff in Hz */
-static inline float lp_c(float hz) { return 1.0f - fm_expf(-FM_TWO_PI * fm_minf(hz, 18000.0f) / SR); }
+SD_CODE static inline float lp_c(float hz) { return 1.0f - fm_expf(-FM_TWO_PI * fm_minf(hz, 18000.0f) / SR); }
 /* a two-pole resonator (bandpass) at hz, bandwidth bw: y = x c3 + c1 y1 + c2 y2 */
-static void reso_set(dvoice_t *v, float hz, float bw)
+SD_CODE static void reso_set(dvoice_t *v, float hz, float bw)
 {
     float r = fm_expf(-FM_PI * bw / SR);
     hz = fm_minf(hz, 18000.0f);
@@ -313,22 +313,22 @@ static void reso_set(dvoice_t *v, float hz, float bw)
 }
 /* a sine of a phase in turns [-0.5, 0.5): the parabola 4x(1 - |x|) with Blinn's correction, harmonics
  * under -60 dB, a third of fm_sin_pi's cost: these are drums */
-static inline float sin_t(float ph)
+SD_CODE static inline float sin_t(float ph)
 {
     float x = ph + ph, y = 4.0f * x * (1.0f - fm_fabsf(x));
     return y + 0.225f * (y * fm_fabsf(y) - y);
 }
-static inline float sin_t_any(float ph)                        /* any phase in turns */
+SD_CODE static inline float sin_t_any(float ph)                        /* any phase in turns */
 {
     return sin_t(ph - fm_floorf(ph + 0.5f));
 }
 /* a cubic soft clip: x (1.5 - 0.5 x^2) inside +-1, flat outside */
-static inline float clip3(float y)
+SD_CODE static inline float clip3(float y)
 {
     return y > 1.0f ? 1.0f : y < -1.0f ? -1.0f : y * (1.5f - 0.5f * y * y);
 }
 /* tanh's shape for a few instructions: x (27 + x^2) / (27 + 9 x^2) (a Pade form), flat past +-3 */
-static inline float tanh_r(float x)
+SD_CODE static inline float tanh_r(float x)
 {
     float x2;
     if (x > 3.0f)
@@ -342,7 +342,7 @@ static inline float tanh_r(float x)
 #define HF_SHORT 1                    /* hflags: the hit's short_gate and long_tail */
 #define HF_LONG 2
 
-void drumline_init(drumline_t *d, const uint8_t *par)
+SD_CODE void drumline_init(drumline_t *d, const uint8_t *par)
 {
     uint32_t i;
     uint8_t *z = (uint8_t *)d;
@@ -363,8 +363,8 @@ void drumline_init(drumline_t *d, const uint8_t *par)
 }
 
 /* the shared slots (dl_lown: the strings' lines, d9_own: the 909 voices): voice vi of kit d holds slot i */
-static inline int holds(const dl_own_t *o, const drumline_t *d, int vi) { return o->d == d && o->vi == vi; }
-static int own_live(const dl_own_t *o, int line, int i)   /* its owner still plays from it */
+SD_CODE static inline int holds(const dl_own_t *o, const drumline_t *d, int vi) { return o->d == d && o->vi == vi; }
+SD_CODE static int own_live(const dl_own_t *o, int line, int i)   /* its owner still plays from it */
 {
     const dvoice_t *v;
     if (!o->d)
@@ -373,7 +373,7 @@ static int own_live(const dl_own_t *o, int line, int i)   /* its owner still pla
     return line ? v->on && v->model == DM_RESO && v->line == i : v->on && DM_IS909(v->model) && v->d9s == i;
 }
 /* a slot of n for voice vi of kit d: a free one, else the oldest owner's (that voice ends) */
-static int slot_claim(dl_own_t *own, int n, int line, drumline_t *d, int vi)
+SD_CODE static int slot_claim(dl_own_t *own, int n, int line, drumline_t *d, int vi)
 {
     int i, best = -1;
     uint32_t age = 0;
@@ -394,7 +394,7 @@ static int slot_claim(dl_own_t *own, int n, int line, drumline_t *d, int vi)
     own[best].vi = (int8_t)vi;
     return best;
 }
-static void slot_leave(const drumline_t *d, const dvoice_t *v, int vi)   /* the voice is done with its slot */
+SD_CODE static void slot_leave(const drumline_t *d, const dvoice_t *v, int vi)   /* the voice is done with its slot */
 {
     if (v->model == DM_RESO && v->line < NRESO && holds(&dl_lown[v->line], d, vi))
         dl_lown[v->line].d = 0;
@@ -404,7 +404,7 @@ static void slot_leave(const drumline_t *d, const dvoice_t *v, int vi)   /* the 
 
 /* a sample cache for voice vi: a free one (or one whose voice has moved on), else the oldest sample voice's
  * (that voice ends). Returns the cache + 1 (dvoice_t.sci) */
-static uint8_t sc_claim(drumline_t *d, int vi)
+SD_CODE static uint8_t sc_claim(drumline_t *d, int vi)
 {
     int i, best = -1;
     uint32_t oldest = 0;
@@ -427,7 +427,7 @@ static uint8_t sc_claim(drumline_t *d, int vi)
 }
 
 /* a voice for the sound: its own (a retrigger), a free one, else the oldest */
-static dvoice_t *alloc(drumline_t *d, int sound)
+SD_CODE static dvoice_t *alloc(drumline_t *d, int sound)
 {
     int i, best = -1;
     uint32_t oldest = 0;
@@ -445,7 +445,7 @@ static dvoice_t *alloc(drumline_t *d, int sound)
     return &d->v[best];
 }
 
-static void fade_out(dvoice_t *v)                     /* a choke: 5 ms to silence */
+SD_CODE static void fade_out(dvoice_t *v)                     /* a choke: 5 ms to silence */
 {
     float k = dec_k(0.005f);
     v->held = 0;
@@ -462,7 +462,7 @@ static void fade_out(dvoice_t *v)                     /* a choke: 5 ms to silenc
     }
 }
 
-void drumline_choke(drumline_t *d)
+SD_CODE void drumline_choke(drumline_t *d)
 {
     int i;
     for (i = 0; i < NDVOICE; i++)
@@ -470,7 +470,7 @@ void drumline_choke(drumline_t *d)
             fade_out(&d->v[i]);
 }
 
-void drumline_release(drumline_t *d, int sound)
+SD_CODE void drumline_release(drumline_t *d, int sound)
 {
     int i;
     for (i = 0; i < NDVOICE; i++) {
@@ -485,7 +485,7 @@ void drumline_release(drumline_t *d, int sound)
 
 /* the knob with its random variations: the key's DP_RANDOM and the track's (TP_S), each up to about a
  * third of the range either way; the kick's pitch takes only the key's */
-static float knob(const uint8_t *p, int i, float amt, uint32_t *rng)
+SD_CODE static float knob(const uint8_t *p, int i, float amt, uint32_t *rng)
 {
     float x = (float)p[DP_K1 + i] * (1.0f / 127.0f);
     if (amt > 0.0f)
@@ -508,7 +508,7 @@ static float knob(const uint8_t *p, int i, float amt, uint32_t *rng)
 #define XA_SIMPLE 88                  /* the simpler voice's: 2 ms */
 #define XQ_DB0 1.12201845f            /* Web Audio's default Q (1) of a low- or high-pass, in dB: 10^(1/20) */
 #define XQ_DB07 1.08392691f           /* Q 0.7 dB */
-static void xsvf_set(xsvf_t *f, float hz, float q)
+SD_CODE static void xsvf_set(xsvf_t *f, float hz, float q)
 {
     float g, k = 1.0f / q;
     hz = fm_clampf(hz, 10.0f, 0.45f * SR);
@@ -519,7 +519,7 @@ static void xsvf_set(xsvf_t *f, float hz, float q)
     f->s1 = f->s2 = 0.0f;
 }
 /* one sample: the high-pass's output in *h, the band's (unscaled) in *b, the low-pass's returned */
-static inline float xsvf(xsvf_t *f, float x, float *h, float *b)
+SD_CODE static inline float xsvf(xsvf_t *f, float x, float *h, float *b)
 {
     float hp = (x - f->gk * f->s1 - f->s2) * f->a1, v1 = f->g * hp, bp = v1 + f->s1, v2, lp;
     f->s1 = bp + v1;
@@ -530,23 +530,23 @@ static inline float xsvf(xsvf_t *f, float x, float *h, float *b)
     *b = bp;
     return lp;
 }
-static inline float xsvf_lp(xsvf_t *f, float x) { float h, b; return xsvf(f, x, &h, &b); }
-static inline float xsvf_hp(xsvf_t *f, float x) { float h, b; xsvf(f, x, &h, &b); return h; }
-static inline float xsvf_bp(xsvf_t *f, float x) { float h, b; xsvf(f, x, &h, &b); return b * (f->gk - f->g); }
+SD_CODE static inline float xsvf_lp(xsvf_t *f, float x) { float h, b; return xsvf(f, x, &h, &b); }
+SD_CODE static inline float xsvf_hp(xsvf_t *f, float x) { float h, b; xsvf(f, x, &h, &b); return h; }
+SD_CODE static inline float xsvf_bp(xsvf_t *f, float x) { float h, b; xsvf(f, x, &h, &b); return b * (f->gk - f->g); }
 /* drums.js's noise buffer: an LCG, x / 2^31 - 1 */
-static inline float xnoise(uint32_t *r)
+SD_CODE static inline float xnoise(uint32_t *r)
 {
     *r = *r * 1664525u + 1013904223u;
     return (float)*r * (1.0f / 2147483648.0f) - 1.0f;
 }
 /* a layer: level, then -100 dB (drums.js: 0.00001) len seconds after the hit, from the rise's end (att seconds) */
-static void x_layer(float *e, float *k, float level, float len, float att, float floor)
+SD_CODE static void x_layer(float *e, float *k, float level, float len, float att, float floor)
 {
     *e = level;
     *k = level > 0.0f ? fm_exp2f(fm_log2f(floor / level) / (fm_maxf(len - att, 0.002f) * SR)) : 0.0f;
 }
 /* an oscillator's glide: from f0 to f1 Hz over t seconds (exponentialRampToValueAtTime), then f1 */
-static void x_glide(float *inc, float *m, int32_t *n, float f0, float f1, float t)
+SD_CODE static void x_glide(float *inc, float *m, int32_t *n, float f0, float f1, float t)
 {
     f0 = fm_minf(f0, 0.45f * SR);
     f1 = fm_minf(f1, 0.45f * SR);
@@ -567,7 +567,7 @@ static const int8_t XMAP[DM_XNOISE - DM_XKICK + 1][8] DL_FLASH = {
 static const float XFIX[NXP] DL_FLASH = {60.0f, 30.0f, 76.0f, 22.0f, 92.0f, 12.0f, 18.0f};
 /* the hit: pitch the note, the rest MACHINEDRUM's 0..100; lsc the length's scale (the kit's length, a short or
  * long step) */
-static void x_start(dvoice_t *v, int model, float pitch, float decay, float tone, float sweep, float nz, float fm,
+SD_CODE static void x_start(dvoice_t *v, int model, float pitch, float decay, float tone, float sweep, float nz, float fm,
                     float drive, float lsc, int flags)
 {
     float hz = 440.0f * fm_exp2f((pitch - 69.0f) * (1.0f / 12.0f)), d = decay * 0.01f, len, a;
@@ -688,8 +688,8 @@ static void x_start(dvoice_t *v, int model, float pitch, float decay, float tone
 enum { SPH_FUSE, SPH_STACK, SPH_SPLIT, SPH_SHARD, SPH_PIPE, SPH_BOOM, SPH_KICK, NSPH };
 #define SPH_CTL 16
 #define SPH_IT (1.0f / FM_TWO_PI)        /* radians to turns */
-static inline float sph_clip(float x) { return x / (1.0f + fm_fabsf(x)); }
-static void sophie_start(dvoice_t *v, float note, float dec, const float *kn, const uint8_t *k2)
+SD_CODE static inline float sph_clip(float x) { return x / (1.0f + fm_fabsf(x)); }
+SD_CODE static void sophie_start(dvoice_t *v, float note, float dec, const float *kn, const uint8_t *k2)
 {
     int model = k2[0] % NSPH, kick = model == SPH_KICK;
     float color = kn[0], metal = kn[1], crush = (float)k2[3] * (1.0f / 127.0f);
@@ -732,7 +732,7 @@ static void sophie_start(dvoice_t *v, float note, float dec, const float *kn, co
 /* drive 58: Sophie's curve (its units 66, a gain of 5.95), and the gain that brings a full output back to 1 */
 #define SPH_DG 5.95f
 #define SPH_DN 1.14600f
-static void sophie_render(dvoice_t *v, float *t, int m, float *envp)
+SD_CODE static void sophie_render(dvoice_t *v, float *t, int m, float *envp)
 {
     const int model = v->smodel, kick = v->skick, shaped = model >= SPH_PIPE;
     const int need_m2 = kick || model <= SPH_SPLIT, need_m3 = !kick && (model == SPH_STACK || model == SPH_SPLIT);
@@ -862,7 +862,7 @@ static void sophie_render(dvoice_t *v, float *t, int m, float *envp)
 }
 /* clang: digisophie's core, its controls from the knobs (pitch the note; model, sweep, feedback, fold on the
  * second page) */
-static void clang_start(dvoice_t *v, float note, const float *kn, const uint8_t *k2, int vel)
+SD_CODE static void clang_start(dvoice_t *v, float note, const float *kn, const uint8_t *k2, int vel)
 {
     float hz = 440.0f * fm_exp2f((note - 69.0f) * (1.0f / 12.0f));
     v->dp.phase_inc = (uint16_t)fm_clampf(hz * (65536.0f / SR), 8.0f, 24576.0f);   /* (digitakt.c's units) */
@@ -1173,7 +1173,7 @@ uint32_t drumline_host_cost[DL_NSOUND][2];
 #define DHC_T(v)
 #define DHC_ADD(k, j, v)
 #endif
-void drumline_hit(drumline_t *d, int sound, int vel, int pitch_semi, int short_gate, int long_tail)
+SD_CODE void drumline_hit(drumline_t *d, int sound, int vel, int pitch_semi, int short_gate, int long_tail)
 {
     const uint8_t *p;
     dvoice_t *v;
@@ -1200,12 +1200,12 @@ void drumline_hit(drumline_t *d, int sound, int vel, int pitch_semi, int short_g
 
 /* the x models' sample loop pieces */
 #define XRISE(n, na) ((n) > 0 ? 1.0f - (float)(n) * (1.0f / (float)(na)) : 1.0f)
-static inline float x_shape(float x, float a, float nrm)        /* the waveshaper's curve (its input clamped) */
+SD_CODE static inline float x_shape(float x, float a, float nrm)        /* the waveshaper's curve (its input clamped) */
 {
     return tanh_r(fm_clampf(x, -1.0f, 1.0f) * a) * nrm;
 }
 #define XDC_R 0.99786534f             /* the DC blocker: 15 Hz (drums.js: a 15 Hz high-pass) */
-static inline float x_tri(float ph)                             /* Web Audio's triangle: from 0, rising */
+SD_CODE static inline float x_tri(float ph)                             /* Web Audio's triangle: from 0, rising */
 {
     float q = ph + 0.25f;
     if (q >= 0.5f)
@@ -1213,7 +1213,7 @@ static inline float x_tri(float ph)                             /* Web Audio's t
     return 4.0f * fm_fabsf(q) - 1.0f;
 }
 /* a square's polyBLEP at an edge (phase p, increment i, 2^32 a turn) */
-static inline float x_blep(uint32_t p, uint32_t i)
+SD_CODE static inline float x_blep(uint32_t p, uint32_t i)
 {
     if (p < i) {
         float x = (float)p / (float)i;
@@ -1227,7 +1227,7 @@ static inline float x_blep(uint32_t p, uint32_t i)
 }
 /* a square's band-limiting, added to its naive +1 / -1 (the six naive squares are counted from their top bits): 0
  * unless an edge is within a step (p and p +- i straddle one), the usual case */
-static inline float x_sqfix(uint32_t p, uint32_t i)
+SD_CODE static inline float x_sqfix(uint32_t p, uint32_t i)
 {
     if (!(((p ^ (p + i)) | (p ^ (p - i))) >> 31))
         return 0.0f;
@@ -1238,7 +1238,7 @@ static inline float x_sqfix(uint32_t p, uint32_t i)
 
 /* the x models, m samples into t[]: env / k the gate (a choke), env2 / k2 layer 1, ph / inc oscillator 1. Returns
  * with env 0 when the layers have all faded (the voice ends) */
-static void x_render(dvoice_t *v, float *t, int m, float *envp, float *env2p, float *php)
+SD_CODE static void x_render(dvoice_t *v, float *t, int m, float *envp, float *env2p, float *php)
 {
     int i, model = v->model;
     float env = *envp, k = v->k, env2 = *env2p, k2 = v->k2, ph = *php, inc = v->inc, g = v->g;
@@ -1433,7 +1433,7 @@ static void x_render(dvoice_t *v, float *t, int m, float *envp, float *env2p, fl
     *php = ph;
 }
 /* clang, m samples: digisophie's core (its 24 kHz pairs, its fold), times the key's length (env / k) */
-static void clang_render(dvoice_t *v, float *t, int m, float *envp)
+SD_CODE static void clang_render(dvoice_t *v, float *t, int m, float *envp)
 {
     int32_t buf[SUB];
     int i;
@@ -1449,7 +1449,7 @@ static void clang_render(dvoice_t *v, float *t, int m, float *envp)
 }
 
 /* ---- one voice, m samples (<= SUB) of mono into t[] (nine: its 909 slot, held; else 0) ---- */
-static void render_voice(dvoice_t *v, int16_t *line, smp_cache_t *sc, d909_t *nine, float *t, int m)
+SD_CODE static void render_voice(dvoice_t *v, int16_t *line, smp_cache_t *sc, d909_t *nine, float *t, int m)
 {
     int i;
     float env = v->env, k = v->k, env2 = v->env2, k2 = v->k2, ph = v->ph, inc = v->inc, g = v->g;
@@ -1764,7 +1764,7 @@ static void render_voice(dvoice_t *v, int16_t *line, smp_cache_t *sc, d909_t *ni
 /* ---- the key's own stage: filter, drive, envelope, after the model ---- */
 /* the key's envelope at t samples after the hit: a linear rise to the attack's end, flat to the hold's end,
  * then an exponential fall (none: decay off) */
-static inline float key_env(const dvoice_t *v, float t)
+SD_CODE static inline float key_env(const dvoice_t *v, float t)
 {
     if (t < v->eatt)
         return t / v->eatt;
@@ -1774,7 +1774,7 @@ static inline float key_env(const dvoice_t *v, float t)
 }
 /* m samples (<= SUB) of the voice's output in t[], in place. A neutral key (no filter, no drive, the
  * envelope flat at 1) is left as it is */
-static void key_post(const uint8_t *p, dvoice_t *v, float *t, int m)
+SD_CODE static void key_post(const uint8_t *p, dvoice_t *v, float *t, int m)
 {
     int i, ft = p[DP_FTYPE] % NDF, filt = ft != DF_OFF, drv = p[DP_DRIVE] > 0;
     float e0 = v->eg, e1, de;
@@ -1827,7 +1827,7 @@ static void key_post(const uint8_t *p, dvoice_t *v, float *t, int m)
 }
 
 /* the key's volume in dB: 0 silent, 1..76 = -30..0 dB, 76..127 = 0..+20 dB */
-static float volume_lin(int v)
+SD_CODE static float volume_lin(int v)
 {
     if (v <= 0)
         return 0.0f;
@@ -1837,7 +1837,7 @@ static float volume_lin(int v)
 }
 
 /* the chunk's targets from par[]: volume, pan, the key's sends; ramped over m samples */
-static void control(const uint8_t *par, dvoice_t *v, int m)
+SD_CODE static void control(const uint8_t *par, dvoice_t *v, int m)
 {
     const uint8_t *p = par + TP_DRUM(v->sound, 0);
     float a = (float)p[DP_PAN] * (1.0f / 127.0f), lin, l, r, s1, s2, s3, im;
@@ -1859,7 +1859,7 @@ static void control(const uint8_t *par, dvoice_t *v, int m)
 }
 
 /* ---- the dynamic filter ---- */
-void drumline_filter(drumline_t *d, int type, int locut, int comp, int drive, int hicut)
+SD_CODE void drumline_filter(drumline_t *d, int type, int locut, int comp, int drive, int hicut)
 {
     dynf_t *f = &d->f;
     float c = fm_clampf((float)comp * (1.0f / 127.0f), 0.0f, 1.0f);
@@ -1894,7 +1894,7 @@ void drumline_filter(drumline_t *d, int type, int locut, int comp, int drive, in
 
 
 /* m samples (<= SUB) of the dry pair through the filter, in place */
-static void dynf_run(dynf_t *f, float *l, float *r, int m)
+SD_CODE static void dynf_run(dynf_t *f, float *l, float *r, int m)
 {
     int i;
     float pk = 0.0f, g0 = f->gain, g1, dg;
@@ -1960,7 +1960,7 @@ static void dynf_run(dynf_t *f, float *l, float *r, int m)
  * five models taking turns forty times a block). Each sample's sum is the voices' in the same order as
  * before, the bus sees the same sub-blocks in the same order: the same output. The buffers start at 0 (the bus
  * filters l / r in place) */
-void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, float *s3, uint32_t n)
+SD_CODE void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, float *s3, uint32_t n)
 {
     uint32_t c, any = 0;
     int vi;
@@ -2033,7 +2033,7 @@ void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, fl
         }
 }
 
-int drumline_sounding(const drumline_t *d)
+SD_CODE int drumline_sounding(const drumline_t *d)
 {
     int i;
     for (i = 0; i < NDVOICE; i++)
@@ -2041,7 +2041,7 @@ int drumline_sounding(const drumline_t *d)
             return 1;
     return 0;
 }
-int drumline_voices(const drumline_t *d)
+SD_CODE int drumline_voices(const drumline_t *d)
 {
     int i, n = 0;
     for (i = 0; i < NDVOICE; i++)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See synth_drums_glue.h.
 #include "synth_drums_glue.h"
+#include "sd_flash.h"
 
 #ifdef SYNTH_DRUMS
 #include "config.h"
@@ -33,7 +34,7 @@ struct Stash {
 
 AudioSynthDrums& synth_drums();
 
-void synth_drums_stash_kit() {
+SD_CODE void synth_drums_stash_kit() {
   AudioSynthDrums& d = synth_drums();
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++) {
     stash.note[k] = d.note(k);
@@ -47,11 +48,11 @@ void synth_drums_stash_kit() {
   stash.valid = true;
 }
 
-bool synth_drums_has_stash() { return stash.valid; }
-const char* synth_drums_stash_name() { return stash.name; }
-void synth_drums_drop_stash() { stash.valid = false; }
+SD_CODE bool synth_drums_has_stash() { return stash.valid; }
+SD_CODE const char* synth_drums_stash_name() { return stash.name; }
+SD_CODE void synth_drums_drop_stash() { stash.valid = false; }
 
-void synth_drums_restore_kit() {
+SD_CODE void synth_drums_restore_kit() {
   if (!stash.valid) return;
   AudioSynthDrums& d = synth_drums();
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++) {
@@ -66,13 +67,13 @@ void synth_drums_restore_kit() {
   stash.valid = false;
 }
 
-AudioSynthDrums& synth_drums() {
+SD_CODE AudioSynthDrums& synth_drums() {
   // A static object. (Tried on the heap, to save its 6 KB of fast RAM: the board then boot-looped.)
   static AudioSynthDrums drums;
   return drums;
 }
 
-void synth_drums_setup() {
+SD_CODE void synth_drums_setup() {
   AudioSynthDrums& d = synth_drums();
   // Connections are created once and kept for the life of the program, as the other instruments' are.
   // MicroDexed-touch's "_l" mixers feed I2S channel 1, the right output, and its drums put a high pan value into
@@ -95,7 +96,7 @@ void synth_drums_setup() {
 #ifdef SYNTH_DRUMS_DEBUG
 // Development aid: at most every 5 s (checked when a note arrives, so nothing runs from loop()) print how many CPU
 // cycles the drums' update() needed per audio block. The audio ISR budget is one block of time.
-static void debug_report() {
+SD_CODE static void debug_report() {
   static uint32_t last = 0;
   if (millis() - last < 5000) return;
   last = millis();
@@ -118,7 +119,7 @@ static void debug_report() {
 }
 #endif
 
-static inline bool listening(uint8_t channel) {
+SD_CODE static inline bool listening(uint8_t channel) {
   return synth_drums_midi_channel != MIDI_CHANNEL_OFF &&
          (synth_drums_midi_channel == MIDI_CHANNEL_OMNI || synth_drums_midi_channel == channel);
 }
@@ -129,11 +130,11 @@ volatile uint8_t missed[SYNTH_DRUMS_MISSED_MAX];
 volatile uint8_t missed_n = 0;
 volatile uint8_t missed_ver = 0;
 }
-uint8_t synth_drums_missed_count() { return missed_n; }
-uint8_t synth_drums_missed_note(uint8_t i) { return i < missed_n ? missed[i] : 0; }
-uint8_t synth_drums_missed_version() { return missed_ver; }
-void synth_drums_missed_clear() { missed_n = 0; missed_ver = missed_ver + 1; }
-void synth_drums_missed_remove(uint8_t note) {
+SD_CODE uint8_t synth_drums_missed_count() { return missed_n; }
+SD_CODE uint8_t synth_drums_missed_note(uint8_t i) { return i < missed_n ? missed[i] : 0; }
+SD_CODE uint8_t synth_drums_missed_version() { return missed_ver; }
+SD_CODE void synth_drums_missed_clear() { missed_n = 0; missed_ver = missed_ver + 1; }
+SD_CODE void synth_drums_missed_remove(uint8_t note) {
   for (uint8_t i = 0; i < missed_n; i++) {
     if (missed[i] != note) continue;
     for (uint8_t j = i; j + 1 < missed_n; j++) missed[j] = missed[j + 1];
@@ -142,7 +143,7 @@ void synth_drums_missed_remove(uint8_t note) {
     return;
   }
 }
-static void remember_missed(uint8_t note) {
+SD_CODE static void remember_missed(uint8_t note) {
   for (uint8_t i = 0; i < missed_n; i++)
     if (missed[i] == note) return;                 // already listed
   if (missed_n >= SYNTH_DRUMS_MISSED_MAX) return;  // full: keep the oldest
@@ -151,7 +152,7 @@ static void remember_missed(uint8_t note) {
   missed_ver = missed_ver + 1;
 }
 
-void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity, bool anyChannel) {
+SD_CODE void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity, bool anyChannel) {
   if (!anyChannel && !listening(channel)) return;
   AudioSynthDrums& d = synth_drums();
   bool played = false;
@@ -163,7 +164,7 @@ void synth_drums_note_on(uint8_t channel, uint8_t note, uint8_t velocity, bool a
 #endif
 }
 
-void synth_drums_note_off(uint8_t channel, uint8_t note, bool anyChannel) {
+SD_CODE void synth_drums_note_off(uint8_t channel, uint8_t note, bool anyChannel) {
   if (!anyChannel && !listening(channel)) return;
   AudioSynthDrums& d = synth_drums();
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)

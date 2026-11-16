@@ -4,6 +4,7 @@
 #define DIGISOPHIE_SOPHIE_H
 
 #include <stdint.h>
+#include "sd_flash.h"
 
 #define DS_BLOCK_SIZE 32
 /* Exact 0..127 to Q15 mapping without a ColdFire signed divide:

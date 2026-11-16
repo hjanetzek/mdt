@@ -19,19 +19,19 @@
 
 #define Q15 32767
 
-static int32_t ds_clamp(int32_t x, int32_t lo, int32_t hi)
+SD_CODE static int32_t ds_clamp(int32_t x, int32_t lo, int32_t hi)
 { return x < lo ? lo : (x > hi ? hi : x); }
-static int32_t ds_mul(int32_t a, int32_t b) { return (a * b) >> 15; }
+SD_CODE static int32_t ds_mul(int32_t a, int32_t b) { return (a * b) >> 15; }
 
 /* Roughly 1.3 ms slow-control smoothing. At 24 kHz the synth updates these
  * controls every four samples, equivalent to eight 48 kHz output frames. */
-static int32_t ds_slew8(int32_t value, int32_t target)
+SD_CODE static int32_t ds_slew8(int32_t value, int32_t target)
 {
     int32_t delta = target - value;
     return value + (delta > 0 ? (delta + 7) / 8 : -((-delta + 7) / 8));
 }
 
-static int32_t ds_slew32(int32_t value, int32_t target)
+SD_CODE static int32_t ds_slew32(int32_t value, int32_t target)
 {
     int32_t delta = target - value;
     return value + (delta > 0 ? (delta + 31) / 32 : -((-delta + 31) / 32));
@@ -43,12 +43,12 @@ static const int16_t ds_sine_full[1024] DS_FLASH = {
 #include "digisophie_sin.inc"
 };
 
-static int32_t ds_sin(uint32_t phase)
+SD_CODE static int32_t ds_sin(uint32_t phase)
 {
     return ds_sine_full[phase >> 22];
 }
 
-static uint32_t ds_phase_from_radians_q15(int32_t radians)
+SD_CODE static uint32_t ds_phase_from_radians_q15(int32_t radians)
 {
     /* radians(Q15) * 65536 / (2*pi), returned in the phase accumulator's
      * high-word units.  The halved constant avoids overflowing int32_t at
@@ -56,7 +56,7 @@ static uint32_t ds_phase_from_radians_q15(int32_t radians)
     return (uint32_t)((radians * 5215) >> 14) << 16;
 }
 
-static uint32_t ds_index_phase(int32_t index_q12, int32_t mod_q15,
+SD_CODE static uint32_t ds_index_phase(int32_t index_q12, int32_t mod_q15,
                                int32_t factor_q15)
 {
     int32_t scaled = ds_mul(mod_q15, factor_q15);
@@ -83,7 +83,7 @@ static const uint16_t ds_clip_table[65] DS_FLASH = {
     21729, 21844
 };
 
-static int32_t ds_soft_clip(int32_t x)
+SD_CODE static int32_t ds_soft_clip(int32_t x)
 {
     uint32_t a = x < 0 ? 0u - (uint32_t)x : (uint32_t)x;
     int32_t y;
@@ -114,7 +114,7 @@ static const uint16_t ds_inverse_octave[65] DS_FLASH = {
     16384
 };
 
-static int32_t ds_swept_inc(uint16_t base, int8_t amount, int32_t env)
+SD_CODE static int32_t ds_swept_inc(uint16_t base, int8_t amount, int32_t env)
 {
     int32_t oct_q12 = ((int32_t)amount * env * 9) >> 10;
     int32_t octave, fraction, inc;
@@ -137,7 +137,7 @@ static int32_t ds_swept_inc(uint16_t base, int8_t amount, int32_t env)
     return ds_clamp(inc, 8, 24576);
 }
 
-static uint32_t ds_rand(struct ds_voice *v)
+SD_CODE static uint32_t ds_rand(struct ds_voice *v)
 {
     uint32_t x = v->rng ? v->rng : 0x534f5048u;
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
@@ -145,10 +145,10 @@ static uint32_t ds_rand(struct ds_voice *v)
     return x;
 }
 
-static int32_t ds_noise(struct ds_voice *v)
+SD_CODE static int32_t ds_noise(struct ds_voice *v)
 { return (int32_t)((ds_rand(v) >> 16) & 0xffffu) - 32768; }
 
-void ds_voice_init(struct ds_voice *v)
+SD_CODE void ds_voice_init(struct ds_voice *v)
 {
     v->carrier = v->mod1 = v->mod2 = v->mod3 = 0;
     v->sub = v->upper = v->split = 0;
@@ -165,7 +165,7 @@ void ds_voice_init(struct ds_voice *v)
  * start of an active envelope, so level alone must never put a held note to
  * sleep. Phase zero is the released/idle state. Once that phase is quiet,
  * fade our still-oscillating source before sleeping. */
-void ds_voice_gate(struct ds_voice *v, int32_t amp_level, int32_t amp_phase)
+SD_CODE void ds_voice_gate(struct ds_voice *v, int32_t amp_level, int32_t amp_phase)
 {
     uint32_t mag;
     if (!v->active) return;
@@ -189,7 +189,7 @@ void ds_voice_gate(struct ds_voice *v, int32_t amp_level, int32_t amp_phase)
     }
 }
 
-void ds_voice_render(struct ds_voice *v, const struct ds_params *p,
+SD_CODE void ds_voice_render(struct ds_voice *v, const struct ds_params *p,
                      int trigger, int32_t *out, uint32_t n)
 {
     uint32_t i;
@@ -363,7 +363,7 @@ void ds_voice_render(struct ds_voice *v, const struct ds_params *p,
 /* Fold the 16.16 source after synthesis, before the stock AMP/filter path.
  * The triangular wrap needs no division or lookup.  Zero is a bit-exact
  * bypass, including for old sounds whose BR slot was left at zero. */
-void ds_fold_block(int32_t *out, uint32_t n, uint8_t amount)
+SD_CODE void ds_fold_block(int32_t *out, uint32_t n, uint8_t amount)
 {
     uint32_t i;
     uint32_t index, fraction;
