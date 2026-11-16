@@ -2662,7 +2662,7 @@ FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
    other channel settings in sequencer.json. A performance without the file (saved before the synth drums existed)
    gets the default kit.
  ******************************************************************************/
-static bool synth_drums_write_file(const char* path)
+FLASHMEM static bool synth_drums_write_file(const char* path)
 {
   AudioSynthDrums& d = synth_drums();
   AudioNoInterrupts();
@@ -2698,7 +2698,7 @@ static bool synth_drums_write_file(const char* path)
 }
 
 // Reads the file into g_json_doc; false when it is missing or broken.
-static bool synth_drums_read_file(const char* path)
+FLASHMEM static bool synth_drums_read_file(const char* path)
 {
   AudioNoInterrupts();
   if (!SD.exists(path))
@@ -2720,7 +2720,7 @@ static bool synth_drums_read_file(const char* path)
 }
 
 // Replaces the current kit with what g_json_doc holds; whatever it lacks stays default.
-static void synth_drums_apply_doc()
+FLASHMEM static void synth_drums_apply_doc()
 {
   AudioSynthDrums& d = synth_drums();
   auto& data_json = g_json_doc;
