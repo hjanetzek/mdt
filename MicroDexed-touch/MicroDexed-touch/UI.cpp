@@ -6292,11 +6292,13 @@ static uint8_t as_trio_preset_idx = 0;
 enum {
   AS_ANALOG_TOP = 1,     // header row of the upper synth
   AS_TRIO_TOP = 12,    // header row of TRIO in the dual view
+  AS_TRIO_TOP_KB = 2,  // header row of TRIO alone (keyboard open): one row lower than
+                       // ANALOG so column 2 clears the V.KEYB button (params rows 4..11)
   AS_ENV_X = 210,
   AS_ENV_W = 104,
-  AS_ENV_H = 20,
-  AS_ENV_Y_UPPER = 10,
-  AS_ENV_Y_LOWER = 120,
+  AS_ENV_H = 17,        // keeps a gap above parameter row top+2
+  AS_ENV_Y_UPPER = 7,
+  AS_ENV_Y_LOWER = 117,
   AS_ACT_X = 202,
   AS_ACT_W = 5,
   AS_UPPER_ROWS = 12     // text rows 0..11 = upper half while keyboard is open
@@ -6309,6 +6311,8 @@ static const char AS_S_MIX[]     PROGMEM = "MIX";
 static const char AS_S_NOIS[]    PROGMEM = "NOIS";
 static const char AS_S_ENVPW[]   PROGMEM = "ENV>PW";
 static const char AS_S_ENVCUT[]  PROGMEM = "ENV>CUT";
+static const char AS_S_VELVOL[]  PROGMEM = "VEL>VOL";
+static const char AS_S_VELCUT[]  PROGMEM = "VEL>CUT";
 static const char AS_S_CUT[]     PROGMEM = "CUT";
 static const char AS_S_RES[]     PROGMEM = "RES";
 static const char AS_S_DRV[]     PROGMEM = "DRV";
@@ -6329,7 +6333,7 @@ static const char AS_S_INT3[]    PROGMEM = "INT3";
 static const char AS_S_PW[]      PROGMEM = "PW";
 static const char AS_S_MODE[]    PROGMEM = "MODE";
 static const char AS_S_EMPTY[]   PROGMEM = "";
-static const char AS_S_PRESETFMT[] PROGMEM = "PRESET: %-12.12s";
+static const char AS_S_PRESETFMT[] PROGMEM = "%-12.12s";
 
 FLASHMEM static bool    as_is_open() { return as_state & AS_KB_OPEN; }
 FLASHMEM static bool    as_view_trio() { return as_state & AS_VIEW_TRIO; }
@@ -6337,11 +6341,15 @@ FLASHMEM static bool    as_analog_visible() { return !as_is_open() || !as_view_t
 FLASHMEM static bool    as_trio_visible() { return !as_is_open() || as_view_trio(); }
 FLASHMEM static int16_t as_trio_env_y() { return as_is_open() ? AS_ENV_Y_UPPER : AS_ENV_Y_LOWER; }
 
-/* ANALOG and TRIO have the same number of editors (preset + 21 params),
- * so the TRIO offset in the dual view is computed instead of stored. */
+/* In the dual view the ANALOG editors come first, so the first TRIO editor
+ * index equals the number of ANALOG editors. ANALOG and TRIO no longer have
+ * the same count (TRIO has an extra KTR), so this is recorded when the
+ * ANALOG editors are built. 24 = preset + 23 params (fallback before the
+ * first build). */
+static uint8_t as_analog_editor_count = 24;
 FLASHMEM static uint8_t as_editors_per_synth()
 {
-  return as_is_open() ? ui.editorCount() : ui.editorCount() / 2;
+  return as_analog_editor_count;
 }
 
 // for the touch handler in touch.cpp
@@ -6527,40 +6535,51 @@ FLASHMEM static void as_draw_kb_button()
   display.console = false;
 }
 
-/* --- Editor builders. top = header row; preset at top+2, params from top+3 --- */
+/* --- Editor builders ---------------------------------------------------
+ * top     = header row: synth name at column 1, preset name one space after it
+ * top+2.. = 3 columns x 8 rows of parameters (rows top+2 .. top+9)
+ * Header and preset share one row so each synth gets 8 parameter rows
+ * (ANALOG rows 3..10, TRIO rows 14..21; row 22 stays free as before). */
 FLASHMEM static void as_build_analog_editors(uint8_t top)
 {
+  const uint8_t first = ui.editorCount();
   display.setTextSize(1);
   display.setTextColor(RED, COLOR_BACKGROUND);
   setCursor_textGrid_small(1, top);
   display.print(F("ANALOG"));
 
-  ui.setCursor(1, top + 2);
+  ui.setCursor(8, top);     // "ANALOG" + 1 space
   ui.addEditor(AS_S_EMPTY, 0, ANALOG_NPRESETS - 1, &as_analog_preset_idx,
     NULL, &as_analog_preset_set, &as_analog_preset_renderer);
 
-  ui.setCursor(1, top + 3);
+  // column 1: oscillators + modulation amounts
+  ui.setCursor(1, top + 2);
   ui.addEditor(AS_S_WAVE, 0, 4, &analog_osc.wave, NULL, &as_analog_u8_set, &as_analog_wave_renderer);
   ui.addEditor(AS_S_DTN, 0, 127, &analog_osc.dtn, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_MIX, 0, 127, &analog_osc.mix, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_NOIS, 0, 127, &analog_osc.nois, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_ENVPW, 0, 127, &analog_osc.env_to_pw, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_ENVCUT, 0, 127, &analog_osc.env_to_cut, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_VELCUT, 0, 100, &analog_osc.vel_to_cut, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_KTR, 0, 127, &analog_osc.ktr, NULL, &as_analog_u8_set);
 
+  // column 2: filter + envelope, starts one row lower (rows top+3 .. top+9)
+  // so the V.KEYB button above it stays clear
   ui.setCursor(19, top + 3);
   ui.addEditor(AS_S_CUT, 0, 127, &analog_osc.cut, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_RES, 0, 127, &analog_osc.res, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_DRV, 0, 127, &analog_osc.drv, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_KTR, 0, 127, &analog_osc.ktr, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_ATK, 0, 127, &analog_osc.env_attack, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_DEC, 0, 127, &analog_osc.env_decay, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_SUS, 0, 127, &analog_osc.env_sustain, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_REL, 0, 127, &analog_osc.env_release, NULL, &as_analog_u8_set);
 
-  ui.setCursor(35, top + 3);
+  // column 3: level / routing
+  ui.setCursor(35, top + 2);
   ui.addCustomEditor(AS_S_TRANSP, -24, 24, &analog_osc.transpose,
     &as_transpose_i8_get, &as_transpose_i8_set, NULL);
   ui.addEditor(AS_S_LEVEL, 0, 100, &analog_osc.sound_intensity, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_VELVOL, 0, 100, &analog_osc.vel_to_amp, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_REV, 0, 100, &analog_osc.rev_send, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_DLY1, 0, 100, &analog_osc.delay_send_1, NULL, &as_analog_u8_set);
   ui.addEditor(AS_S_DLY2, 0, 100, &analog_osc.delay_send_2, NULL, &as_analog_u8_set);
@@ -6568,6 +6587,8 @@ FLASHMEM static void as_build_analog_editors(uint8_t top)
     NULL, &as_analog_u8_set, &synth_pan_renderer);
   ui.addEditor(AS_S_CHANNEL, MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
     &analog_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
+
+  as_analog_editor_count = ui.editorCount() - first;
 }
 
 FLASHMEM static void as_build_trio_editors(uint8_t top)
@@ -6577,11 +6598,12 @@ FLASHMEM static void as_build_trio_editors(uint8_t top)
   setCursor_textGrid_small(1, top);
   display.print(F("TRIO"));
 
-  ui.setCursor(1, top + 2);
+  ui.setCursor(6, top);     // "TRIO" + 1 space
   ui.addEditor(AS_S_EMPTY, 0, TRIO_NPRESETS - 1, &as_trio_preset_idx,
     NULL, &as_trio_preset_set, &as_trio_preset_renderer);
 
-  ui.setCursor(1, top + 3);
+  // column 1: oscillators + modulation amounts
+  ui.setCursor(1, top + 2);
   ui.addEditor(AS_S_WAVE, 0, 15, &trio_osc.wave, NULL, &as_trio_u8_set, &as_trio_wave_renderer);
   ui.addCustomEditor(AS_S_INT2, -24, 24, (void*)&trio_osc.int2, &as_trio_i8_get, &as_trio_i8_set, NULL);
   ui.addCustomEditor(AS_S_INT3, -24, 24, (void*)&trio_osc.int3, &as_trio_i8_get, &as_trio_i8_set, NULL);
@@ -6589,20 +6611,25 @@ FLASHMEM static void as_build_trio_editors(uint8_t top)
   ui.addEditor(AS_S_PW, 0, 127, &trio_osc.pw, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_ENVPW, 0, 127, &trio_osc.env_to_pw, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_ENVCUT, 0, 127, &trio_osc.env_to_cut, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_VELCUT, 0, 100, &trio_osc.vel_to_cut, NULL, &as_trio_u8_set);
 
-  ui.setCursor(19, top + 3);
+  // column 2: filter + envelope
+  ui.setCursor(19, top + 2);
   ui.addEditor(AS_S_MODE, 0, 3, &trio_osc.mode, NULL, &as_trio_u8_set, &as_trio_mode_renderer);
   ui.addEditor(AS_S_CUT, 0, 127, &trio_osc.cut, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_RES, 0, 127, &trio_osc.res, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_KTR, 0, 127, &trio_osc.ktr, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_ATK, 0, 127, &trio_osc.env_attack, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_DEC, 0, 127, &trio_osc.env_decay, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_SUS, 0, 127, &trio_osc.env_sustain, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_REL, 0, 127, &trio_osc.env_release, NULL, &as_trio_u8_set);
 
-  ui.setCursor(35, top + 3);
+  // column 3: level / routing
+  ui.setCursor(35, top + 2);
   ui.addCustomEditor(AS_S_TRANSP, -24, 24, &trio_osc.transpose,
     &as_transpose_i8_get, &as_transpose_i8_set, NULL);
   ui.addEditor(AS_S_LEVEL, 0, 100, &trio_osc.sound_intensity, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_VELVOL, 0, 100, &trio_osc.vel_to_amp, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_REV, 0, 100, &trio_osc.rev_send, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_DLY1, 0, 100, &trio_osc.delay_send_1, NULL, &as_trio_u8_set);
   ui.addEditor(AS_S_DLY2, 0, 100, &trio_osc.delay_send_2, NULL, &as_trio_u8_set);
@@ -6637,7 +6664,7 @@ FLASHMEM static void as_draw_page_extras()
 
 FLASHMEM static void as_build_upper_synth()
 {
-  if (as_view_trio()) as_build_trio_editors(AS_ANALOG_TOP);
+  if (as_view_trio()) as_build_trio_editors(AS_TRIO_TOP_KB);
   else                as_build_analog_editors(AS_ANALOG_TOP);
 }
 
@@ -6679,7 +6706,7 @@ FLASHMEM static void as_rebuild_upper_half()
 /* --- Called from handle_touchscreen_analog_synths() --------------------- */
 FLASHMEM void analog_synths_toggle_keyboard()
 {
-  const uint8_t perSynth = as_editors_per_synth();   // based on the view still on screen
+  const uint8_t perSynth = as_editors_per_synth();   // index of the first TRIO editor in the dual view
 
   if (!as_is_open()) {
     // open on the synth whose parameter is currently selected
@@ -17974,386 +18001,952 @@ FLASHMEM void set_midi_led_pins()
 }
 #endif
 
-FLASHMEM void print_mixer_text()
-{
-  // Dexed
-  if (seq.temp_active_menu >= 0 && seq.temp_active_menu < 4)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(1, 12);
-  display.print(F("DEXED"));
-
-  if (seq.temp_active_menu == 0)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(1, 11);
-  display.print(F("#1"));
-  if (seq.temp_active_menu == 1)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(5, 11);
-  display.print(F("#2"));
-  if (seq.temp_active_menu == 2)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(9, 11);
-  display.print(F("#3"));
-  if (seq.temp_active_menu == 3)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(13, 11);
-  display.print(F("#4"));
-
-  // Epiano
-  if (seq.temp_active_menu == 4)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(17, 12);
-  display.print(F("EP"));
-
-  // MicroSynth
-  if (seq.temp_active_menu == 5 || seq.temp_active_menu == 6)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(21, 12);
-  display.print(F("MSYNTH"));
-
-  if (seq.temp_active_menu == 5)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(21, 11);
-  display.print(F("#1"));
-  if (seq.temp_active_menu == 6)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(25, 11);
-  display.print(F("#2"));
-
-  // Braids
-  if (seq.temp_active_menu == 7)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-  setCursor_textGrid_small(29, 12);
-  display.print(F("BRD"));
-
-  // MSP
-  if (seq.temp_active_menu == 8 || seq.temp_active_menu == 9)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(33, 12);
-  display.print(F("MULTSMP"));
-
-  if (seq.temp_active_menu == 8)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(33, 11);
-  display.print(F("#1"));
-  if (seq.temp_active_menu == 9)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(37, 11);
-  display.print(F("#2"));
-
-  // Drums
-  if (seq.temp_active_menu == 10)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  // setCursor_textGrid_small(28, 20);
-  // display.print(F("L"));
-  // setCursor_textGrid_small(32, 20);
-  // display.print(F("R"));
-  setCursor_textGrid_small(41, 12);
-  display.print(F("DRM"));
-
-  // Reverb
-  if (seq.temp_active_menu == 11)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(38, 21);
-  display.print(F("L"));
-  setCursor_textGrid_small(42, 21);
-  display.print(F("R"));
-  setCursor_textGrid_small(38, 22);
-  display.print(F("REVERB"));
-
-  // Master
-  if (seq.temp_active_menu == 12)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-  else
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  setCursor_textGrid_small(46, 21);
-  display.print(F("L"));
-  setCursor_textGrid_small(50, 21);
-  display.print(F("R"));
-  setCursor_textGrid_small(46, 22);
-  display.print(F("MASTER"));
-
-  /// Values
-  display.setTextColor(GREY2, COLOR_BACKGROUND);
-  // print_small_panbar_mixer(0, 17, configuration.dexed[0].pan, 31);
-  setCursor_textGrid_small(1, 10);
-  print_formatted_number(configuration.dexed[0].sound_intensity, 3);
-  // print_small_panbar_mixer(4, 17, configuration.dexed[1].pan, 31);
-  setCursor_textGrid_small(5, 10);
-  print_formatted_number(configuration.dexed[1].sound_intensity, 3);
-
-#if (NUM_DEXED>2)
-  setCursor_textGrid_small(9, 10);
-  print_formatted_number(configuration.dexed[2].sound_intensity, 3);
-  setCursor_textGrid_small(13, 10);
-  print_formatted_number(configuration.dexed[3].sound_intensity, 3);
-#endif
-
-  // print_small_panbar_mixer(8, 17, configuration.epiano.pan, 31);
-  setCursor_textGrid_small(17, 10);
-  print_formatted_number(configuration.epiano.sound_intensity, 3);
-
-  // print_small_panbar_mixer(12, 17, microsynth[0].pan, 31);
-  setCursor_textGrid_small(21, 10);
-  print_formatted_number(microsynth[0].sound_intensity, 3);
-  // print_small_panbar_mixer(16, 17, microsynth[1].pan, 31);
-  setCursor_textGrid_small(25, 10);
-  print_formatted_number(microsynth[1].sound_intensity, 3);
-
-  // print_small_panbar_mixer(20, 17, braids_osc.pan, 31);
-  setCursor_textGrid_small(29, 10);
-  print_formatted_number(braids_osc.sound_intensity, 3);
-
-  // msp
-  //  print_small_panbar_mixer(20, 17, braids_osc.pan, 31); // pan of the msp #1 zone played
-  setCursor_textGrid_small(33, 10);
-  print_formatted_number(msp[0].sound_intensity, 3);
-  //  print_small_panbar_mixer(20, 17, braids_osc.pan, 31); // pan of the msp #2 zone played
-  setCursor_textGrid_small(37, 10);
-  print_formatted_number(msp[0].sound_intensity, 3);
-
-  // drums
-  temp_int = mapfloat(seq.drums_volume, 0.0, VOL_MAX_FLOAT, 0, 100);
-  // setCursor_textGrid_small(28, 19);
-  // print_formatted_number(temp_int, 3);
-  setCursor_textGrid_small(41, 10);
-  print_formatted_number(temp_int, 3);
-
-  // reverb
-  setCursor_textGrid_small(38, 20);
-  print_formatted_number(configuration.fx.reverb_level, 3);
-  setCursor_textGrid_small(42, 20);
-  print_formatted_number(configuration.fx.reverb_level, 3);
-
-  // Master
-  setCursor_textGrid_small(46, 20);
-  print_formatted_number(configuration.sys.vol, 3);
-  setCursor_textGrid_small(50, 20);
-  print_formatted_number(configuration.sys.vol, 3);
-}
-
 FLASHMEM void update_braids_volume()
 {
   for (uint8_t instance_id = 0; instance_id < NUM_BRAIDS; instance_id++)
     braids_mixer.gain(instance_id, volume_transform(mapfloat(braids_osc.sound_intensity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, 0.7)));
 }
 
+/* ==========================================================================
+   MIXER page
+   --------------------------------------------------------------------------
+   Top row: one vertical channel strip per sound source (DEXED 1-4, EPIANO,
+   MICROSYNTH 1/2, BRAIDS, TRIO, ANALOG, MULTISAMPLE 1/2, DRUMS).
+   Second row: info panel of the selected channel (with a horizontal fader)
+   on the left, narrow REVERB return and MASTER strips (stereo meters) in
+   the right column. Bottom row: BACK, MUTE, SOLO, LEVEL -, LEVEL +.
+   Every strip has a level lane with fader cap and a live dB meter.
+
+   Touch : tap a fader to select it, drag up/down on it to change the
+           level (relative drag, so a tap never makes the level jump).
+           The wide horizontal fader in the info panel controls the
+           selected channel: drag left/right for fine adjustment.
+           MUTE / SOLO / LEVEL - / LEVEL + in the bottom row act on the
+           selected channel (LEVEL buttons repeat while held). With MASTER
+           selected, MUTE becomes CLEAR M/S. A colored line under each
+           label shows MUTE (red) / SOLO (yellow).
+   Encoder (right): turn = select channel, push = edit mode,
+           turn in edit mode = change level, push again = leave edit mode,
+           hold = MUTE -> SOLO -> off for the selected channel.
+
+   RAM1 notes (Teensy 4.x): all code is FLASHMEM, the channel table and all
+   strings live in flash (PROGMEM / F() / PSTR), the page state (incl.
+   MUTE/SOLO) lives in RAM2 (DMAMEM) and the meters reuse ts.displayed_peak. No heap use apart
+   from the std::string temporaries TouchButton::drawButton() always makes.
+   ========================================================================== */
+
+extern AudioAnalyzePeak trio_peak_l;
+extern AudioAnalyzePeak trio_peak_r;
+extern AudioAnalyzePeak analog_peak_l;
+extern AudioAnalyzePeak analog_peak_r;
+
+// every mixer level is 0..100; the code below relies on that
+static_assert(SOUND_INTENSITY_MIN == 0 && SOUND_INTENSITY_MAX == 100 &&
+  REVERB_LEVEL_MIN == 0 && REVERB_LEVEL_MAX == 100 &&
+  VOLUME_MIN == 0 && VOLUME_MAX == 100, "mixer page assumes 0..100 level ranges");
+
+enum : uint8_t {
+  MX_DX1 = 0,
+  MX_DX2,
+#if (NUM_DEXED > 2)
+  MX_DX3,
+  MX_DX4,
+#endif
+  MX_EP,
+  MX_MS1,
+  MX_MS2,
+  MX_BRD,
+  MX_TRI,
+  MX_ANA,
+  MX_SP1,
+  MX_SP2,
+  MX_DRM,
+  MX_REV,   // first FX/master strip (stereo meters from here on)
+  MX_MST,
+  MX_NUM
+};
+
+// meter slots in ts.displayed_peak: one per mono strip, two per stereo strip
+static constexpr uint8_t MX_PEAK_REV = MX_REV;
+static constexpr uint8_t MX_PEAK_MST = MX_REV + 2;
+static constexpr uint8_t MX_PEAKS = MX_REV + 4;
+static_assert(MX_PEAKS <= sizeof(ts_t::displayed_peak), "ts.displayed_peak too small for the mixer meters");
+
+// ---- group colors (RGB565) ----
+static constexpr uint16_t MX_C_DEXED = 0x3CDF;  // sky blue
+static constexpr uint16_t MX_C_EP = 0xFC80;     // orange
+static constexpr uint16_t MX_C_MSYN = 0x07F4;   // teal
+static constexpr uint16_t MX_C_BRAIDS = 0xF81F; // magenta
+static constexpr uint16_t MX_C_ANALOG = 0xC31F; // violet (TRIO + ANALOG)
+static constexpr uint16_t MX_C_SAMPLE = 0xFE4F; // peach (multisample + drums)
+static constexpr uint16_t MX_C_REVERB = 0x867F; // lilac
+static constexpr uint16_t MX_C_MASTER = 0xFFFF; // white
+
+struct mx_info_t {
+  char lbl[4];   // strip label (max 3 chars)
+  char name[10]; // name in the info panel (max 9 chars)
+  uint16_t color;
+};
+
+static const mx_info_t mx_info[] PROGMEM = {
+  { "DX1", "DEXED 1", MX_C_DEXED },
+  { "DX2", "DEXED 2", MX_C_DEXED },
+#if (NUM_DEXED > 2)
+  { "DX3", "DEXED 3", MX_C_DEXED },
+  { "DX4", "DEXED 4", MX_C_DEXED },
+#endif
+  { "EP", "EPIANO", MX_C_EP },
+  { "MS1", "MSYNTH 1", MX_C_MSYN },
+  { "MS2", "MSYNTH 2", MX_C_MSYN },
+  { "BRD", "BRAIDS", MX_C_BRAIDS },
+  { "TRI", "TRIO", MX_C_ANALOG },
+  { "ANA", "ANALOG", MX_C_ANALOG },
+  { "SP1", "MSAMPLE 1", MX_C_SAMPLE },
+  { "SP2", "MSAMPLE 2", MX_C_SAMPLE },
+  { "DRM", "DRUMS", MX_C_SAMPLE },
+  { "REV", "REVERB", MX_C_REVERB },
+  { "MST", "MASTER", MX_C_MASTER },
+};
+static_assert(sizeof(mx_info) / sizeof(mx_info[0]) == MX_NUM, "mx_info[] does not match the channel enum");
+static_assert(MX_EP <= NUM_DEXED, "more DEXED strips than DEXED instances");
+
+// ---- geometry (320x240) ----
+// per row: label, MUTE/SOLO status line, fader frame, value. Both rows use the same
+// lane height, so dragging feels the same everywhere.
+static constexpr int16_t MX_ROW2_DY = 115;                    // row 2 = row 1 moved down
+static constexpr int16_t MX_LBL_Y = 13;                       // row 1 label
+static constexpr int16_t MX_LBL_H = 11;
+static constexpr int16_t MX_ST_Y = MX_LBL_Y + MX_LBL_H + 1;   // row 1 MUTE/SOLO status line
+static constexpr int16_t MX_ST_H = 3;
+static constexpr int16_t MX_BODY_Y = MX_ST_Y + MX_ST_H + 2;   // row 1 fader frame
+static constexpr int16_t MX_BODY_H = 84;
+static constexpr int16_t MX_LANE_OFS = 2;                     // lane top inside the frame
+static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 80 px
+static constexpr int16_t MX_VAL_DY = MX_BODY_H + 3;           // value text below the frame
+static constexpr int16_t MX_ROW_H = MX_VAL_DY + 10 + (MX_BODY_Y - MX_LBL_Y); // touchable height of a row
+static constexpr int16_t MX_LVL_W = 5;                        // level lane width
+
+// row 1: instrument strips across the full width
+static constexpr uint8_t MX_NUM_INSTR = MX_REV;
+static constexpr int16_t MX_PITCH = DISPLAY_WIDTH / MX_NUM_INSTR; // 24 px (13 strips) / 29 px (11 strips)
+static constexpr int16_t MX_W = MX_PITCH - 2;
+static constexpr int16_t MX_ROW1_X = (DISPLAY_WIDTH - MX_NUM_INSTR * MX_PITCH) / 2 + 1; // centered
+// row 2: narrow REVERB + MASTER strips in the right column (above nothing but themselves)
+static constexpr int16_t MX_FX_X = 270;                       // GRID.X[5]
+static constexpr int16_t MX_FX_W = 23;
+static constexpr int16_t MX_FX_PITCH = MX_FX_W + 2;
+// row 2: info panel on the left
+static constexpr int16_t MX_INFO_X = 0;
+static constexpr int16_t MX_INFO_Y = MX_LBL_Y + MX_ROW2_DY;   // 128
+static constexpr int16_t MX_INFO_W = MX_FX_X - 6;
+static constexpr int16_t MX_INFO_H = 71;
+static constexpr int16_t MX_BTN_Y = 205;                      // GRID row 5: BACK, MUTE, SOLO, LEVEL -, LEVEL +
+
+static constexpr int16_t MX_ZONE_YEL = MX_LANE_H * 3 / 4;  // -12 dB
+static constexpr int16_t MX_ZONE_RED = MX_LANE_H * 9 / 10; // ~-5 dB
+
+static constexpr bool mx_row2(uint8_t i) { return i >= MX_REV; }
+static constexpr int16_t mx_x(uint8_t i)
+{
+  return mx_row2(i) ? MX_FX_X + (i - MX_REV) * MX_FX_PITCH : MX_ROW1_X + i * MX_PITCH;
+}
+static constexpr int16_t mx_w(uint8_t i) { return mx_row2(i) ? MX_FX_W : MX_W; }
+static constexpr int16_t mx_dy(uint8_t i) { return mx_row2(i) ? MX_ROW2_DY : 0; }
+static constexpr int16_t mx_lane_top(uint8_t i) { return MX_BODY_Y + mx_dy(i) + MX_LANE_OFS; }
+static constexpr int16_t mx_lane_bot(uint8_t i) { return mx_lane_top(i) + MX_LANE_H; } // exclusive
+static constexpr int16_t mx_met_x(uint8_t i) { return mx_x(i) + 2 + MX_LVL_W + 1; }
+static constexpr int16_t mx_met_w(uint8_t i) { return mx_w(i) - 4 - MX_LVL_W - 1; }
+
+static_assert(MX_LANE_H < 256, "meter heights are stored in uint8_t");
+static_assert(mx_x(MX_NUM_INSTR - 1) + MX_W <= DISPLAY_WIDTH, "instrument strips do not fit the display");
+static_assert(mx_x(MX_NUM - 1) + MX_FX_W <= DISPLAY_WIDTH, "REVERB/MASTER strips do not fit the display");
+static_assert(MX_BODY_Y + MX_VAL_DY + 10 <= MX_INFO_Y, "row 1 overlaps row 2");
+static_assert(MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 8 <= 240, "row 2 does not fit the display");
+static_assert(MX_INFO_Y + MX_INFO_H < MX_BTN_Y, "info panel overlaps the button row");
+static_assert(MX_BTN_Y == GRID.Y[5], "mixer button row must match the touch button grid");
+static_assert(MX_FX_X == GRID.X[5], "REVERB/MASTER column must match the touch button grid");
+static_assert(GRID.X[4] + TouchButton::BUTTON_SIZE_X < MX_FX_X, "bottom buttons must stay left of the REVERB/MASTER strips");
+static_assert(mx_met_w(MX_REV) >= 9, "REVERB/MASTER strips too narrow for a stereo meter");
+
+// ---- mute / solo ----
+// MUTE and SOLO never touch the audio graph. A silenced channel gets engine
+// level 0 through the normal level path (so every engine, its sends and all
+// code that re-reads sound_intensity agree), and the mixer remembers the
+// level to restore. The fader keeps showing (and editing) that level.
+//   instruments: MUTE + SOLO (any SOLO silences every instrument without SOLO)
+//   REVERB:      MUTE only (SOLO does not affect the reverb return)
+//   MASTER:      the MUTE button becomes CLEAR M/S (clear all MUTE and SOLO)
+static_assert(MX_NUM <= 16, "mute/solo masks are 16 bit");
+static constexpr uint16_t MX_INSTR_MASK = (uint16_t)((1u << MX_NUM_INSTR) - 1);
+static constexpr uint16_t MX_MUTE_MASK = (uint16_t)(MX_INSTR_MASK | (1u << MX_REV)); // channels that can be muted
+static constexpr uint16_t mx_bit(uint8_t i) { return (uint16_t)(1u << i); }
+
+// ---- page state: lives in RAM2 and survives leaving the page ----
+enum : uint8_t {
+  MX_T_IDLE = 0,  // no finger on the screen
+  MX_T_OTHER,     // touch that started outside the faders (or hit a button)
+  MX_T_ARMED,     // finger down on a fader, not moved yet
+  MX_T_DRAG,      // dragging a fader
+  MX_T_BTN,       // holding LEVEL - / LEVEL +
+  MX_T_H_ARMED,   // finger down on the horizontal fader in the info panel
+  MX_T_H_DRAG     // dragging the horizontal fader
+};
+
+static constexpr uint32_t MX_MAGIC = 0x4D584D53; // "MXMS"
+
+typedef struct {
+  uint32_t magic;          // MX_MAGIC once initialised (RAM2 holds garbage after power-up)
+  uint8_t sel;             // selected strip
+  uint8_t touch;           // MX_T_*
+  int8_t step;             // -1 / +1 while a LEVEL button is held
+  uint8_t v0;              // level when the drag started
+  int16_t p0;              // touch position (y, or x for the horizontal fader) when the drag started
+  uint16_t mute;           // MUTE pressed
+  uint16_t solo;           // SOLO pressed
+  uint16_t silenced;       // engine level is held at 0 by the mixer, real level in saved[]
+  uint32_t t_next;         // next auto-repeat of a LEVEL button (millis)
+  uint32_t t_poll;         // next check for level changes from elsewhere (millis)
+  uint8_t shown[MX_NUM];   // level currently drawn per strip
+  uint8_t saved[MX_NUM];   // level to restore for silenced channels
+} mx_state_t;
+
+#if defined(MDT_CIRCLE)
+static mx_state_t mx;
+#else
+static DMAMEM mx_state_t mx;
+#endif
+
+// RAM2 is not zero-initialised: accept the stored state only if it is sane
+FLASHMEM static bool mx_state_valid()
+{
+  if (mx.magic != MX_MAGIC || mx.sel >= MX_NUM)
+    return false;
+  if ((mx.mute & ~MX_MUTE_MASK) || (mx.solo & ~MX_INSTR_MASK) || (mx.silenced & ~MX_MUTE_MASK))
+    return false;
+  for (uint8_t i = 0; i < MX_NUM; i++)
+    if (mx.saved[i] > 100)
+      return false;
+  return true;
+}
+
+// ---- engine level access (what the sound engines really use) ----
+FLASHMEM static uint8_t mx_raw_get(uint8_t i)
+{
+  if (i < MX_EP) // DEXED instances
+    return configuration.dexed[i].sound_intensity;
+
+  switch (i) {
+  case MX_EP:  return configuration.epiano.sound_intensity;
+  case MX_MS1: return microsynth[0].sound_intensity;
+  case MX_MS2: return microsynth[1].sound_intensity;
+  case MX_BRD: return braids_osc.sound_intensity;
+  case MX_TRI: return trio_osc.sound_intensity;
+  case MX_ANA: return analog_osc.sound_intensity;
+  case MX_SP1: return msp[0].sound_intensity;
+  case MX_SP2: return msp[1].sound_intensity;
+  case MX_DRM: {
+    const float f = seq.drums_volume * (100.0f / VOL_MAX_FLOAT) + 0.5f;
+    return (f <= 0.0f) ? 0 : (f >= 100.0f) ? 100 : (uint8_t)f;
+  }
+  case MX_REV: return configuration.fx.reverb_level;
+  case MX_MST: return configuration.sys.vol;
+  default:     return 0;
+  }
+}
+
+// writes the engine level and pushes it to the audio engine; false if nothing changed
+FLASHMEM static bool mx_raw_set(uint8_t i, int16_t value)
+{
+  const uint8_t v = (uint8_t)constrain(value, 0, 100);
+  if (v == mx_raw_get(i))
+    return false;
+
+  if (i < MX_EP) { // DEXED instances
+    configuration.dexed[i].sound_intensity = v;
+    MD_sendControlChange(configuration.dexed[i].midi_channel, 7, v);
+    MicroDexed[i]->setGain(midi_volume_transform(map(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
+    return true;
+  }
+
+  switch (i) {
+  case MX_EP:
+    configuration.epiano.sound_intensity = v;
+    ep.setVolume(mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 1.0));
+    break;
+  case MX_MS1:
+    microsynth[0].sound_intensity = v;
+    break;
+  case MX_MS2:
+    microsynth[1].sound_intensity = v;
+    break;
+  case MX_BRD:
+    braids_osc.sound_intensity = v;
+    update_braids_volume();
+    break;
+  case MX_TRI:
+    trio_osc.sound_intensity = v;
+    trio_update_all_settings();
+    break;
+  case MX_ANA:
+    analog_osc.sound_intensity = v;
+    analog_update_all_settings();
+    break;
+  case MX_SP1:
+    msp[0].sound_intensity = v;
+    break;
+  case MX_SP2:
+    msp[1].sound_intensity = v;
+    break;
+  case MX_DRM:
+    seq.drums_volume = mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0, VOL_MAX_FLOAT);
+    master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
+    master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
+    break;
+  case MX_REV: {
+    configuration.fx.reverb_level = v;
+    const float g = volume_transform(mapfloat(v, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT));
+    master_mixer_r.gain(MASTER_MIX_CH_REVERB, g);
+    master_mixer_l.gain(MASTER_MIX_CH_REVERB, g);
+    break;
+  }
+  case MX_MST:
+    configuration.sys.vol = v;
+    set_volume(configuration.sys.vol, configuration.sys.mono);
+    break;
+  default:
+    return false;
+  }
+  return true;
+}
+
+// ---- user level (what the fader shows) ----
+FLASHMEM static bool mx_is_silenced(uint8_t i) { return mx.silenced & mx_bit(i); }
+
+FLASHMEM static uint8_t mx_level(uint8_t i)
+{
+  return mx_is_silenced(i) ? mx.saved[i] : mx_raw_get(i);
+}
+
+// a silenced channel only remembers the new level; false if nothing changed
+FLASHMEM static bool mx_set_level(uint8_t i, int16_t value)
+{
+  if (!mx_is_silenced(i))
+    return mx_raw_set(i, value);
+  const uint8_t v = (uint8_t)constrain(value, 0, 100);
+  if (v == mx.saved[i])
+    return false;
+  mx.saved[i] = v;
+  return true;
+}
+
+FLASHMEM static bool mx_wants_silence(uint8_t i)
+{
+  if (!(MX_MUTE_MASK & mx_bit(i)))
+    return false;                       // MASTER
+  if (mx.mute & mx_bit(i))
+    return true;
+  return (i < MX_NUM_INSTR) && mx.solo && !(mx.solo & mx_bit(i));
+}
+
+// brings the engine levels in line with the MUTE/SOLO buttons
+FLASHMEM static void mx_apply_mutes()
+{
+  for (uint8_t i = 0; i < MX_NUM; i++) {
+    const bool want = mx_wants_silence(i);
+    if (want && !mx_is_silenced(i)) {
+      mx.saved[i] = mx_raw_get(i);
+      mx_raw_set(i, 0);
+      mx.silenced |= mx_bit(i);
+    }
+    else if (!want && mx_is_silenced(i)) {
+      mx.silenced &= ~mx_bit(i);
+      if (mx_raw_get(i) == 0)          // nobody changed it meanwhile
+        mx_raw_set(i, mx.saved[i]);
+    }
+  }
+}
+
+// A silenced channel whose engine level was changed elsewhere (MIDI CC7,
+// another page, loading a performance): the outside change wins, its MUTE
+// is released, and if it was silenced by SOLO all SOLOs are released.
+FLASHMEM static bool mx_adopt_outside_changes()
+{
+  bool changed = false;
+  for (uint8_t i = 0; i < MX_NUM; i++) {
+    if (mx_is_silenced(i) && mx_raw_get(i) != 0) {
+      if (!(mx.mute & mx_bit(i)))
+        mx.solo = 0;
+      mx.mute &= ~mx_bit(i);
+      mx.silenced &= ~mx_bit(i);
+      changed = true;
+    }
+  }
+  if (changed)
+    mx_apply_mutes();
+  return changed;
+}
+
+// ---- drawing ----
+FLASHMEM static uint16_t mx_dim(uint16_t c)
+{
+  return (c >> 1) & 0x7BEF; // half brightness per RGB565 channel
+}
+
+FLASHMEM static void mx_draw_label(uint8_t i)
+{
+  const bool selected = (i == mx.sel);
+  const uint16_t c = mx_info[i].color;
+  const uint16_t bg = selected ? c : mx_dim(c);
+  const int16_t x = mx_x(i);
+  const int16_t w = mx_w(i);
+  // wide strips show the full name, narrow ones the short label
+  const char* t = (int16_t)(strlen(mx_info[i].name) * CHAR_width_small + 4) <= w ? mx_info[i].name : mx_info[i].lbl;
+  const int16_t len = strlen(t);
+
+  checkWebRemote();
+  display.fillRect(x, MX_LBL_Y + mx_dy(i), w, MX_LBL_H, bg);
+  display.setTextSize(1);
+  display.setTextColor(selected ? COLOR_BACKGROUND : COLOR_SYSTEXT, bg);
+  display.setCursor(x + (w - len * CHAR_width_small) / 2 + 1, MX_LBL_Y + mx_dy(i) + 2);
+  display.print(t);
+}
+
+// MUTE / SOLO status line between label and fader: red = MUTE, yellow = SOLO
+FLASHMEM static void mx_draw_status(uint8_t i)
+{
+  uint16_t c = COLOR_BACKGROUND;
+  if (mx.mute & mx_bit(i))
+    c = RED;
+  else if (mx.solo & mx_bit(i))
+    c = YELLOW;
+  checkWebRemote();
+  display.fillRect(mx_x(i), MX_ST_Y + mx_dy(i), mx_w(i), MX_ST_H, c);
+}
+
+// one bottom-row button in TouchButton geometry; style 0 = off, 1 = MUTE on, 2 = SOLO on, 3 = not available
+FLASHMEM static void mx_draw_bottom_button(int16_t x, const char* label, const char* sub, uint8_t style)
+{
+  const ColorCombo off = TouchButton::getColors(TouchButton::BUTTON_NORMAL);
+  const ColorCombo na = TouchButton::getColors(TouchButton::BUTTON_INACTIVE);
+  uint16_t bg = off.bg, fg = off.text;
+  if (style == 1) { bg = RED; fg = COLOR_SYSTEXT; }
+  else if (style == 2) { bg = YELLOW; fg = COLOR_BACKGROUND; }
+  else if (style == 3) { bg = na.bg; fg = na.text; }
+  checkWebRemote();
+  display.fillRect(x, MX_BTN_Y, TouchButton::BUTTON_SIZE_X, TouchButton::BUTTON_SIZE_Y, bg);
+  display.setTextColor(fg, bg);
+  display.setTextSize(1);
+  display.setCursor(x + 5, MX_BTN_Y + 5);
+  display.print(label);
+  display.setTextSize(2);
+  display.setCursor(x + (TouchButton::BUTTON_SIZE_X - (int16_t)strlen(sub) * CHAR_width) / 2, MX_BTN_Y + 15);
+  display.print(sub);
+}
+
+// MUTE + SOLO buttons for the selected channel
+FLASHMEM static void mx_draw_ms_buttons()
+{
+  const uint8_t i = mx.sel;
+  const uint16_t b = mx_bit(i);
+  if (i == MX_MST)
+    mx_draw_bottom_button(GRID.X[1], PSTR("CLEAR"), PSTR("M/S"), (mx.mute | mx.solo) ? 0 : 3);
+  else
+    mx_draw_bottom_button(GRID.X[1], PSTR("MUTE"), (mx.mute & b) ? PSTR("ON") : PSTR("OFF"), (mx.mute & b) ? 1 : 0);
+
+  if (MX_INSTR_MASK & b)
+    mx_draw_bottom_button(GRID.X[2], PSTR("SOLO"), (mx.solo & b) ? PSTR("ON") : PSTR("OFF"), (mx.solo & b) ? 2 : 0);
+  else
+    mx_draw_bottom_button(GRID.X[2], PSTR("SOLO"), PSTR("-"), 3);
+}
+
+// selected = red outline, edit mode = double red outline
+FLASHMEM static void mx_draw_frame(uint8_t i)
+{
+  const bool selected = (i == mx.sel);
+  const int16_t x = mx_x(i);
+  const int16_t y = MX_BODY_Y + mx_dy(i);
+  checkWebRemote();
+  display.drawRect(x, y, mx_w(i), MX_BODY_H, selected ? RED : GREY3);
+  display.drawRect(x + 1, y + 1, mx_w(i) - 2, MX_BODY_H - 2, (selected && global_edit_state) ? RED : COLOR_BACKGROUND);
+}
+
+FLASHMEM static void mx_draw_level(uint8_t i, uint8_t v)
+{
+  const int16_t lx = mx_x(i) + 2;
+  const int16_t bot = mx_lane_bot(i);
+  const int16_t h = (int16_t)v * MX_LANE_H / 100;
+  const bool silent = mx_is_silenced(i);
+
+  checkWebRemote();
+  if (h < MX_LANE_H)
+    display.fillRect(lx, mx_lane_top(i), MX_LVL_W, MX_LANE_H - h, COLOR_BACKGROUND);
+  if (h > 0)
+    display.fillRect(lx, bot - h, MX_LVL_W, h, silent ? GREY3 : mx_dim(mx_info[i].color));
+  // fader cap
+  display.fillRect(lx, bot - (h < 2 ? 2 : h), MX_LVL_W, 2, silent ? GREY2 : COLOR_SYSTEXT);
+}
+
+FLASHMEM static void mx_draw_value(uint8_t i, uint8_t v)
+{
+  char buf[4];
+  snprintf_P(buf, sizeof(buf), PSTR("%3u"), v);
+  display.setTextSize(1);
+  display.setTextColor(i == mx.sel ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
+  display.setCursor(mx_x(i) + (mx_w(i) - 3 * CHAR_width_small) / 2, MX_BODY_Y + mx_dy(i) + MX_VAL_DY);
+  display.print(buf);
+}
+
+FLASHMEM static void mx_draw_strip(uint8_t i)
+{
+  checkWebRemote();
+  display.fillRect(mx_x(i) + 2, MX_BODY_Y + mx_dy(i) + 2, mx_w(i) - 4, MX_BODY_H - 4, COLOR_BACKGROUND);
+
+  const uint8_t v = mx_level(i);
+  mx_draw_label(i);
+  mx_draw_status(i);
+  mx_draw_frame(i);
+  mx_draw_level(i, v);
+  mx_draw_value(i, v);
+  mx.shown[i] = v;
+}
+
+// info panel layout (inside MX_INFO_X/Y/W/H)
+static constexpr int16_t MX_INFO_BAR_Y = MX_INFO_Y + 30;   // big horizontal level bar
+static constexpr int16_t MX_INFO_BAR_H = 10;
+static constexpr int16_t MX_INFO_BAR_X = MX_INFO_X + 9;
+static constexpr int16_t MX_INFO_BAR_W = MX_INFO_W - 17;
+static constexpr int16_t MX_INFO_HINT_Y = MX_INFO_Y + 50;
+
+FLASHMEM static void mx_draw_info_value()
+{
+  const uint8_t v = mx.shown[mx.sel];
+  const bool silent = mx_is_silenced(mx.sel);
+  char buf[4];
+  snprintf_P(buf, sizeof(buf), PSTR("%3u"), v);
+  display.setTextSize(2);
+  display.setTextColor(silent ? GREY2 : COLOR_SYSTEXT, COLOR_BACKGROUND);
+  display.setCursor(MX_INFO_X + MX_INFO_W - 6 - 3 * CHAR_width, MX_INFO_Y + 6);
+  display.print(buf);
+
+  // big level bar of the selected channel (outline drawn once in mx_draw_page)
+  const int16_t f = (int16_t)v * MX_INFO_BAR_W / 100;
+  checkWebRemote();
+  if (f > 0)
+    display.fillRect(MX_INFO_BAR_X, MX_INFO_BAR_Y, f, MX_INFO_BAR_H, silent ? GREY3 : mx_dim(mx_info[mx.sel].color));
+  if (f < MX_INFO_BAR_W)
+    display.fillRect(MX_INFO_BAR_X + f, MX_INFO_BAR_Y, MX_INFO_BAR_W - f, MX_INFO_BAR_H, COLOR_BACKGROUND);
+}
+
+FLASHMEM static void mx_draw_info_hint()
+{
+  const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
+  checkWebRemote();
+  display.fillRect(MX_INFO_BAR_X - 1, MX_INFO_HINT_Y, MX_INFO_BAR_W + 2, 15, bg);
+  display.setTextSize(1);
+  display.setTextColor(global_edit_state ? COLOR_SYSTEXT : GREY2, bg);
+  display.setCursor(MX_INFO_BAR_X + 4, MX_INFO_HINT_Y + 4);
+  if (global_edit_state)
+    display.print(F("TURN:LEVEL  PUSH:DONE HOLD:M/S"));
+  else
+    display.print(F("TURN:SELECT PUSH:EDIT HOLD:M/S"));
+}
+
+FLASHMEM static void mx_draw_info()
+{
+  const mx_info_t& ci = mx_info[mx.sel];
+  checkWebRemote();
+  display.fillRect(MX_INFO_X + 3, MX_INFO_Y, MX_INFO_W - 3, MX_INFO_BAR_Y - 1 - MX_INFO_Y, COLOR_BACKGROUND);
+  display.fillRect(MX_INFO_X, MX_INFO_Y, 3, MX_INFO_H, ci.color);
+  display.setTextSize(2);
+  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+  display.setCursor(MX_INFO_X + 9, MX_INFO_Y + 6);
+  display.print(ci.name);
+  mx_draw_info_value();
+  mx_draw_info_hint();
+}
+
+FLASHMEM static void mx_draw_page()
+{
+  display.setTextSize(1);
+  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+  display.setCursor(2, 3);
+  display.print(F("MIXER"));
+  display.setTextColor(GREY2, COLOR_BACKGROUND);
+  display.setCursor(DISPLAY_WIDTH - 17 * CHAR_width_small - 2, 3);
+  display.print(F("DRAG TO SET LEVEL"));
+
+  checkWebRemote();
+  display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, MX_INFO_BAR_W + 2, MX_INFO_BAR_H + 2, GREY3);
+
+  for (uint8_t i = 0; i < MX_NUM; i++)
+    mx_draw_strip(i);
+
+  mx_draw_info();
+  mx_draw_ms_buttons();
+  TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("LEVEL"), PSTR("-"), TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("LEVEL"), PSTR("+"), TouchButton::BUTTON_NORMAL);
+}
+
+// touch area of the horizontal fader: the bar plus a finger-sized margin
+static constexpr int16_t MX_HF_X = MX_INFO_BAR_X - 6;
+static constexpr int16_t MX_HF_W = MX_INFO_BAR_W + 12;
+static constexpr int16_t MX_HF_Y = MX_INFO_BAR_Y - 8;
+static constexpr int16_t MX_HF_H = MX_INFO_BAR_H + 16;
+static_assert(MX_HF_Y >= MX_INFO_Y + 6 + 16, "horizontal fader touch area overlaps the channel name");
+static_assert(MX_HF_Y + MX_HF_H <= MX_INFO_HINT_Y, "horizontal fader touch area overlaps the hint bar");
+static_assert(MX_HF_X + MX_HF_W < MX_FX_X, "horizontal fader touch area overlaps REVERB");
+static_assert(MX_HF_X >= 0, "horizontal fader touch area leaves the display");
+
+// ---- interaction ----
+FLASHMEM static void mx_select(int16_t s)
+{
+  s = constrain(s, 0, MX_NUM - 1);
+  if (s == mx.sel)
+    return;
+  const uint8_t old = mx.sel;
+  mx.sel = (uint8_t)s;
+  mx_draw_frame(old);
+  mx_draw_label(old);
+  mx_draw_value(old, mx.shown[old]);
+  mx_draw_frame(mx.sel);
+  mx_draw_label(mx.sel);
+  mx_draw_value(mx.sel, mx.shown[mx.sel]);
+  mx_draw_info();
+  mx_draw_ms_buttons();
+}
+
+// redraws strip i if its level differs from what is on screen
+FLASHMEM static void mx_refresh(uint8_t i)
+{
+  const uint8_t v = mx_level(i);
+  if (v == mx.shown[i])
+    return;
+  mx.shown[i] = v;
+  mx_draw_level(i, v);
+  mx_draw_value(i, v);
+  if (i == mx.sel)
+    mx_draw_info_value();
+}
+
+// after MUTE/SOLO changed: redraw buttons and fader colors of all strips
+FLASHMEM static void mx_refresh_all_states()
+{
+  for (uint8_t i = 0; i < MX_NUM; i++) {
+    mx_draw_status(i);
+    mx.shown[i] = mx_level(i);
+    mx_draw_level(i, mx.shown[i]);
+    mx_draw_value(i, mx.shown[i]);
+  }
+  mx_draw_info_value();
+  mx_draw_ms_buttons();
+}
+
+FLASHMEM static void mx_change(uint8_t i, int16_t value)
+{
+  if (mx_set_level(i, value))
+    mx_refresh(i);
+}
+
+FLASHMEM static void mx_toggle_mute(uint8_t i)
+{
+  if (MX_MUTE_MASK & mx_bit(i))
+    mx.mute ^= mx_bit(i);
+  mx_apply_mutes();
+  mx_refresh_all_states();
+}
+
+FLASHMEM static void mx_toggle_solo(uint8_t i)
+{
+  if (MX_INSTR_MASK & mx_bit(i))
+    mx.solo ^= mx_bit(i);
+  mx_apply_mutes();
+  mx_refresh_all_states();
+}
+
+FLASHMEM static void mx_clear_mute_solo()
+{
+  mx.mute = 0;
+  mx.solo = 0;
+  mx_apply_mutes();
+  mx_refresh_all_states();
+}
+
+// encoder long press: instruments cycle off -> MUTE -> SOLO -> off,
+// REVERB toggles MUTE, MASTER clears all
+FLASHMEM static void mx_cycle_mute_solo(uint8_t i)
+{
+  const uint16_t b = mx_bit(i);
+  if (i == MX_MST) {
+    mx_clear_mute_solo();
+    return;
+  }
+  if (i == MX_REV) {
+    mx_toggle_mute(i);
+    return;
+  }
+  if (!(mx.mute & b) && !(mx.solo & b)) {
+    mx.mute |= b;
+  }
+  else if ((mx.mute & b) && !(mx.solo & b)) {
+    mx.mute &= ~b;
+    mx.solo |= b;
+  }
+  else {
+    mx.mute &= ~b;
+    mx.solo &= ~b;
+  }
+  mx_apply_mutes();
+  mx_refresh_all_states();
+}
+
+// strip under the finger, -1 = none
+FLASHMEM static int8_t mx_hit(int16_t tx, int16_t ty)
+{
+  for (uint8_t i = 0; i < MX_NUM; i++) {
+    const int16_t y = MX_LBL_Y + mx_dy(i);
+    if (ty < y || ty >= y + MX_ROW_H)
+      continue;
+    const int16_t x = mx_x(i);
+    if (tx >= x - 1 && tx < x + mx_w(i) + 1)
+      return i;
+  }
+  return -1;
+}
+
+// ---- meters ----
+FLASHMEM static float mx_pk(AudioAnalyzePeak& p)
+{
+  return p.available() ? p.read() : 0.0f;
+}
+
+FLASHMEM static float mx_pk2(AudioAnalyzePeak& l, AudioAnalyzePeak& r)
+{
+  const float a = mx_pk(l);
+  const float b = mx_pk(r);
+  return a > b ? a : b;
+}
+
+// peak (0..1) -> meter height, -48 dB .. 0 dB
+FLASHMEM static uint8_t mx_peak_h(float p)
+{
+  if (!(p > 0.004f)) // also catches NaN
+    return 0;
+  if (p >= 1.0f)
+    return MX_LANE_H;
+  const float h = (20.0f * log10f(p) + 48.0f) * (MX_LANE_H / 48.0f);
+  return (h <= 0.0f) ? 0 : (h >= MX_LANE_H) ? MX_LANE_H : (uint8_t)h;
+}
+
+// fill meter heights [a, b) using the green / yellow / red zones
+FLASHMEM static void mx_meter_fill(int16_t x, int16_t w, int16_t bot, int16_t a, int16_t b)
+{
+  if (a < MX_ZONE_YEL) {
+    const int16_t e = b < MX_ZONE_YEL ? b : MX_ZONE_YEL;
+    display.fillRect(x, bot - e, w, e - a, GREEN);
+  }
+  if (b > MX_ZONE_YEL && a < MX_ZONE_RED) {
+    const int16_t s = a > MX_ZONE_YEL ? a : MX_ZONE_YEL;
+    const int16_t e = b < MX_ZONE_RED ? b : MX_ZONE_RED;
+    display.fillRect(x, bot - e, w, e - s, YELLOW);
+  }
+  if (b > MX_ZONE_RED) {
+    const int16_t s = a > MX_ZONE_RED ? a : MX_ZONE_RED;
+    display.fillRect(x, bot - b, w, b - s, RED);
+  }
+}
+
+FLASHMEM static void mx_meter(int16_t x, int16_t w, int16_t bot, uint8_t slot, float peak)
+{
+  const uint8_t h = mx_peak_h(peak);
+  uint8_t& d = ts.displayed_peak[slot];
+  checkWebRemote();
+  if (h > d) {
+    mx_meter_fill(x, w, bot, d, h);
+    d = h;
+  }
+  else if (d > 0) {
+    const uint8_t fall = d >= 2 ? 2 : 1;
+    display.fillRect(x, bot - d, w, fall, COLOR_BACKGROUND);
+    d -= fall;
+  }
+}
+
+FLASHMEM static void mx_meter_mono(uint8_t i, float peak)
+{
+  mx_meter(mx_met_x(i), mx_met_w(i), mx_lane_bot(i), i, peak);
+}
+
+FLASHMEM static void mx_meter_stereo(uint8_t i, uint8_t slot, float l, float r)
+{
+  const int16_t x = mx_met_x(i);
+  const int16_t half = (mx_met_w(i) - 1) / 2;
+  mx_meter(x, half, mx_lane_bot(i), slot, l);
+  mx_meter(x + half + 1, half, mx_lane_bot(i), slot + 1, r);
+}
+
+FLASHMEM static void mx_update_meters()
+{
+  mx_meter_mono(MX_DX1, mx_pk(microdexed_peak_0));
+  mx_meter_mono(MX_DX2, mx_pk(microdexed_peak_1));
+#if (NUM_DEXED > 2)
+  mx_meter_mono(MX_DX3, mx_pk(microdexed_peak_2));
+  mx_meter_mono(MX_DX4, mx_pk(microdexed_peak_3));
+#endif
+  mx_meter_mono(MX_EP, mx_pk2(ep_peak_l, ep_peak_r));
+  mx_meter_mono(MX_MS1, mx_pk(microsynth_peak_osc_0));
+  mx_meter_mono(MX_MS2, mx_pk(microsynth_peak_osc_1));
+  mx_meter_mono(MX_BRD, mx_pk2(braids_peak_l, braids_peak_r));
+  mx_meter_mono(MX_TRI, mx_pk2(trio_peak_l, trio_peak_r));
+  mx_meter_mono(MX_ANA, mx_pk2(analog_peak_l, analog_peak_r));
+  // multisample players have no analyzer: use the note-on level and let it decay
+  mx_meter_mono(MX_SP1, ts.msp_peak[0] * (1.0f / 127.0f));
+  mx_meter_mono(MX_SP2, ts.msp_peak[1] * (1.0f / 127.0f));
+  ts.msp_peak[0] = (uint8_t)((ts.msp_peak[0] * 15) >> 4);
+  ts.msp_peak[1] = (uint8_t)((ts.msp_peak[1] * 15) >> 4);
+  mx_meter_mono(MX_DRM, mx_pk2(drum_mixer_peak_l, drum_mixer_peak_r));
+  mx_meter_stereo(MX_REV, MX_PEAK_REV, mx_pk(reverb_return_peak_l), mx_pk(reverb_return_peak_r));
+  mx_meter_stereo(MX_MST, MX_PEAK_MST, mx_pk(master_peak_l), mx_pk(master_peak_r));
+}
+
+// called by handle_touchscreen_mixer() (touch.cpp) every TOUCH_MAX_REFRESH_RATE_MS
+FLASHMEM void mixer_touch_update(void)
+{
+  if (numTouchPoints > 0) {
+    const int16_t tx = ts.p.x;
+    const int16_t ty = ts.p.y;
+
+    switch (mx.touch) {
+    case MX_T_IDLE: {
+      mx.touch = MX_T_OTHER;
+      const int8_t s = mx_hit(tx, ty);
+      if (s >= 0) {
+        // latch the shared touch flag, so sliding onto BACK while dragging does not quit the page
+        TouchButton::isAreaPressed(0, 0, DISPLAY_WIDTH, MX_BTN_Y);
+        mx_select(s);
+        mx.touch = MX_T_ARMED;
+        mx.p0 = ty;
+      }
+      else if (tx >= MX_HF_X && tx < MX_HF_X + MX_HF_W && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
+        TouchButton::isAreaPressed(0, 0, DISPLAY_WIDTH, MX_BTN_Y);
+        mx.touch = MX_T_H_ARMED;
+        mx.p0 = tx;
+      }
+      else if (TouchButton::isPressed(GRID.X[1], GRID.Y[5])) { // MUTE, or CLEAR M/S on MASTER
+        if (mx.sel == MX_MST)
+          mx_clear_mute_solo();
+        else
+          mx_toggle_mute(mx.sel);
+      }
+      else if (TouchButton::isPressed(GRID.X[2], GRID.Y[5])) { // SOLO
+        mx_toggle_solo(mx.sel);
+      }
+      else if (TouchButton::isPressed(GRID.X[3], GRID.Y[5]) || TouchButton::isPressed(GRID.X[4], GRID.Y[5])) {
+        mx.step = (tx >= GRID.X[4]) ? 1 : -1;
+        mx.touch = MX_T_BTN;
+        mx_change(mx.sel, (int16_t)mx_level(mx.sel) + mx.step);
+        mx.t_next = millis() + 400;
+      }
+      break;
+    }
+
+    case MX_T_ARMED: // small dead zone, so a tap only selects
+      if (ty - mx.p0 > 3 || mx.p0 - ty > 3) {
+        mx.touch = MX_T_DRAG;
+        mx.p0 = ty;
+        mx.v0 = mx_level(mx.sel);
+      }
+      break;
+
+    case MX_T_DRAG:
+      mx_change(mx.sel, (int16_t)mx.v0 + (int16_t)(((int32_t)(mx.p0 - ty) * 100) / MX_LANE_H));
+      break;
+
+    case MX_T_H_ARMED: // same dead zone as the vertical faders
+      if (tx - mx.p0 > 3 || mx.p0 - tx > 3) {
+        mx.touch = MX_T_H_DRAG;
+        mx.p0 = tx;
+        mx.v0 = mx_level(mx.sel);
+      }
+      break;
+
+    case MX_T_H_DRAG: // relative, about 2 px per step: finer than the vertical faders
+      mx_change(mx.sel, (int16_t)mx.v0 + (int16_t)(((int32_t)(tx - mx.p0) * 100) / MX_INFO_BAR_W));
+      break;
+
+    case MX_T_BTN:
+      if ((int32_t)(millis() - mx.t_next) >= 0) {
+        mx_change(mx.sel, (int16_t)mx_level(mx.sel) + mx.step);
+        mx.t_next = millis() + 60;
+      }
+      break;
+
+    default:
+      break;
+    }
+  }
+  else {
+    mx.touch = MX_T_IDLE;
+  }
+
+  mx_update_meters();
+
+  // follow level changes made elsewhere (MIDI CC, remote, other pages)
+  if ((int32_t)(millis() - mx.t_poll) >= 0) {
+    mx.t_poll = millis() + 150;
+    if (mx_adopt_outside_changes())
+      mx_refresh_all_states();
+    for (uint8_t i = 0; i < MX_NUM; i++)
+      mx_refresh(i);
+  }
+}
+
 FLASHMEM void UI_func_mixer(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
   {
-    registerTouchHandler(handle_touchscreen_mixer);
-    registerScope(210, 0, 98, 50);
+    unregisterScope();
     encoderDir[ENC_R].reset();
-    seq.temp_active_menu = 0;
-    display.fillScreen(COLOR_BACKGROUND);
-    for (uint8_t j = 0; j < uint8_t(sizeof(ts.displayed_peak)); j++)
-    {
-      ts.displayed_peak[j] = 0;
-    }
+    global_edit_state = false;
 
-    setCursor_textGrid_small(0, 0);
-    display.setTextSize(1);
-    display.setTextColor(RED);
-    display.print(F("MIXER"));
-    helptext_r(F("< > SELECT CH"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    print_mixer_text();
+    // MUTE/SOLO and the selection survive leaving the page; garbage after power-up does not
+    if (!mx_state_valid()) {
+      memset(&mx, 0, sizeof(mx));
+      mx.magic = MX_MAGIC;
+    }
+    mx.touch = MX_T_IDLE;
+    mx.t_poll = millis();
+    mx_adopt_outside_changes();   // e.g. a performance was loaded meanwhile
+    memset(ts.displayed_peak, 0, sizeof(ts.displayed_peak));
+
+    display.fillScreen(COLOR_BACKGROUND);
+    mx_draw_page();
+    registerTouchHandler(handle_touchscreen_mixer);
   }
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (!global_edit_state) // select channel
-      {
-        seq.temp_active_menu = constrain(seq.temp_active_menu + e.dir, 0, 12);
-      }
-      else
-      {
-        if (seq.temp_active_menu < 4 && seq.temp_active_menu < NUM_DEXED) // dexed instance #0 to #3
-        {
-          configuration.dexed[seq.temp_active_menu].sound_intensity = constrain(configuration.dexed[seq.temp_active_menu].sound_intensity + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-        }
-
-        else if (seq.temp_active_menu == 4) // epiano
-        {
-          configuration.epiano.sound_intensity = constrain(configuration.epiano.sound_intensity + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-          ep.setVolume(mapfloat(configuration.epiano.sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 1.0));
-        }
-        else if (seq.temp_active_menu > 4 && seq.temp_active_menu < 7) // microsynth
-        {
-          microsynth[seq.temp_active_menu - 5].sound_intensity = constrain(microsynth[seq.temp_active_menu - 5].sound_intensity + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-        }
-        else if (seq.temp_active_menu == 7) // braids
-        {
-          braids_osc.sound_intensity = constrain(braids_osc.sound_intensity + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-          update_braids_volume();
-        }
-        else if (seq.temp_active_menu == 8) // msp1
-        {
-          msp[0].sound_intensity = constrain(msp[0].sound_intensity + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-        }
-        else if (seq.temp_active_menu == 9) // msp2
-        {
-          msp[1].sound_intensity = constrain(msp[1].sound_intensity + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-        }
-        else if (seq.temp_active_menu == 10) // drums/samples
-        {
-          temp_int = constrain(temp_int + e.dir * e.speed, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-          seq.drums_volume = mapfloat(temp_int, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0, VOL_MAX_FLOAT);
-          master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
-          master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
-        }
-        else if (seq.temp_active_menu == 11) // reverb level
-        {
-          configuration.fx.reverb_level = constrain(configuration.fx.reverb_level + e.dir * e.speed, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX);
-        }
-        else if (seq.temp_active_menu == 12) // master level
-        {
-          configuration.sys.vol = constrain(configuration.sys.vol + e.dir * e.speed, VOLUME_MIN, VOLUME_MAX);
-        }
-      }
-    }
-    else if (LCDML.BT_checkEnter())
-    {
-      global_edit_state = !global_edit_state;
-      border1_clear();
       if (!global_edit_state)
-      {
-        display.setTextSize(1);
-        setCursor_textGrid_small(0, 0);
-        display.setTextColor(RED);
-        display.print(F("MIXER"));
-      }
-    }
-    if (global_edit_state)
-      helptext_r(F("CHANGE VOLUME"));
-    else
-      helptext_r(F("< > SELECT CHANNEL"));
-
-    display.setTextSize(2);
-
-    if (seq.temp_active_menu < 4 && global_edit_state) // dexed 0-3 instance selected
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      if (NUM_DEXED > 2 || seq.temp_active_menu < NUM_DEXED)
-        display_bar_int("", configuration.dexed[seq.temp_active_menu].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
+        mx_select((int16_t)mx.sel + e.dir);
       else
-        display_bar_int("", 0, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
-
-      setCursor_textGrid(1, 1);
-      display.print("DEXED #");
-      display.print(seq.temp_active_menu + 1);
-
-      if (NUM_DEXED > 2 || seq.temp_active_menu < NUM_DEXED)
-      {
-        MD_sendControlChange(configuration.dexed[seq.temp_active_menu].midi_channel, 7, configuration.dexed[seq.temp_active_menu].sound_intensity);
-        MicroDexed[seq.temp_active_menu]->setGain(midi_volume_transform(map(configuration.dexed[seq.temp_active_menu].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
-      }
+        mx_change(mx.sel, (int16_t)mx_level(mx.sel) + e.dir * (int16_t)e.speed);
     }
-    else if (seq.temp_active_menu == 4 && global_edit_state) // epiano
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display_bar_int("", configuration.epiano.sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
-      setCursor_textGrid(1, 1);
-      display.print("EP");
+    if (e.longPressed) {
+      mx_cycle_mute_solo(mx.sel);
     }
-    else if (seq.temp_active_menu > 4 && seq.temp_active_menu < 7 && global_edit_state) // microsynth
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display_bar_int("", microsynth[seq.temp_active_menu - 5].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
-      setCursor_textGrid(1, 1);
-      display.print("MICROSYNTH #");
-      display.print(seq.temp_active_menu - 4);
+    else if (e.pressed) {
+      global_edit_state = !global_edit_state;
+      mx_draw_frame(mx.sel);
+      mx_draw_info_hint();
     }
-    else if (seq.temp_active_menu == 7 && global_edit_state) // braids
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display_bar_int("", braids_osc.sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
-      setCursor_textGrid(1, 1);
-      display.print("BRAIDS");
-    }
-    else if (seq.temp_active_menu == 8 && global_edit_state) // msp0
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display_bar_int("", msp[0].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
-      setCursor_textGrid(1, 1);
-      display.print("MULTISAMPLE #");
-      display.print(seq.temp_active_menu - 5);
-    }
-    else if (seq.temp_active_menu == 9 && global_edit_state) // msp1
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display_bar_int("", msp[1].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
-      setCursor_textGrid(1, 1);
-      display.print("MULTISAMPLE #");
-      display.print(seq.temp_active_menu - 5);
-    }
-    else if (seq.temp_active_menu == 10 && global_edit_state) // drums
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      temp_int = mapfloat(seq.drums_volume, 0.0, VOL_MAX_FLOAT, 0, 100);
-      display_bar_int("DRUMS VOLUME", temp_int, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, true);
-      master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(mapfloat(temp_int, 0, 100, 0.0, VOL_MAX_FLOAT)));
-      master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(mapfloat(temp_int, 0, 100, 0.0, VOL_MAX_FLOAT)));
-    }
-    else if (seq.temp_active_menu == 11 && global_edit_state) // reverb level
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      setCursor_textGrid(1, 1);
-      display.print(F("REVERB LEVEL"));
-      display_bar_int("", configuration.fx.reverb_level, 1.0, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 3, false, false, false);
-      master_mixer_r.gain(MASTER_MIX_CH_REVERB, volume_transform(mapfloat(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT)));
-      master_mixer_l.gain(MASTER_MIX_CH_REVERB, volume_transform(mapfloat(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT)));
-    }
-    else if (seq.temp_active_menu == 12 && global_edit_state) // master volume
-    {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      setCursor_textGrid(1, 1);
-      display.print(F("MASTER VOLUME"));
-      display_bar_int("", configuration.sys.vol, 1.0, VOLUME_MIN, VOLUME_MAX, 3, false, false, false);
-      set_volume(configuration.sys.vol, configuration.sys.mono);
-    }
-    display.setTextSize(1);
-    print_mixer_text();
   }
+
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
     unregisterTouchHandler();
-    unregisterScope();
     encoderDir[ENC_R].reset();
+    global_edit_state = false;
     display.fillScreen(COLOR_BACKGROUND);
   }
 }
@@ -23850,62 +24443,6 @@ FLASHMEM void _draw_volmeter(int x, int y, uint8_t meter, float height)
       display.fillRect(x, y - (ts.displayed_peak[meter]), 17, 1, COLOR_BACKGROUND);
       ts.displayed_peak[meter] = ts.displayed_peak[meter] - 1;
     }
-  }
-}
-
-FLASHMEM void draw_volmeters_mixer()
-{
-  float meters[15] = {
-    microdexed_peak_0.read(),
-    microdexed_peak_1.read(),
-     #if (NUM_DEXED>2)
-    microdexed_peak_2.read(),
-    microdexed_peak_3.read(),
-    #else
-    0,
-    0,
-    #endif
-    ep_peak_l.available() && ep_peak_r.available() ? (ep_peak_l.read() + ep_peak_r.read()) / 2 : 0,
-    microsynth_peak_osc_0.available() ? microsynth_peak_osc_0.read() : 0,
-    microsynth_peak_osc_1.available() ? microsynth_peak_osc_1.read() : 0,
-    braids_peak_l.available() && braids_peak_r.available() ? (braids_peak_l.read() + braids_peak_r.read()) / 2 : 0,
-    mapfloat(ts.msp_peak[0], 0, 127, 0.0, 1.0),
-    mapfloat(ts.msp_peak[1], 0, 127, 0.0, 1.0),
-    drum_mixer_peak_l.available() && drum_mixer_peak_r.available() ? (drum_mixer_peak_l.read() + drum_mixer_peak_r.read()) / 2 : 0,
-    reverb_return_peak_l.read(),
-    reverb_return_peak_r.read(),
-    master_peak_l.read(),
-    master_peak_r.read()
-  };
-
-  display.setTextSize(1);
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-  // Instruments
-  int y = 92;
-  for (uint8_t i = 0; i < 11; i++) {
-    int x = CHAR_width_small * i * 4 + CHAR_width_small;
-
-    // draw text
-    display.setCursor(x, y + 4);
-    int height = mapfloat(meters[i], 0.0, 1.0, 0, 65);
-
-    // draw bar
-    _draw_volmeter(x, y, i, height);
-  }
-
-  // FX + master channels
-  y = 192;
-  for (uint8_t i = 10; i < 14; i++) {
-    int x = CHAR_width_small * i * 4 - CHAR_width_small * 2;
-
-    // draw text
-    display.setCursor(x, y + 4);
-
-    int height = mapfloat(meters[i + 1], 0.0, 1.0, 0, 65);
-
-    // draw bar
-    _draw_volmeter(x, y, i + 1, height);
   }
 }
 

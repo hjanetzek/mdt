@@ -2679,6 +2679,7 @@ FLASHMEM bool load_sd_trio_json(uint8_t number)
   trio_osc.cut             = data_json["cut"]  | (uint8_t)80;
   trio_osc.res             = data_json["res"]  | (uint8_t)40;
   trio_osc.pw              = data_json["pw"]   | (uint8_t)64;
+  trio_osc.ktr             = data_json["ktr"]  | (uint8_t)0;   // 0 = older files sound unchanged
   trio_osc.env_attack      = data_json["atk"]  | (uint8_t)10;
   trio_osc.env_decay       = data_json["dec"]  | (uint8_t)70;
   trio_osc.env_sustain     = data_json["sus"]  | (uint8_t)90;
@@ -2689,9 +2690,12 @@ FLASHMEM bool load_sd_trio_json(uint8_t number)
   trio_osc.pan             = data_json["pan"]  | (uint8_t)20;
   trio_osc.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_TRIO_MIDI_CHANNEL;
   trio_osc.sidechain_send  = data_json["sc"]   | (uint8_t)0;
-  trio_osc.env_to_cut = data_json["env_to_cut"] | (uint8_t)0;
-trio_osc.env_to_pw  = data_json["env_to_pw"]  | (uint8_t)0;
-trio_osc.transpose  = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24); 
+  trio_osc.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
+  trio_osc.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
+  // velocity sensitivity (0..100 %); files saved before this existed get the defaults
+  trio_osc.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
+  trio_osc.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
+  trio_osc.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
   {
     const char* n = data_json["name"] | "";
     strncpy(trio_osc.name, n, FILENAME_MAX_LEN - 1);
@@ -2723,6 +2727,7 @@ FLASHMEM bool save_sd_trio_json(uint8_t number)
   data_json["cut"]  = trio_osc.cut;
   data_json["res"]  = trio_osc.res;
   data_json["pw"]   = trio_osc.pw;
+  data_json["ktr"]  = trio_osc.ktr;
   data_json["atk"]  = trio_osc.env_attack;
   data_json["dec"]  = trio_osc.env_decay;
   data_json["sus"]  = trio_osc.env_sustain;
@@ -2735,9 +2740,11 @@ FLASHMEM bool save_sd_trio_json(uint8_t number)
   data_json["sc"]   = trio_osc.sidechain_send;
   data_json["name"] = trio_osc.name;
 
-data_json["env_to_cut"] = trio_osc.env_to_cut;
-data_json["env_to_pw"]  = trio_osc.env_to_pw;
-data_json["transpose"]  = trio_osc.transpose; 
+  data_json["env_to_cut"] = trio_osc.env_to_cut;
+  data_json["env_to_pw"]  = trio_osc.env_to_pw;
+  data_json["vel_to_amp"] = trio_osc.vel_to_amp;
+  data_json["vel_to_cut"] = trio_osc.vel_to_cut;
+  data_json["transpose"]  = trio_osc.transpose;
 
   serializeJsonPretty(data_json, json);
   json.close();
@@ -2782,9 +2789,12 @@ FLASHMEM bool load_sd_analog_json(uint8_t number)
   analog_osc.pan             = data_json["pan"]  | (uint8_t)20;
   analog_osc.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_ANALOG_MIDI_CHANNEL;
   analog_osc.sidechain_send  = data_json["sc"]   | (uint8_t)0;
-      analog_osc.env_to_cut = data_json["env_to_cut"] | (uint8_t)0;
-    analog_osc.env_to_pw  = data_json["env_to_pw"]  | (uint8_t)0;
-      analog_osc.transpose = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
+  analog_osc.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
+  analog_osc.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
+  // velocity sensitivity (0..100 %); files saved before this existed get the defaults
+  analog_osc.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
+  analog_osc.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
+  analog_osc.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
   {
     const char* n = data_json["name"] | "";
     strncpy(analog_osc.name, n, FILENAME_MAX_LEN - 1);
@@ -2828,8 +2838,10 @@ FLASHMEM bool save_sd_analog_json(uint8_t number)
   data_json["transpose"] = analog_osc.transpose;
   data_json["sc"]   = analog_osc.sidechain_send;
   data_json["name"] = analog_osc.name;
-      data_json["env_to_cut"] = analog_osc.env_to_cut;
-    data_json["env_to_pw"]  = analog_osc.env_to_pw;
+  data_json["env_to_cut"] = analog_osc.env_to_cut;
+  data_json["env_to_pw"]  = analog_osc.env_to_pw;
+  data_json["vel_to_amp"] = analog_osc.vel_to_amp;
+  data_json["vel_to_cut"] = analog_osc.vel_to_cut;
 
   serializeJsonPretty(data_json, json);
   json.close();

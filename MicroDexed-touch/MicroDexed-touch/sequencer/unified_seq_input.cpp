@@ -3,8 +3,6 @@
 //  unified_seq_input.cpp : notes and controllers played into the sequencer
 // ============================================================================
 #include "sequencer/unified_seq_config.h"
-
-
 #include "sequencer/unified_seq_input.h"
 #include "sequencer/unified_seq_ui.h"
 #include "sequencer/unified_seq_output.h"

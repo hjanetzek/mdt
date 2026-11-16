@@ -23,7 +23,8 @@ void analog_render(track_t *t, voice_t *v, int32_t *out, uint32_t n, const vmod_
     /* Bass-weighted cutoff: parameter → filter index, then add envelope
      * modulation and key-tracking (KTR) on top. */
     int32_t cut_base = CUT_PARAM_TO_IDX[clamp(p[P_E4], 0, 127)] << 8;
-    int32_t cut = cut_base + m->cutoff + (p[P_E7] * (v->pitch16 - 60 * 16) >> 4);
+    int32_t cut = clamp(cut_base + m->cutoff + (p[P_E7] * (v->pitch16 - 60 * 16) >> 4),
+                        0, 127 << 8);   /* env + velocity can push past the top */
 
     tsvf_t flt;
     int32_t drive = 32768 + p[P_E6] * 512;                  /* 1x .. 3x */

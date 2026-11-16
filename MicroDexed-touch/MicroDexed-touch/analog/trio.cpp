@@ -32,10 +32,12 @@ FLASHMEM void trio_update_all_settings()
         synthTrio[i]->set_cut (trio_osc.cut);
         synthTrio[i]->set_res (trio_osc.res);
         synthTrio[i]->set_pw  (trio_osc.pw);
+        synthTrio[i]->set_ktr (trio_osc.ktr);
 
         synthTrio[i]->set_env(trio_osc.env_attack, trio_osc.env_decay,
                               trio_osc.env_sustain, trio_osc.env_release);
         synthTrio[i]->set_env_mod(trio_osc.env_to_cut, trio_osc.env_to_pw);
+        synthTrio[i]->set_vel(trio_osc.vel_to_amp, trio_osc.vel_to_cut);
 
         trio_mixer.gain(i, gain);
     }

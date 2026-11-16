@@ -1463,9 +1463,12 @@ typedef struct trio_s {
     uint8_t dtn;                     // P_E3: 0..50
     uint8_t mode;                    // P_E4: 0..3
     uint8_t cut, res, pw;            // P_E5, P_E6, P_E7: 0..127
+    uint8_t ktr;                     // filter key tracking 0..127 (0 = off)
     uint8_t env_attack, env_decay, env_sustain, env_release;
-        uint8_t env_to_cut;   // 0..127: how far the envelope opens the filter
+    uint8_t env_to_cut;   // 0..127: how far the envelope opens the filter
     uint8_t env_to_pw;    // 0..127: how far the envelope moves the pulse width
+    uint8_t vel_to_amp;   // 0..100 %: how much velocity controls the level
+    uint8_t vel_to_cut;   // 0..100 %: how much velocity opens the filter
 
     uint8_t rev_send, delay_send_1, delay_send_2;
     uint8_t pan;                     // PANORAMA_MIN..MAX
@@ -1483,6 +1486,8 @@ typedef struct analog_s {
     uint8_t env_attack, env_decay, env_sustain, env_release;
     uint8_t env_to_cut;              // envelope → filter cutoff
     uint8_t env_to_pw;               // envelope → pulse width (wave 4 / PWM)
+    uint8_t vel_to_amp;              // 0..100 %: velocity → level
+    uint8_t vel_to_cut;              // 0..100 %: velocity → filter cutoff
     uint8_t rev_send, delay_send_1, delay_send_2;
     uint8_t pan;
     uint8_t midi_channel;

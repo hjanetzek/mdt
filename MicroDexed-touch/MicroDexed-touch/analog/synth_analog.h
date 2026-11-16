@@ -7,7 +7,7 @@ public:
     AudioSynthAnalog();
     virtual void update();
 
-    void noteOn (uint8_t note);
+    void noteOn (uint8_t note, uint8_t velocity = 127);
     void noteOff();
 
     void set_wave(uint8_t v) { track.p[P_E0] = v; }
@@ -22,6 +22,11 @@ public:
     void set_env    (uint8_t atk, uint8_t dec, uint8_t sus, uint8_t rel);
     void set_env_mod(uint8_t cut_amt, uint8_t pw_amt);   /* was (uint8_t cut_amt) */
 
+    /* Velocity sensitivity, both 0..100 %.
+     *   amp_pct: 0 = every note at full level, 100 = level follows velocity strongly
+     *   cut_pct: 0 = no effect,  100 = hard notes open the filter a lot */
+    void set_vel(uint8_t amp_pct, uint8_t cut_pct);
+
     bool isBusy() const { return env_stage != ENV_OFF; }
 
 private:
@@ -34,6 +39,14 @@ private:
     int32_t  env_dec_inc;
     int32_t  env_rel_inc;
     int32_t  env_sus_lvl;
+
+    uint8_t  velocity;       /* last note-on velocity, 1..127 */
+    uint8_t  vel_amp_pct;    /* 0..100 */
+    uint8_t  vel_cut_pct;    /* 0..100 */
+    int32_t  vel_gain_cur;   /* Q15 gain applied at the start of the next block */
+
+    int32_t vel_gain_q15() const;
+    int32_t vel_cut_offset() const;
 
     void    env_note_on();
     void    env_note_off();

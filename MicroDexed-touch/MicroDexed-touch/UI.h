@@ -174,7 +174,7 @@ void reset_live_modifier(uint8_t step);
 const bool isCustomSample(const uint8_t index);
 void print_empty_spaces(uint8_t spaces, bool clear_background);
 void print_voice_select_default_help();
-void draw_volmeters_mixer();
+void mixer_touch_update(void);   // mixer page: touch, meters, live level sync
 void draw_volmeters_multiband_compressor();
 void save_favorite(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id);
 void _print_panbar_value(uint8_t input_value);

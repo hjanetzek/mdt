@@ -1145,10 +1145,9 @@ USEQ_FLASHMEM UseqEncResult UseqListView::encoder(const EncoderEvents& r, const 
     if (l.turned) change((int16_t)((int8_t)l.dir * (items_[cursor_].coarse ? items_[cursor_].coarse : 10)));
     return USEQ_ENC_DONE;
   }
-  if (r.turned) {
-    if ((int8_t)r.dir < 0 && cursorVisIndex() == 0) return USEQ_ENC_TO_TABS;
-    moveCursor((int8_t)r.dir);
-  }
+  // the first row stops the cursor; the tab strip is reached with ENC_L press
+  // only (as on SONG / CHAIN / PATT)
+  if (r.turned) moveCursor((int8_t)r.dir);
   if (l.turned) change((int8_t)l.dir);
   return USEQ_ENC_DONE;
 }

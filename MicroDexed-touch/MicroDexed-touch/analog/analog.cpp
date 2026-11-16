@@ -18,7 +18,7 @@ extern float volume_transform(float amp);
 FLASHMEM void analog_update_all_settings()
 {
     const float norm = sqrtf((float)NUM_ANALOG);
-    const float gain = mapfloat(analog_osc.sound_intensity, 0, 100, 0.0f, 2.0f) / norm;
+    const float gain = mapfloat(analog_osc.sound_intensity, 0, 100, 0.0f, 1.5f) / norm;
 
     for (uint8_t i = 0; i < NUM_ANALOG; i++) {
         synthAnalog[i]->set_wave(analog_osc.wave);
@@ -33,6 +33,7 @@ FLASHMEM void analog_update_all_settings()
         synthAnalog[i]->set_env(analog_osc.env_attack, analog_osc.env_decay,
                                 analog_osc.env_sustain, analog_osc.env_release);
         synthAnalog[i]->set_env_mod(analog_osc.env_to_cut, analog_osc.env_to_pw);
+        synthAnalog[i]->set_vel(analog_osc.vel_to_amp, analog_osc.vel_to_cut);
 
         analog_mixer.gain(i, gain);
     }

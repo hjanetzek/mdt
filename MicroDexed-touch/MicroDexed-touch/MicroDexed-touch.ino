@@ -1812,6 +1812,9 @@ FLASHMEM void setup()
   trio_osc.env_to_cut = 40;   // FAT BASS default: env opens the filter a bit
   trio_osc.env_to_pw = 0;
   trio_osc.transpose = 0;
+  trio_osc.vel_to_amp = 60;   // % velocity -> level
+  trio_osc.vel_to_cut = 20;   // % velocity -> filter cutoff
+  trio_osc.ktr = 0;           // filter key tracking off (old TRIO behaviour)
 
   analog_osc.sound_intensity = 100;
   analog_osc.midi_channel = DEFAULT_ANALOG_MIDI_CHANNEL;
@@ -1823,6 +1826,8 @@ FLASHMEM void setup()
   analog_osc.env_to_cut = 40;
   analog_osc.env_to_pw = 0;
   analog_osc.transpose = 0;
+  analog_osc.vel_to_amp = 60;
+  analog_osc.vel_to_cut = 20;
 
   // ---- Reverb-send mixer safety net -----------------------------------
   // AudioMixer defaults to 1.0 on every input, but a stale value from a
@@ -4741,7 +4746,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
             slot = trio_slot;
           }
 
-          synthTrio[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)trio_osc.transpose, 0, 127));
+          synthTrio[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)trio_osc.transpose, 0, 127), inVelocity);
           trio_osc.note_buffer[slot] = inNumber;
 
           as_trio_noteon_pulse = 1;   // NEW: flash the TRIO activity bar
@@ -4774,7 +4779,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
             slot = analog_slot;
           }
 
-          synthAnalog[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)analog_osc.transpose, 0, 127));
+          synthAnalog[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)analog_osc.transpose, 0, 127), inVelocity);
           analog_osc.note_buffer[slot] = inNumber;
 
           as_analog_noteon_pulse = 1;   // NEW: flash the ANALOG activity bar

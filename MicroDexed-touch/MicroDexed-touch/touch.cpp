@@ -1808,7 +1808,7 @@ FLASHMEM void handle_touchscreen_menu()
 
 FLASHMEM void handle_touchscreen_mixer()
 {
-  draw_volmeters_mixer();
+  mixer_touch_update();
 }
 
 #include "effect/MultiBandCompressor.h" // Needed for MultiBandCompressor_UI_t struct definition
