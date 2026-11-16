@@ -2,7 +2,7 @@
 #include <Audio.h>
 #include "microsynth.h"
 #include "template_mixer.hpp"
-#include "effect_stereo_panorama.h"
+#include "effect/effect_stereo_panorama.h"
 
 elapsedMillis microsynth_delay_timer[2];
 extern AudioSynthWaveform microsynth_waveform[NUM_MICROSYNTH];

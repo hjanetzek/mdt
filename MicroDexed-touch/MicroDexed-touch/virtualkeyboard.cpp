@@ -2,16 +2,15 @@
 #include "touchbutton.h"
 #include "UI.h"
 #include "sequencer.h"
-#include "livesequencer.h"
 
 #include "touch.h"
 #include "LCDMenuLib2.h"
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 #include "drums.h"
 
@@ -45,8 +44,85 @@ extern analog_t analog_osc;
 extern int numTouchPoints;
 extern void set_sample_pitch(uint8_t sample, float playbackspeed);
 extern float get_sample_p_offset(uint8_t sample);
-extern void handleNoteOn_MIDI_DEVICE_DIN(byte inChannel, byte inNumber, byte inVelocity);
-extern void handleNoteOff_MIDI_DEVICE_DIN(byte inChannel, byte inNumber, byte inVelocity);
+extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern bool useq_midi_input(uint8_t channel, uint8_t type, uint8_t d1, uint8_t d2);
+extern bool useq_input_keyboard_override();
+extern bool useq_input_arranger_note(uint8_t note, uint8_t vel, bool on);
+
+// ---------------------------------------------------------------------------
+//  Notes of the virtual keyboard
+//
+//  The sequencer gets them first, like notes of a MIDI keyboard: on its page
+//  (or while REC is armed) they play and record the selected track, and its
+//  Chord / Song Arranger zones take theirs. Everything else plays exactly the
+//  keyboard's instrument through its virtual device (MidiInstrument), so other
+//  instruments on the same MIDI channel stay silent and an instrument set to
+//  channel OFF is still playable here.
+// ---------------------------------------------------------------------------
+static uint8_t vk_instrument(void)
+{
+  switch (ts.virtual_keyboard_instrument) {
+  case VK_DEXED0:      return MIDI_INST_DEXED + 0;
+  case VK_DEXED1:      return MIDI_INST_DEXED + 1;
+  case VK_DEXED2:      return NUM_DEXED > 2 ? MIDI_INST_DEXED + 2 : MIDI_INST_NONE;
+  case VK_DEXED3:      return NUM_DEXED > 3 ? MIDI_INST_DEXED + 3 : MIDI_INST_NONE;
+  case VK_MICROSYNTH0: return MIDI_INST_MSYNTH + 0;
+  case VK_MICROSYNTH1: return MIDI_INST_MSYNTH + 1;
+  case VK_EPIANO:      return MIDI_INST_EPIANO;
+  case VK_TRIO:        return MIDI_INST_TRIO;
+  case VK_ANALOG:      return MIDI_INST_ANALOG;
+  case VK_DRUMS:       return MIDI_INST_DRUMS;
+  case VK_BRAIDS:      return MIDI_INST_BRAIDS;
+  case VK_GRANULAR:    return MIDI_INST_GRANULAR;
+  case VK_CV1:         return MIDI_INST_CV;
+  default:             return MIDI_INST_DRUMS;    // VK_PS_1..3: pitched samples
+  }
+}
+
+// where a held key went: the sequencer or the instrument (its note-off follows)
+static uint32_t vk_via_seq[4] = { 0, 0, 0, 0 };
+static uint8_t  vk_device[128];
+
+FLASHMEM void vk_note_on(uint8_t note, uint8_t vel)
+{
+  const uint8_t ch = ts.virtual_keyboard_midi_channel;
+  const uint32_t bit = 1UL << (note & 31);
+  // LIVE tab, the user picked another instrument on the keyboard: only the
+  // arranger zones go to the sequencer, the rest plays that instrument
+  const bool toSeq = useq_input_keyboard_override()
+    ? useq_input_arranger_note(note, vel, true)
+    : (note < 128 && useq_midi_input(ch, 0x90, note, vel));
+  if (note < 128 && toSeq) {
+    vk_via_seq[note >> 5] |= bit;
+    return;
+  }
+  const uint8_t ins = vk_instrument();
+  const uint8_t dev = (ins != MIDI_INST_NONE) ? MIDI_DEVICE_INSTRUMENT(ins) : 0;
+  if (note < 128) { vk_via_seq[note >> 5] &= ~bit; vk_device[note] = dev; }
+  handleNoteOn(ch, note, vel, dev);
+  // a drum played selects it on the drums page (as MIDI input does)
+  if (ins == MIDI_INST_DRUMS && note < 128 &&
+      LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+    selectSample(midiNoteToSampleNote(note));
+}
+
+FLASHMEM void vk_note_off(uint8_t note)
+{
+  const uint8_t ch = ts.virtual_keyboard_midi_channel;
+  if (note < 128 && (vk_via_seq[note >> 5] >> (note & 31)) & 1) {
+    vk_via_seq[note >> 5] &= ~(1UL << (note & 31));
+    if (!useq_midi_input(ch, 0x80, note, 0))
+      useq_input_arranger_note(note, 0, false);   // a zone note while the keyboard plays its own instrument
+    return;
+  }
+  uint8_t dev = (note < 128) ? vk_device[note] : 0;
+  if (dev == 0) {
+    const uint8_t ins = vk_instrument();
+    dev = (ins != MIDI_INST_NONE) ? MIDI_DEVICE_INSTRUMENT(ins) : 0;
+  }
+  handleNoteOff(ch, note, 0, dev);
+}
 
 void printDrumPad(uint8_t padIndex, TouchButton::Color color);
 void virtual_keyboard_print_current_instrument(bool drawName = true);
@@ -228,9 +304,7 @@ FLASHMEM void print_octaves_on_keyboard()
 FLASHMEM void drawVirtualKeyboard(uint8_t drawFlags)
 {
   if (ts.virtual_keyboard_instrument == VK_LIVESEQUENCER) {
-    if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_livesequencer)) {
-      ts.virtual_keyboard_instrument = VK_DEXED0;
-    }
+    ts.virtual_keyboard_instrument = VK_DEXED0;   // the Live Sequencer is gone
     drawFlags &= ~VK_DRAW_INSTRUMENT_BUTTONS;
   }
   else {
@@ -310,11 +384,11 @@ FLASHMEM void drawVirtualKeyboard(uint8_t drawFlags)
 }
 
 static FLASHMEM void virtual_keyboard_key_off_white_layout(uint8_t idx, uint8_t note, KeyboardLayout& layout) {
-  handleNoteOff_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, 0);
+  vk_note_off(note);
 }
 
 FLASHMEM void virtual_keyboard_key_off_black_layout(uint8_t idx, uint8_t note, KeyboardLayout& layout) {
-  handleNoteOff_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, 0);
+  vk_note_off(note);
 }
 
 FLASHMEM void touch_button_oct_up()
@@ -580,23 +654,13 @@ FLASHMEM void handleTouchVirtualKeyboard()
         if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1) {
           set_sample_pitch(ts.virtual_keyboard_instrument - 10,
             (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1)) {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, ts.virtual_keyboard_velocity);
-          }
-          else {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, 100);
-          }
+          vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
         }
         else if (ts.virtual_keyboard_instrument == VK_CV1) {
-          handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note + 12, 120);
+          vk_note_on(note + 12, 120);
         }
         else {
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1) ) {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, ts.virtual_keyboard_velocity);
-          }
-          else {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, 120);
-          }
+          vk_note_on(note, 120);
         }
 
         // Draw full white key red
@@ -671,23 +735,13 @@ FLASHMEM void handleTouchVirtualKeyboard()
         if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1) {
           set_sample_pitch(ts.virtual_keyboard_instrument - 10,
             (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1)) {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, ts.virtual_keyboard_velocity);
-          }
-          else {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, 210 + ts.virtual_keyboard_instrument - 10, 100);
-          }
+          vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
         }
         else if (ts.virtual_keyboard_instrument == VK_CV1) {
-          handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note + 12, 120);
+          vk_note_on(note + 12, 120);
         }
         else {
-          if ((LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) && seq.cycle_touch_element == 1) ) {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, ts.virtual_keyboard_velocity);
-          }
-          else {
-            handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, note, 120);
-          }
+          vk_note_on(note, 120);
         }
 
         checkWebRemote();
@@ -720,7 +774,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
         if (isPadPress) {
           printDrumPad(x, TouchButton::BUTTON_HIGHLIGHTED);
           ts.virtual_keyboard_state_white |= (1 << x);
-          handleNoteOn_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, drum_config[note].midinote, ts.virtual_keyboard_velocity);
+          vk_note_on(drum_config[note].midinote, ts.virtual_keyboard_velocity);
         }
         if (isPadRelease) {
           printDrumPad(x, normalColor);
@@ -728,7 +782,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
           // Release with velocity 0, like the piano keys. A non-zero velocity
           // here is stored in seq.note_in_velocity and is seen as a second
           // note-on by the MDTracker step recorder (double insert).
-          handleNoteOff_MIDI_DEVICE_DIN(ts.virtual_keyboard_midi_channel, drum_config[note].midinote, 0);
+          vk_note_off(drum_config[note].midinote);
         }
       }
     }
@@ -743,23 +797,7 @@ FLASHMEM void virtual_keyboard_smart_preselect_mode()
 {
   //tying to auto select mode 
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mdtracker_pattern_editor) )
-  {
-    if (seq.content_type[seq.active_pattern] == 0)
-    {
-      ts.current_virtual_keyboard_display_mode = 1;
-      ts.virtual_keyboard_instrument = VK_DRUMS;
-    }
-    else
-    {
-      if (seq.content_type[seq.active_pattern] != 0)
-      {
-        ts.current_virtual_keyboard_display_mode = 0;
-        ts.virtual_keyboard_instrument = 1;
-      }
-    }
-  }
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
   {
     ts.current_virtual_keyboard_display_mode = 0;
     if (seq.cycle_touch_element == 0)

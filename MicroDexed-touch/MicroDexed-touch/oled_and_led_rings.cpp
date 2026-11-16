@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "config.h"
 #include "sequencer.h"
+#include "sequencer/unified_seq_store.h"
 #include "UI.h"
 #include <LCDMenuLib2.h>
 #include <Audio.h>                // for AudioAnalyzePeak
@@ -12,9 +13,9 @@
 #ifdef ESP_DISPLAY
 #include "esp32.h"
 #elif defined RA_DISPLAY
-#include "RA8875.h"
+#include "display/RA8875.h"
 #else
-#include "ILI9341_t3n.h"
+#include "display/ILI9341_t3n.h"
 #endif
 
 
@@ -49,7 +50,7 @@ extern LEDRingSmall LEDRing_r;
 extern int glow_input_value;
 extern int glow_limit_min;
 extern int glow_limit_max;
-extern bool led_ring_preview_mode;
+extern bool oled_ring_preview_mode;
 #endif
 
 #if defined GLOW
@@ -402,17 +403,15 @@ FLASHMEM void print_dexed_single(uint8_t inst) {
 
 // ---- Helper: print mute matrix 
 FLASHMEM void print_mute_matrix() {
+  // the sequencer's 24 tracks: 1-12 SONG part, 13-24 LIVE part (o = plays, x = muted)
   oled_display.setCursor(0, 0);
-  oled_display.print(F("T:"));
-  for (uint8_t i = 0; i < NUM_SEQ_TRACKS; i++) {
-    oled_display.print(i + 1);
-  }
-
+  oled_display.print(F("S:"));
+  for (uint8_t i = 0; i < USEQ_SONG_TRACKS; i++)
+    oled_display.print((useqStore.track(i).flags & USEQ_TRK_MUTE) ? 'x' : 'o');
   oled_display.setCursor(0, 16);
-  oled_display.print(F("M:"));
-  for (uint8_t i = 0; i < NUM_SEQ_TRACKS; i++) {
-    oled_display.print(seq.track_mute[i] ? 'o' : 'x');
-  }
+  oled_display.print(F("L:"));
+  for (uint8_t i = 0; i < USEQ_LIVE_TRACKS; i++)
+    oled_display.print((useqStore.track(USEQ_LIVE_FIRST + i).flags & USEQ_TRK_MUTE) ? 'x' : 'o');
 }
 
 #if defined MINI_ENCODER
@@ -512,20 +511,13 @@ FLASHMEM void I2C_enc_updateRightOLED() {
     display.setTextSize(1);
     setModeColor(16);
     setCursor_textGrid_small(28, 6);
-    print_formatted_number(seq.bpm, 3);
+    print_formatted_number(seq_current_bpm(), 3);
 
     // Volume
     print_small_intbar(11, 6, configuration.dexed[selected_instance_id].sound_intensity, 4, 1, 1);
   }
 
-  //  Sequencer Settings
-  else if (currentID == LCDML.OTHER_getIDFromFunction(UI_func_seq_settings)) {
-    // BPM 
-    display.setTextSize(1);
-    setModeColor(7);
-    setCursor_textGrid_small(23, 15);
-    print_formatted_number(seq.bpm, 3, 7, 1);
-  }
+
 }
 #endif
 
@@ -609,7 +601,7 @@ extern bool oled_ring_screensaver_active;
 // ---------------------------------------------------------------------------
 FLASHMEM void oled_draw_bar_row(void)
 {
-    if (seq.running) return;
+    if (seq_any_running()) return;
 
   if (configuration.sys.screen_saver_mode == ScreenSaver::DISABLED) return;
   if (oled_ring_screensaver_active) return;
@@ -662,7 +654,7 @@ static FLASHMEM void oled_render_left(bool inMainMenu)
       oled_display.setCursor(0, 0);
       oled_display.print(F("LONG PUSH:"));
       oled_display.setCursor(0, 16);
-      oled_display.print(seq.running ? F("STOP SEQ") : F("START SEQ"));
+      oled_display.print(seq_any_running() ? F("STOP SEQ") : F("START SEQ"));
       break;
 
     case 3: {
@@ -706,8 +698,8 @@ static FLASHMEM void oled_render_left(bool inMainMenu)
       oled_display.setCursor(0, 0);
       oled_display.print(F("CLOCK:"));
       oled_display.setCursor(0, 16);
-      if (seq.clock == 0)      oled_display.print(F("INTERN"));
-      else if (seq.clock == 1) oled_display.print(F("MIDI SLAVE"));
+      if (seq_clock_mode() == 0)      oled_display.print(F("INTERN"));
+      else if (seq_clock_mode() == 1) oled_display.print(F("MIDI SLAVE"));
       else                     oled_display.print(F("MIDI MASTER"));
       break;
 
@@ -735,7 +727,7 @@ static FLASHMEM void oled_render_left(bool inMainMenu)
 
     oled_display.setCursor(0, 16);
     oled_display.setTextColor(SSD1306_BLACK, SSD1306_WHITE);
-    if (seq.running)
+    if (seq_any_running())
       oled_display.print(F("STOP SEQ. "));
     else
       oled_display.print(F("START SEQ."));
@@ -808,7 +800,7 @@ static FLASHMEM void oled_render_right(bool inMainMenu)
 
     case 6:
       oled_display.setCursor(0, 0);
-      oled_display.print(seq.bpm);
+      oled_display.print(seq_current_bpm());
       oled_display.print(F(" BPM"));
       break;
 

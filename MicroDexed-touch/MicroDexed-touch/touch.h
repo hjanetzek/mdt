@@ -15,12 +15,12 @@ struct TS_Point {
 #endif
 
 #if defined RA_TOUCH_FT5XX6 && defined RA_DISPLAY
-#include "ft5xx6_touch.h"
+#include "display/ft5xx6_touch.h"
 #elif defined RA_DISPLAY
-#include <GSL1680.h>
+#include <display/GSL1680.h>
 extern GSL1680 touch;
 #elif defined CAPACITIVE_TOUCH_DISPLAY
-#include "Adafruit_FT6206.h"
+#include "display/Adafruit_FT6206.h"
 extern Adafruit_FT6206 touch;
 #elif defined ESP_DISPLAY
 #include "esp_touch.h"
@@ -128,21 +128,15 @@ void update_latch_button();
 void draw_back_touchbutton();
 void draw_loop_buttons();
 void print_file_manager_buttons();
-void print_current_chord();
 void handle_page_with_touch_back_button();
 void print_file_manager_active_border();
 uint16_t RGB24toRGB565(uint8_t r, uint8_t g, uint8_t b);
-void update_step_rec_buttons();
-void handle_touchscreen_chain_editor();
 void handle_touchscreen_braids(void);
 void handle_touchscreen_cv_screen(void);
-void handle_touchscreen_chord_arranger(void);
 void handle_touchscreen_noisemaker(void);
-void handle_touchscreen_arpeggio();
 void handle_touchscreen_midi_channel_page();
 void handle_touchscreen_mixer();
 void handle_touchscreen_microsynth();
-void handle_touchscreen_pattern_editor();
 void handle_touchscreen_voice_select();
 void handle_touchscreen_multiband();
 void handle_touchscreen_menu();
@@ -150,7 +144,6 @@ void handle_touchscreen_test_touchscreen();
 void handle_touchscreen_slice_editor();
 void handle_touchscreen_settings_button_test();
 void handle_touchscreen_file_manager();
-void handle_touchscreen_mute_matrix();
 void handle_touchscreen_custom_mappings();
 void handle_touchscreen_drums();
 void handle_load_performance();
@@ -158,8 +151,6 @@ void handle_touchscreen_granular();
 void handle_touchscreen_msp();
 void handle_touchscreen_sd_content_not_found();
 
-void handle_touchscreen_song_arranger(void);
-void draw_chord_arranger_indicators(void);
 extern uint8_t prev_chord_key_state[128];
 extern bool chord_arranger_indicators_dirty;
 

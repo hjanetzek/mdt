@@ -96,7 +96,7 @@ static void read_slot(uint8_t s) {
 }
 static void forget_slot() { cached_slot = 255; }   // after a save: read the name again
 
-static inline bool editing(uint8_t id) { return seq.edit_state == 1 && generic_temp_select_menu == id; }
+static inline bool editing(uint8_t id) { return global_edit_state == 1 && generic_temp_select_menu == id; }
 
 // ---- model ----
 
@@ -536,7 +536,7 @@ FLASHMEM void build(bool full) {
 // Start editing a top-row slot from a tap: the same state as an encoder click on it.
 FLASHMEM void enter_edit(uint8_t id) {
   generic_temp_select_menu = id;
-  seq.edit_state = 1;
+  global_edit_state = 1;
   msg[0] = 0;
   if (id == ID_SAVE) save_slot = 0;
   ui.draw_editors(false);
@@ -569,7 +569,7 @@ FLASHMEM void touch_handler() {
         uint8_t newSel = sel;
         if (sel >= kFirstKnob + knobs) newSel = kFirstKnob + newKnobs + (sel - (kFirstKnob + knobs));   // a key setting
         else if (sel >= kFirstKnob) newSel = kFirstKnob + (sel - kFirstKnob < newKnobs ? sel - kFirstKnob : newKnobs - 1);
-        seq.edit_state = 0;
+        global_edit_state = 0;
         generic_temp_select_menu = newSel;
         key = k;
         msg[0] = 0;
@@ -670,7 +670,7 @@ FLASHMEM void go_back_to_performance() {
 
 FLASHMEM void do_action(uint8_t what) {
   if (naming) return;
-  seq.edit_state = 0;
+  global_edit_state = 0;
   if (what == A_NAME) {
     start_naming();
     return;
@@ -748,10 +748,10 @@ FLASHMEM void UI_func_synth_drums(uint8_t param)
     } else {
       // The framework turns a click into "edit mode on/off". On the top row that is the action: a click on NAME or
       // PERF does it at once; KIT and SAVE let you browse slots while editing and act when the edit is left.
-      const bool wasEditing = seq.edit_state == 1;
+      const bool wasEditing = global_edit_state == 1;
       const uint8_t sel = generic_temp_select_menu;
       ui.handle_input();
-      const bool nowEditing = seq.edit_state == 1;
+      const bool nowEditing = global_edit_state == 1;
       if (msg[0] && (sel != generic_temp_select_menu || wasEditing != nowEditing)) {
         msg[0] = 0;                                 // the message was for the last action only
         ui.draw_editors(false);
@@ -771,7 +771,7 @@ FLASHMEM void UI_func_synth_drums(uint8_t param)
   {
     unregisterTouchHandler();
     virtual_typewriter_active = false;
-    seq.edit_state = 0;
+    global_edit_state = 0;
     ui.clear();
   }
 }
