@@ -24,11 +24,12 @@ extern void          set_volume(uint8_t v, uint8_t m);
 extern bool          save_sys_flag;
 extern elapsedMillis save_sys;
 
-// These four are not in UI.h / livesequencer.h — forward-declare here
+// These are not in UI.h / livesequencer.h — forward-declare here
 extern void UI_func_favorites(uint8_t);
 extern void UI_func_smart_filter(uint8_t);
 extern void UI_func_seq_probabilities(uint8_t);
 extern void UI_func_liveseq_graphic(uint8_t);
+extern void UI_func_synth_drums(uint8_t);
 
 volatile int8_t ra_panel_enc_l = 0;
 volatile int8_t ra_panel_enc_r = 0;
@@ -176,6 +177,8 @@ struct BtnTarget {
 //     both are dead stubs now; UI_func_mdtracker_pattern_editor replaces them.
 //   * UI_func_analog_synths added (new main-menu item).
 //   * UI_func_ambient_garden added (Extras/Test item, previously unbindable).
+//   * UI_func_synth_drums added at index 47 (moved from Extras/Test to the
+//     main menu, directly above NoiseMaker).
 // NO migration is performed for existing sys.json files — the user re-binds
 // their 8 physical buttons via long-press. Factory defaults for a fresh
 // flash are set in config.h's sys_t::ra_btn_target[].
@@ -252,6 +255,11 @@ static const BtnTarget TARGETS[RA_NUM_TARGETS] = {
   { "FILT",  "CUT",    UI_func_filter_cutoff           },  // 44
   { "FILT",  "RES",    UI_func_filter_resonance        },  // 45
   { "SINT",  "",       UI_func_sound_intensity         },  // 46
+
+  // ── Main menu — Synth Drums (between Drums and NoiseMaker in the menu) ──
+  // Appended rather than inserted after index 11 so the button indices
+  // already saved in sys.json (ra_btn_target) keep pointing at the same pages.
+  { "SYN",   "DRUMS",  UI_func_synth_drums             },  // 47
 };
 
 static constexpr uint8_t NUM_BTNS = 8;  // number of physical button slots on the panel

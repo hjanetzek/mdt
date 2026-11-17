@@ -323,11 +323,14 @@ FLASHMEM void param_set(Editor* e, int16_t v) {
 // (the key's times run 1 ms .. 10 s and its cutoff 50 Hz .. 20 kHz, both exponential: the engine's key_secs() and
 //  key_post() in loom_drumline.c)
 
+// (Unsigned and clamped, so the compiler can see every number fits: no -Wformat-truncation warnings.)
 FLASHMEM static void fmt_time(char* out, size_t n, float secs) {
-  const int t = (int)(secs * 10000.0f + 0.5f);              // tenths of a millisecond
-  if (t < 100) snprintf(out, n, PSTR("%d.%d ms"), t / 10, t % 10);                       // under 10 ms
-  else if (t < 10000) snprintf(out, n, PSTR("%d ms"), (t + 5) / 10);                     // under 1 s
-  else { const int d = (t + 500) / 1000; snprintf(out, n, PSTR("%d.%d s"), d / 10, d % 10); }   // seconds
+  if (secs < 0.0f) secs = 0.0f;
+  if (secs > 99.0f) secs = 99.0f;                           // (the key's times end at 10 s)
+  const unsigned t = (unsigned)(secs * 10000.0f + 0.5f);    // tenths of a millisecond
+  if (t < 100) snprintf(out, n, PSTR("%u.%u ms"), t / 10, t % 10);                       // under 10 ms
+  else if (t < 10000) snprintf(out, n, PSTR("%u ms"), (t + 5) / 10);                     // under 1 s
+  else { const unsigned d = (t + 500) / 1000; snprintf(out, n, PSTR("%u.%u s"), d / 10, d % 10); }   // seconds
 }
 FLASHMEM static float key_secs(int v) { return D::keySeconds((uint8_t)v); }   // (the engine's mapping; no libm in RAM1)
 
@@ -346,12 +349,15 @@ FLASHMEM static bool param_text(D::KeyParam p, int v, char* out, size_t n) {
       return true;
     case D::P_LAG:                                      // 0 .. 60 ms
       if (v == 0) snprintf(out, n, PSTR("off"));
-      else { const int t = v * 600 / 127; snprintf(out, n, PSTR("%d.%d ms"), t / 10, t % 10); }
+      else { const unsigned t = (unsigned)(v & 127) * 600u / 127u; snprintf(out, n, PSTR("%u.%u ms"), t / 10, t % 10); }
       return true;
     case D::P_CUTOFF: {
-      const float hz = D::cutoffHz((uint8_t)v);
-      if (hz < 1000.0f) snprintf(out, n, PSTR("%d Hz"), (int)(hz + 0.5f));
-      else { const int k = (int)(hz / 100.0f + 0.5f); snprintf(out, n, PSTR("%d.%d kHz"), k / 10, k % 10); }
+      float hz = D::cutoffHz((uint8_t)v);                // (50 Hz .. 20 kHz)
+      if (hz < 0.0f) hz = 0.0f;
+      if (hz > 99000.0f) hz = 99000.0f;
+      const unsigned h = (unsigned)(hz + 0.5f);
+      if (h < 1000) snprintf(out, n, PSTR("%u Hz"), h);
+      else { const unsigned k = (h + 50) / 100; snprintf(out, n, PSTR("%u.%u kHz"), k / 10, k % 10); }
       return true;
     }
     default: return false;

@@ -10,6 +10,19 @@
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];   // MicroDexed-touch's drum table (drumset.h)
 #include <new>
 
+// Threads. On the Teensy, update() runs in the audio interrupt and everything else in the main loop or other
+// interrupts, on one core. Elsewhere (the Linux / Circle builds) update() runs on an audio thread, MIDI and the UI on
+// others, possibly on other cores: the values handed between them are read and written with acquire / release
+// ordering (GCC's __atomic builtins, which are plain loads and stores with barriers on the Teensy too).
+#define SD_LOAD(x) __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
+#define SD_STORE(x, v) __atomic_store_n(&(x), (v), __ATOMIC_RELEASE)
+// update()'s cost in CPU cycles: the Teensy's cycle counter; elsewhere none (the stats stay 0)
+#if defined(ARM_DWT_CYCCNT)
+#define SD_CYCLES() ((uint32_t)ARM_DWT_CYCCNT)
+#else
+#define SD_CYCLES() 0u
+#endif
+
 extern "C" {
 #include "loom_drumline.h"   // also pulls in loom_synth_shim.h (parameter layout, sample and 909 stand-ins)
 }
@@ -101,7 +114,8 @@ struct AudioSynthDrums::Impl {
   uint8_t par[NTP];                                          // the kit's parameter bytes
   alignas(8) uint8_t engine[DRUMLINE_BYTES];                 // the engine's voices and filter state
   Cmd queue[kQueueSize];
-  volatile uint8_t head, tail;
+  volatile uint8_t ready[kQueueSize];        // a slot's command is complete (push() sets it, drain() clears it)
+  volatile uint8_t head, tail;               // free-running 0..255: the next slot to claim, the next to read
   char sampleName[kKeys][kSampleNameLen + 1];                // the sample each key's kit was made with
 
   // the waveform preview: its own engine and copy of the kit, rendered by update() (see requestPreview)
@@ -127,21 +141,29 @@ alignas(32) static uint8_t sd_impl_mem[sizeof(AudioSynthDrums::Impl)] SD_EXT;
 
 SD_CODE drumline_t* AudioSynthDrums::Impl::dl() { return reinterpret_cast<drumline_t*>(engine); }
 
+// The note queue: any number of writers (main loop, MIDI, timer interrupts; on other platforms threads and other
+// cores), one reader (update()). Lock-free, so it is safe from an interrupt that lands in the middle of another
+// push() and never disables interrupts: a writer claims a slot by advancing head with compare-and-swap, writes the
+// command, then marks the slot ready. The reader takes slots in order and stops at the first one not ready yet (a
+// writer that was interrupted between claiming and marking): it is taken by the next update().
 SD_CODE void AudioSynthDrums::Impl::push(const Cmd& c) {
-  uint32_t primask;                           // callable from the main loop and from interrupts
-  __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(primask) :: "memory");
-  const uint8_t next = (head + 1) & (kQueueSize - 1);
-  if (next != tail) {                         // a full queue drops the newest command
-    queue[head] = c;
-    head = next;
-  }
-  __asm__ volatile("msr primask, %0" :: "r"(primask) : "memory");
+  uint8_t h = SD_LOAD(head);
+  for (;;) {
+    if ((uint8_t)(h - SD_LOAD(tail)) >= kQueueSize) return;   // full: the newest command is dropped
+    if (__atomic_compare_exchange_n(&head, &h, (uint8_t)(h + 1), false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
+  }                                           // (a failed swap reloads h: another writer was first)
+  const uint8_t s = h & (kQueueSize - 1);
+  queue[s] = c;
+  SD_STORE(ready[s], (uint8_t)1);             // (after the command: the reader sees it whole)
 }
 
 SD_CODE void AudioSynthDrums::Impl::drain() {
-  while (tail != head) {
-    const Cmd c = queue[tail];
-    tail = (tail + 1) & (kQueueSize - 1);
+  for (;;) {
+    const uint8_t t = tail, s = t & (kQueueSize - 1);
+    if (!SD_LOAD(ready[s])) break;            // empty, or the next writer has not finished
+    const Cmd c = queue[s];
+    ready[s] = 0;
+    SD_STORE(tail, (uint8_t)(t + 1));         // (after clearing: a writer that sees the slot free sees it unmarked)
     switch (c.type) {
       case CMD_HIT:
 #ifdef SYNTH_DRUMS_DEBUG
@@ -175,9 +197,8 @@ SD_CODE void AudioSynthDrums::Impl::loadDefaultKit() {
 
 // In update(): start a requested preview, then render a little more of the running one.
 SD_CODE void AudioSynthDrums::Impl::previewStep() {
-  const uint8_t req = pvReq;
+  const uint8_t req = __atomic_exchange_n(&pvReq, (uint8_t)0, __ATOMIC_ACQUIRE);   // (taken and cleared at once)
   if (req) {                                     // (a new request replaces one that is running)
-    pvReq = 0;
     const uint8_t key = req - 1;
     memcpy(pvPar, par, sizeof pvPar);            // the kit as it is now
     pvPar[TP_A] = 0;                             // no kit lag or fade-in: the hit starts at once
@@ -188,7 +209,7 @@ SD_CODE void AudioSynthDrums::Impl::previewStep() {
     drumline_set_preview(pv());
     drumline_hit(pv(), key, 100, 0, 0, 0);
     pvN = 0;
-    pvRun = 1;
+    SD_STORE(pvRun, (uint8_t)1);
   }
   if (!pvRun) return;
   float l[kHalf], r[kHalf], s1[kHalf], s2[kHalf], s3[kHalf];
@@ -214,8 +235,8 @@ SD_CODE void AudioSynthDrums::Impl::previewStep() {
     }
     pvN = n;
     if (n >= kPvMax || !drumline_sounding(pv())) {   // its end, or 2 s
-      pvRun = 0;
-      pvVersion = pvVersion + 1;
+      SD_STORE(pvRun, (uint8_t)0);
+      SD_STORE(pvVersion, pvVersion + 1);        // (after the data: a reader that sees it sees the data)
     }
   }
 }
@@ -234,7 +255,7 @@ SD_CODE AudioSynthDrums::AudioSynthDrums() : AudioStream(0, nullptr) {
 SD_CODE void AudioSynthDrums::update() {
   Impl* m = impl_;
   if (!m) return;
-  const uint32_t t0 = ARM_DWT_CYCCNT;
+  const uint32_t t0 = SD_CYCLES();
   m->drain();
   m->previewStep();
 #ifdef SYNTH_DRUMS_DEBUG
@@ -277,7 +298,7 @@ SD_CODE void AudioSynthDrums::update() {
     if (delay1Send) release(delay1Send);
     if (delay2Send) release(delay2Send);
   }
-  const uint32_t cycles = ARM_DWT_CYCCNT - t0;
+  const uint32_t cycles = SD_CYCLES() - t0;
   lastCycles_ = cycles;
   if (cycles > maxCycles_) maxCycles_ = cycles;
 #ifdef SYNTH_DRUMS_DEBUG
@@ -382,14 +403,16 @@ SD_CODE const char* AudioSynthDrums::knobName(uint8_t model, uint8_t knob) {
 SD_CODE const char* AudioSynthDrums::keyName(uint8_t key) { return key < kKeys ? DL_SOUND_NAME[key] : ""; }
 
 SD_CODE void AudioSynthDrums::requestPreview(uint8_t key) {
-  if (impl_ && key < kKeys) impl_->pvReq = key + 1;
+  if (impl_ && key < kKeys) SD_STORE(impl_->pvReq, (uint8_t)(key + 1));
 }
 
-SD_CODE uint32_t AudioSynthDrums::previewVersion() const { return impl_ ? impl_->pvVersion : 0; }
+SD_CODE uint32_t AudioSynthDrums::previewVersion() const { return impl_ ? SD_LOAD(impl_->pvVersion) : 0; }
 
 SD_CODE bool AudioSynthDrums::previewColumns(uint8_t w, int8_t* hi, int8_t* lo) const {
   const Impl* m = impl_;
-  if (!m || !w || m->pvRun || m->pvReq || m->pvVersion == 0) return false;
+  if (!m || !w) return false;
+  const uint32_t ver = SD_LOAD(m->pvVersion);
+  if (ver == 0 || SD_LOAD(m->pvRun) || SD_LOAD(m->pvReq)) return false;
   const int n = m->pvN;
   int peak = 0;                                  // the largest value
   for (int i = 0; i < n; i++) {
@@ -422,7 +445,8 @@ SD_CODE bool AudioSynthDrums::previewColumns(uint8_t w, int8_t* hi, int8_t* lo) 
     hi[c] = peak ? (int8_t)(mx * 127 / peak) : 0;
     lo[c] = peak ? (int8_t)(mn * 127 / peak) : 0;
   }
-  return true;
+  // a new preview started while this one was read (the audio side runs on): it was overwritten, try again later
+  return SD_LOAD(m->pvVersion) == ver && !SD_LOAD(m->pvRun) && !SD_LOAD(m->pvReq);
 }
 
 SD_CODE float AudioSynthDrums::keySeconds(uint8_t value) { return drumline_key_secs(value); }

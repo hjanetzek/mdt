@@ -15,7 +15,7 @@ extern volatile bool   ra_panel_virt_left;
 extern volatile bool   ra_panel_virt_right;
 
 // Number of entries in the TARGETS[] table (all assignable functions)
-static constexpr uint8_t RA_NUM_TARGETS = 47;
+static constexpr uint8_t RA_NUM_TARGETS = 48;
 
 void ra_panel_draw();
 void ra_panel_handle_touch();
