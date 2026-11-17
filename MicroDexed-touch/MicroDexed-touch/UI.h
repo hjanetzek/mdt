@@ -27,9 +27,17 @@
 
 // highest menu id (UI.cpp, LCDML_add): every id 0.._LCDML_DISP_cnt is set up
 #if defined MUSIKANDMORE
-  #define _LCDML_DISP_cnt 64
+  #ifdef SYNTH_DRUMS
+    #define _LCDML_DISP_cnt 65  // = the highest menu ID (SD_NOT_FOUND, last in menu order); the library registers entries up to it
+  #else
+    #define _LCDML_DISP_cnt 64
+  #endif
 #else
-  #define _LCDML_DISP_cnt 59
+  #ifdef SYNTH_DRUMS
+    #define _LCDML_DISP_cnt 60
+  #else
+    #define _LCDML_DISP_cnt 59
+  #endif
 #endif
 
 

@@ -37,6 +37,9 @@ void UI_func_analog_synths(uint8_t param);
 void UI_func_drums(uint8_t param);
 void UI_func_cv_page(uint8_t param);
 void UI_func_midi_channels(uint8_t param);
+#ifdef SYNTH_DRUMS
+void UI_func_synth_drums(uint8_t param);
+#endif
 #include <stdio.h>
 
 using namespace UseqLayout;
@@ -57,7 +60,7 @@ namespace {   // local: all methods are plain functions in flash
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
     static const char* const n[USEQ_INS_COUNT] = {
-      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TRI", "ANA" };
+      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TRI", "ANA", "SDR" };
     if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
     else if (dest == USEQ_DEST_CV) strcpy(out, "CV");
     else sprintf(out, "%c%u", dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
@@ -798,6 +801,9 @@ namespace {   // local: all methods are plain functions in flash
       case USEQ_INS_GRANULAR: LCDML.OTHER_jumpToFunc(UI_func_granular); break;
       case USEQ_INS_TRIO: case USEQ_INS_ANALOG: LCDML.OTHER_jumpToFunc(UI_func_analog_synths); break;
       case USEQ_INS_DRUM:     LCDML.OTHER_jumpToFunc(UI_func_drums); break;
+#ifdef SYNTH_DRUMS
+      case USEQ_INS_SYNTHDRUMS: LCDML.OTHER_jumpToFunc(UI_func_synth_drums); break;
+#endif
       case USEQ_DEST_CV:      LCDML.OTHER_jumpToFunc(UI_func_cv_page); break;
       default:                LCDML.OTHER_jumpToFunc(UI_func_midi_channels); break;   // external MIDI
       }
@@ -1511,6 +1517,7 @@ namespace {   // local: all methods are plain functions in flash
       case USEQ_INS_GRANULAR: return VK_GRANULAR;
       case USEQ_INS_TRIO: return VK_TRIO;
       case USEQ_INS_ANALOG: return VK_ANALOG;
+      case USEQ_INS_SYNTHDRUMS: return VK_SYNTHDRUMS;
       default: return 0xFF;
       }
     }

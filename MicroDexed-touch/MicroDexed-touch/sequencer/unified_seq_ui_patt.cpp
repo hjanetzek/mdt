@@ -172,7 +172,7 @@ namespace {
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
     static const char* const n[USEQ_INS_COUNT] = {
-      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TRI", "ANA" };
+      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TRI", "ANA", "SDR" };
     if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
     else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, "U%u", dest - USEQ_DEST_USB_BASE + 1);
     else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, "D%u", dest - USEQ_DEST_DIN_BASE + 1);
@@ -784,6 +784,7 @@ static uint8_t pattVkFor(uint8_t dest) {
   case USEQ_INS_GRANULAR: return VK_GRANULAR;
   case USEQ_INS_TRIO: return VK_TRIO;
   case USEQ_INS_ANALOG: return VK_ANALOG;
+  case USEQ_INS_SYNTHDRUMS: return VK_SYNTHDRUMS;
   default: return VK_DEXED0;
   }
 }

@@ -17,6 +17,9 @@
 #include "microsynth.h"
 #include "braids.h"
 #include "drums.h"
+#ifdef SYNTH_DRUMS
+#include "synth_drums/synth_drums_glue.h"
+#endif
 #include "dexed_sd.h"
 #include "template_mixer.hpp"
 #include "effect/effect_mono_stereo.h"
@@ -122,6 +125,9 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
 #endif
   case USEQ_INS_TRIO:    ch = trio_osc.midi_channel; return true;
   case USEQ_INS_ANALOG:  ch = analog_osc.midi_channel; return true;
+#ifdef SYNTH_DRUMS
+  case USEQ_INS_SYNTHDRUMS: ch = synth_drums_midi_channel; return true;
+#endif
   default:               return false;
   }
 }
@@ -153,6 +159,7 @@ static uint8_t useq_instrument(uint8_t dest) {
 #endif
   case USEQ_INS_TRIO:    return MIDI_INST_TRIO;
   case USEQ_INS_ANALOG:  return MIDI_INST_ANALOG;
+  case USEQ_INS_SYNTHDRUMS: return MIDI_INST_SYNTH_DRUMS;
   case USEQ_DEST_CV:     return MIDI_INST_CV;
   default:               return MIDI_INST_NONE;
   }
