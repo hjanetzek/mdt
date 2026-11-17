@@ -371,7 +371,7 @@ SD_CODE void ds_fold_block(int32_t *out, uint32_t n, uint8_t amount)
     /* Measured against sustained FUSE, BOOM, PIPE and SHARD output.  The
      * inverse gain eases back up above 64 because repeated folding then
      * reduces RMS.  Interpolate once per block, not once per sample. */
-    static const uint16_t level_q8[17] = {
+    static const uint16_t level_q8[17] DS_FLASH = {
         256, 171, 128, 102, 85, 73, 64, 61, 59,
         63, 67, 72, 77, 82, 87, 91, 95
     };

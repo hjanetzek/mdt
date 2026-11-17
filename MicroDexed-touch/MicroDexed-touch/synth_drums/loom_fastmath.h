@@ -156,7 +156,7 @@ SD_CODE static inline float fm_sin_pi(float x)
     return p * x;
 }
 
-static inline float fm_wrap_pi(float x)                /* to [-pi, pi), 2pi in three parts */
+SD_CODE static inline float fm_wrap_pi(float x)                /* to [-pi, pi), 2pi in three parts */
 {
     float k = fm_floorf(x * (1.0f / FM_TWO_PI) + 0.5f);
     return ((x - k * 6.28125f) - k * 1.9353071693331003e-3f) - k * 1.0253131561401567e-11f;

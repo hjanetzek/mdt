@@ -463,9 +463,9 @@ D9_COLD void d909_start(d909_t *v, int which, const float *k, float semi, float 
         break;
     }
     case D9_TOM: {                                    /* er99_tom909: the low, mid or high tom's panel */
-        static const float TUNE[3][2] = {{50.0f, 90.0f}, {80.0f, 125.0f}, {110.0f, 170.0f}};
-        static const float DECAY[3][2] = {{80.0f, 2600.0f}, {70.0f, 2200.0f}, {60.0f, 2000.0f}};
-        static const float SWEEP[3] = {200.0f, 180.0f, 160.0f};
+        static const float TUNE[3][2] D9_FLASH = {{50.0f, 90.0f}, {80.0f, 125.0f}, {110.0f, 170.0f}};
+        static const float DECAY[3][2] D9_FLASH = {{80.0f, 2600.0f}, {70.0f, 2200.0f}, {60.0f, 2000.0f}};
+        static const float SWEEP[3] D9_FLASH = {200.0f, 180.0f, 160.0f};
         const int s = pot_list(k[3], 3);
         const float tune = pot_exp(TUNE[s][0], TUNE[s][1], k[0]) * tr;
         const float d1 = d9_len(pot_exp(DECAY[s][0], DECAY[s][1], k[1]), lscale, flags);
@@ -506,8 +506,8 @@ D9_COLD void d909_start(d909_t *v, int which, const float *k, float semi, float 
         break;
     }
     case D9_CH: case D9_OH: case D9_RIDE: case D9_CRASH: {   /* the sampler (er99 render_sampler; X0X's panels) */
-        static const float DECAY[4][2] = {{15.0f, 300.0f}, {20.0f, 1200.0f}, {100.0f, 3000.0f}, {100.0f, 3000.0f}};
-        static const float LEVEL[4] = {89.0f, 80.0f, 42.0f, 47.0f};   /* (their Level pots) */
+        static const float DECAY[4][2] D9_FLASH = {{15.0f, 300.0f}, {20.0f, 1200.0f}, {100.0f, 3000.0f}, {100.0f, 3000.0f}};
+        static const float LEVEL[4] D9_FLASH = {89.0f, 80.0f, 42.0f, 47.0f};   /* (their Level pots) */
         const int c = which - D9_CH;
         const float rate = pot_exp(0.25f, 4.0f, k[0]) * tr, drive = drive_of(k[2]);
         const float dec = d9_len(pot_exp(DECAY[c][0], DECAY[c][1], k[1]), lscale, flags);
@@ -669,7 +669,7 @@ SD_CODE static void render_rim(d909_t *v, float *out, int m)
 }
 SD_CODE static void render_clap(d909_t *v, float *out, int m)
 {
-    static const float AMP[4] = {1.22f, 1.35f, 1.68f, 1.0f};
+    static const float AMP[4] D9_FLASH = {1.22f, 1.35f, 1.68f, 1.0f};
     int i;
     const float g = v->out_gain;
     d9_env_anchor(&v->clap.burst);

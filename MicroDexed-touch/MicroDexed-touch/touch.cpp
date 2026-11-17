@@ -2122,14 +2122,12 @@ FLASHMEM void handle_load_performance(void)
     return;                                                                                                   // NEW
   }                                                                                                           // NEW
 
-#ifdef SYNTH_DRUMS
   if (TouchButton::isPressed(GRID.X[5], GRID.Y[3])) {
     perf_load_options ^= (1u << perf_synthdrums);
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS",
       bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
     return;
   }
-#endif
 
   // ---------------- Row Y[4]: utility ----------------
   if (TouchButton::isPressed(GRID.X[4], GRID.Y[4])) {                        // NONE
@@ -2144,9 +2142,7 @@ FLASHMEM void handle_load_performance(void)
     TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_NORMAL);   // NEW
-#ifdef SYNTH_DRUMS
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", TouchButton::BUTTON_NORMAL);
-#endif
     return;
   }
   if (TouchButton::isPressed(GRID.X[5], GRID.Y[4])) {                        // ALL
@@ -2161,9 +2157,7 @@ FLASHMEM void handle_load_performance(void)
     TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO",    "",        TouchButton::BUTTON_ACTIVE);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG",  "",        TouchButton::BUTTON_ACTIVE);   // NEW
-#ifdef SYNTH_DRUMS
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", TouchButton::BUTTON_ACTIVE);
-#endif
     return;
   }
 }

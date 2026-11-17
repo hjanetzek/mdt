@@ -151,9 +151,7 @@ using namespace TeensyTimerTool;
 #include <synth_braids.h>
 #include "effect/MultiBandCompressor.h" 
 #include "PitchSamplePlayer.h"
-#ifdef SYNTH_DRUMS
 #include "synth_drums/synth_drums_glue.h"
-#endif
 #include <vector>
 
 #ifdef RA_DISPLAY
@@ -2147,9 +2145,7 @@ FLASHMEM void setup()
   master_mixer_r.gain(MASTER_MIX_CH_BRAIDS, VOL_MAX_FLOAT);
   master_mixer_l.gain(MASTER_MIX_CH_BRAIDS, VOL_MAX_FLOAT);
 
-#ifdef SYNTH_DRUMS
   synth_drums_setup(); // synthesized drums: audio connections (the instance renders itself from update())
-#endif
 
 
   master_mixer_r.gain(MASTER_MIX_CH_DELAY1, VOL_MAX_FLOAT);
@@ -4375,10 +4371,8 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
     LED_MIDI_OUT_counter = 1;
 #endif
 
-#ifdef SYNTH_DRUMS
     if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))   // MIDI input by channel (the glue checks it), or a track aimed at the Synth Drums
       synth_drums_note_on(inChannel, inNumber, inVelocity, midi_targeted());
-#endif
 
     if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
     {
@@ -5081,10 +5075,8 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
 
-#ifdef SYNTH_DRUMS
   if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))
     synth_drums_note_off(inChannel, inNumber, midi_targeted());
-#endif
 
   if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))
   {

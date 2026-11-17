@@ -11,6 +11,7 @@
  * See synth_drums/NOTICE.md for the origin and licences of the files in this folder. */
 #pragma once
 #include <stdint.h>
+#include "sd_flash.h"
 
 #define SY_SR 44100.0f
 #define SY_CHUNK 64                   /* pan / volume / sends are re-read this often */
@@ -47,17 +48,17 @@ typedef struct { const int16_t *d; uint32_t n; uint32_t rate; int ch; } smp_t;  
 typedef struct { int32_t w, s; } smp_cache_t;                                       /* (unused: no windows to decode) */
 extern int sd_smp_slots(void);
 extern int sd_smp_info(int slot, const int16_t **d, uint32_t *frames, uint32_t *rate, int *channels);
-static inline int smp_slots(void) { return sd_smp_slots(); }
-static inline const smp_t *smp_get(int i)
+SD_CODE static inline int smp_slots(void) { return sd_smp_slots(); }
+SD_CODE static inline const smp_t *smp_get(int i)
 {
     static smp_t cur;                                   /* (used at once, before the next smp_get) */
     return sd_smp_info(i, &cur.d, &cur.n, &cur.rate, &cur.ch) ? &cur : 0;
 }
 #define smp_get_far smp_get
-static inline void smp_cache_reset(smp_cache_t *c) { c->w = -1; c->s = 0; }
+SD_CODE static inline void smp_cache_reset(smp_cache_t *c) { c->w = -1; c->s = 0; }
 /* m samples of the sample into out[], from position *ppos (+ fraction *pfr) in steps of inc, forwards (dir > 0) or
  * backwards, between lo and hi (frames); returns how many it made (fewer at the end). Linear interpolation. */
-static inline int smp_play(smp_cache_t *c, const smp_t *s, int32_t *ppos, float *pfr, float inc, int dir,
+SD_CODE static inline int smp_play(smp_cache_t *c, const smp_t *s, int32_t *ppos, float *pfr, float inc, int dir,
                            int32_t lo, int32_t hi, float *out, int m)
 {
     int32_t pos = *ppos, n = (int32_t)s->n;
@@ -109,18 +110,16 @@ static inline int smp_play(smp_cache_t *c, const smp_t *s, int32_t *ppos, float 
 
 /* ---- MicroDexed-touch memory placement ----
  * On the Teensy 4 a plain `const` table lives in the fast RAM (DTCM), which is scarce. DL_FLASH puts a table into the
- * flash instead (read through the cache, so it costs a little speed); DL_RAM2 puts a large scratch array into the
- * bigger RAM2 (not cleared at start-up: whatever is placed there must be initialised before use). Elsewhere (the PC
- * test harness) both are empty. */
+ * flash instead (read through the cache, so it costs a little speed). Large working buffers go to PSRAM (SD_EXT,
+ * sd_flash.h), never to RAM2 (DMAMEM): MicroDexed-touch's RAM2 is nearly full. Elsewhere (the PC test harness) these
+ * are empty. */
 #if defined(__IMXRT1062__)
-#define DL_FLASH __attribute__((section(".progmem")))
-#define DL_RAM2  __attribute__((section(".dmabuffers"), used))
+#define DL_FLASH __attribute__((section(".progmem")))   /* constant data in flash (was ".flashmem", the code's section) */
 /* DL_COLD: code that runs once per hit (not per sample) runs from flash, which keeps the fast RAM's code area (ITCM,
  * handed out in 32 KB blocks) from growing a block */
 #define DL_COLD  __attribute__((section(".flashmem"), noinline))
 #else
 #define DL_FLASH
-#define DL_RAM2
 #define DL_COLD
 #endif
 

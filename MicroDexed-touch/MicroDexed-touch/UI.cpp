@@ -316,9 +316,7 @@ extern uint8_t remote_MIDI_CC_value;
 #include "drums.h"
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
-#ifdef SYNTH_DRUMS
 extern uint8_t synth_drums_midi_channel;
-#endif
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
 #endif
 
@@ -598,9 +596,7 @@ LCDMenuLib2 LCDML(LCDML_0, _LCDML_DISP_rows, _LCDML_DISP_cols, lcdml_menu_displa
 //  into the following command:
 // cat -n | sed -E 's/([0-9]+)([^0-9]+)([0-9]+)(.*+)/\2\1\4/'
 
-#ifdef SYNTH_DRUMS
 extern void UI_func_synth_drums(uint8_t param);
-#endif
 LCDML_add(0, LCDML_0, 1, "Dexed", NULL);
 LCDML_add(1, LCDML_0_1, 1, "Select Voice", UI_func_voice_select);
 LCDML_add(2, LCDML_0_1, 2, "Edit Voice", UI_func_voice_editor);
@@ -667,27 +663,15 @@ LCDML_add(60, LCDML_0_20, 4, "MAM Information", UI_func_mam_info);
 LCDML_add(61, LCDML_0, 21, "Info", UI_func_information);
 LCDML_addAdvanced(62, LCDML_0, 22, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(63, LCDML_0, 23, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-#ifdef SYNTH_DRUMS
-// LCDMenuLib2 stops its walks over the menu at the element whose ID equals the last ID (_LCDML_DISP_cnt): that must
-// be the last element in menu order. Synth Drums is a child of Extras/Test (earlier in the order), so with it the
-// last element, SD_NOT_FOUND, takes the highest ID and Synth Drums the one below.
 LCDML_add(64, LCDML_0_19, 5, "Synth Drums", UI_func_synth_drums);   // under Extras/Test
 LCDML_addAdvanced(65, LCDML_0, 24, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-#else
-LCDML_addAdvanced(64, LCDML_0, 24, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-#endif
 #else
 LCDML_add(56, LCDML_0, 20, "Info", UI_func_information);
 LCDML_addAdvanced(57, LCDML_0, 21, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(58, LCDML_0, 22, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-#ifdef SYNTH_DRUMS
 LCDML_add(59, LCDML_0_19, 5, "Synth Drums", UI_func_synth_drums);   // under Extras/Test
 LCDML_addAdvanced(60, LCDML_0, 23, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-#else
-LCDML_addAdvanced(59, LCDML_0, 23, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 #endif
-#endif
-
 
 FLASHMEM void registerScope(uint16_t x, uint16_t y, uint16_t w, uint16_t h = 65, bool onlyDrawWhenRunning = false) {
   currentScopeSettings = {
@@ -11075,10 +11059,8 @@ FLASHMEM uint8_t count_omni()
     count++;
   if (slices_midi_channel == MIDI_CHANNEL_OMNI)
     count++;
-#ifdef SYNTH_DRUMS
   if (synth_drums_midi_channel == MIDI_CHANNEL_OMNI)
     count++;
-#endif
 
   if (count != 0)
     check_and_confirm_midi_channels = true;
@@ -11109,10 +11091,8 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
     msp[0].midi_channel,
     msp[1].midi_channel,
     drum_midi_channel,
-    slices_midi_channel
-#ifdef SYNTH_DRUMS
-    , synth_drums_midi_channel
-#endif
+    slices_midi_channel,
+    synth_drums_midi_channel
   };
 
   for (uint8_t i = 1; i < 17; i++)
@@ -11228,9 +11208,7 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
     TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO", "", bitRead(perf_load_options, perf_trio) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG", "", bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
-#ifdef SYNTH_DRUMS
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-#endif
 
     TouchButton::drawButton(GRID.X[4], GRID.Y[4], "NONE", "", TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[5], GRID.Y[4], "ALL", "", TouchButton::BUTTON_NORMAL);
@@ -16917,11 +16895,9 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 // Column-major navigation: indices 0..7 fill the LEFT column top-to-bottom,
 // then 8..14 fill the RIGHT column top-to-bottom. Missing rows are the
 // visual group spacers.
-#ifdef SYNTH_DRUMS
+
 #define MIDI_CH_ROWS 16
-#else
-#define MIDI_CH_ROWS 15
-#endif
+
 static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] = {
   // LEFT column (col 0)
   /* 0 DEXED#1   */ {0,  5},
@@ -16941,19 +16917,14 @@ static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] = {
   /*12 MSP#2     */ {1, 11},
   /*13 DRUMS     */ {1, 13},   // spacer at row 12
   /*14 SLICES    */ {1, 15},   // spacer at row 14
-#ifdef SYNTH_DRUMS
   /*15 SYNTH DRUMS */ {1, 17},   // spacer at row 16
-#endif
 };
 
 static const char* const midi_channel_labels[MIDI_CH_ROWS] = {
   "DEXED INST #1", "DEXED INST #2", "DEXED INST #3", "DEXED INST #4",
   "GRANULAR SYNTH", "MDA EPIANO", "TRIO SYNTH", "ANALOG SYNTH",
   "MICROSYNTH #1", "MICROSYNTH #2", "BRAIDS SYNTH",
-  "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES"
-#ifdef SYNTH_DRUMS
-  , "SYNTH DRUMS"
-#endif
+  "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES" , "SYNTH DRUMS"
 };
 
 static constexpr uint8_t MIDI_CH_LABEL_X(uint8_t col) { return (col == 0) ? 1 : 31; }
@@ -16985,9 +16956,7 @@ static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
   case 12: return msp[1].midi_channel;
   case 13: return drum_midi_channel;
   case 14: return slices_midi_channel;
-#ifdef SYNTH_DRUMS
   case 15: return synth_drums_midi_channel;
-#endif
   default: return MIDI_CHANNEL_ABSENT;
   }
 }
@@ -17101,10 +17070,8 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
         drum_midi_channel = constrain(drum_midi_channel + e.dir, 0, 17);
       else if (generic_temp_select_menu == 14)
         slices_midi_channel = constrain(slices_midi_channel + e.dir, 0, 17);
-#ifdef SYNTH_DRUMS
       else if (generic_temp_select_menu == 15)
         synth_drums_midi_channel = constrain(synth_drums_midi_channel + e.dir, 0, 17);
-#endif
     }
 
     if (e.pressed)
@@ -26065,10 +26032,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 #endif
 
 #include "ambient/ambient_garden_impl.h"
-
-#ifdef SYNTH_DRUMS
 #include "synth_drums/synth_drums_page.h"
-#endif
 
 #ifdef MDT_CIRCLE
 bool ui_screensaver_running(void)

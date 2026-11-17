@@ -50,11 +50,11 @@
 #define NRESO 2                       /* strings: string sounds past two steal the older's line */
 _Static_assert((RESO_LEN & (RESO_LEN - 1)) == 0, "a string's line wraps by a mask");
 
-const char *const DM_NAME[NDM] DL_FLASH = {"kick", "snare", "hat", "clap", "shaker", "tambourine", "string",
+const char DM_NAME[NDM][DM_NAME_LEN] DL_FLASH = {"kick", "snare", "hat", "clap", "shaker", "tambourine", "string",
                                   "conga", "tom", "fm", "sample", "x kick", "x snare", "x hat", "x clap", "x tom",
                                   "x rim", "x fm", "x noise", "clang", "sophie", "909 kick", "909 snare", "909 tom",
                                   "909 rim", "909 clap", "909 hat", "909 open", "909 ride", "909 crash"};
-const char *const DM_KNOB[NDM][4] DL_FLASH = {
+const char DM_KNOB[NDM][4][DM_KNOB_LEN] DL_FLASH = {
     [DM_KICK] = {"pitch", "length", "punch", "tone"},    [DM_SNARE] = {"pitch", "length", "wires", "punch"},
     [DM_HIHAT] = {"pitch", "length", "metal", "focus"},  [DM_CLAP] = {"tone", "length", "spread", "tail"},
     [DM_SHAKER] = {"color", "length", "swell", "return"}, [DM_TAMB] = {"tone", "length", "jingle", "hiss"},
@@ -74,7 +74,7 @@ const char *const DM_KNOB[NDM][4] DL_FLASH = {
     [DM_909RIDE] = {"pitch", "decay", "drive", "shape"},  [DM_909CRASH] = {"pitch", "decay", "drive", "shape"},
 };
 /* knobs 5..8 (a model with more than four) */
-const char *const DM_KNOB2[NDM][4] DL_FLASH = {
+const char DM_KNOB2[NDM][4][DM_KNOB_LEN] DL_FLASH = {
     [DM_XKICK] = {"click", "harm", "drive"},   [DM_XSNARE] = {"wire", "body", "drive"},
     [DM_XHAT] = {"noise", "metal", "drive"},
     [DM_XTOM] = {"noise", "fm", "drive"},      [DM_XRIM] = {"noise", "drive"},
@@ -84,10 +84,10 @@ const char *const DM_KNOB2[NDM][4] DL_FLASH = {
     /* MicroDexed-touch: the cymbals' fifth knob is the drum table slot of their sample */
     [DM_909CH] = {"sample"}, [DM_909OH] = {"sample"}, [DM_909RIDE] = {"sample"}, [DM_909CRASH] = {"sample"},
 };
-const char *const SPH_MODEL_N[7] DL_FLASH = {"fuse", "stack", "split", "shard", "pipe", "boom", "kick"};
-const char *const CLANG_MODEL_N[4] DL_FLASH = {"fuse", "boom", "pipe", "shard"};
-const char *const DM9_SHAPE_N[7] DL_FLASH = {"diode", "clip", "sat", "fuzz", "pdist", "fold", "crush"};   /* (9W9's dists) */
-const char *const DM9_SIZE_N[3] DL_FLASH = {"low", "mid", "high"};
+const char SPH_MODEL_N[7][6] DL_FLASH = {"fuse", "stack", "split", "shard", "pipe", "boom", "kick"};
+const char CLANG_MODEL_N[4][6] DL_FLASH = {"fuse", "boom", "pipe", "shard"};
+const char DM9_SHAPE_N[7][6] DL_FLASH = {"diode", "clip", "sat", "fuzz", "pdist", "fold", "crush"};   /* (9W9's dists) */
+const char DM9_SIZE_N[3][5] DL_FLASH = {"low", "mid", "high"};
 const uint8_t DM_NKNOB[] DL_FLASH = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 7, 7, 7, 3, 7, 6, 7, 3, 8, 8, 7, 6, 6, 3, 4, 5, 5, 5, 5};
 _Static_assert(sizeof DM_NKNOB == NDM, "a knob count for each model");
 /* the kit tuned to C (the pitch knobs, from start()'s mappings; measured by tests/host/drumline_test.c):
@@ -127,8 +127,8 @@ const uint8_t DM_DEFAULT2[NDM][4] DL_FLASH = {
     /* MicroDexed-touch: the cymbals' samples (drum table slots): "HH Closed 808", "Hh Open 1", "Ride 808", "Crash1" */
     [DM_909CH] = {60}, [DM_909OH] = {75}, [DM_909RIDE] = {85}, [DM_909CRASH] = {68},
 };
-const char *const PM_NAME[NPM] DL_FLASH = {"one-shot", "gated", "loop", "choke 1", "choke 2", "choke 3"};
-const char *const DL_SOUND_NAME[DL_NSOUND] DL_FLASH = {"kick", "snare", "hat", "open", "clap", "ltom", "htom", "conga",
+const char PM_NAME[NPM][9] DL_FLASH = {"one-shot", "gated", "loop", "choke 1", "choke 2", "choke 3"};
+const char DL_SOUND_NAME[DL_NSOUND][7] DL_FLASH = {"kick", "snare", "hat", "open", "clap", "ltom", "htom", "conga",
                                               "shaker", "string", "fm"};
 /* the default kit up the eleven black keys: kick, snare, closed hat, open hat (the same model with a long
  * length, choke group 1 with the closed), clap, low tom, high tom, conga, shaker, string, fm. The
@@ -274,6 +274,7 @@ struct drumline {
     dvoice_t v[NDVOICE];
     smp_cache_t sc[NDSC];             /* the sample model's decoded windows (dsp/sample.h) */
     int8_t sc_owner[NDSC];            /* the voice holding each, -1 */
+    uint8_t preview, rsv3[3];         /* MicroDexed-touch: 1 = the page's waveform preview (drumline_set_preview) */
     dynf_t f;
 };
 /* every kit's strings and 909 voices (2026-10-30: the strings were each kit's own two, 6 KB for three kits; shared,
@@ -281,10 +282,17 @@ struct drumline {
  * too). The kits all render on the first core, and their hits come between renders: one owner at a time */
 #define DL_POOL   /* (LOOM-8 puts these in its ".pool" section; here they are plain static RAM) */
 typedef struct { drumline_t *d; int8_t vi; } dl_own_t;
-static int16_t dl_line[NRESO][RESO_LEN] DL_POOL;   /* (fast RAM: the heap in RAM2 has only a few KB to spare, see NOTICE) */
-static dl_own_t dl_lown[NRESO] DL_POOL;
-static d909_t d9_slot[N909] DL_POOL;               /* (d909_start sets a slot up for each hit) */
-static dl_own_t d9_own[N909] DL_POOL;
+/* MicroDexed-touch: the strings' lines and the 909 slots (5 KB) live in PSRAM (SD_EXT, sd_flash.h; through the data
+ * cache, which holds the few that sound). PSRAM is not cleared at boot: each is zeroed when a hit claims it (start(),
+ * d909_start), and only read by a voice that holds it. The owners stay in RAM1: they must start at 0 */
+/* MicroDexed-touch: one more line and one more 909 slot than the kits share, the preview's alone (index NRESO, N909):
+ * the waveform preview never takes a slot from a sound that plays */
+#define NRESO_ALL (NRESO + 1)
+#define N909_ALL (N909 + 1)
+static int16_t dl_line[NRESO_ALL][RESO_LEN] SD_EXT;
+static dl_own_t dl_lown[NRESO_ALL] DL_POOL;
+static d909_t d9_slot[N909_ALL] SD_EXT;           /* (d909_start sets a slot up for each hit) */
+static dl_own_t d9_own[N909_ALL] DL_POOL;
 _Static_assert(sizeof(struct drumline) <= DRUMLINE_BYTES, "drumline_t does not fit DRUMLINE_BYTES");
 #ifdef PLAT_HOST
 SD_CODE int drumline_sizeof(void) { return (int)sizeof(struct drumline); }
@@ -352,10 +360,10 @@ SD_CODE void drumline_init(drumline_t *d, const uint8_t *par)
     d->f.gain = 1.0f;
     for (i = 0; i < NDSC; i++)
         d->sc_owner[i] = -1;
-    for (i = 0; i < NRESO; i++)                    /* (a kit unit set up again: what it held, free) */
+    for (i = 0; i < NRESO_ALL; i++)                /* (a kit unit set up again: what it held, free) */
         if (dl_lown[i].d == d)
             dl_lown[i].d = 0;
-    for (i = 0; i < N909; i++)
+    for (i = 0; i < N909_ALL; i++)
         if (d9_own[i].d == d)
             d9_own[i].d = 0;
     for (i = 0; i < NDVOICE; i++)
@@ -372,16 +380,18 @@ SD_CODE static int own_live(const dl_own_t *o, int line, int i)   /* its owner s
     v = &o->d->v[o->vi];
     return line ? v->on && v->model == DM_RESO && v->line == i : v->on && DM_IS909(v->model) && v->d9s == i;
 }
-/* a slot of n for voice vi of kit d: a free one, else the oldest owner's (that voice ends) */
+/* a slot for voice vi of kit d: a free one, else the oldest owner's (that voice ends). The kits share slots 0..n-1;
+ * the preview has slot n to itself (MicroDexed-touch) */
 SD_CODE static int slot_claim(dl_own_t *own, int n, int line, drumline_t *d, int vi)
 {
+    const int lo = d->preview ? n : 0, hi = d->preview ? n + 1 : n;
     int i, best = -1;
     uint32_t age = 0;
-    for (i = 0; i < n && best < 0; i++)
+    for (i = lo; i < hi && best < 0; i++)
         if (!own_live(&own[i], line, i) || holds(&own[i], d, vi))
             best = i;
     if (best < 0) {
-        for (i = 0; i < n; i++) {
+        for (i = lo; i < hi; i++) {
             const dvoice_t *o = &own[i].d->v[own[i].vi];
             if (best < 0 || o->age >= age) {
                 age = o->age;
@@ -396,9 +406,9 @@ SD_CODE static int slot_claim(dl_own_t *own, int n, int line, drumline_t *d, int
 }
 SD_CODE static void slot_leave(const drumline_t *d, const dvoice_t *v, int vi)   /* the voice is done with its slot */
 {
-    if (v->model == DM_RESO && v->line < NRESO && holds(&dl_lown[v->line], d, vi))
+    if (v->model == DM_RESO && v->line < NRESO_ALL && holds(&dl_lown[v->line], d, vi))
         dl_lown[v->line].d = 0;
-    if (DM_IS909(v->model) && v->d9s < N909 && holds(&d9_own[v->d9s], d, vi))
+    if (DM_IS909(v->model) && v->d9s < N909_ALL && holds(&d9_own[v->d9s], d, vi))
         d9_own[v->d9s].d = 0;
 }
 
@@ -896,8 +906,8 @@ DL_COLD static void start(drumline_t *d, dvoice_t *v, int sound, int vel, int pi
         uint32_t rng = v->rng;
         uint8_t line = v->line, d9s = v->d9s;
         const int vi = (int)(v - d->v);
-        int keep_line = v->on && v->model == DM_RESO && model == DM_RESO && line < NRESO && holds(&dl_lown[line], d, vi);
-        int keep_9 = v->on && v->model == model && DM_IS909(model) && d9s < N909 && holds(&d9_own[d9s], d, vi);
+        int keep_line = v->on && v->model == DM_RESO && model == DM_RESO && line < NRESO_ALL && holds(&dl_lown[line], d, vi);
+        int keep_9 = v->on && v->model == model && DM_IS909(model) && d9s < N909_ALL && holds(&d9_own[d9s], d, vi);
         uint8_t *z = (uint8_t *)v;
         uint32_t n;
         for (n = 0; n < sizeof *v; n++)
@@ -1120,7 +1130,7 @@ DL_COLD static void start(drumline_t *d, dvoice_t *v, int sound, int vel, int pi
     case DM_909CH: case DM_909OH: case DM_909RIDE: case DM_909CRASH: {
         /* 9W9's 909 (dsp/d909.c) in the voice's slot: its knobs 0..1, a list knob (the tom's size, a shape) as the
          * key holds it, unrandomised; its own lengths; the velocity a gain (v->g), env only the choke's */
-        static const uint8_t LIST[ND9] = {0x40, 0x20, 0x28, 0x04, 0x08, 0x08, 0x08, 0x08, 0x08};   /* bit i: a list */
+        static const uint8_t LIST[ND9] DL_FLASH = {0x40, 0x20, 0x28, 0x04, 0x08, 0x08, 0x08, 0x08, 0x08};   /* bit i: a list */
         const uint8_t *px = par + TP_DRUMX(sound, 0);
         const int w = model - DM_909KICK;
         float kn[7];
@@ -1182,7 +1192,8 @@ SD_CODE void drumline_hit(drumline_t *d, int sound, int vel, int pitch_semi, int
         return;
     if (vel < 1) vel = 1;
     if (vel > 127) vel = 127;
-    drumline_hitv[sound] = (uint8_t)(vel >= 127 ? 255 : vel * 2);
+    if (!d->preview)                                  /* (the preview lights no key) */
+        drumline_hitv[sound] = (uint8_t)(vel >= 127 ? 255 : vel * 2);
     p = d->par + TP_DRUM(sound, 0);
     mode = p[DP_MODE] % NPM;
     if (mode >= PM_CHOKE1)                            /* a choke group: the others of the group go */
@@ -1988,9 +1999,9 @@ SD_CODE void drumline_render(drumline_t *d, float *l, float *r, float *s1, float
                 any |= 1u << ((c + (uint32_t)o) / SUB);
                 {
                     DHC_T(t0);
-                    render_voice(v, dl_line[v->line < NRESO ? v->line : 0],
+                    render_voice(v, dl_line[v->line < NRESO_ALL ? v->line : 0],
                                  v->sci && d->sc_owner[v->sci - 1] == vi ? &d->sc[v->sci - 1] : 0,
-                                 DM_IS909(v->model) && v->d9s < N909 && holds(&d9_own[v->d9s], d, vi) ? &d9_slot[v->d9s]
+                                 DM_IS909(v->model) && v->d9s < N909_ALL && holds(&d9_own[v->d9s], d, vi) ? &d9_slot[v->d9s]
                                                                                                     : 0,
                                  t + from, mm - from);
                     key_post(d->par + TP_DRUM(v->sound, 0), v, t + from, mm - from);
@@ -2032,6 +2043,13 @@ SD_CODE void drumline_render(drumline_t *d, float *l, float *r, float *s1, float
                 dynf_run(&d->f, l + c, r + c, mm);
         }
 }
+
+/* MicroDexed-touch: the key's time and cutoff knobs in seconds and Hz, as key_post() hears them (for the page: it must
+ * not include this engine's fastmath, MicroDexed-touch has its own copy of it) */
+SD_CODE float drumline_key_secs(int v) { return key_secs(v); }
+SD_CODE float drumline_cutoff_hz(int v) { return 50.0f * fm_exp2f((float)v * (8.64385619f / 127.0f)); }
+
+SD_CODE void drumline_set_preview(drumline_t *d) { d->preview = 1; }
 
 SD_CODE int drumline_sounding(const drumline_t *d)
 {

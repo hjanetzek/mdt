@@ -4,7 +4,6 @@
 #pragma once
 #include <stdint.h>
 
-#ifdef SYNTH_DRUMS
 class AudioSynthDrums;
 
 // The MIDI channel the drums listen on: MIDI_CHANNEL_OFF (default), MIDI_CHANNEL_OMNI or 1..16. Set on the
@@ -51,4 +50,3 @@ void synth_drums_missed_clear();
 uint8_t synth_drums_missed_version();   // changes whenever the list does
 
 AudioSynthDrums& synth_drums();
-#endif

@@ -2,9 +2,11 @@
 // Synthesized drums for MicroDexed-touch, built on the drum engine of LOOM-8
 // (github.com/charlesvestal/fm1-loom, MPL-2.0 / MIT, see NOTICE.md in this folder).
 //
-// One self-contained AudioStream: voices, envelopes, per-key filters and drive all live inside the object and are
-// rendered from update(). Nothing is driven from loop(), and no other object is needed. The class header does not
-// expose any LOOM-8 type or macro.
+// One self-contained AudioStream: voices, envelopes, per-key filters and drive are rendered from update(). Nothing is
+// driven from loop(), and no other object is needed. The class header does not expose any LOOM-8 type or macro.
+// Memory (Teensy 4.1): the kit, the voices and the queue (about 3 KB) live in PSRAM, the strings' and the 909 voices'
+// buffers too (5 KB, loom_drumline.c); the object itself is a few dozen bytes of RAM1. Without a PSRAM chip the drums
+// stay silent and the page shows defaults (see sd_flash.h; SYNTH_DRUMS_STATE_IN_RAM1 keeps it all in RAM1).
 //
 //   AudioSynthDrums drums;                         // one instance only (the engine shares a few buffers)
 //   AudioConnection c1(drums, 0, mixerL, ch);          // output 0 = left, output 1 = right
@@ -17,6 +19,7 @@
 #pragma once
 #include <Arduino.h>
 #include <Audio.h>
+#include "sd_flash.h"   // SD_CODE: even the small inline functions below run from flash (one not inlined would be in RAM1)
 
 class AudioSynthDrums : public AudioStream {
 public:
@@ -67,41 +70,49 @@ public:
   uint8_t model(uint8_t key) const;
   uint8_t knob(uint8_t key, uint8_t knob) const;
   uint8_t keyParam(uint8_t key, KeyParam param) const;
-  uint8_t note(uint8_t key) const { return key < kKeys ? notes_[key] : 0; }
+  SD_CODE_INLINE uint8_t note(uint8_t key) const { return key < kKeys ? notes_[key] : 0; }
   static uint8_t defaultNote(uint8_t key);                    // the default map: General MIDI drums (36 kick, 38 snare, 42 closed hat ...)
   // The sample model's first knob is a slot of MicroDexed-touch's drum table. The kit also remembers the NAME of the
   // sample it was made with (up to kSampleNameLen letters), so the page can say when the slot holds something else.
   static constexpr uint8_t kSampleModel = 25;   // the model number of "sample"; 26..29 are the 909 cymbals (they play a sample too)
   // Which knob of a model is a slot of MicroDexed-touch's drum table: 0 for "sample", 4 (the fifth) for the 909
   // cymbals, -1 for a model without a sample.
-  static int8_t sampleKnob(uint8_t model) { return model == kSampleModel ? 0 : model > kSampleModel && model < kModels ? 4 : -1; }
+  SD_CODE_INLINE static int8_t sampleKnob(uint8_t model) { return model == kSampleModel ? 0 : model > kSampleModel && model < kModels ? 4 : -1; }
   static constexpr uint8_t kSampleNameLen = 16;
-  const char* sampleName(uint8_t key) const { return key < kKeys ? sampleName_[key] : ""; }
+  const char* sampleName(uint8_t key) const;
   void setSampleName(uint8_t key, const char* name);
-  uint8_t hitCount(uint8_t key) const { return key < kKeys ? hits_[key] : 0; }   // +1 on every noteOn (wraps), for activity lights
+  SD_CODE_INLINE uint8_t hitCount(uint8_t key) const { return key < kKeys ? hits_[key] : 0; }   // +1 on every noteOn (wraps), for activity lights
   uint8_t lastHit(uint8_t key) const;         // 255 = just hit with full velocity; the UI lets it fall
+
+  // ---- waveform preview (for the page) ----
+  // A key's sound as it is set now (one-shot, no lag, velocity 100), rendered in the background by update() (two
+  // blocks per audio block, a 2 s sound in about 1 s) with its own voice: nothing that plays is touched.
+  void requestPreview(uint8_t key);
+  uint32_t previewVersion() const;            // changes each time a requested preview is finished
+  // The finished preview, its silent end trimmed, as w columns (w <= 255): the highest and lowest value in each, scaled
+  // so that the loudest is +-127. False while none is finished (or one is being made).
+  bool previewColumns(uint8_t w, int8_t* hi, int8_t* lo) const;
 
   // ---- model information ----
   static const char* modelName(uint8_t model);                // "kick", "x snare", "sophie", ...
   static uint8_t knobCount(uint8_t model);
   static const char* knobName(uint8_t model, uint8_t knob);   // "" for an unused knob
   static const char* keyName(uint8_t key);                    // the default kit's names: "kick", "snare", ...
+  static float keySeconds(uint8_t value);                     // P_ATTACK / P_HOLD / P_DECAY in seconds, as the engine hears it
+  static float cutoffHz(uint8_t value);                       // P_CUTOFF in Hz
 
   // ---- cost (CPU cycles of update(), since boot or resetStats()) ----
-  uint32_t maxCycles() const { return maxCycles_; }
-  uint32_t lastCycles() const { return lastCycles_; }
-  void resetStats() { maxCycles_ = 0; }
+  SD_CODE_INLINE uint32_t maxCycles() const { return maxCycles_; }
+  SD_CODE_INLINE uint32_t lastCycles() const { return lastCycles_; }
+  SD_CODE_INLINE void resetStats() { maxCycles_ = 0; }
+
+  struct Impl;                                // (opaque: defined in synth_drums.cpp, which places it in PSRAM)
 
 private:
-  struct Impl;
-  static constexpr size_t kImplBytes = 6144;
-  alignas(8) uint8_t implStorage_[kImplBytes];
-  Impl& impl();
-  const Impl& impl() const;
+  Impl* impl_ = nullptr;                      // in PSRAM (synth_drums.cpp); null: no PSRAM, everything does nothing
 
   volatile uint8_t hits_[kKeys] = {};
-  char sampleName_[kKeys][kSampleNameLen + 1] = {};
-  uint8_t notes_[kKeys];                      // per key; two keys may share a note
+  uint8_t notes_[kKeys] = {};                 // per key; two keys may share a note
   volatile uint32_t lastCycles_ = 0;
   volatile uint32_t maxCycles_ = 0;
 };

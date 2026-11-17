@@ -37,9 +37,7 @@ void UI_func_analog_synths(uint8_t param);
 void UI_func_drums(uint8_t param);
 void UI_func_cv_page(uint8_t param);
 void UI_func_midi_channels(uint8_t param);
-#ifdef SYNTH_DRUMS
 void UI_func_synth_drums(uint8_t param);
-#endif
 #include <stdio.h>
 
 using namespace UseqLayout;
@@ -801,9 +799,7 @@ namespace {   // local: all methods are plain functions in flash
       case USEQ_INS_GRANULAR: LCDML.OTHER_jumpToFunc(UI_func_granular); break;
       case USEQ_INS_TRIO: case USEQ_INS_ANALOG: LCDML.OTHER_jumpToFunc(UI_func_analog_synths); break;
       case USEQ_INS_DRUM:     LCDML.OTHER_jumpToFunc(UI_func_drums); break;
-#ifdef SYNTH_DRUMS
       case USEQ_INS_SYNTHDRUMS: LCDML.OTHER_jumpToFunc(UI_func_synth_drums); break;
-#endif
       case USEQ_DEST_CV:      LCDML.OTHER_jumpToFunc(UI_func_cv_page); break;
       default:                LCDML.OTHER_jumpToFunc(UI_func_midi_channels); break;   // external MIDI
       }

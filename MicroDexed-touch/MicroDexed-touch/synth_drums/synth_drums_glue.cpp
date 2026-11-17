@@ -3,7 +3,6 @@
 #include "synth_drums_glue.h"
 #include "sd_flash.h"
 
-#ifdef SYNTH_DRUMS
 #include "config.h"
 #include <Audio.h>
 #include <MIDI.h>
@@ -20,21 +19,25 @@ uint8_t synth_drums_midi_channel = MIDI_CHANNEL_OFF;
 char synth_drums_kit_name[SYNTH_DRUMS_NAME_LEN + 1] = "";
 uint8_t synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
 
-// ---- the stash (about 300 bytes) ----
+// ---- the stash (about 300 bytes, in PSRAM) ----
+// PSRAM is not cleared at boot, so the stash has no initialiser and its "valid" flag is kept apart, in RAM1, where it
+// starts as false. Without a PSRAM chip there is no stash (the page's PERF button then has nothing to go back to).
 namespace {
 struct Stash {
-  bool valid = false;
   uint8_t note[AudioSynthDrums::kKeys], model[AudioSynthDrums::kKeys];
   uint8_t knob[AudioSynthDrums::kKeys][AudioSynthDrums::kKnobs];
   uint8_t param[AudioSynthDrums::kKeys][AudioSynthDrums::kKeyParams];
   char name[SYNTH_DRUMS_NAME_LEN + 1];
   uint8_t source;
-} stash;
+};
+Stash stash SD_EXT;
+bool stash_valid = false;
 }
 
 AudioSynthDrums& synth_drums();
 
 SD_CODE void synth_drums_stash_kit() {
+  if (!sd_psram_ok()) return;
   AudioSynthDrums& d = synth_drums();
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++) {
     stash.note[k] = d.note(k);
@@ -45,15 +48,15 @@ SD_CODE void synth_drums_stash_kit() {
   }
   strlcpy(stash.name, synth_drums_kit_name, sizeof stash.name);
   stash.source = synth_drums_kit_source;
-  stash.valid = true;
+  stash_valid = true;
 }
 
-SD_CODE bool synth_drums_has_stash() { return stash.valid; }
-SD_CODE const char* synth_drums_stash_name() { return stash.name; }
-SD_CODE void synth_drums_drop_stash() { stash.valid = false; }
+SD_CODE bool synth_drums_has_stash() { return stash_valid; }
+SD_CODE const char* synth_drums_stash_name() { return stash_valid ? stash.name : ""; }
+SD_CODE void synth_drums_drop_stash() { stash_valid = false; }
 
 SD_CODE void synth_drums_restore_kit() {
-  if (!stash.valid) return;
+  if (!stash_valid) return;
   AudioSynthDrums& d = synth_drums();
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++) {
     d.setNote(k, stash.note[k]);
@@ -64,11 +67,12 @@ SD_CODE void synth_drums_restore_kit() {
   }
   strlcpy(synth_drums_kit_name, stash.name, sizeof synth_drums_kit_name);
   synth_drums_kit_source = stash.source;
-  stash.valid = false;
+  stash_valid = false;
 }
 
 SD_CODE AudioSynthDrums& synth_drums() {
-  // A static object. (Tried on the heap, to save its 6 KB of fast RAM: the board then boot-looped.)
+  // A static object of a few dozen bytes; its 3 KB of state are in PSRAM (synth_drums.cpp). (Tried on the heap, which is
+  // in the nearly full RAM2: the board then boot-looped. Keep it off the heap and off DMAMEM.)
   static AudioSynthDrums drums;
   return drums;
 }
@@ -170,4 +174,3 @@ SD_CODE void synth_drums_note_off(uint8_t channel, uint8_t note, bool anyChannel
   for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)
     if (d.note(k) == note) d.noteOff(k);
 }
-#endif

@@ -51,30 +51,35 @@ enum { DM_KICK, DM_SNARE, DM_HIHAT, DM_CLAP, DM_SHAKER, DM_TAMB, DM_RESO, DM_CON
 #define DM_IS909(m) ((m) >= DM_909KICK && (m) <= DM_909CRASH)
 #define N909 8                                       /* 909 hits sounding at once, every kit together (a ninth takes
                                                       * the oldest's slot) */
-extern const char *const DM9_SHAPE_N[7];             /* a 909 model's shape (its 9W9 distortion): diode .. crush */
-extern const char *const DM9_SIZE_N[3];              /* the 909 tom's size: low mid high */
-extern const char *const DM_NAME[NDM];
-extern const char *const DM_KNOB[NDM][4];
+extern const char DM9_SHAPE_N[7][6];             /* a 909 model's shape (its 9W9 distortion): diode .. crush */
+extern const char DM9_SIZE_N[3][5];              /* the 909 tom's size: low mid high */
+/* MicroDexed-touch: the name tables are char arrays in flash (a table of pointers leaves its strings in RAM1). An unused
+ * knob's name is "" (was a null pointer) */
+#define DM_NAME_LEN 11
+#define DM_KNOB_LEN 10
+extern const char DM_NAME[NDM][DM_NAME_LEN];
+extern const char DM_KNOB[NDM][4][DM_KNOB_LEN];
 extern const uint8_t DM_DEFAULT[NDM][4];
 /* a model with eight knobs has its second four on the key's second Engine page (synth.h TP_DRUMX); a model with
  * four (all of them, now) has 0 there */
-extern const char *const DM_KNOB2[NDM][4];
+extern const char DM_KNOB2[NDM][4][DM_KNOB_LEN];
 extern const uint8_t DM_DEFAULT2[NDM][4];
 extern const uint8_t DM_NKNOB[NDM];
-extern const char *const SPH_MODEL_N[7];             /* sophie's MODEL (its knob 5): fuse .. boom, kick */
-extern const char *const CLANG_MODEL_N[4];           /* clang's: fuse boom pipe shard (digisophie's order) */               /* each model's knobs (4; up to 8) */
+extern const char SPH_MODEL_N[7][6];             /* sophie's MODEL (its knob 5): fuse .. boom, kick */
+extern const char CLANG_MODEL_N[4][6];           /* clang's: fuse boom pipe shard (digisophie's order) */               /* each model's knobs (4; up to 8) */
 static inline int dm_knobs(int m) { return m >= 0 && m < NDM ? DM_NKNOB[m] : 4; }
 /* play modes: one-shot, gated (while the key / step is held), loop, choke groups 1..3 (one-shots that cut
  * each other within the group) */
 enum { PM_ONESHOT, PM_GATED, PM_LOOP, PM_CHOKE1, PM_CHOKE2, PM_CHOKE3, NPM };
-extern const char *const PM_NAME[NPM];
-extern const char *const DL_SOUND_NAME[DL_NSOUND];     /* the default kit's key names: "kick", "snare", "hat", "open", ... */
+extern const char PM_NAME[NPM][9];
+extern const char DL_SOUND_NAME[DL_NSOUND][7];     /* the default kit's key names: "kick", "snare", "hat", "open", ... */
 extern const uint8_t DL_DEFAULT_KIT[DL_NSOUND][DP_N];  /* DP_* of each key of a new drum track */
 
 typedef struct drumline drumline_t;
-#define DRUMLINE_BYTES 2560                            /* 8 voices (each with its key's envelope and filter state),
-                                                        * four sample windows (80 B each), the dynamic filter (the
-                                                        * strings' lines and the 909 slots: drumline.c, every kit's) */
+#define DRUMLINE_BYTES 2208                            /* 8 voices (each with its key's envelope and filter state),
+                                                        * four sample windows, the dynamic filter: 2192 B on the
+                                                        * Teensy, 2200 on a 64-bit PC (the strings' lines and the 909
+                                                        * slots are apart: drumline.c, every kit's). Was 2560 */
 
 void drumline_init(drumline_t *d, const uint8_t *par);  /* par: the track's par[] (reads TP_DRUM0.., TP_A..TP_R at a hit,
                                                          * TP_SEND* each chunk) */
@@ -96,6 +101,11 @@ void drumline_filter(drumline_t *d, int type, int locut, int comp, int drive, in
  * the buffers. Stack: about 400 bytes (three 32-sample sub-block buffers) */
 void drumline_render(drumline_t *d, float *l, float *r, float *s1, float *s2, float *s3, uint32_t n);   /* s3: MicroDexed-touch */
 int drumline_sounding(const drumline_t *d);
+/* MicroDexed-touch: after drumline_init, makes d the page's waveform preview: its 909 voice and string line are its own
+ * (never a sounding kit's), and its hits light no key (drumline_hitv) */
+void drumline_set_preview(drumline_t *d);
+float drumline_key_secs(int v);                        /* a key's ATTACK / HOLD / DECAY knob (0..127) in seconds */
+float drumline_cutoff_hz(int v);                       /* a key's CUTOFF knob in Hz (the envelope's reach aside) */
 int drumline_voices(const drumline_t *d);              /* the voices sounding (the engine's core split) */
 extern volatile uint8_t drumline_hitv[DL_NSOUND];      /* the last hit of each sound, 255 = full (UI lets it fall) */
 #ifdef PLAT_HOST

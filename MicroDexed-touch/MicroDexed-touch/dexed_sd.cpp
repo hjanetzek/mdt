@@ -103,11 +103,9 @@ extern sequencer_t seq;
 
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
-#ifdef SYNTH_DRUMS
 extern uint8_t synth_drums_midi_channel;
 #include "synth_drums/synth_drums.h"
 #include "synth_drums/synth_drums_glue.h"
-#endif
 
 extern float midi_volume_transform(uint8_t midi_amp);
 extern void set_sample_pitch(uint8_t sample, float playbackspeed);
@@ -2654,7 +2652,6 @@ FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
 }
 
 
-#ifdef SYNTH_DRUMS
 /******************************************************************************
    SD SYNTH DRUMS: a kit = per key: note, model, knobs, key settings, plus the kit's name.
    Two homes: the performance (/PERFORMANCE/<n>/synthdrm.json, saved and loaded with it) and the global presets
@@ -2829,7 +2826,6 @@ FLASHMEM bool get_sd_synth_drums_preset_name(uint8_t slot, char* name)
   strlcpy(name, g_json_doc["name"] | "", SYNTH_DRUMS_NAME_LEN + 1);
   return true;
 }
-#endif
 
 /******************************************************************************
    SD TRIO / ANALOG (Analog Synths page)
