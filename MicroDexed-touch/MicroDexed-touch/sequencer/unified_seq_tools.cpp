@@ -89,9 +89,11 @@ USEQ_FLASHMEM int32_t useq_tool_transpose(UseqStore& st, uint8_t p, int8_t semis
   NoteCopy c;
   if (!c.load(st, p)) return USEQ_ERR_NOMEM;
   int32_t changed = 0;
+  const bool sdrum = st.header(p).viewHint == USEQ_VIEW_SDRUM;   // a synth drum note is a kit key, not a pitch
   for (uint16_t i = 0; i < c.count; i++) {
     UseqNote& n = c.n[i];
     if (!inLayers(n, layerMask) || !hasPitch(n.kind())) continue;
+    if (sdrum && n.kind() == USEQ_KIND_NOTE) continue;
     int16_t v = (int16_t)n.note + semis;
     if (v < 0) v = 0;
     if (v > 127) v = 127;
@@ -137,10 +139,12 @@ USEQ_FLASHMEM int32_t useq_tool_scale_quantize(UseqStore& st, uint8_t p, uint8_t
   NoteCopy c;
   if (!c.load(st, p)) return USEQ_ERR_NOMEM;
   int32_t changed = 0;
+  const bool sdrum = st.header(p).viewHint == USEQ_VIEW_SDRUM;   // kit keys: nothing to quantize
   for (uint16_t i = 0; i < c.count; i++) {
     UseqNote& n = c.n[i];
     const uint8_t k = n.kind();
     if (!inLayers(n, layerMask) || (k != USEQ_KIND_NOTE && k != USEQ_KIND_CHORD)) continue;
+    if (sdrum && k == USEQ_KIND_NOTE) continue;
     auto inScale = [&](int16_t note) { return (mask >> (((note - root) % 12 + 12) % 12)) & 1; };
     if (inScale(n.note)) continue;
     int16_t best = n.note;
@@ -475,6 +479,7 @@ const char useq_gen_style_names[USEQ_GEN_COUNT][8] = { "BASS", "MELODY", "ARP", 
 USEQ_FLASHMEM int32_t useq_tool_generate(UseqStore& st, uint8_t p, uint8_t root, uint8_t scale, uint8_t octave,
   uint8_t style, uint8_t density, uint32_t seed, uint8_t layer) {
   if (scale >= USEQ_SCALE_COUNT || style >= USEQ_GEN_COUNT || layer >= USEQ_NUM_LAYERS) return USEQ_ERR_RANGE;
+  if (st.header(p).viewHint == USEQ_VIEW_SDRUM) return USEQ_ERR_RANGE;   // its notes are kit keys, not a melody
   if (density < 1) density = 1;
   if (density > 5) density = 5;
   if (octave > 8) octave = 8;
@@ -646,8 +651,9 @@ USEQ_FLASHMEM void useq_chord_name(uint8_t root, const char* typeName, char* out
 // ============================================================================
 USEQ_FLASHMEM static bool patternHasDrum(const UseqStore& st, uint8_t p, uint8_t sample, uint8_t midinote) {
   const UseqNote* n = st.notes(p);
+  const bool sdrum = st.header(p).viewHint == USEQ_VIEW_SDRUM;   // synth drum keys are no samples
   for (uint16_t i = 0; i < st.noteCount(p); i++) {
-    if (n[i].kind() == USEQ_KIND_NOTE && n[i].note == midinote) return true;
+    if (!sdrum && n[i].kind() == USEQ_KIND_NOTE && n[i].note == midinote) return true;
     if (n[i].kind() == USEQ_KIND_PITCHED_DRUM && n[i].aux == sample) return true;
   }
   return false;
@@ -694,6 +700,7 @@ USEQ_FLASHMEM bool useq_detect_key(const UseqStore& st, uint8_t p, uint8_t& root
   static const float minorP[12] = { 6.33f, 2.68f, 3.52f, 5.38f, 2.60f, 3.53f, 2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f };
   float hist[12] = { 0 };
   float total = 0;
+  if (st.header(p).viewHint == USEQ_VIEW_SDRUM) return false;   // kit keys: no key
   const UseqNote* n = st.notes(p);
   for (uint16_t i = 0; i < st.noteCount(p); i++) {
     const uint8_t k = n[i].kind();

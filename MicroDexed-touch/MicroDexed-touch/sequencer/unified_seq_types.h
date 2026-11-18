@@ -179,10 +179,17 @@ inline uint16_t useq_fx_key(uint8_t step, uint8_t slot) {
 // of them; the style picks the default editor and the recording behaviour.
 //   LIVE: recorded performance - micro timing kept, CC / pitch bend /
 //         pressure recorded, opens in the piano roll with controller lanes.
+//   SDRUM: hits of the Synth Drums kit. A note is the MIDI note of a kit key
+//         (AudioSynthDrums::note(key)); only notes that a key plays are
+//         entered, the editors show the key's short name (BD, SD, CH ...).
 enum UseqViewHint : uint8_t {
   USEQ_VIEW_DRUM = 0, USEQ_VIEW_INST = 1, USEQ_VIEW_CHORD = 2, USEQ_VIEW_SLICE = 3,
-  USEQ_VIEW_LIVE = 4
+  USEQ_VIEW_LIVE = 4,
+  USEQ_VIEW_SDRUM = 5,     // appended: saved projects keep their numbers
+  USEQ_VIEW_COUNT
 };
+// one-shot hits of a kit (drum samples or synth drums): names instead of pitches
+inline bool useq_view_is_hits(uint8_t v) { return v == USEQ_VIEW_DRUM || v == USEQ_VIEW_SDRUM; }
 
 enum UseqPatternFlags : uint8_t {
   USEQ_PAT_TAPE = 0x01,  // segment of a tape track (fixed length, not in pattern pickers)

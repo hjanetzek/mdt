@@ -172,6 +172,8 @@ static StaticJsonDocument<JSON_BUFFER_SIZE> DMAMEM g_json_doc; //phtodo
 // the sequencer's project is part of the performance (unified_seq_io_sd.cpp)
 void useq_performance_save(uint8_t number);   // writes /PERFORMANCE/<n>/useq.txt
 void useq_performance_load(uint8_t number);   // reads it, or imports the old sequencers' data
+extern uint8_t useq_step_preview_mode;          // unified_seq_ui.cpp: MORE / STEP PREVIEW
+void useq_patt_forget_preview();                // unified_seq_ui_patt.cpp: a new project, no hand-picked preview sounds
 
 /******************************************************************************
    SD BANK/VOICE LOADING
@@ -1910,6 +1912,10 @@ FLASHMEM bool load_sd_sys_json(void)
         configuration.sys.dac_5v = data_json["dac5v"];
         configuration.sys.cv_midi_channel = data_json["cv_midi_channel"];
 
+        // sequencer: step preview in the pattern editor (0 off, 1 when stopped, 2 always)
+        useq_step_preview_mode = data_json["useq_step_preview"] | (uint8_t)1;
+        if (useq_step_preview_mode > 2) useq_step_preview_mode = 1;
+
         if (data_json["rgb_enc_color_def"] > 0)
           configuration.sys.rgb_enc_color_def = data_json["rgb_enc_color_def"];
 
@@ -2054,6 +2060,7 @@ FLASHMEM bool save_sd_sys_json(void)
       data_json["dac5v"] = configuration.sys.dac_5v;
 
       data_json["cv_midi_channel"] = configuration.sys.cv_midi_channel;
+      data_json["useq_step_preview"] = useq_step_preview_mode;
 
       if (configuration.sys.rgb_enc_color_def != 0)
         data_json["rgb_enc_color_def"] = configuration.sys.rgb_enc_color_def;
@@ -2766,6 +2773,8 @@ FLASHMEM bool save_sd_synth_drums_json(uint8_t number)
   synth_drums_drop_stash(); // what is saved is the kit as it is now
   if (sd_card_internal <= 0)
     return false;
+  // from now on the kit that plays is the performance's own kit: the page shows "00:PERF"
+  synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
   snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
   return synth_drums_write_file(filename);
 }
@@ -2785,6 +2794,8 @@ FLASHMEM bool load_sd_synth_drums_json(uint8_t number)
     return false;
   }
   synth_drums_apply_doc();
+  // the kit loaded with the performance is the performance's own kit ("00:PERF"), whichever preset it was made from
+  synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
   return true;
 }
 
@@ -3782,9 +3793,7 @@ save_sd_analog_json(number);
 #endif
 
   save_sd_braids_json(number, 0);
-#ifdef SYNTH_DRUMS
-  save_sd_synth_drums_json(number);
-#endif
+  save_sd_synth_drums_json(number);     // the Synth Drums are always built in (was #ifdef SYNTH_DRUMS: never saved)
   save_sd_multiband_json(number);
   save_sd_sidechain_json(number);
   save_sd_envelopes_json(number);
@@ -3833,9 +3842,7 @@ save_sd_analog_json(number);
       }
       data_json["drum_midi_channel"] = drum_midi_channel;
       data_json["slices_midi_channel"] = slices_midi_channel;
-#ifdef SYNTH_DRUMS
       data_json["synth_drums_midi_channel"] = synth_drums_midi_channel;
-#endif
 
       // Save voice group configuration
       for (uint8_t i = 0; i < NUM_VOICE_GROUPS; i++)
@@ -4011,10 +4018,8 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
   if (bitRead(perf_load_options, perf_braids))
     load_sd_braids_json(number, 0);
 
-#ifdef SYNTH_DRUMS
   if (bitRead(perf_load_options, perf_synthdrums))
     load_sd_synth_drums_json(number); // no file in older performances: the default kit
-#endif
 
 
   if (bitRead(perf_load_options, perf_effects))
@@ -4079,16 +4084,16 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 
         }
 
-        if (data_json["drum_midi_channel"] > 0) //do not set to onmi when it was never saved before. Better to use the default channel in this case.
+        // A channel is taken when it was saved (OMNI is 0, so "> 0" lost a saved OMNI);
+        // never saved before: the default channel stays
+        if (data_json.containsKey("drum_midi_channel"))
           drum_midi_channel = data_json["drum_midi_channel"];
-        if (data_json["slices_midi_channel"] > 0) //same as above
+        if (data_json.containsKey("slices_midi_channel"))
           slices_midi_channel = data_json["slices_midi_channel"];
-#ifdef SYNTH_DRUMS
-        if (data_json["synth_drums_midi_channel"] > 0) // never saved before: stay on the default (off)
+        if (data_json.containsKey("synth_drums_midi_channel"))
           synth_drums_midi_channel = data_json["synth_drums_midi_channel"];
-        else if (data_json["loom_drums_midi_channel"] > 0) // the name test builds used before the rename
+        else if (data_json.containsKey("loom_drums_midi_channel")) // the name test builds used before the rename
           synth_drums_midi_channel = data_json["loom_drums_midi_channel"];
-#endif
 
         // Load voice group configuration with validation
         if (data_json.containsKey("sample_group_config"))
@@ -4174,8 +4179,10 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
         AudioInterrupts();
         // the sequencer: useq.txt, or the data of the old sequencers imported
         // when this performance has no useq.txt yet (after AudioInterrupts())
-        if (bitRead(perf_load_options, perf_seq))
+        if (bitRead(perf_load_options, perf_seq)) {
           useq_performance_load(number);
+          useq_patt_forget_preview();
+        }
         dac_unmute();
         update_seq_speed();                   // tempo-synced delays follow the loaded tempo
 

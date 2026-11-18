@@ -71,6 +71,10 @@ static constexpr uint8_t USEQ_DEST_INT_BASE = 48;
 static constexpr uint8_t USEQ_DEST_CV = 64;
 uint8_t useq_track_dest(const UseqTrack& t);
 inline bool useq_dest_is_drum(uint8_t d) { return d == USEQ_INS_DRUM || d == USEQ_INS_SLICES; }
+// a kit: the note picks the sound (drum samples, slices, Synth Drums keys), so
+// no transpose may move it. (The Synth Drums are not "drum" above: their
+// GATED / LOOP keys need their note-offs.)
+inline bool useq_dest_is_kit(uint8_t d) { return useq_dest_is_drum(d) || d == USEQ_INS_SYNTHDRUMS; }
 inline bool useq_dest_is_dexed(uint8_t d) {
   return d == USEQ_INS_DX1 || d == USEQ_INS_DX2 || d == USEQ_INS_DX3 || d == USEQ_INS_DX4;
 }

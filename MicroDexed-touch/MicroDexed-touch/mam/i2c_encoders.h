@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 #ifdef MINI_ENCODER
-#include "i2cEncoderMiniLib.h"
+#include "mam/i2cEncoderMiniLib.h"
 
 // I2C addresses of the two Mini encoders
 #define I2C_ENC_L_ADDR  0x24

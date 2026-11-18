@@ -279,38 +279,38 @@ FLASHMEM float get_led_brightness_factor(uint8_t relIdx, uint8_t gradient)
   return factor;
 }
 
-FLASHMEM void draw_led_gradient_preview(uint8_t ring, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
-  uint8_t scheme, uint8_t custom_start, uint8_t custom_end,
-  uint8_t gradient) {
-  for (uint16_t i = 0; i < w; i++) {
-    // Map pixel position to LED index 0..23 (continuous)
-    float pos = (float)i / (w - 1);
-    uint8_t ledIdx = (uint8_t)(pos * 23.0f);   // 0..23
-    float ledPos = (float)ledIdx / 23.0f;      // for colour interpolation within the scheme
+// FLASHMEM void draw_led_gradient_preview(uint8_t ring, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+//   uint8_t scheme, uint8_t custom_start, uint8_t custom_end,
+//   uint8_t gradient) {
+//   for (uint16_t i = 0; i < w; i++) {
+//     // Map pixel position to LED index 0..23 (continuous)
+//     float pos = (float)i / (w - 1);
+//     uint8_t ledIdx = (uint8_t)(pos * 23.0f);   // 0..23
+//     float ledPos = (float)ledIdx / 23.0f;      // for colour interpolation within the scheme
 
-    uint8_t r, g, b;
-    if (scheme == 10) {
-      float h_start = (float)custom_start * 3.59f;
-      float h_end = (float)custom_end * 3.59f;
-      float hue = h_start + (h_end - h_start) * ledPos;
-      uint16_t color = ColorHSV((uint16_t)hue, 255, 255);
-      r = (color >> 11) & 0x1F; r <<= 3;
-      g = (color >> 5) & 0x3F; g <<= 2;
-      b = color & 0x1F; b <<= 3;
-    }
-    else {
-      get_led_color(ring, scheme, ledPos, r, g, b);
-    }
+//     uint8_t r, g, b;
+//     if (scheme == 10) {
+//       float h_start = (float)custom_start * 3.59f;
+//       float h_end = (float)custom_end * 3.59f;
+//       float hue = h_start + (h_end - h_start) * ledPos;
+//       uint16_t color = ColorHSV((uint16_t)hue, 255, 255);
+//       r = (color >> 11) & 0x1F; r <<= 3;
+//       g = (color >> 5) & 0x3F; g <<= 2;
+//       b = color & 0x1F; b <<= 3;
+//     }
+//     else {
+//       get_led_color(ring, scheme, ledPos, r, g, b);
+//     }
 
-    // Apply brightness gradient based on LED index
-    float factor = get_led_brightness_factor(ledIdx, gradient);
-    r = (uint8_t)(r * factor);
-    g = (uint8_t)(g * factor);
-    b = (uint8_t)(b * factor);
-    uint16_t color = RGB24toRGB565(r, g, b);
-    display.drawLine(x + i, y, x + i, y + h, color);
-  }
-}
+//     // Apply brightness gradient based on LED index
+//     float factor = get_led_brightness_factor(ledIdx, gradient);
+//     r = (uint8_t)(r * factor);
+//     g = (uint8_t)(g * factor);
+//     b = (uint8_t)(b * factor);
+//     uint16_t color = RGB24toRGB565(r, g, b);
+//     display.drawLine(x + i, y, x + i, y + h, color);
+//   }
+// }
 
 #endif
 

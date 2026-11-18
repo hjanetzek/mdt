@@ -49,7 +49,7 @@ LEDRingSmall LEDRing_l(ISSI3746_SJ4 | ISSI3746_SJ5);
 LEDRingSmall LEDRing_r(ISSI3746_SJ1 | ISSI3746_SJ8);
 #endif
 
-#include "i2cEncoderMiniLib.h" //do not remove this line - there is a reason why this is not in #MINI_ENCODER
+#include "mam/i2cEncoderMiniLib.h" //do not remove this line - there is a reason why this is not in #MINI_ENCODER
 bool I2C_encoderActivity = false;
 
 #ifdef MINI_ENCODER
@@ -68,7 +68,7 @@ elapsedMillis I2C_encoderActivityTimer;
 #endif
 
 #ifdef MINI_ENCODER
-#include "i2c_encoders.h"
+#include "mam/i2c_encoders.h"
 #endif
 
 

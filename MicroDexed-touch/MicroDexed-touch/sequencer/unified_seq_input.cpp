@@ -110,21 +110,24 @@ USEQ_FLASHMEM void useq_input_note(uint8_t note, uint8_t vel, bool on) {
   if (on && vel > 0) {
     if (h.used) useq_input_note(note, 0, false);             // retrigger
     const uint8_t dest = selDest();
-    const int16_t tr = useq_dest_is_drum(dest) ? 0 : trk.transpose;
+    const int16_t tr = useq_dest_is_kit(dest) ? 0 : trk.transpose;   // kits: the note is the sound
     int16_t sent = (int16_t)note + tr;
     if (sent < 0) sent = 0;
     if (sent > 127) sent = 127;
     h = { dest, (uint8_t)sent, t, false, true };
     // play: through the track's arp while running, else directly (thru)
-    if (useqEngine.isRunning() && trk.arp.enabled) {
+    if (useqEngine.isRunning() && trk.arp.enabled && !useq_dest_is_kit(dest)) {   // kits: no arp, as in the engine
       h.viaArp = true;
       useqEngine.inputNote(t, note, vel, true);
     }
     else {
       useq_firmware_output()->noteOn(dest, (uint8_t)sent, vel);
     }
-    // record or step-enter
-    if (useqRecorder.armed()) {
+    // record or step-enter; the Synth Drums only take notes a key of the kit
+    // plays (the note still goes out: the kit page lists missed notes)
+    const bool recordable = dest != USEQ_INS_SYNTHDRUMS || useq_sdrum_valid(note);
+    if (!recordable && useqRecorder.armed()) useq_ui_message(useq_sdrum_name(note));
+    if (useqRecorder.armed() && recordable) {
       useqRecorder.setTrack(t);
       if (useqRecorder.recording()) useqRecorder.noteOn(note, vel);
       else if (!useqEngine.isRunning() && s_stepFn) s_stepFn(note, vel, true);

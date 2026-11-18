@@ -628,6 +628,8 @@ FLASHMEM void printDrumPad(uint8_t padIndex, TouchButton::Color color) {
         ? d.sampleName(padIndex) : AudioSynthDrums::modelName(m);
       char b[2 * LINECHARS + 1];
       snprintf(b, sizeof(b), "%-12.12s", name);
+      for (char* c = b; *c; c++)                    // all labels upper case, as everywhere on the keyboard
+        if (*c >= 'a' && *c <= 'z') *c = (char)(*c - 'a' + 'A');
       line1 = std::string(&b[0], LINECHARS);
       line2 = std::string(&b[LINECHARS], LINECHARS);
     }

@@ -67,7 +67,11 @@ USEQ_FLASHMEM static void fmtArpVel(int16_t v, char* b) { if (v) sprintf(b, "%d"
 USEQ_FLASHMEM static bool isInternal() { return notTape() && selTrack().device == USEQ_DEV_INTERNAL; }
 USEQ_FLASHMEM static bool isMidi() { return notTape() && selTrack().device != USEQ_DEV_INTERNAL && selTrack().device != USEQ_DEV_CV; }
 USEQ_FLASHMEM static bool isTape() { return notTape() && selTrack().mode == USEQ_TRACK_TAPE; }
-USEQ_FLASHMEM static bool arpOn() { return notTape() && selTrack().arp.enabled; }
+// a kit (drum samples, slices, Synth Drums): the note picks the sound, so the
+// arpeggiator, harmonizing and chords do not apply and their settings are hidden
+USEQ_FLASHMEM static bool kitTrack() { return useq_dest_is_kit(useq_track_dest(selTrack())); }
+USEQ_FLASHMEM static bool melodic() { return notTape() && !kitTrack(); }
+USEQ_FLASHMEM static bool arpOn() { return melodic() && selTrack().arp.enabled; }
 
 // functions of the table kTrackItems (named, so they can live in flash)
 USEQ_FLASHMEM static int16_t useq_kTrackItems_0() { return s_tapeSel >= 0 ? (int16_t)(USEQ_NUM_TRACKS + s_tapeSel) : (int16_t)useqSel.track; }
@@ -232,15 +236,15 @@ static const UseqListItem kTrackItems[] = {
   { "MIDI CHANNEL", useq_kTrackItems_8, useq_kTrackItems_9,
     1, 16, 4, nullptr, nullptr, false, isMidi },
   { "HARMONIZE", useq_kTrackItems_10, useq_kTrackItems_11,
-    0, USEQ_HARM_COUNT - 1, 1, fmtHarm, nullptr, false, notTape },
+    0, USEQ_HARM_COUNT - 1, 1, fmtHarm, nullptr, false, melodic },
   { "TRANSPOSE", useq_kTrackItems_12, useq_kTrackItems_13,
     -48, 48, 12, fmtSigned, nullptr, false, notTape },
   { "VELOCITY", useq_kTrackItems_14, useq_kTrackItems_15,
     0, 127, 10, fmtVel, nullptr, false, notTape },
   { "CHORD / ARP VEL", useq_kTrackItems_46, useq_kTrackItems_47,
-    0, 127, 10, fmtArpVel, nullptr, false, notTape },
+    0, 127, 10, fmtArpVel, nullptr, false, melodic },
   { "CHORD VOICES", chordVoicesGet, chordVoicesSet,
-    0, 8, 1, fmtChordVoices, nullptr, false, notTape },
+    0, 8, 1, fmtChordVoices, nullptr, false, melodic },
   { "SWING", useq_kTrackItems_16, useq_kTrackItems_17,
     -50, 50, 10, fmtSigned, nullptr, false, notTape },
   { "REC QUANTIZE", useq_kTrackItems_18, useq_kTrackItems_19,
@@ -254,7 +258,7 @@ static const UseqListItem kTrackItems[] = {
   { "LAYERS", useq_kTrackItems_24, useq_kTrackItems_25,
     0, 15, 1, fmtLayers, nullptr, false, notTape },
   { "ARPEGGIATOR", useq_kTrackItems_26, useq_kTrackItems_27,
-    0, 1, 1, fmtOnOff, nullptr, false, notTape },
+    0, 1, 1, fmtOnOff, nullptr, false, melodic },
   { "  ARP MODE", useq_kTrackItems_28, useq_kTrackItems_29,
     0, USEQ_ARP_COUNT - 1, 1, fmtArpMode, nullptr, false, arpOn },
   { "  ARP RATE", useq_kTrackItems_30, useq_kTrackItems_31,
@@ -399,6 +403,7 @@ USEQ_FLASHMEM static void useq_build_demo() {
   useq_stop();
   UseqStore& s = useqStore;
   s.clearAll();
+  useq_patt_forget_preview();
 
   s.track(0).instrument = USEQ_INS_DRUM;
   s.track(1).instrument = USEQ_INS_DX1;
@@ -507,6 +512,7 @@ USEQ_FLASHMEM static void useq_ui_import() {
     useq_ui_message("NO OLD SEQ DATA");
     return;
   }
+  useq_patt_forget_preview();
   if (rep.bpm > 0) useq_set_bpm(rep.bpm);
   // the old clock setting: 0 internal, 1 MIDI slave, 2 MIDI master
   useq_set_clock_mode(rep.clock == 1 ? USEQ_CLOCK_SLAVE : (rep.clock == 2 ? USEQ_CLOCK_MASTER : USEQ_CLOCK_INTERNAL));
@@ -555,6 +561,7 @@ USEQ_FLASHMEM static void useq_ui_restore() {
     useq_ui_message("NO SUCH SAVE");
     return;
   }
+  useq_patt_forget_preview();
   useqSel = UseqSelection();
   s_backupCached = -1;
   useq_ui_message("RESTORED: SAVE PERF TO KEEP");
@@ -585,6 +592,18 @@ USEQ_FLASHMEM static int16_t useq_kMoreItems_23() { return (int16_t)useqRecorder
 USEQ_FLASHMEM static void useq_kMoreItems_24(int16_t v) { useqRecorder.cfg.recordControllers = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_25() { return (int16_t)useqRecorder.cfg.stepAdvance; }
 USEQ_FLASHMEM static void useq_kMoreItems_26(int16_t v) { useqRecorder.cfg.stepAdvance = (uint8_t)v; }
+// STEP PREVIEW: the pattern editor plays the step under the cursor (sys.json)
+USEQ_FLASHMEM static int16_t stepPreviewGet() { return (int16_t)useq_step_preview_mode; }
+USEQ_FLASHMEM static void stepPreviewSet(int16_t v) {
+  if ((uint8_t)v == useq_step_preview_mode) return;
+  useq_step_preview_mode = (uint8_t)v;
+  useq_step_preview_mode_changed();              // saved to sys.json a moment later
+  if (!useq_step_preview_allowed()) useq_preview_stop();
+}
+USEQ_FLASHMEM static void fmtStepPreview(int16_t v, char* b) {
+  static const char* const n[USEQ_STEP_PREVIEW_COUNT] = { "OFF", "WHEN STOPPED", "ALWAYS" };
+  strcpy(b, n[v >= 0 && v < USEQ_STEP_PREVIEW_COUNT ? v : 0]);
+}
 USEQ_FLASHMEM static int16_t useq_kMoreItems_27() { return s_metroMode; }
 USEQ_FLASHMEM static void useq_kMoreItems_28(int16_t v) { s_metroMode = v; applyMetronome(); }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_29() { return s_metroVol; }
@@ -593,7 +612,7 @@ USEQ_FLASHMEM static int16_t useq_kMoreItems_31() { return s_perf; }
 USEQ_FLASHMEM static void useq_kMoreItems_32(int16_t v) { s_perf = v; }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_33() { return s_importSounds; }
 USEQ_FLASHMEM static void useq_kMoreItems_34(int16_t v) { s_importSounds = v; }
-USEQ_FLASHMEM static void useq_kMoreItems_35() { useq_stop(); useqStore.clearAll(); useqSel = UseqSelection(); useq_ui_message("CLEARED"); useq_ui_full_redraw(); }
+USEQ_FLASHMEM static void useq_kMoreItems_35() { useq_stop(); useqStore.clearAll(); useq_patt_forget_preview(); useqSel = UseqSelection(); useq_ui_message("CLEARED"); useq_ui_full_redraw(); }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_36() { return (int16_t)(useqStore.totalNotes() & 0x7FFF); }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_37() { return (int16_t)(useqStore.totalFx() & 0x7FFF); }
 
@@ -611,6 +630,8 @@ static const UseqListItem kMoreItems[] = {
     useq_kMoreItems_24, 0, 1, 1, fmtOnOff, nullptr, false, nullptr },
   { "STEP REC ADVANCE", useq_kMoreItems_25,
     useq_kMoreItems_26, 0, 1, 1, fmtAdvance, nullptr, false, nullptr },
+  { "STEP PREVIEW", stepPreviewGet, stepPreviewSet,
+    0, USEQ_STEP_PREVIEW_COUNT - 1, 1, fmtStepPreview, nullptr, false, nullptr },
   { "METRONOME", useq_kMoreItems_27, useq_kMoreItems_28,
     0, 2, 1, fmtMetro, nullptr, false, nullptr },
   { "METRO VOLUME", useq_kMoreItems_29, useq_kMoreItems_30,

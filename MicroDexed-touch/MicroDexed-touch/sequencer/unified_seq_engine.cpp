@@ -773,14 +773,14 @@ void UseqEngine::playEvent(uint8_t t, const UseqNote& e) {
   if (r.holdStep) latch = true;
 
   const uint8_t vel = velocityFor(t, e.vel);
-  const int16_t tr = useq_dest_is_drum(dest) ? 0 : totalTranspose(t);
+  const int16_t tr = useq_dest_is_kit(dest) ? 0 : totalTranspose(t);   // kits: the note is the sound
 
   switch (kind) {
   case USEQ_KIND_NOTE:
     if (e.aux > 0 && e.aux < 100 && (random32() % 100) >= e.aux) return;
     // C8 (108) plays the MicroSynth's noise only: as in the old sequencer it is
     // neither transposed nor harmonized (else it would play a note)
-    if (e.note == 108 && !useq_dest_is_drum(dest)) { playNote(t, e.layer(), dest, 108, vel, len, latch); break; }
+    if (e.note == 108 && !useq_dest_is_kit(dest)) { playNote(t, e.layer(), dest, 108, vel, len, latch); break; }
     playNote(t, e.layer(), dest, harmonized(t, dest, (int16_t)e.note + tr), vel, len, latch);
     break;
 
@@ -899,7 +899,7 @@ uint8_t UseqEngine::harmonizeNote(uint8_t in, uint8_t mode) {
 // Chord Arranger: the track's harmonize mode applied to a melodic note
 int16_t UseqEngine::harmonized(uint8_t t, uint8_t dest, int16_t note) {
   const uint8_t mode = st_->track(t).harmonize;
-  if (!chord_.active || !mode || useq_dest_is_drum(dest) || note < 0 || note > 127) return note;
+  if (!chord_.active || !mode || useq_dest_is_kit(dest) || note < 0 || note > 127) return note;   // kits: not harmonized
   return harmonizeNote((uint8_t)note, mode);
 }
 
@@ -909,7 +909,7 @@ int16_t UseqEngine::harmonized(uint8_t t, uint8_t dest, int16_t note) {
 void UseqEngine::playNote(uint8_t t, uint8_t layer, uint8_t dest, int16_t note, uint8_t vel,
   uint32_t len, bool latch) {
   if (note < 0 || note > 127) return;
-  if (run_[t].arp.cfg.enabled && !useq_dest_is_drum(dest)) {
+  if (run_[t].arp.cfg.enabled && !useq_dest_is_kit(dest)) {     // kits: no arp (it would play other keys)
     // a note step of the pattern starts the arp again at full level with its
     // notes (as the old sequencer's arp): the notes of one step together are
     // the new chord, also after an empty step or with the same note again
@@ -930,7 +930,9 @@ void UseqEngine::playNote(uint8_t t, uint8_t layer, uint8_t dest, int16_t note, 
   lastDest_[t] = dest;
   lastLayer_[t] = layer & 3;
   lastOneShot_[t] = useq_dest_is_drum(dest);
-  if (useq_dest_is_drum(dest)) {           // one-shots, no note off
+  // drum samples / slices: one-shots, no note off. The Synth Drums go through
+  // the voices below: their GATED and LOOP keys need the note-off.
+  if (useq_dest_is_drum(dest)) {
     out_->noteOn(dest, (uint8_t)note, vel);
     return;
   }
@@ -1080,7 +1082,7 @@ void UseqEngine::songTapeEvent(uint8_t t, const UseqNote& e) {
   case USEQ_KIND_NOTE: {
     const UseqTrack& trk = st_->track(t);
     const uint8_t vel = trk.velocity ? trk.velocity : (e.vel ? e.vel : 1);
-    const int16_t tr = useq_dest_is_drum(dest) ? 0 : totalTranspose(t);
+    const int16_t tr = useq_dest_is_kit(dest) ? 0 : totalTranspose(t);   // kits: the note is the sound
     const bool latch = e.len == USEQ_LEN_LATCH;
     // voice layer 4-7: a mute of the loop's layers does not cut song notes
     playNote(t, (uint8_t)(4 | sl), dest, harmonized(t, dest, (int16_t)e.note + tr), vel, e.len, latch);

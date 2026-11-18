@@ -567,6 +567,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       h.color = (uint8_t)t.next(0);
       h.flags = (uint8_t)t.next(0);
       if (h.length < 1 || h.length > USEQ_MAX_STEPS) h.length = 16;
+      if (h.viewHint >= USEQ_VIEW_COUNT) h.viewHint = USEQ_VIEW_INST;   // a type from a newer firmware
       st.touch((uint8_t)id);
     }
     else if (!strcmp(kw, "TRACK")) {

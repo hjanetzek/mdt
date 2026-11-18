@@ -139,6 +139,38 @@ void useq_preview(uint8_t track, const UseqNote& n, uint16_t ms = 300);
 void useq_preview_step(uint8_t track, uint8_t pattern, uint8_t step, uint8_t layerMask);
 void useq_preview_stop();
 
+// The sound of a preview: the track whose settings apply (transpose, CHORD
+// VOICES, CHORD / ARP VEL), the destination that sounds (it may differ from
+// the track's own: the pattern editor's preview instrument) and an extra
+// transpose (the chain slot's transpose, a TRN FX of the step).
+// A chord plays all its notes as the engine plays them: CHORD VOICES of the
+// track, else the chord's own count, at CHORD / ARP VEL if that is set.
+struct UseqPreviewSound {
+  uint8_t track;
+  uint8_t dest;
+  int8_t  transpose;
+};
+void useq_preview_with(const UseqPreviewSound& s, const UseqNote& n, uint16_t ms = 300);
+// notes of a chord as the track plays them (CHORD VOICES, else the chord's own)
+uint8_t useq_chord_voices(uint8_t track, uint8_t aux);
+// gate of a note in ms at the current tempo (for previews), 'fallback' for latched notes
+uint16_t useq_note_ms(const UseqNote& n, uint16_t fallback = 300);
+
+// ---------------------------------------------------------------------------
+//  Step preview: the pattern editor (TRK, ROLL) plays the step the cursor
+//  moves to. MORE: STEP PREVIEW. Kept in sys.json (dexed_sd.cpp).
+// ---------------------------------------------------------------------------
+enum UseqStepPreview : uint8_t {
+  USEQ_STEP_PREVIEW_OFF = 0,       // never
+  USEQ_STEP_PREVIEW_IDLE = 1,      // only while the sequencer is stopped
+  USEQ_STEP_PREVIEW_ALWAYS = 2,    // also while it plays
+  USEQ_STEP_PREVIEW_COUNT
+};
+extern uint8_t useq_step_preview_mode;
+bool useq_step_preview_allowed();
+// after a change: sys.json is written a moment later (not on every encoder step)
+void useq_step_preview_mode_changed();
+
 // Drum sample name for a drum note ("" if none), from the drum set
 const char* useq_drum_name(uint8_t note);
 // its one-letter short name of the drum set ('K', 'S' ...), 0 if none
@@ -158,6 +190,24 @@ int16_t     useq_sample_step(int16_t index, int8_t d);   // the next entry (-1: 
 uint8_t     useq_sample_key(int16_t index);         // its midinote (key)
 // First drum note of a drum class (1 kick, 2 snare, 3 hihat ...), or fallback
 uint8_t     useq_drum_note_of_class(uint8_t drumClass, uint8_t fallback);
+
+// Synth Drums kit (content type SDRUM). A key is played by its MIDI note, so a
+// pattern stores the note; a note is valid while a key of the kit plays it.
+// The list of sounds is the kit's keys in their order; a key whose note an
+// earlier key already has is skipped (both sound together anyway).
+bool        useq_sdrum_valid(uint8_t note);
+int16_t     useq_sdrum_index(uint8_t note);              // its key, -1 if none
+int16_t     useq_sdrum_step(int16_t index, int8_t d);    // the next key in the list (-1: none)
+uint8_t     useq_sdrum_note(int16_t index);              // the key's note
+uint8_t     useq_sdrum_first_note();                     // the first key's note
+uint8_t     useq_sdrum_count();                          // keys in the list
+// Short name of a note, 3 characters + 0: "BD", "SD", "CH", "OH" ... (the
+// default kit's keys while they keep their model, else the model: "XS", "9B");
+// two keys with the same short name get their key number ("HH3"). A note no
+// key plays: "?" and its number ("?61").
+void        useq_sdrum_short(uint8_t note, char* out);
+// Long name for the status line: "KEY 1 KICK  BD", "NOT IN THE KIT (61)"
+const char* useq_sdrum_name(uint8_t note);
 
 // ---------------------------------------------------------------------------
 //  Touch (edge detection done by the shell)
@@ -261,6 +311,9 @@ void useq_tape_editor_set_layer(uint8_t layer);   // unified_seq_ui_tape.cpp
 void useq_patt_open(uint8_t track, uint8_t pattern);   // unified_seq_ui_patt.cpp
 // APC Mini bridge (unified_seq_ui_patt.cpp): cursor step of the tracker,
 // layers shown and the layer new notes go to
+// a new project (loaded, cleared, demo, restored, imported): the patterns'
+// hand-picked preview instruments are forgotten
+void    useq_patt_forget_preview();
 uint8_t useq_patt_cursor_step();
 void    useq_patt_set_cursor_step(uint8_t step);
 uint8_t useq_patt_layer_mask();

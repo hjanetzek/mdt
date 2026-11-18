@@ -2,7 +2,7 @@
 
 #ifdef MINI_ENCODER
 
-#include "i2c_encoders.h"
+#include "mam/i2c_encoders.h"
 #include <Wire.h>
 #include <LCDMenuLib2.h>
 

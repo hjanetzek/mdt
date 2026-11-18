@@ -4,8 +4,8 @@
 //
 // One page, one key at a time. The top row works like the Braids page, left to right, all selectable with the
 // right encoder (click = edit or act):
-//   KIT   "00:name" is the performance's own kit ("00:(perf)" if it has no name), "07:name" a copy of global preset
-//         07 (green / red). Click, turn
+//   KIT   "00:PERF" is the performance's own kit: what was loaded with the performance or saved into it, "07:name" a
+//         global preset tried on top of it, not saved into the performance yet (green / red). Click, turn
 //         to a slot (00 = the performance's kit, 01..99 = global presets; the field shows the slot's name or
 //         "(empty)"): each slot is loaded as soon as it is reached, so it plays at once and the whole page shows its
 //         settings. An empty slot keeps the kit that plays. Click again to leave (the field goes back to the kit that
@@ -13,7 +13,7 @@
 //   SAVE  click, turn to a slot (00 = cancel), click again to save the kit there. While you turn, the kit field
 //         shows what is in that slot (red = it will be overwritten, green = empty).
 //   NAME  the kit's name (typewriter page).
-//   PERF  back to the performance's own kit (lit while there is one to go back to).
+//   PERF  back to the performance's own kit (lit while a preset is tried on top of it).
 // The same four can be tapped. Short messages (empty slot, saved...) show in the kit field until the next move.
 // Below: the key's MODEL and MIDI NOTE, the model's knobs (only the ones the model uses, named as the model names
 // them) and the key's own settings: mix, envelope and filter, the same for every model. At the bottom, one button per key (1..11, with its note): it plays the key and
@@ -167,16 +167,13 @@ FLASHMEM void kit_set(Editor*, int16_t v) {      // every step of the encoder lo
   browse_load(preset);
 }
 
-// "07:Nylon", "07:(empty)", "00:(perf)": what a slot holds. Slot 00 is the performance's own kit.
+// "07:Nylon", "07:(empty)", "00:PERF": what a slot holds. Slot 00 is the performance's own kit, always "PERF" (its
+// name is kept for saving it as a preset, but not shown here).
 FLASHMEM static void slot_text(uint8_t slot, char* out, size_t n, bool* used) {
   const char* name;
   bool u = true;
   if (slot == 0) {
-    // the performance's kit is the stashed one while a global preset is loaded, else the current one
-    if (synth_drums_has_stash()) name = synth_drums_stash_name();
-    else if (synth_drums_kit_source == SYNTH_DRUMS_FROM_PERFORMANCE) name = synth_drums_kit_name;
-    else name = PSTR("");
-    if (!name[0]) name = PSTR("(perf)");
+    name = PSTR("PERF");
   } else {
     read_slot(slot);
     u = cached_used;
@@ -785,8 +782,9 @@ FLASHMEM void finish_naming() {
 
 // Back to the performance's own kit.
 FLASHMEM void go_back_to_performance() {
-  if (synth_drums_has_stash()) synth_drums_restore_kit();                 // the tag shows "00 ..." again
-  else if (synth_drums_kit_source != SYNTH_DRUMS_FROM_PERFORMANCE) set_msg(PSTR("NO PERF KIT"));   // (loaded with the performance, or saved over)
+  // A preset tried on top of the performance's kit: the performance's kit comes back. Otherwise the kit that plays is
+  // the performance's already (loaded or saved with it): nothing to do.
+  if (synth_drums_has_stash()) synth_drums_restore_kit();                 // the tag shows "00:PERF" again
   preset = 0;
 }
 

@@ -741,7 +741,11 @@ namespace {   // local: all methods are plain functions in flash
           UseqChainSlot s = cs(slot_);
           useqStore.setChainSlot(c, slot_, p, s.transpose, s.layerMask, s.repeat);
         }
-        useqStore.header(p).viewHint = useqStore.track(useqSel.track).instrument == USEQ_INS_DRUM ? USEQ_VIEW_DRUM : USEQ_VIEW_INST;
+        {                                // the content type of the track's instrument
+          const uint8_t ins = useqStore.track(useqSel.track).instrument;
+          useqStore.header(p).viewHint = ins == USEQ_INS_DRUM ? USEQ_VIEW_DRUM
+            : (ins == USEQ_INS_SYNTHDRUMS ? USEQ_VIEW_SDRUM : USEQ_VIEW_INST);
+        }
         lastPattern_ = p;
         useqSel.pattern = p;
         useq_ui_message("NEW PATTERN");
@@ -921,9 +925,9 @@ namespace {   // local: all methods are plain functions in flash
       }
       else if (slot_ < len()) {
         const UseqChainSlot& x = cs(slot_);
-        static const char* const st[] = { "DRUM", "INST", "CHORD", "SLICE", "LIVE" };
+        static const char* const st[USEQ_VIEW_COUNT] = { "DRUM", "INST", "CHORD", "SLICE", "LIVE", "SDRUM" };
         const uint8_t vh = useqStore.header(x.pattern).viewHint;
-        snprintf(a, sizeof(a), "S%u P%u %s %uEV", slot_ + 1, x.pattern, st[vh < 5 ? vh : 1],
+        snprintf(a, sizeof(a), "S%u P%u %s %uEV", slot_ + 1, x.pattern, st[vh < USEQ_VIEW_COUNT ? vh : 1],
           useqStore.noteCount(x.pattern));
       }
       else if (slot_ == len()) {

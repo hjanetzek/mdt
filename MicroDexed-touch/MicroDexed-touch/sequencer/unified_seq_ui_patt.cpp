@@ -65,7 +65,7 @@ namespace {
   // its own ID so headerLines() / headerPress() / headerChange() stay simple.
   enum HField : uint8_t {
     HF_PAT = 0,     // pattern number (all modes)
-    HF_TRACK,       // track + instrument / MIDI destination (all modes)
+    HF_TRACK,       // preview instrument of the pattern (auto / by hand), R: sound, L: track
     HF_LEN,         // pattern length (all modes)
     HF_VIEW,        // editor: TRK / GRID / ROLL (all modes)
     HF_LAYER,       // LIVE patterns only: L1..L4 / L ALL
@@ -184,7 +184,7 @@ namespace {
     if (cmd >= USEQ_FX_COUNT) return false;
     const bool arp = cmd >= USEQ_FX_ARP_STOP && cmd <= USEQ_FX_ARP_RESET;
     const bool voice = cmd >= USEQ_FX_VOICE_UP && cmd <= USEQ_FX_VOICE_CLR;
-    if (style == USEQ_VIEW_DRUM) return !arp && !voice;
+    if (useq_view_is_hits(style)) return !arp && !voice;
     if (style == USEQ_VIEW_INST || style == USEQ_VIEW_SLICE) return !arp;
     return true;
   }
@@ -256,6 +256,9 @@ namespace {   // local: all methods are plain functions in flash
     void syncEditState();
     void leaveEdit();                  // ends the edit of the current subview
 
+    // a new project: the hand-picked preview instruments are forgotten
+    USEQ_FLASHMEM void forgetPreviewChoices() { psForgetAll(); }
+
     // APC Mini (apc.cpp): the tracker cursor
     USEQ_FLASHMEM uint8_t apcStep() const { return trkStep_; }
     USEQ_FLASHMEM void apcSetStep(uint8_t s) {
@@ -306,11 +309,76 @@ namespace {   // local: all methods are plain functions in flash
   private:
 
     USEQ_FLASHMEM static bool patLayered(uint8_t p) { return useqStore.patternIsLive(p); }   // LIVE only
-    // notes of a chord as played on the selected track (CHORD VOICES, else the chord's own)
-    USEQ_FLASHMEM static uint8_t chordVoicesOf(uint8_t aux) {
-      const uint8_t tv = useqStore.track(useqSel.track).chordVoices;
-      return (tv >= 1 && tv <= 8) ? tv : useq_chord_count(aux);
+    // notes of a chord as the track that plays this pattern plays them
+    // (CHORD VOICES, else the chord's own; the track of the preview sound)
+    USEQ_FLASHMEM uint8_t chordVoicesOf(uint8_t aux) const { return useq_chord_voices(psTrack_, aux); }
+
+    // ---- preview sound (HF_TRACK) ---------------------------------------------
+    // Which instrument a pattern sounds with:
+    //   LIVE pattern:        the instrument of its LIVE track
+    //   TAPE segment:        the instrument of its tape track
+    //   DRUM / SLICE type:   always the drum samples / the slices
+    //   INST / CHORD (SONG): the first chain that holds the pattern, the first
+    //                        song track that plays that chain -> its instrument
+    //                        (and the chain slot's transpose)
+    //   not in the song:     the selected track ("TRK n?")
+    // The chain / song search runs over a few frames, the button shows SEARCH.
+    // R on the field (edit mode) picks an instrument by hand, until the
+    // pattern changes; L picks the track.
+    enum : uint8_t { PS_DONE = 0, PS_CHAINS, PS_SONG };
+    enum : uint8_t { PSRC_SONG = 0, PSRC_LIVE, PSRC_TAPE, PSRC_TYPE, PSRC_NOTFOUND, PSRC_PICK };
+    uint8_t psState_ = PS_DONE;
+    uint8_t psSrc_ = PSRC_NOTFOUND;
+    uint8_t psTrack_ = 0;            // whose settings apply (transpose, chord voices)
+    int8_t  psTr_ = 0;               // transpose of the chain slot
+    uint8_t psTypeDest_ = USEQ_INS_DRUM;
+    int16_t psManual_ = -1;          // instrument picked by hand, -1 = automatic
+    // the hand-picked preview instrument of every pattern (0xFF = automatic),
+    // kept while the firmware runs, so each pattern keeps its own choice.
+    // In PSRAM, allocated on first use; without it the choice lasts until
+    // the pattern changes.
+    uint8_t* psMem_ = nullptr;
+    bool     psMemTried_ = false;
+    USEQ_FLASHMEM uint8_t* psMem() {
+      if (!psMem_ && !psMemTried_) {
+        psMemTried_ = true;
+        psMem_ = (uint8_t*)useq_malloc(USEQ_NUM_PATTERNS);
+        if (psMem_) memset(psMem_, 0xFF, USEQ_NUM_PATTERNS);
+      }
+      return psMem_;
     }
+    USEQ_FLASHMEM void psRemember(uint8_t p, int16_t v) {
+      uint8_t* m = psMem();
+      if (m && p < USEQ_NUM_PATTERNS) m[p] = v < 0 ? 0xFF : (uint8_t)v;
+    }
+    USEQ_FLASHMEM void psForgetAll() {
+      if (psMem_) memset(psMem_, 0xFF, USEQ_NUM_PATTERNS);
+      psManual_ = -1;
+      prevPat_ = 0xFF;                   // resolved again when the editor shows next
+    }
+    USEQ_FLASHMEM int16_t psRecall(uint8_t p) {
+      uint8_t* m = psMem();
+      if (!m || p >= USEQ_NUM_PATTERNS || m[p] >= USEQ_INS_COUNT) return -1;
+      return m[p];
+    }
+    uint16_t psChain_ = 0, psRow_ = 0;
+    uint8_t psCand_ = USEQ_NONE;     // chain found, its song track is searched
+    int8_t  psCandTr_ = 0;
+    void psStart();                  // the pattern changed: find its instrument
+    void psStep();                   // one part of the search (periodic)
+    void psDone(uint8_t src, uint8_t track, int8_t tr);
+    void psPick(uint8_t track);      // L on the field: this track
+    void psManualStep(int8_t d);     // R on the field: instrument by hand
+    UseqPreviewSound sound() const;  // what auditions play through
+    UseqPreviewSound stepSound(uint8_t step) const;   // + the step's INS / TRN FX
+    void trackLabel(uint8_t t, char* out, bool unsure) const;
+
+    // ---- step preview: the step the cursor moves to is played ----------------
+    uint32_t spKey_ = 0xFFFFFFFFUL;  // cursor place played last
+    uint8_t  spPat_ = USEQ_NONE;
+    void stepPreviewCheck();         // periodic: cursor moved -> play
+    void previewStepAll(uint8_t step);
+    void previewStepNote(uint8_t step, int32_t idx);
 
 
     // ---- header layout ------------------------------------------------------
@@ -369,10 +437,35 @@ namespace {   // local: all methods are plain functions in flash
     // ---- common ----
     USEQ_FLASHMEM uint8_t len() const { return useqStore.header(pat()).length; }
     USEQ_FLASHMEM uint8_t style() const { return useqStore.header(pat()).viewHint; }
-    USEQ_FLASHMEM bool    drumStyle() const { return style() == USEQ_VIEW_DRUM; }
+    // hits of a kit (DRUM samples or SDRUM synth drums): sound names instead of pitches
+    USEQ_FLASHMEM bool    drumStyle() const { return useq_view_is_hits(style()); }
+    USEQ_FLASHMEM bool    sdrumStyle() const { return style() == USEQ_VIEW_SDRUM; }
+    // the drum grid's "+ROW" (any drum note can get a row); a synth drum grid
+    // always shows every key of the kit
+    USEQ_FLASHMEM bool    grAddRow() const { return style() == USEQ_VIEW_DRUM; }
+    // the list of sounds of a hits pattern: the drum set (DRUM) or the kit's keys (SDRUM)
+    USEQ_FLASHMEM int16_t sndIndex(uint8_t key) const { return sdrumStyle() ? useq_sdrum_index(key) : useq_sample_index(key); }
+    USEQ_FLASHMEM int16_t sndStep(int16_t i, int8_t d) const { return sdrumStyle() ? useq_sdrum_step(i, d) : useq_sample_step(i, d); }
+    USEQ_FLASHMEM uint8_t sndKey(int16_t i) const { return sdrumStyle() ? useq_sdrum_note(i) : useq_sample_key(i); }
+    USEQ_FLASHMEM const char* sndName(uint8_t note) const { return sdrumStyle() ? useq_sdrum_name(note) : useq_drum_name(note); }
+    // short name in exactly n characters (padded)
+    USEQ_FLASHMEM void sndShort(uint8_t note, char* out, uint8_t n) const {
+      if (!sdrumStyle()) { drumShort(note, out, n); return; }
+      char t[4];
+      useq_sdrum_short(note, t);
+      uint8_t i = 0;
+      for (; i < n && t[i]; i++) out[i] = t[i];
+      for (; i < n; i++) out[i] = ' ';
+      out[n] = 0;
+    }
+    // the drum new hits get: a SDRUM pattern only takes a note a key plays
+    USEQ_FLASHMEM uint8_t insHit() const {
+      if (sdrumStyle() && !useq_sdrum_valid(insDrum_)) return useq_sdrum_first_note();
+      return insDrum_;
+    }
     int16_t playStep() const;
     USEQ_FLASHMEM void    snapshot() { useqStore.snapshot(pat()); }
-    USEQ_FLASHMEM void    audition(const UseqNote& n) { useq_preview(useqSel.track, n); }
+    USEQ_FLASHMEM void    audition(const UseqNote& n) { useq_preview_with(sound(), n); }
     void    checkPatternChanged();
     void    autoStyle(uint8_t p);
 
@@ -382,7 +475,7 @@ namespace {   // local: all methods are plain functions in flash
     void headerLines(uint8_t f, char* l1, char* l2) const;    // the two text lines of a header button
     void headerChange(uint8_t f, int16_t d);
     void headerPress(uint8_t f);
-    void changeTrackInstrument(int8_t d);
+    void changeSelTrack(int8_t d);   // L on TRACK (edit mode): the selected track
     UseqEncResult headerEncoder(const EncoderEvents& r, const EncoderEvents& l);
 
     // info bar
@@ -658,6 +751,7 @@ USEQ_FLASHMEM UseqView* useq_patt_view() { return &s_patt; }
 //  APC Mini bridge (apc.cpp): the pad grid shows and edits the pattern of the
 //  editor, 16 steps at a time around the tracker cursor
 // ---------------------------------------------------------------------------
+USEQ_FLASHMEM void    useq_patt_forget_preview() { s_patt.forgetPreviewChoices(); }
 USEQ_FLASHMEM uint8_t useq_patt_cursor_step() { return s_patt.apcStep(); }
 USEQ_FLASHMEM void    useq_patt_set_cursor_step(uint8_t step) { s_patt.apcSetStep(step); }
 USEQ_FLASHMEM uint8_t useq_patt_layer_mask() { return s_patt.layerMask(); }
@@ -670,9 +764,9 @@ USEQ_FLASHMEM uint8_t useq_patt_insert_layer() { return s_patt.insLayer(); }
 
 USEQ_FLASHMEM UseqNote UseqPattView::insertProto(uint8_t step) const {
   if (drumStyle()) {
-    if (insPitched_ >= 0)                             // a pitched sample (old: vel 210 + n, plays at velocity 90)
+    if (insPitched_ >= 0 && !sdrumStyle())            // a pitched sample (old: vel 210 + n, plays at velocity 90)
       return useq_make_note(step, 0, insPitch_, 90, USEQ_TICKS_PER_STEP, insLayer(), USEQ_KIND_PITCHED_DRUM, (uint8_t)insPitched_);
-    return useq_make_note(step, 0, insDrum_, insVel_, USEQ_TICKS_PER_STEP, insLayer());
+    return useq_make_note(step, 0, insHit(), insVel_, USEQ_TICKS_PER_STEP, insLayer());
   }
   if (style() == USEQ_VIEW_CHORD)
     return useq_make_note(step, 0, insNote_, insVel_, USEQ_TICKS_PER_STEP, insLayer(), USEQ_KIND_CHORD,
@@ -725,6 +819,7 @@ USEQ_FLASHMEM void UseqPattView::checkPatternChanged() {
     grRowsBuild();
     rlInitView();
     if (trkStep_ >= USEQ_MAX_STEPS) trkStep_ = 0;
+    psStart();                      // the instrument of this pattern (SEARCH on the TRACK button)
     dHeader_ = dBody_ = dInfo_ = true;
     return;
   }
@@ -750,6 +845,7 @@ USEQ_FLASHMEM void UseqPattView::autoStyle(uint8_t p) {
   uint8_t st = USEQ_VIEW_INST;
   if (trk.device == USEQ_DEV_INTERNAL && trk.instrument == USEQ_INS_DRUM) st = USEQ_VIEW_DRUM;
   if (trk.device == USEQ_DEV_INTERNAL && trk.instrument == USEQ_INS_SLICES) st = USEQ_VIEW_SLICE;
+  if (trk.device == USEQ_DEV_INTERNAL && trk.instrument == USEQ_INS_SYNTHDRUMS) st = USEQ_VIEW_SDRUM;
   if (st == USEQ_VIEW_INST) return;
   useqStore.header(p).viewHint = st;
   useqStore.touch(p);
@@ -795,7 +891,7 @@ USEQ_FLASHMEM void UseqPattView::toggleKeyboard() {
   else {
     kb_ = true;
     kbSavedIns_ = ts.virtual_keyboard_instrument;          // restored when the keyboard closes
-    ts.virtual_keyboard_instrument = pattVkFor(useq_track_dest(useqStore.track(useqSel.track)));
+    ts.virtual_keyboard_instrument = pattVkFor(sound().dest);   // the pattern's preview instrument
     if (global_edit_state) leaveEdit();                    // the value bar is not shown with the keyboard
   }
   if (sub_ == SUB_ROLL) rlEnsureVisibleChanged();          // fewer / more note rows: the cursor stays visible
@@ -962,7 +1058,7 @@ USEQ_FLASHMEM void UseqPattView::scrollBy(int8_t dir) {
     if (grX_ < 0) global_edit_state = false;
     if (drumStyle()) {
       // Drum grid: rows are grNotes_[]; a page is grVis() rows.
-      const int16_t dataRows = (int16_t)(grRows_ + 1);   // + ADD ROW
+      const int16_t dataRows = (int16_t)(grRows_ + (grAddRow() ? 1 : 0));   // + ADD ROW (DRUM)
       const int16_t lastTop = dataRows > grVis() ? dataRows - grVis() : 0;
       grTop_ = (uint8_t)clampi((int32_t)grTop_ + dir * grVis(), 0, lastTop);
       grRow_ = (uint8_t)clampi((int32_t)grRow_ + dir * grVis(), grTop_, grTop_ + grVis() - 1);
@@ -1013,7 +1109,9 @@ USEQ_FLASHMEM void UseqPattView::barSpec(BarSpec& b) const {
   if (hdrFocus_ && global_edit_state) {
     static const char* const k16[4] = { "-16", "-1", "+1", "+16" };
     static const char* const kStep[4] = { "<", "<", ">", ">" };
+    static const char* const kSnd[4] = { "<TRK", "<SND", "SND>", "TRK>" };
     if (hfield_ == HF_MOD) set("GRID", kStep);       // ROLL grid: one value per step
+    else if (hfield_ == HF_TRACK) set("SOUND", kSnd);  // R: preview instrument, L: track
     else set(hfield_ == HF_LEN ? "LENGTH" : "PATTERN", hfield_ == HF_LEN ? k16 : k10);
   }
   else if (detail_) {
@@ -1025,7 +1123,7 @@ USEQ_FLASHMEM void UseqPattView::barSpec(BarSpec& b) const {
     static const char* const kSmp[4] = { "<", "<", ">", ">" };
     const uint8_t kind = tgt_.kind();
     if (trkCol_ < 6 && (trkCol_ & 1) == 0) {
-      if (kind == USEQ_KIND_PITCHED_DRUM || drumStyle()) set("SAMPLE", kSmp);   // the sample list
+      if (kind == USEQ_KIND_PITCHED_DRUM || drumStyle()) set(sdrumStyle() ? "SOUND" : "SAMPLE", kSmp);   // the sound list
       else set("NOTE", kOct);
     }
     else if (trkCol_ < 6) {
@@ -1118,7 +1216,7 @@ USEQ_FLASHMEM bool UseqPattView::barTouch(const UseqTouch& t) {
 USEQ_FLASHMEM void UseqPattView::periodic() {
   syncEditState();
   if (!tools_) {                                   // TRACK button: MIDI activity flash
-    const bool act = useq_ui_track_active(useqSel.track);
+    const bool act = useq_ui_track_active(psTrack_);
     if (act != trackAct_) { trackAct_ = act; drawHeaderField(HF_TRACK); }
   }
   if (tools_) {
@@ -1127,6 +1225,8 @@ USEQ_FLASHMEM void UseqPattView::periodic() {
     return;
   }
   checkPatternChanged();
+  if (psState_ != PS_DONE) psStep();               // instrument search (SEARCH on the TRACK button)
+  stepPreviewCheck();                              // the cursor moved to another step: play it
   // GLOW: the cursor cell of the tracker / the step editor pulses
   if (!hdrFocus_ && !global_edit_state && useq_glow_due(2)) {
     if (detail_) detDrawRow(detRow_);
@@ -1248,9 +1348,8 @@ USEQ_FLASHMEM void UseqPattView::touchImpl(const UseqTouch& t) {
       hfield_ = f;
       global_edit_state = false;
       drawHeaderField(old);
-      // value fields: a tap steps the value; PAT and LEN go into edit mode
-      if (f == HF_PAT || f == HF_LEN) { global_edit_state = true; drawHeaderField(f); }
-      else if (f == HF_TRACK) headerChange(f, +1);
+      // value fields: PAT, LEN and TRACK (preview sound) go into edit mode on a tap
+      if (f == HF_PAT || f == HF_LEN || f == HF_TRACK) { global_edit_state = true; drawHeaderField(f); }
       else if (f == HF_MOD && sub_ == SUB_ROLL) headerChange(f, +1);   // GRID: a tap steps it (wraps)
       else headerPress(f);
       dInfo_ = true;
@@ -1283,10 +1382,12 @@ USEQ_FLASHMEM void UseqPattView::headerLines(uint8_t f, char* l1, char* l2) cons
     if (useqStore.patternIsLive(p) && useq_is_live_track(useqSel.track)) sprintf(l2, "L%02u*", useqSel.track - USEQ_LIVE_FIRST + 1);
     else sprintf(l2, "%02u%s", p, useqStore.patternIsTape(p) ? "T" : "");
     break;
-  case HF_TRACK:
-    if (useq_is_live_track(useqSel.track)) sprintf(l1, "LIVE%u", useqSel.track - USEQ_LIVE_FIRST + 1);
-    else sprintf(l1, "TRK %u", useqSel.track + 1);
-    destShort(useq_track_dest(useqStore.track(useqSel.track)), l2);
+  case HF_TRACK:                                  // the preview instrument of this pattern
+    if (psState_ != PS_DONE) { strcpy(l1, "SEARCH"); strcpy(l2, "..."); break; }
+    if (psManual_ >= 0) strcpy(l1, "MANUAL");
+    else if (psSrc_ == PSRC_TYPE) strcpy(l1, psTypeDest_ == USEQ_INS_SLICES ? "SLICE" : (psTypeDest_ == USEQ_INS_SYNTHDRUMS ? "SDRUM" : "DRUMS"));
+    else trackLabel(psTrack_, l1, psSrc_ == PSRC_NOTFOUND);
+    destShort(sound().dest, l2);
     break;
   case HF_LEN:   strcpy(l1, "LEN"); sprintf(l2, "%u", len()); break;
   case HF_VIEW:  strcpy(l1, "VIEW"); strcpy(l2, kSubNames[sub_]); break;
@@ -1344,7 +1445,7 @@ USEQ_FLASHMEM void UseqPattView::drawHeaderField(uint8_t f) {
       fg = MIDDLEGREEN;
     }
   }
-  if (f == HF_TRACK && !sel && useq_ui_track_active(useqSel.track)) { bg = RED; fg = COLOR_SYSTEXT; }
+  if (f == HF_TRACK && !sel && useq_ui_track_active(psTrack_)) { bg = RED; fg = COLOR_SYSTEXT; }
   const int16_t h1 = BUTTON_H / 2;
   ug_field_c(cache_, CI_HDR + f, hdrX(f), HDR_Y, hdrFieldW(f) - 2, h1, b, fg, bg);
   ug_field_c(cache_, CI_HDR2 + f, hdrX(f), HDR_Y + h1, hdrFieldW(f) - 2, BUTTON_H - h1, b2, fg, bg);
@@ -1392,24 +1493,8 @@ USEQ_FLASHMEM void UseqPattView::headerChange(uint8_t f, int16_t d) {
     global_edit_state = wasEditing;              // stay in edit mode across the step
     break;
   }
-  case HF_TRACK:
-    useqSel.track = (uint8_t)clampi((int32_t)useqSel.track + (d > 0 ? 1 : -1), 0, USEQ_NUM_TRACKS - 1);
-    if (useqStore.track(useqSel.track).mode == USEQ_TRACK_TAPE) {   // PATT shows the tape editor now
-      useq_tape_view()->enter();
-      useq_ui_full_redraw();
-      break;
-    }
-    // If the new track is LIVE, move the selection to its own pattern.
-    // In the other direction (LIVE -> SONG), useqSel.pattern may still be
-    // a LIVE pattern. That is fine now: the SONG pattern layout simply
-    // hides HF_LAYER and shows MOD (CLEAR / PAGE / GRID) in the LAYER slot,
-    // and the pattern number field is writable again (HF_PAT change no
-    // longer checks patternIsLive()).
-    syncLivePattern();
-    checkPatternChanged();
-    autoStyle(pat());
-    if (sub_ == SUB_GRID) grRowsBuild();
-    dBody_ = true;
+  case HF_TRACK:                       // R (and the inner bar buttons): the preview instrument
+    psManualStep(d > 0 ? 1 : -1);
     break;
   case HF_LEN:
     if (useqStore.patternIsTape(pat())) { useq_ui_message("TAPE: FIXED"); break; }
@@ -1445,16 +1530,227 @@ USEQ_FLASHMEM void UseqPattView::headerChange(uint8_t f, int16_t d) {
   dInfo_ = true;
 }
 
-// L on the TRACK field: the instrument of the internal track, or the MIDI
-// channel of an external one
-USEQ_FLASHMEM void UseqPattView::changeTrackInstrument(int8_t d) {
-  UseqTrack& trk = useqStore.track(useqSel.track);
-  if (trk.device == USEQ_DEV_INTERNAL) trk.instrument = (uint8_t)((trk.instrument + (d > 0 ? 1 : USEQ_INS_COUNT - 1)) % USEQ_INS_COUNT);
-  else if (trk.device != USEQ_DEV_CV) trk.channel = (uint8_t)clampi((int32_t)trk.channel + d, 1, 16);
+// L on the TRACK field (edit mode): the selected track. Its instrument is used
+// for the preview from then on (until the pattern changes).
+USEQ_FLASHMEM void UseqPattView::changeSelTrack(int8_t d) {
+  const uint8_t before = pat();
+  useqSel.track = (uint8_t)clampi((int32_t)useqSel.track + (d > 0 ? 1 : -1), 0, USEQ_NUM_TRACKS - 1);
+  if (useqStore.track(useqSel.track).mode == USEQ_TRACK_TAPE) {   // PATT shows the tape editor now
+    useq_tape_view()->enter();
+    useq_ui_full_redraw();
+    return;
+  }
+  // If the new track is LIVE, move the selection to its own pattern.
+  // In the other direction (LIVE -> SONG), useqSel.pattern may still be
+  // a LIVE pattern. That is fine: the SONG pattern layout simply hides
+  // HF_LAYER, and the pattern number field is writable again.
+  syncLivePattern();
+  checkPatternChanged();               // a LIVE track: its pattern, resolved again
+  if (pat() == before) psPick(useqSel.track);
   autoStyle(pat());
   if (sub_ == SUB_GRID) grRowsBuild();
   drawHeaderField(HF_TRACK);
   dBody_ = dInfo_ = true;
+}
+
+// ============================================================================
+//  Preview sound: which instrument the pattern on screen sounds with
+// ============================================================================
+USEQ_FLASHMEM void UseqPattView::trackLabel(uint8_t t, char* out, bool unsure) const {
+  if (useq_is_live_track(t)) sprintf(out, "LIVE%u%s", t - USEQ_LIVE_FIRST + 1, unsure ? "?" : "");
+  else sprintf(out, unsure ? "TRK%u?" : "TRK %u", t + 1);
+}
+
+USEQ_FLASHMEM void UseqPattView::psDone(uint8_t src, uint8_t track, int8_t tr) {
+  psState_ = PS_DONE;
+  psSrc_ = src;
+  psTrack_ = track < USEQ_NUM_TRACKS ? track : 0;
+  psTr_ = tr;
+  dHeader_ = dInfo_ = true;             // drawn with the next frame (the field cache: only TRACK changes)
+  dirty = true;
+}
+
+USEQ_FLASHMEM void UseqPattView::psStart() {
+  const uint8_t p = pat();
+  psManual_ = psRecall(p);              // its own hand-picked instrument, else automatic
+  psTr_ = 0;
+  psTrack_ = useqSel.track;             // until the search has a result
+  psCand_ = USEQ_NONE;
+  spPat_ = USEQ_NONE;                   // the new pattern's cursor place is not "moved to"
+
+  // LIVE pattern: its LIVE track (normally the selected one)
+  if (useqStore.patternIsLive(p)) {
+    if (useqStore.track(useqSel.track).livePattern == p) { psDone(PSRC_LIVE, useqSel.track, 0); return; }
+    for (uint8_t t = USEQ_LIVE_FIRST; t < USEQ_NUM_TRACKS; t++)
+      if (useqStore.track(t).livePattern == p) { psDone(PSRC_LIVE, t, 0); return; }
+    psDone(PSRC_NOTFOUND, useqSel.track, 0);
+    return;
+  }
+  // TAPE segment: its tape track
+  if (useqStore.patternIsTape(p)) {
+    for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
+      for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++)
+        if (useqStore.tapeSegment(t, sg) == p) { psDone(PSRC_TAPE, t, 0); return; }
+    psDone(PSRC_NOTFOUND, useqSel.track, 0);
+    return;
+  }
+  // SONG pattern with DRUM / SLICE content: always the samples
+  const uint8_t st = style();
+  if (st == USEQ_VIEW_DRUM || st == USEQ_VIEW_SLICE || st == USEQ_VIEW_SDRUM) {
+    psTypeDest_ = st == USEQ_VIEW_SLICE ? USEQ_INS_SLICES : (st == USEQ_VIEW_SDRUM ? USEQ_INS_SYNTHDRUMS : USEQ_INS_DRUM);
+    psDone(PSRC_TYPE, useqSel.track, 0);
+    return;
+  }
+  // INST / CHORD (or LIVE type) SONG pattern: chain -> song track
+  psState_ = PS_CHAINS;
+  psChain_ = 0;
+  dHeader_ = true;                                    // SEARCH
+  dirty = true;
+}
+
+// One part of the search per frame, so the editor stays responsive and the
+// button shows SEARCH while it runs.
+USEQ_FLASHMEM void UseqPattView::psStep() {
+  const uint8_t p = pat();
+  if (psState_ == PS_CHAINS) {
+    // the first chain (lowest number) that holds the pattern
+    for (uint8_t n = 0; n < 48 && psChain_ < USEQ_NUM_CHAINS; n++, psChain_++) {
+      const uint8_t c = (uint8_t)psChain_;
+      const uint8_t cl = useqStore.chainLength(c);
+      const UseqChain& ch = useqStore.chain(c);
+      for (uint8_t sl = 0; sl < cl; sl++) {
+        if (ch.slot[sl].pattern != p) continue;
+        psCand_ = c;
+        psCandTr_ = ch.slot[sl].transpose;
+        psChain_++;                                   // a later chain is next if this one is not in the song
+        psState_ = PS_SONG;
+        psRow_ = 0;
+        return;
+      }
+    }
+    if (psChain_ >= USEQ_NUM_CHAINS) psDone(PSRC_NOTFOUND, useqSel.track, 0);   // in no chain
+    return;
+  }
+  if (psState_ == PS_SONG) {
+    // the first song row (top down, tracks left to right) that plays the chain
+    const uint16_t rows = useqStore.songLength();
+    for (uint8_t n = 0; n < 64 && psRow_ < rows; n++, psRow_++) {
+      for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++) {
+        if (useqStore.songCell((uint8_t)psRow_, t) != psCand_) continue;
+        psDone(PSRC_SONG, t, psCandTr_);
+        return;
+      }
+    }
+    if (psRow_ >= rows) psState_ = PS_CHAINS;         // the chain is not in the song: the next chain
+  }
+}
+
+USEQ_FLASHMEM void UseqPattView::psPick(uint8_t track) {
+  psManual_ = -1;                       // the track's instrument now: no hand-picked one
+  psRemember(pat(), -1);
+  psDone(PSRC_PICK, track, 0);
+}
+
+// AUTO (-1), then the internal instruments; wraps
+USEQ_FLASHMEM void UseqPattView::psManualStep(int8_t d) {
+  int16_t v = psManual_ + d;
+  if (v < -1) v = USEQ_INS_COUNT - 1;
+  if (v >= USEQ_INS_COUNT) v = -1;
+  psManual_ = v;
+  psRemember(pat(), v);                 // this pattern keeps it (AUTO forgets it)
+  if (v < 0) useq_ui_message("PREVIEW: AUTOMATIC");
+  drawHeaderField(HF_TRACK);
+  dInfo_ = true;
+  if (useq_step_preview_allowed() && !detail_ && sub_ != SUB_GRID) {   // hear the new sound
+    useq_preview_stop();
+    previewStepAll(sub_ == SUB_ROLL ? (uint8_t)(rlTick_ / USEQ_TICKS_PER_STEP) : trkStep_);
+  }
+}
+
+USEQ_FLASHMEM UseqPreviewSound UseqPattView::sound() const {
+  UseqPreviewSound s{ psTrack_, 0, psTr_ };
+  if (psManual_ >= 0) s.dest = (uint8_t)psManual_;
+  else if (psSrc_ == PSRC_TYPE && psState_ == PS_DONE) s.dest = psTypeDest_;
+  else s.dest = useq_track_dest(useqStore.track(psTrack_));   // live: the track's current setting
+  return s;
+}
+
+// the sound of one step: FX of the step (the track's own, not targeted)
+// change it as in the engine: INS = another instrument, TRN = transpose
+USEQ_FLASHMEM UseqPreviewSound UseqPattView::stepSound(uint8_t step) const {
+  UseqPreviewSound s = sound();
+  uint16_t first;
+  const uint8_t cnt = useqStore.stepFx(pat(), step, first);
+  const UseqFx* f = useqStore.fx(pat());
+  for (uint16_t i = first; i < first + cnt; i++) {
+    if (f[i].target != USEQ_FX_TARGET_TRACK) continue;
+    if (f[i].cmd == USEQ_FX_INS && psManual_ < 0 && psSrc_ != PSRC_TYPE) s.dest = f[i].val;
+    else if (f[i].cmd == USEQ_FX_TRN) s.transpose = (int8_t)clampi((int32_t)s.transpose + (int32_t)f[i].val - 48, -96, 96);
+  }
+  return s;
+}
+
+// every sounding event of a step (the layers shown), chords in full
+USEQ_FLASHMEM void UseqPattView::previewStepAll(uint8_t step) {
+  const UseqPreviewSound snd = stepSound(step);
+  const uint8_t mask = layerMask();
+  uint16_t first;
+  const uint16_t cnt = useqStore.stepNotes(pat(), step, first);
+  const UseqNote* n = useqStore.notes(pat());
+  for (uint16_t i = first; i < first + cnt; i++) {
+    if (!((mask >> n[i].layer()) & 1) || !useq_kind_is_note(n[i].kind())) continue;
+    useq_preview_with(snd, n[i], useq_note_ms(n[i]));
+  }
+}
+
+// one event (the note under the tracker cursor), a chord in full
+USEQ_FLASHMEM void UseqPattView::previewStepNote(uint8_t step, int32_t idx) {
+  if (idx < 0 || idx >= (int32_t)useqStore.noteCount(pat())) return;
+  const UseqNote& n = useqStore.notes(pat())[idx];
+  if (!useq_kind_is_note(n.kind())) return;
+  useq_preview_with(stepSound(step), n, useq_note_ms(n));
+}
+
+// The cursor moved to another place: play it (MORE: STEP PREVIEW).
+//   TRK:  on a note / its velocity only that note; on the step, the FX or
+//         the "+n" column every sound of the step
+//   ROLL: every sound of the step the cursor moved to
+// Moving inside the same place, editing, the header, the step editor and
+// the grid play nothing.
+USEQ_FLASHMEM void UseqPattView::stepPreviewCheck() {
+  const uint8_t p = pat();
+  if (detail_ || sub_ == SUB_GRID) { spPat_ = USEQ_NONE; return; }   // back from there: no move
+  if (hdrFocus_) { spKey_ = 0xFFFFFFFFUL; return; }    // back in the rows: that row plays
+  uint32_t key;
+  uint8_t step;
+  int8_t group = -1;                                    // TRK: shown note 0..2, -1 = all
+  bool silent = false;
+  if (sub_ == SUB_TRK) {
+    step = trkStep_;
+    if (trkCol_ >= 0 && trkCol_ < 6) group = (int8_t)(trkCol_ / 2);
+    silent = trkCol_ > 10;                              // the TYPE button column
+    key = ((uint32_t)step << 4) | (uint32_t)(group < 0 ? 15 : group);
+  }
+  else {
+    step = (uint8_t)(rlTick_ / USEQ_TICKS_PER_STEP);
+    key = 0x10000UL | step;
+  }
+  key |= (uint32_t)sub_ << 24;
+  if (p != spPat_) { spPat_ = p; spKey_ = key; return; }      // another pattern / back from GRID: not a move
+  if (key == spKey_) return;
+  const uint32_t old = spKey_;
+  spKey_ = key;
+  if (old != 0xFFFFFFFFUL && ((old >> 24) & 0xFF) != sub_) return;   // the view changed: not a move
+  if (silent || global_edit_state || rlEdit_ || rlLaneEdit_) return;  // editing auditions by itself
+  if (!useq_step_preview_allowed()) return;
+  if (step >= len()) return;
+  useq_preview_stop();                                  // fast moves: the last place sounds, not a pile
+  if (group >= 0) {
+    StepView v;
+    stepView(step, v);
+    previewStepNote(step, v.note[group]);
+  }
+  else previewStepAll(step);
 }
 
 USEQ_FLASHMEM void UseqPattView::headerPress(uint8_t f) {
@@ -1524,7 +1820,7 @@ USEQ_FLASHMEM UseqEncResult UseqPattView::headerEncoder(const EncoderEvents& r, 
   if (global_edit_state) {
     if (r.turned) headerChange(hfield_, (int8_t)r.dir);
     if (l.turned) {
-      if (hfield_ == HF_TRACK) changeTrackInstrument((int8_t)l.dir);
+      if (hfield_ == HF_TRACK) changeSelTrack((int8_t)l.dir);       // R: instrument, L: track
       else headerChange(hfield_, (int8_t)l.dir * (hfield_ == HF_LEN ? 16 : 10));
     }
     return USEQ_ENC_DONE;
@@ -1574,7 +1870,9 @@ USEQ_FLASHMEM void UseqPattView::defaultInfo(char* b, size_t n) {
   // the sound comes from the track: warn if style and instrument do not fit
   const UseqTrack& trk = useqStore.track(useqSel.track);
   const bool drumTrack = trk.device == USEQ_DEV_INTERNAL && trk.instrument == USEQ_INS_DRUM;
-  if (drumStyle() != drumTrack && !useqStore.isPatternEmpty(pat())) {
+  const bool sdTrack = trk.device == USEQ_DEV_INTERNAL && trk.instrument == USEQ_INS_SYNTHDRUMS;
+  const bool fits = style() == USEQ_VIEW_DRUM ? drumTrack : (sdrumStyle() ? sdTrack : !(drumTrack || sdTrack));
+  if (!fits && !useqStore.isPatternEmpty(pat())) {
     char d[10];
     useq_dest_name(useq_track_dest(trk), d);
     snprintf(b, n, "TRACK %u PLAYS %s  (TOOLS: STYLE)", useqSel.track + 1, d);
@@ -1587,7 +1885,7 @@ USEQ_FLASHMEM void UseqPattView::infoText(char* b, size_t n) {
   if (hdrFocus_) {
     static const char* const h[HF_COUNT] = {
       /* HF_PAT   */ "PATTERN NUMBER",
-      /* HF_TRACK */ "TRACK (R) WITH INSTRUMENT / CHANNEL (L)",
+      /* HF_TRACK */ "PREVIEW SOUND (R)  TRACK (L)",
       /* HF_LEN   */ "PATTERN LENGTH IN STEPS",
       /* HF_VIEW  */ "EDITOR: TRACKER / GRID / PIANO ROLL",
       /* HF_LAYER */ "EDIT LAYER 1-4 OR ALL (LIVE PATTERN)",
@@ -1731,7 +2029,7 @@ USEQ_FLASHMEM void UseqPattView::trkDrawRow(uint8_t step) {
         break;
       }
       default:
-        if (drumStyle()) drumShort(e.note, a, 3);   // the first 3 letters; the full name shows
+        if (drumStyle()) sndShort(e.note, a, 3);    // 3 letters (synth drums: BD, SD ...); the full name shows
                                                     // in the status line while editing it
         else ug_note_name(e.note, a);
         snprintf(vb, sizeof(vb), "%3u", e.vel);
@@ -1814,9 +2112,10 @@ USEQ_FLASHMEM void UseqPattView::trkDraw(bool full) {
 // TYPE: the content type of the pattern decides how notes are entered and
 // shown (as the old sequencer's content type): DRUM (drum sounds, pitched
 // samples), INST (notes), CHORD (chords; on an arp track they feed the arp),
-// SLICE; a LIVE pattern: LIVE (layers) or CHORD / DRUM.
+// SLICE, SDRUM (the Synth Drums kit's keys); a LIVE pattern: LIVE (layers)
+// or CHORD / DRUM / SDRUM.
 USEQ_FLASHMEM void UseqPattView::trkDrawTypeButtons() {
-  static const char* const names[] = { "DRUM", "INST", "CHORD", "SLICE", "LIVE" };
+  static const char* const names[USEQ_VIEW_COUNT] = { "DRUM", "INST", "CHORD", "SLICE", "LIVE", "SDRUM" };
   const uint8_t st = style();
   const bool sel1 = !hdrFocus_ && trkCol_ == 11;
   const int16_t x = PRV_X, w = W - PRV_X;
@@ -1832,10 +2131,10 @@ USEQ_FLASHMEM void UseqPattView::trkDrawTypeButtons() {
   //                            : (st == USEQ_VIEW_DRUM ? COLOR_DRUMS : C_BTN)));
 
   ug_field_c(cache_, CI_TT + 1, x, TT_Y + BUTTON_H / 2, w, BUTTON_H - BUTTON_H / 2,
-           names[st < 5 ? st : 1],
-           (!sel1 && st == USEQ_VIEW_DRUM) ? COLOR_BACKGROUND : COLOR_SYSTEXT,
+           names[st < USEQ_VIEW_COUNT ? st : 1],
+           (!sel1 && useq_view_is_hits(st)) ? COLOR_BACKGROUND : COLOR_SYSTEXT,
            sel1                     ? C_CURSOR
-           : st == USEQ_VIEW_DRUM   ? COLOR_DRUMS
+           : useq_view_is_hits(st)  ? COLOR_DRUMS
            : st == USEQ_VIEW_CHORD  ? COLOR_CHORDS
            : st == USEQ_VIEW_INST   ? COLOR_INSTR
            : st == USEQ_VIEW_SLICE  ? DARKGREEN
@@ -1853,8 +2152,13 @@ USEQ_FLASHMEM void UseqPattView::trkTypeButton(uint8_t b) {
   UseqPatternHeader& h = useqStore.header(pat());
   if (b == 0) {                                         // TYPE: the next content type
     uint8_t st = h.viewHint;
-    if (useqStore.patternIsLive(pat())) st = st == USEQ_VIEW_LIVE ? USEQ_VIEW_CHORD : (st == USEQ_VIEW_CHORD ? USEQ_VIEW_DRUM : USEQ_VIEW_LIVE);
-    else st = st == USEQ_VIEW_DRUM ? USEQ_VIEW_INST : (st == USEQ_VIEW_INST ? USEQ_VIEW_CHORD : (st == USEQ_VIEW_CHORD ? USEQ_VIEW_SLICE : USEQ_VIEW_DRUM));
+    // SONG: DRUM INST CHORD SLICE SDRUM;  LIVE: LIVE CHORD DRUM SDRUM
+    static const uint8_t songNext[USEQ_VIEW_COUNT] = {
+      USEQ_VIEW_INST, USEQ_VIEW_CHORD, USEQ_VIEW_SLICE, USEQ_VIEW_SDRUM, USEQ_VIEW_DRUM, USEQ_VIEW_DRUM };
+    static const uint8_t liveNext[USEQ_VIEW_COUNT] = {
+      USEQ_VIEW_SDRUM, USEQ_VIEW_LIVE, USEQ_VIEW_DRUM, USEQ_VIEW_LIVE, USEQ_VIEW_CHORD, USEQ_VIEW_LIVE };
+    if (st >= USEQ_VIEW_COUNT) st = USEQ_VIEW_INST;
+    st = useqStore.patternIsLive(pat()) ? liveNext[st] : songNext[st];
     setContentType(st);
   }
 }
@@ -1864,9 +2168,13 @@ USEQ_FLASHMEM void UseqPattView::setContentType(uint8_t st) {
   h.viewHint = st;
   useqStore.touch(pat());
   insPitched_ = -1;                                   // new notes: as the type says
-  static const char* const msg[] = { "DRUM: SOUNDS, PITCHED SAMPLES", "INST: NOTES", "CHORD: CHORDS (ARP TRACK: ARP)", "SLICE: SLICES", "LIVE: LAYERS" };
-  useq_ui_message(msg[st < 5 ? st : 1]);
+  if (st == USEQ_VIEW_SDRUM) insDrum_ = insHit();     // a sound of the kit
+  grExtraN_ = 0;                                      // the drum grid's extra rows belong to the old type
+  static const char* const msg[USEQ_VIEW_COUNT] = { "DRUM: SOUNDS, PITCHED SAMPLES", "INST: NOTES", "CHORD: CHORDS (ARP TRACK: ARP)",
+    "SLICE: SLICES", "LIVE: LAYERS", "SDRUM: SYNTH DRUM KIT" };
+  useq_ui_message(msg[st < USEQ_VIEW_COUNT ? st : 1]);
   afterBulkEdit();                                    // all that depends on the type is set up again
+  psStart();                                          // DRUM / SLICE: samples, else the track's instrument
   prvKey_ = 0;
   dirty = true;
 }
@@ -1979,8 +2287,8 @@ USEQ_FLASHMEM void UseqPattView::trkPress() {
   if (global_edit_state) { trkLeaveEdit(); return; }
   StepView v;
   stepView(trkStep_, v);
-  if (trkCol_ < 0) {                                 // step column: audition
-    useq_preview_step(useqSel.track, pat(), trkStep_, layerMask());
+  if (trkCol_ < 0) {                                 // step column: audition (always, also when STEP PREVIEW is off)
+    previewStepAll(trkStep_);
     return;
   }
   if (trkCol_ == 10) { detOpen(trkStep_); return; }
@@ -2057,19 +2365,19 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
     if (!second && drumLike && (n.kind() == USEQ_KIND_NOTE || n.kind() == USEQ_KIND_PITCHED_DRUM)) {
       if (delMark_) { if (d > 0) delMark_ = false; trkDrawRow(trkStep_); return; }
       const uint8_t key = n.kind() == USEQ_KIND_PITCHED_DRUM ? (uint8_t)(210 + n.aux) : n.note;
-      int16_t i = useq_sample_index(key);
+      int16_t i = sndIndex(key);
       bool moved = false;
       for (int16_t k = 0; k < (coarse ? 8 : 1); k++) {
-        const int16_t j = useq_sample_step(i, d > 0 ? 1 : -1);
+        const int16_t j = sndStep(i, d > 0 ? 1 : -1);
         if (j < 0) break;
         i = j;
         moved = true;
       }
       if (!moved && d < 0 && i >= 0) { delMark_ = true; trkDrawRow(trkStep_); dInfo_ = true; return; }   // before the first: DEL
       if (i < 0 || !moved) return;
-      const uint8_t to = useq_sample_key(i);
+      const uint8_t to = sndKey(i);
       UseqNote m;
-      if (to >= 210) {                                   // a pitched sample: its pitch (kept / the last one)
+      if (to >= 210 && !sdrumStyle()) {                                   // a pitched sample: its pitch (kept / the last one)
         const uint8_t pitch = n.kind() == USEQ_KIND_PITCHED_DRUM ? n.note : insPitch_;
         m = useq_make_note(n.step, n.tick, pitch, 90, n.len, n.layer(), USEQ_KIND_PITCHED_DRUM, (uint8_t)(to - 210));
         insPitched_ = to - 210;
@@ -2083,7 +2391,7 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
       const int32_t ni = useqStore.replaceNoteAt(pat(), (uint16_t)idx, m);
       if (ni < 0) return;
       tgt_ = m;
-      const char* nm = useq_drum_name(to);
+      const char* nm = sndName(to);
       useq_ui_message(nm[0] ? nm : "NO SAMPLE");
       audition(tgt_);
       prevVer_ = useqStore.version(pat());
@@ -2120,7 +2428,7 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
         if (drumStyle()) {
           insDrum_ = n.note;
           insPitched_ = -1;                              // new notes: this drum
-          const char* nm = useq_drum_name(n.note);       // the long sample name in the status line
+          const char* nm = sndName(n.note);              // the long sound name in the status line
           useq_ui_message(nm[0] ? nm : "NO SAMPLE");
         }
         else insNote_ = n.note;
@@ -2141,7 +2449,7 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
       tgt_ = n;
       {                                                  // the chord in words (the cell shows only its type)
         char m[24];
-        const uint8_t tv = useqStore.track(useqSel.track).chordVoices;
+        const uint8_t tv = useqStore.track(psTrack_).chordVoices;   // the track that plays the pattern
         if (tv) snprintf(m, sizeof(m), "%s TRACK:%u VOI", useq_chord_names[type % USEQ_CHORD_COUNT], tv);
         else snprintf(m, sizeof(m), "%s %u VOICES", useq_chord_names[type % USEQ_CHORD_COUNT], cnt);
         useq_ui_message(m);
@@ -2256,7 +2564,7 @@ USEQ_FLASHMEM void UseqPattView::trkInfo(char* b, size_t n) {
     if (idx < 0) {
       if (trkStep_ >= len()) { snprintf(b, n, "BEYOND LENGTH (%u)", len()); return; }
       char nn[8];
-      if (drumStyle()) snprintf(b, n, "EMPTY  PRESS: NEW %s", useq_drum_name(insDrum_));
+      if (drumStyle()) snprintf(b, n, "EMPTY  PRESS: NEW %s", sndName(insHit()));
       else { ug_note_name(insNote_, nn); snprintf(b, n, "EMPTY  PRESS: NEW NOTE %s", nn); }
       return;
     }
@@ -2274,7 +2582,7 @@ USEQ_FLASHMEM void UseqPattView::trkInfo(char* b, size_t n) {
       snprintf(b, n, "%s  PITCH %s  VEL %u", useq_pitched_name(e.aux), nn, e.vel);
       break;
     default:
-      if (drumStyle()) snprintf(b, n, "%s  VEL %u  TICK %u  L%u", useq_drum_name(e.note), e.vel, e.tick, e.layer() + 1);
+      if (drumStyle()) snprintf(b, n, "%s  VEL %u  TICK %u  L%u", sndName(e.note), e.vel, e.tick, e.layer() + 1);
       else if (e.len == USEQ_LEN_LATCH) snprintf(b, n, "%s  VEL %u  LATCH  TICK %u  L%u", nn, e.vel, e.tick, e.layer() + 1);
       else snprintf(b, n, "%s  VEL %u  LEN %u.%u  TICK %u  L%u", nn, e.vel, lenSteps10 / 10, lenSteps10 % 10, e.tick, e.layer() + 1);
       break;
@@ -2445,7 +2753,7 @@ USEQ_FLASHMEM void UseqPattView::detFieldText(const DetRow& r, uint8_t f, char* 
   }
   const UseqNote& e = useqStore.notes(pat())[r.idx];
   switch (id) {
-  case FI_NOTE:   if (drumStyle() && e.kind() == USEQ_KIND_NOTE) drumShort(e.note, b, 5); else ug_note_name(e.note, b); break;
+  case FI_NOTE:   if (drumStyle() && e.kind() == USEQ_KIND_NOTE) sndShort(e.note, b, 5); else ug_note_name(e.note, b); break;
   case FI_VEL:    sprintf(b, "V%u", e.vel); break;
   case FI_VALUE:  sprintf(b, "=%u", e.vel); break;
   case FI_LEN:    if (e.len == USEQ_LEN_LATCH) strcpy(b, "LATCH"); else sprintf(b, "L%u", e.len); break;
@@ -2622,7 +2930,18 @@ USEQ_FLASHMEM void UseqPattView::detDelta(int16_t d, bool coarse) {
 
   UseqNote n = useqStore.notes(pat())[r.idx];
   switch (id) {
-  case FI_NOTE:   n.note = (uint8_t)clampi((int32_t)n.note + d * (coarse ? 12 : 1), 0, 127); break;
+  case FI_NOTE:
+    if (sdrumStyle() && n.kind() == USEQ_KIND_NOTE) {   // synth drums: only the kit's sounds
+      int16_t i = useq_sdrum_index(n.note);
+      for (int16_t k = 0; k < (coarse ? 4 : 1); k++) {
+        const int16_t j = useq_sdrum_step(i, d > 0 ? 1 : -1);
+        if (j < 0) break;
+        i = j;
+      }
+      if (i >= 0) { n.note = useq_sdrum_note(i); useq_ui_message(useq_sdrum_name(n.note)); }
+    }
+    else n.note = (uint8_t)clampi((int32_t)n.note + d * (coarse ? 12 : 1), 0, 127);
+    break;
   case FI_VEL:    n.vel = (uint8_t)clampi((int32_t)n.vel + d * (coarse ? 10 : 1), 1, 127); break;
   case FI_VALUE:  n.vel = (uint8_t)clampi((int32_t)n.vel + d * (coarse ? 10 : 1), 0, 127); break;
   case FI_LEN:    n.len = (uint16_t)clampi((int32_t)n.len + d * (coarse ? USEQ_TICKS_PER_STEP : 1), 0, 32000); break;
@@ -2741,7 +3060,7 @@ USEQ_FLASHMEM void UseqPattView::detInfo(char* b, size_t n) {
     return;
   }
   if (r.type == DR_EVENT && id == FI_NOTE && drumStyle()) {
-    snprintf(b, n, "%s", useq_drum_name(useqStore.notes(pat())[r.idx].note));
+    snprintf(b, n, "%s", sndName(useqStore.notes(pat())[r.idx].note));
     return;
   }
   snprintf(b, n, "%s", names[id < 18 ? id : 0]);
@@ -2753,7 +3072,13 @@ USEQ_FLASHMEM void UseqPattView::detInfo(char* b, size_t n) {
 // ============================================================================
 USEQ_FLASHMEM void UseqPattView::grRowsBuild() {
   grRows_ = 0;
-  if (drumStyle()) {
+  if (sdrumStyle()) {
+    // synth drums: one row per key of the kit, in key order (kick at the top);
+    // hits of notes no key plays are not shown here (TRK shows them as "?nn")
+    for (int16_t k = useq_sdrum_step(-1, 1); k >= 0 && grRows_ < 24; k = useq_sdrum_step(k, 1))
+      grNotes_[grRows_++] = useq_sdrum_note(k);
+  }
+  else if (drumStyle()) {
     const UseqNote* n = useqStore.notes(pat());
     const uint16_t cnt = useqStore.noteCount(pat());
     auto add = [&](uint8_t note) {
@@ -2785,7 +3110,7 @@ USEQ_FLASHMEM void UseqPattView::grRowsBuild() {
     grRows_ = grVis();
     for (uint8_t i = 0; i < grVis(); i++) grNotes_[i] = (uint8_t)(grLow_ + grVis() - 1 - i);
   }
-  const uint8_t last = grRows_ + (drumStyle() ? 1 : 0);   // + ROW, then VEL
+  const uint8_t last = grRows_ + (grAddRow() ? 1 : 0);   // + ROW (DRUM), then VEL
   if (grRow_ > last) grRow_ = last;
 }
 
@@ -2836,10 +3161,10 @@ USEQ_FLASHMEM void UseqPattView::grDrawLabel(uint8_t vis) {
       for (; k < 5 && nm[k]; k++) b[k] = (char)toupper((unsigned char)nm[k]);
       b[k] = 0;
     }
-    else if (drumStyle()) drumShort(grNotes_[row], b, 5);
+    else if (drumStyle()) sndShort(grNotes_[row], b, 5);
     else ug_note_name(grNotes_[row], b);
   }
-  else if (row == grRows_ && drumStyle()) {
+  else if (row == grRows_ && grAddRow()) {
     strcpy(b, "+ROW");
   }
   else {
@@ -2887,7 +3212,7 @@ USEQ_FLASHMEM void UseqPattView::grDrawCell(uint8_t vis, uint8_t col) {
 USEQ_FLASHMEM void UseqPattView::grDrawVel() {
   const int16_t y = grVelY();
   if (barShown_ || editingNow()) return;      // under the value bar
-  const bool cur = grRow_ == grRows_ + (drumStyle() ? 1 : 0) && !hdrFocus_;
+  const bool cur = grRow_ == grRows_ + (grAddRow() ? 1 : 0) && !hdrFocus_;
   if (pitchedSlider()) {                        // PITCH: the hit under the cursor, else new hits
     const int32_t hi = grPitchedHitAt();
     const uint8_t p = hi >= 0 ? useqStore.notes(pat())[hi].note : insPitch_;
@@ -2915,7 +3240,7 @@ USEQ_FLASHMEM void UseqPattView::grDraw(bool full) {
   (void)full;
   if (grBar_ >= grPages()) grBar_ = 0;
   grDrawRuler();
-  const uint8_t dataRows = grRows_ + (drumStyle() ? 1 : 0);
+  const uint8_t dataRows = grRows_ + (grAddRow() ? 1 : 0);
   if (grRow_ < dataRows) {
     if (grRow_ < grTop_) grTop_ = grRow_;
     if (grRow_ >= grTop_ + grVis()) grTop_ = grRow_ - grVis() + 1;
@@ -2988,14 +3313,14 @@ USEQ_FLASHMEM void UseqPattView::grMoveRowNote(uint8_t row, int16_t d) {
   // as the TRK note column; a note grid: the note
   uint8_t to;
   if (drumStyle()) {
-    int16_t i = useq_sample_index(from);
-    for (int16_t k = 0; k < (d > 1 || d < -1 ? 8 : 1); k++) {
-      const int16_t j = useq_sample_step(i, d > 0 ? 1 : -1);
+    int16_t i = sndIndex(from);
+    for (int16_t k = 0; k < (d > 1 || d < -1 ? (sdrumStyle() ? 4 : 8) : 1); k++) {
+      const int16_t j = sndStep(i, d > 0 ? 1 : -1);
       if (j < 0) break;
       i = j;
     }
     if (i < 0) return;
-    to = useq_sample_key(i);
+    to = sndKey(i);
   }
   else to = (uint8_t)clampi((int32_t)from + d, 0, 127);
   if (to == from) return;
@@ -3017,7 +3342,7 @@ USEQ_FLASHMEM void UseqPattView::grMoveRowNote(uint8_t row, int16_t d) {
     useq_free(buf);
   }
   if (isPitchedKey(to)) useq_ui_message(useq_pitched_name((uint8_t)(to - 210)));
-  else if (drumStyle()) useq_ui_message(useq_drum_name(to));
+  else if (drumStyle()) useq_ui_message(sndName(to));
   bool inExtra = false;
   for (uint8_t i = 0; i < grExtraN_; i++) if (grExtra_[i] == from) { grExtra_[i] = to; inExtra = true; }
   if (!inExtra && grExtraN_ < 8) grExtra_[grExtraN_++] = to;   // keep the row while it is empty
@@ -3031,8 +3356,8 @@ USEQ_FLASHMEM void UseqPattView::grMoveRowNote(uint8_t row, int16_t d) {
 }
 
 USEQ_FLASHMEM UseqEncResult UseqPattView::grEncoder(const EncoderEvents& r, const EncoderEvents& l) {
-  const uint8_t addRow = drumStyle() ? grRows_ : 0xFF;
-  const uint8_t velRow = grRows_ + (drumStyle() ? 1 : 0);
+  const uint8_t addRow = grAddRow() ? grRows_ : 0xFF;
+  const uint8_t velRow = grRows_ + (grAddRow() ? 1 : 0);
 
   if (r.pressed) {
     if (grRow_ == velRow) {
@@ -3167,14 +3492,14 @@ USEQ_FLASHMEM void UseqPattView::grTouch(const UseqTouch& t) {
 }
 
 USEQ_FLASHMEM void UseqPattView::grInfo(char* b, size_t n) {
-  const uint8_t velRow = grRows_ + (drumStyle() ? 1 : 0);
+  const uint8_t velRow = grRows_ + (grAddRow() ? 1 : 0);
   const uint8_t bars = (uint8_t)((len() + 15) / 16);
   if (grRow_ == velRow) { snprintf(b, n, "VELOCITY FOR NEW NOTES  (L: CHANGE)"); return; }
-  if (drumStyle() && grRow_ == grRows_) { snprintf(b, n, "PRESS: ADD A DRUM ROW"); return; }
+  if (grAddRow() && grRow_ == grRows_) { snprintf(b, n, "PRESS: ADD A DRUM ROW"); return; }
   const uint8_t note = grNotes_[grRow_];
   char nn[8];
   ug_note_name(note, nn);
-  const char* name = drumStyle() ? useq_drum_name(note) : nn;
+  const char* name = drumStyle() ? sndName(note) : nn;
   if (grX_ < 0) {
     if (drumStyle()) snprintf(b, n, "%s  %s", name, global_edit_state ? "R/L: CHANGE SOUND" : "PRESS: CHANGE SOUND");
     else snprintf(b, n, "%s  PRESS: LISTEN", name);
@@ -4199,11 +4524,12 @@ USEQ_FLASHMEM static void pattStepInput(uint8_t note, uint8_t vel, bool on) { s_
 USEQ_FLASHMEM void UseqPattView::openFor(uint8_t track, uint8_t pattern) {
   useqSel.track = track;
   useqSel.pattern = pattern;
+  prevPat_ = 0xFF;                     // resolved again (its instrument), also for the same pattern
   tools_ = false;
   detail_ = false;
   hdrFocus_ = false;
   const uint8_t st = useqStore.header(pattern).viewHint;
-  sub_ = st == USEQ_VIEW_DRUM ? SUB_GRID : ((st == USEQ_VIEW_LIVE || st == USEQ_VIEW_CHORD) ? SUB_ROLL : SUB_TRK);
+  sub_ = useq_view_is_hits(st) ? SUB_GRID : ((st == USEQ_VIEW_LIVE || st == USEQ_VIEW_CHORD) ? SUB_ROLL : SUB_TRK);
   if (sub_ == SUB_GRID) grRowsBuild();
   if (sub_ == SUB_ROLL) rlInitView();
   dFull_ = true;
@@ -4235,7 +4561,11 @@ USEQ_FLASHMEM void UseqPattView::stepInput(uint8_t note, uint8_t vel, bool on) {
     //   DRUM + a pitched sample chosen (keys, not the drum pads): that sample at the key's pitch
     //   CHORD: a chord on the key (the chord type of the last chord, MAJOR at first)
     //   else: the note
-    if (drumStyle() && insPitched_ >= 0 && ts.virtual_keyboard_instrument != VK_DRUMS) {
+    if (sdrumStyle() && !useq_sdrum_valid(note)) {      // synth drums: only a note a key plays
+      useq_ui_message(useq_sdrum_name(note));
+      return;                                       // (stepHeld_ counts the key: its release still advances)
+    }
+    if (drumStyle() && !sdrumStyle() && insPitched_ >= 0 && ts.virtual_keyboard_instrument != VK_DRUMS) {
       n = useq_make_note(step, tick, note, vel, ln, insLayer(), USEQ_KIND_PITCHED_DRUM, (uint8_t)insPitched_);
       insPitch_ = note;
     }

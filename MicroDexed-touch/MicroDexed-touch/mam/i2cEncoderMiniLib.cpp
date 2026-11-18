@@ -13,7 +13,7 @@
 // Simone Caron
 //
 
-#include "i2cEncoderMiniLib.h"
+#include "mam/i2cEncoderMiniLib.h"
 #include <Wire.h>
 
 /*********************************** Public functions *************************************/

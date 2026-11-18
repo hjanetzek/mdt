@@ -2342,6 +2342,7 @@ static const char* scheme_names[] = {
 #define NUM_SCHEMES 11
 
 extern void get_led_color(uint8_t ring, uint8_t scheme, float pos, uint8_t& r, uint8_t& g, uint8_t& b);
+
 FLASHMEM static void draw_led_gradient_preview(uint8_t ring, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
   uint8_t scheme, uint8_t custom_start, uint8_t custom_end,
   uint8_t gradient) {

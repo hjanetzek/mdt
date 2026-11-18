@@ -33,6 +33,8 @@ extern bool global_edit_state;
 #include "sequencer/unified_seq_input.h"
 #include "UI.h"          // ENC_L / ENC_R, get_drum_name_from_note
 #include "drums.h"
+#include "synth_drums/synth_drums.h"
+#include "synth_drums/synth_drums_glue.h"
 #include "touch.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -365,12 +367,105 @@ USEQ_FLASHMEM uint8_t useq_drum_note_of_class(uint8_t drumClass, uint8_t fallbac
   return fallback;
 }
 
+// 8-note chords on several notes of a step need more than 16 voices
+// ---------------------------------------------------------------------------
+//  Synth Drums kit (content type SDRUM)
+// ---------------------------------------------------------------------------
+// a key that plays the same note as an earlier key is not a sound of its own
+USEQ_FLASHMEM static bool sdrumKeyListed(uint8_t k) {
+  AudioSynthDrums& d = synth_drums();
+  if (k >= AudioSynthDrums::kKeys) return false;
+  const uint8_t n = d.note(k);
+  if (n > 127) return false;
+  for (uint8_t j = 0; j < k; j++) if (d.note(j) == n) return false;
+  return true;
+}
+
+USEQ_FLASHMEM int16_t useq_sdrum_index(uint8_t note) {
+  AudioSynthDrums& d = synth_drums();
+  for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)
+    if (d.note(k) == note) return k;
+  return -1;
+}
+
+USEQ_FLASHMEM bool useq_sdrum_valid(uint8_t note) { return useq_sdrum_index(note) >= 0; }
+
+USEQ_FLASHMEM int16_t useq_sdrum_step(int16_t index, int8_t d) {
+  int16_t k = index < 0 ? (d > 0 ? -1 : (int16_t)AudioSynthDrums::kKeys) : index;
+  for (;;) {
+    k += d > 0 ? 1 : -1;
+    if (k < 0 || k >= (int16_t)AudioSynthDrums::kKeys) return -1;
+    if (sdrumKeyListed((uint8_t)k)) return k;
+  }
+}
+
+USEQ_FLASHMEM uint8_t useq_sdrum_note(int16_t index) {
+  return (index >= 0 && index < (int16_t)AudioSynthDrums::kKeys) ? synth_drums().note((uint8_t)index) : 0;
+}
+
+USEQ_FLASHMEM uint8_t useq_sdrum_first_note() {
+  const int16_t k = useq_sdrum_step(-1, 1);
+  return k >= 0 ? useq_sdrum_note(k) : AudioSynthDrums::defaultNote(0);
+}
+
+USEQ_FLASHMEM uint8_t useq_sdrum_count() {
+  uint8_t c = 0;
+  for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++) if (sdrumKeyListed(k)) c++;
+  return c;
+}
+
+// the two letters of a key: its default-kit name while it has the default
+// model, else its model's
+USEQ_FLASHMEM static void sdrumKeyAbbrev(uint8_t k, char* out) {
+  // the default kit (loom_drumline.c DL_SOUND_NAME): kick snare hat open clap ltom htom conga shaker string fm
+  static const char kKeyAbbr[AudioSynthDrums::kKeys][3] = { "BD", "SD", "CH", "OH", "CP", "LT", "HT", "CG", "SH", "ST", "FM" };
+  static const uint8_t kKeyModel[AudioSynthDrums::kKeys] = { 0, 1, 2, 2, 3, 8, 8, 7, 4, 6, 9 };
+  // the models in AudioSynthDrums order (synth_drums.cpp kModelId)
+  static const char kModelAbbr[AudioSynthDrums::kModels][3] = {
+    "BD", "SD", "HH", "CP", "SH", "TB", "ST", "CG", "TM", "FM",     // kick snare hat clap shaker tamb string conga tom fm
+    "XB", "XS", "XH", "XC", "XT", "XR", "XF", "XN", "CL", "SO",     // x kick .. x noise, clang, sophie
+    "9B", "9S", "9T", "9R", "9C", "SM", "9H", "9O", "RD", "CY" };   // 909 kick .. clap, sample, 909 hat open ride crash
+  const uint8_t m = synth_drums().model(k);
+  const char* a = (m == kKeyModel[k]) ? kKeyAbbr[k] : (m < AudioSynthDrums::kModels ? kModelAbbr[m] : "??");
+  out[0] = a[0]; out[1] = a[1]; out[2] = 0;
+}
+
+USEQ_FLASHMEM void useq_sdrum_short(uint8_t note, char* out) {
+  const int16_t k = useq_sdrum_index(note);
+  if (k < 0) { snprintf(out, 4, "?%u", note % 100); return; }
+  sdrumKeyAbbrev((uint8_t)k, out);
+  // another listed key with the same letters: add the key number (1-9, A, B)
+  for (uint8_t j = 0; j < AudioSynthDrums::kKeys; j++) {
+    if (j == k || !sdrumKeyListed(j)) continue;
+    char o[3];
+    sdrumKeyAbbrev(j, o);
+    if (o[0] == out[0] && o[1] == out[1]) {
+      out[2] = (char)(k < 9 ? '1' + k : 'A' + (k - 9));
+      out[3] = 0;
+      return;
+    }
+  }
+}
+
+USEQ_FLASHMEM const char* useq_sdrum_name(uint8_t note) {
+  static char b[32];
+  const int16_t k = useq_sdrum_index(note);
+  if (k < 0) { snprintf(b, sizeof(b), "NOT IN THE KIT (%u)", note); return b; }
+  char sh[4];
+  useq_sdrum_short(note, sh);
+  snprintf(b, sizeof(b), "KEY %d %s  %s", k + 1, AudioSynthDrums::modelName(synth_drums().model((uint8_t)k)), sh);
+  for (char* c = b; *c; c++) *c = (char)toupper((unsigned char)*c);
+  return b;
+}
+
 struct PreviewVoice { uint8_t dest, note; uint32_t offAt; bool active; };
-static PreviewVoice s_prev[16];
+static PreviewVoice s_prev[32];
 
 USEQ_FLASHMEM static void previewOn(uint8_t dest, int16_t note, uint8_t vel, uint16_t ms) {
   if (note < 0 || note > 127) return;
   UseqOutput* o = useq_firmware_output();
+  for (auto& v : s_prev)                         // the same note again: restart it
+    if (v.active && v.dest == dest && v.note == note) { o->noteOff(dest, (uint8_t)note); v.active = false; }
   o->noteOn(dest, (uint8_t)note, vel);
   if (useq_dest_is_drum(dest)) return;
   for (auto& v : s_prev) {
@@ -382,18 +477,36 @@ USEQ_FLASHMEM static void previewOn(uint8_t dest, int16_t note, uint8_t vel, uin
   o->noteOff(dest, (uint8_t)note);   // no room: keep it short
 }
 
-USEQ_FLASHMEM void useq_preview(uint8_t track, const UseqNote& n, uint16_t ms) {
-  const UseqTrack& trk = useqStore.track(track);
-  const uint8_t dest = useq_track_dest(trk);
-  const uint8_t vel = n.vel ? n.vel : 100;
-  const int16_t tr = useq_dest_is_drum(dest) ? 0 : trk.transpose;
+USEQ_FLASHMEM uint8_t useq_chord_voices(uint8_t track, uint8_t aux) {
+  const uint8_t tv = useqStore.track(track).chordVoices;
+  return (tv >= 1 && tv <= 8) ? tv : useq_chord_count(aux);
+}
+
+USEQ_FLASHMEM uint16_t useq_note_ms(const UseqNote& n, uint16_t fallback) {
+  if (n.len == USEQ_LEN_LATCH) return fallback;
+  float bpm = useq_get_bpm();
+  if (bpm < 20.0f) bpm = 20.0f;
+  uint32_t ms = (uint32_t)((float)n.len * 60000.0f / (bpm * (float)USEQ_PPQN));
+  if (ms < 60) ms = 60;                          // audible
+  if (ms > 1500) ms = 1500;                      // a long note is only previewed
+  return (uint16_t)ms;
+}
+
+USEQ_FLASHMEM void useq_preview_with(const UseqPreviewSound& s, const UseqNote& n, uint16_t ms) {
+  const UseqTrack& trk = useqStore.track(s.track);
+  const uint8_t dest = s.dest;
+  const bool drum = useq_dest_is_kit(dest);   // a kit: the note is the sound, never transposed
+  uint8_t vel = n.vel ? n.vel : 100;
+  const int16_t tr = drum ? 0 : (int16_t)trk.transpose + s.transpose;
   switch (n.kind()) {
   case USEQ_KIND_NOTE:
     previewOn(dest, (int16_t)n.note + tr, vel, ms);
     break;
-  case USEQ_KIND_CHORD: {
+  case USEQ_KIND_CHORD: {                        // the full chord, as the engine plays it
+    if (trk.arp.velocity) vel = trk.arp.velocity;   // CHORD / ARP VEL
     const uint8_t type = useq_chord_type(n.aux) % USEQ_CHORD_COUNT;
-    for (uint8_t i = 0; i < useq_chord_count(n.aux); i++)
+    const uint8_t voices = useq_chord_voices(s.track, n.aux);
+    for (uint8_t i = 0; i < voices; i++)
       previewOn(dest, (int16_t)n.note + tr + useq_chord_intervals[type][i], vel, ms);
     break;
   }
@@ -403,6 +516,11 @@ USEQ_FLASHMEM void useq_preview(uint8_t track, const UseqNote& n, uint16_t ms) {
   default:
     break;
   }
+}
+
+USEQ_FLASHMEM void useq_preview(uint8_t track, const UseqNote& n, uint16_t ms) {
+  const UseqPreviewSound s{ track, useq_track_dest(useqStore.track(track)), 0 };
+  useq_preview_with(s, n, ms);
 }
 
 USEQ_FLASHMEM void useq_preview_step(uint8_t track, uint8_t pattern, uint8_t step, uint8_t layerMask) {
@@ -430,6 +548,33 @@ USEQ_FLASHMEM static void previewService() {
       v.active = false;
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+//  Step preview setting (MORE: STEP PREVIEW), kept in sys.json
+// ---------------------------------------------------------------------------
+extern bool save_sd_sys_json(void);                  // dexed_sd.cpp
+
+uint8_t useq_step_preview_mode = USEQ_STEP_PREVIEW_IDLE;   // sys.json overwrites it at boot
+static uint32_t s_prefSaveAt = 0;                   // 0 = nothing to save
+
+USEQ_FLASHMEM bool useq_step_preview_allowed() {
+  if (useq_step_preview_mode == USEQ_STEP_PREVIEW_ALWAYS) return true;
+  if (useq_step_preview_mode == USEQ_STEP_PREVIEW_IDLE) return !useq_running();
+  return false;
+}
+
+USEQ_FLASHMEM void useq_step_preview_mode_changed() {
+  if (useq_step_preview_mode >= USEQ_STEP_PREVIEW_COUNT) useq_step_preview_mode = USEQ_STEP_PREVIEW_IDLE;
+  s_prefSaveAt = millis() + 1500;                    // after the last encoder step
+  if (!s_prefSaveAt) s_prefSaveAt = 1;
+}
+
+USEQ_FLASHMEM static void prefSaveService(bool now) {
+  if (!s_prefSaveAt) return;
+  if (!now && (int32_t)(millis() - s_prefSaveAt) < 0) return;
+  s_prefSaveAt = 0;
+  save_sd_sys_json();
 }
 
 // ---------------------------------------------------------------------------
@@ -534,7 +679,11 @@ USEQ_FLASHMEM static bool createRecPattern(uint8_t t, uint8_t row, uint8_t steps
   const uint8_t c = useqStore.findFreeChain();
   if (c == USEQ_NONE) { useq_ui_message("NO FREE CHAIN"); return false; }
   useqStore.setLength(p, steps);
-  useqStore.header(p).viewHint = useq_dest_is_drum(useq_track_dest(useqStore.track(t))) ? USEQ_VIEW_DRUM : USEQ_VIEW_INST;
+  {
+    const uint8_t dst = useq_track_dest(useqStore.track(t));
+    useqStore.header(p).viewHint = dst == USEQ_INS_SYNTHDRUMS ? USEQ_VIEW_SDRUM
+      : (useq_dest_is_drum(dst) ? USEQ_VIEW_DRUM : USEQ_VIEW_INST);
+  }
   useqStore.touch(p);
   if (!useqStore.setChainSlot(c, 0, p) || !useqStore.setSongCell(row, t, c)) { useq_ui_message("CREATE FAILED"); return false; }
   useqSel.pattern = p;
@@ -888,6 +1037,7 @@ FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
       wasFull = full;
     }
     previewService();
+    prefSaveService(false);
     useq_activity_service();
     view()->periodic();
 
@@ -906,6 +1056,7 @@ FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
   if (LCDML.FUNC_close()) {
     view()->leave();
     useq_preview_stop();
+    prefSaveService(true);                         // a changed STEP PREVIEW is not lost
     s_pageOpen = false;
 #if defined APC
     if (!s_keepInput) apc_sequencer_page_closed();
