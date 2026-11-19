@@ -148,15 +148,71 @@ FLASHMEM void braids_update_all_settings()
   }
 }
 
-FLASHMEM void braids_update_single_setting()
+// Push one setting of the Braids page to the engine. row = the page's row
+// (generic_temp_select_menu numbering of UI_func_braids). Used by the page while
+// a value is edited and by the MIDI CC mapping (midi_cc_mapping.h).
+FLASHMEM void braids_update_setting(uint8_t row)
 {
-  if ((generic_temp_select_menu == 22 && global_edit_state) || (generic_temp_select_menu == 23 && global_edit_state))
+  switch (row)
   {
-    global_delay_in_mixer[0]->gain(6, mapfloat(braids_osc.delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.80)); //previously 4
-    global_delay_in_mixer[1]->gain(6, mapfloat(braids_osc.delay_send_2, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.80)); //previously 4
-  }
-  if ((generic_temp_select_menu == 20 && global_edit_state) || (generic_temp_select_menu == 21 && global_edit_state))
-  {
+  case 3:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      braids_mixer.gain(i, volume_transform(mapfloat(braids_osc.sound_intensity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, 0.7)));
+    break;
+  case 4:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      synthBraids[i]->set_braids_shape(braids_osc.algo);
+    break;
+  case 5:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      synthBraids[i]->set_braids_color(braids_osc.color << 6);
+    break;
+  case 6:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      synthBraids[i]->set_braids_timbre((braids_osc.timbre * 2) << 6);
+    break;
+  case 8:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      braids_envelope[i]->attack(braids_osc.env_attack * 4);
+    break;
+  case 9:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      braids_envelope[i]->decay(braids_osc.env_decay * 4);
+    break;
+  case 10:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      braids_envelope[i]->sustain(braids_osc.env_sustain / 50.1);
+    break;
+  case 11:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      braids_envelope[i]->release(braids_osc.env_release * braids_osc.env_release);
+    break;
+  case 12:   // filter mode: bypass or filter, then the filter itself
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+    {
+      braids_mixer_filter[i]->gain(0, braids_osc.filter_mode == 0 ? 0.0 : 1.0);
+      braids_mixer_filter[i]->gain(3, braids_osc.filter_mode == 0 ? 1.0 : 0.0);
+      _update_braids_filter(i);
+    }
+    break;
+  case 13:   // start frequency: the filter jumps there (the sweep continues from it)
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+    {
+      braids_filter_state[i] = braids_osc.filter_freq_from;
+      _update_braids_filter(i);
+    }
+    break;
+  case 15:   // resonance: at the voices' current frequency
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+      _update_braids_filter(i);
+    break;
+  case 14: case 16: case 17: case 18:
+    break;   // sweep target / speed and LFO: read by update_braids_params() at control rate
+  case 19:
+    braids_mixer_reverb.gain(0, volume_transform(mapfloat(braids_osc.rev_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
+    braids_mixer_reverb.gain(1, volume_transform(mapfloat(braids_osc.rev_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
+    break;
+  case 20: case 21:
     if (braids_osc.flanger > 0)
     {
       braids_flanger_r.voices(braids_flanger_idx, braids_flanger_depth, (float)braids_osc.flanger * 0.003);
@@ -167,57 +223,21 @@ FLASHMEM void braids_update_single_setting()
       braids_flanger_r.voices(FLANGE_DELAY_PASSTHRU, 0, 0);
       braids_flanger_l.voices(FLANGE_DELAY_PASSTHRU, 0, 0);
     }
-  }
-  if (generic_temp_select_menu == 19 && global_edit_state)
-  {
-    braids_mixer_reverb.gain(0, volume_transform(mapfloat(braids_osc.rev_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
-    braids_mixer_reverb.gain(1, volume_transform(mapfloat(braids_osc.rev_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
-  }
-  if (generic_temp_select_menu == 24 && global_edit_state)
-  {
+    break;
+  case 22: case 23:
+    global_delay_in_mixer[0]->gain(6, mapfloat(braids_osc.delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.80));
+    global_delay_in_mixer[1]->gain(6, mapfloat(braids_osc.delay_send_2, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.80));
+    break;
+  case 24:
     braids_stereo_panorama.panorama(mapfloat(braids_osc.pan, PANORAMA_MIN, PANORAMA_MAX, -1.0, 1.0));
+    break;
+  default:   // 7 coarse: read at every note-on
+    break;
   }
-  for (uint8_t instance_id = 0; instance_id < NUM_BRAIDS; instance_id++)
-  {
-    if (generic_temp_select_menu == 3 && global_edit_state)
-      braids_mixer.gain(instance_id, volume_transform(mapfloat(braids_osc.sound_intensity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, 0.7)));
-    if (generic_temp_select_menu == 4 && global_edit_state)
-      synthBraids[instance_id]->set_braids_shape(braids_osc.algo);
-    if (generic_temp_select_menu == 5 && global_edit_state)
-      synthBraids[instance_id]->set_braids_color(braids_osc.color << 6);
-    if (generic_temp_select_menu == 6 && global_edit_state)
-      synthBraids[instance_id]->set_braids_timbre((braids_osc.timbre * 2) << 6);
+}
 
-    if (generic_temp_select_menu == 8 && global_edit_state)
-      braids_envelope[instance_id]->attack(braids_osc.env_attack * 4);
-    if (generic_temp_select_menu == 9 && global_edit_state)
-      braids_envelope[instance_id]->decay(braids_osc.env_decay * 4);
-    if (generic_temp_select_menu == 10 && global_edit_state)
-      braids_envelope[instance_id]->sustain(braids_osc.env_sustain / 50.1);
-    if (generic_temp_select_menu == 11 && global_edit_state)
-      braids_envelope[instance_id]->release(braids_osc.env_release * braids_osc.env_release);
-
-    if (generic_temp_select_menu == 12 && global_edit_state)
-    {
-      if (braids_osc.filter_mode == 0)
-      {
-        braids_mixer_filter[instance_id]->gain(0, 0.0);
-        braids_mixer_filter[instance_id]->gain(3, 1.0);
-      }
-      else
-      {
-        braids_mixer_filter[instance_id]->gain(0, 1.0);
-        braids_mixer_filter[instance_id]->gain(3, 0.0);
-      }
-    }
-
-    if (generic_temp_select_menu > 12 && generic_temp_select_menu < 19 && global_edit_state)
-    {
-      if (!seq_any_running())
-      {
-        braids_filter[instance_id]->setLowpass(0, braids_osc.filter_freq_from, braids_osc.filter_resonance / 10);
-        braids_filter_state[instance_id] = braids_osc.filter_freq_from;
-      }
-    }
-  }
+FLASHMEM void braids_update_single_setting()
+{
+  if (global_edit_state)
+    braids_update_setting(generic_temp_select_menu);
 }

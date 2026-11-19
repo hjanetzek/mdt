@@ -227,7 +227,7 @@ extern bool esp_draw;
 
 // DEFAULT MIDI CHANNEL FOR DRUMSAMPLER
 #define DEFAULT_DRUM_MIDI_CHANNEL 10
-#define NUM_CUSTOM_MIDI_MAPPINGS 18 // Number of Custom Key, CC and Button Mappings
+#define NUM_CUSTOM_MIDI_MAPPINGS 48 // Number of Custom Key, CC and Button Mappings
 
 #define NUM_CUSTOM_SAMPLES 20
 #define NUM_STATIC_PITCHED_SAMPLES 6
@@ -1274,7 +1274,17 @@ typedef struct custom_midi_map_s
   uint8_t channel; // Midi Channel
   uint8_t in;      // Midi Input Key/Pad / Value
   uint8_t out;     // Destination Key / Value
+  uint8_t sub;     // MM_TYPE_CC_SYNTH: instance / key / sample of the parameter (0 = first)
 } custom_midi_map_t;
+
+// custom_midi_map_t.type
+enum : uint8_t {
+  MM_TYPE_EMPTY     = 0,
+  MM_TYPE_NOTE_DRUM = 1,  // in = note,  out = drum midinote,        channel = drum channel
+  MM_TYPE_CC_DEXED  = 2,  // in = CC,    out = cc_dest_values[] CC,  channel = target channel
+  MM_TYPE_NOTE_UI   = 3,  // in = note,  out = cc_dest_values_UI_mapping[]
+  MM_TYPE_CC_SYNTH  = 4   // in = CC,    out = parameter id (midi_cc_params.h), sub = instance/key/sample, channel = input ch (0 = any)
+};
 
 enum virtual_keyboard_instruments
 {

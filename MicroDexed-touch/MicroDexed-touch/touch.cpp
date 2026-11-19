@@ -1243,21 +1243,11 @@ FLASHMEM void handle_touchscreen_file_manager()
   }
 }
 
-FLASHMEM void update_midi_learn_button()
-{
-  draw_button_on_grid(45, 1, "MIDI", "LEARN", seq.midi_learn_active ? 2 : 0); // RED or grey button
-}
-
+// MIDI Mappings page: drawing + touch logic live in UI.cpp (mm_*),
+// update_midi_learn_button() too
 FLASHMEM void handle_touchscreen_custom_mappings()
 {
-  if (numTouchPoints > 0)
-  {
-    if (check_button_on_grid(45, 1))
-    {
-      seq.midi_learn_active = !seq.midi_learn_active;
-      update_midi_learn_button();
-    }
-  }
+  mm_handle_touch();
 }
 
 #ifdef COMPILE_FOR_PSRAM

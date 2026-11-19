@@ -4211,143 +4211,7 @@ FLASHMEM void Multi_Sample_Player(byte inNumber, byte inVelocity, byte instance)
 }
 #endif
 
-FLASHMEM void learn_key(byte inChannel, byte inNumber)
-{
-  uint8_t found = 199;
-
-  if (generic_temp_select_menu == 0)
-  { // learn drum mapping
-    if (inChannel == drum_midi_channel)
-    {
-      for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-      {
-        if (inNumber == custom_midi_map[c].in && custom_midi_map[c].type == 1)
-        {
-          found = c;
-          break;
-        }
-      }
-      if (found != 199) // remap to new destination if it was already mapped before
-      {
-        custom_midi_map[found].in = inNumber;
-        custom_midi_map[found].out = drum_config[activeSample].midinote;
-        custom_midi_map[found].type = 1;
-        custom_midi_map[found].channel = drum_midi_channel;
-      }
-      else
-      {
-        found = 199;
-        for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-        {
-          if (custom_midi_map[c].in == 0)
-          {
-            found = c;
-            break;
-          }
-        }
-        if (found != 199) // else map to next empty slot if it was not mapped before
-        {
-          custom_midi_map[found].in = inNumber;
-          custom_midi_map[found].out = drum_config[activeSample].midinote;
-          custom_midi_map[found].type = 1;
-          custom_midi_map[found].channel = drum_midi_channel;
-        }
-        else
-          ; // can not be mapped, no empty slot left
-      }
-    }
-  }
-  else // UI MIDI KEY MAP
-  {
-    // if (inChannel != drum_midi_channel) {
-    for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-    {
-      if (inNumber == custom_midi_map[c].in && custom_midi_map[c].type == 3)
-      {
-        found = c;
-        break;
-      }
-    }
-    if (found != 199) // remap to new destination if it was already mapped before
-    {
-      custom_midi_map[found].in = inNumber;
-      custom_midi_map[found].out = cc_dest_values_UI_mapping[generic_menu];
-      custom_midi_map[found].type = 3;
-      custom_midi_map[found].channel = 0;
-    }
-    else
-    {
-      found = 199;
-      for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-      {
-        if (custom_midi_map[c].in == 0)
-        {
-          found = c;
-          break;
-        }
-      }
-      if (found != 199) // else map to next empty slot if it was not mapped before
-      {
-        custom_midi_map[found].in = inNumber;
-        custom_midi_map[found].out = cc_dest_values_UI_mapping[generic_menu];
-        custom_midi_map[found].type = 3;
-        custom_midi_map[found].channel = 0;
-      }
-      else
-        ; // can not be mapped, no empty slot left
-    }
-    // }
-  }
-  seq.midi_learn_active = false;
-  update_midi_learn_button();
-  print_custom_mappings();
-}
-
-FLASHMEM void learn_cc(byte inChannel, byte inNumber)
-{
-  uint8_t found = 199;
-  for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-  {
-    if (inNumber == custom_midi_map[c].in && custom_midi_map[c].type == 2)
-    {
-      found = c;
-      break;
-    }
-  }
-  if (found != 199) // remap to new destination if it was already mapped before
-  {
-    custom_midi_map[found].in = inNumber;
-    custom_midi_map[found].out = cc_dest_values[generic_menu];
-    custom_midi_map[found].type = 2;
-    custom_midi_map[found].channel = configuration.dexed[selected_instance_id].midi_channel;
-  }
-  else
-  {
-    found = 199;
-    for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-    {
-      if (custom_midi_map[c].in == 0)
-      {
-        found = c;
-        break;
-      }
-    }
-    if (found != 199) // else map to next empty slot if it was not mapped before
-    {
-      custom_midi_map[found].in = inNumber;
-      custom_midi_map[found].out = cc_dest_values[generic_menu];
-      custom_midi_map[found].type = 2;
-      custom_midi_map[found].channel = configuration.dexed[selected_instance_id].midi_channel;
-    }
-    else
-      ; // can not be mapped, no empty slot left
-  }
-
-  seq.midi_learn_active = false;
-  update_midi_learn_button();
-  print_custom_mappings();
-}
-
+// learn_key() / learn_cc(): replaced by mm_learn_note() / mm_learn_cc() in UI.cpp
 
 FLASHMEM void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, byte device) {
   // play note
@@ -4428,7 +4292,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
 #endif
 
       if (device == 0 && seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
-        learn_key(inChannel, inNumber);
+        mm_learn_note(inChannel, inNumber);
 
       // (the sequencer records through its own input, unified_seq_input.cpp)
       {
@@ -5286,12 +5150,18 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
   if (!midi_targeted())
     remote_MIDI_CC = 0;
 
-  if (!midi_targeted() && seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+  if (!midi_targeted() && seq.midi_learn_active
+    && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
+    && mm_learn_cc(inChannel, inCtrl))
   {
-    learn_cc(inChannel, inCtrl);
+    ; // consumed by MIDI learn on the MIDI Mappings page
   }
   else
   {
+    // CC -> ANALOG / TRIO parameter: auto-learn on the Analog Synths page,
+    // realtime control everywhere (MIDI input only)
+    if (!midi_targeted() && scc_handle_midi_cc(inChannel, inCtrl, inValue))
+      return;
 
     // check custom midi mapping (MIDI input only)
     for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS && !midi_targeted(); c++)

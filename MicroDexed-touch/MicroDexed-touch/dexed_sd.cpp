@@ -758,6 +758,9 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
           custom_midi_map[i].in = data_json["in"][i];
           custom_midi_map[i].out = data_json["out"][i];
           custom_midi_map[i].channel = data_json["channel"][i];
+          custom_midi_map[i].sub = data_json["sub"][i];   // (older files: 0)
+          if (custom_midi_map[i].type > MM_TYPE_CC_SYNTH)
+            custom_midi_map[i].type = MM_TYPE_EMPTY;
         }
         return (true);
       }
@@ -776,6 +779,7 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
       LOG.println(F(" available."));
 #endif
     }
+    AudioInterrupts();   // also when no mapping file exists / it can't be opened
   }
 #endif
   return (false);
@@ -815,6 +819,7 @@ FLASHMEM bool save_sd_drummappings_json(uint8_t number)
           data_json["in"][i] = custom_midi_map[i].in;
           data_json["out"][i] = custom_midi_map[i].out;
           data_json["channel"][i] = custom_midi_map[i].channel;
+          data_json["sub"][i] = custom_midi_map[i].sub;
         }
 #ifdef DEBUG
         LOG.println(F("Write JSON data:"));

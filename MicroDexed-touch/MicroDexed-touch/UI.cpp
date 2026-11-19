@@ -740,9 +740,14 @@ FLASHMEM void update_seq_speed() {
   }
 }
 
+// MIDI CC mapping (midi_cc_mapping.h, included at the end of this file)
+int16_t menu_item_force = -1;   // >= 0: this row of a legacy page redraws too (a value changed by MIDI)
+void scc_analog_page_enter();
+void scc_ui_tick();
+
 FLASHMEM bool menu_item_check(uint8_t in)
 {
-  const bool redrawRequired = (generic_temp_select_menu == in) || generic_full_draw_required || ((global_edit_state == false) && ((generic_temp_select_menu == in - 1) || (generic_temp_select_menu == in + 1)));
+  const bool redrawRequired = (generic_temp_select_menu == in) || generic_full_draw_required || (menu_item_force == in) || ((global_edit_state == false) && ((generic_temp_select_menu == in - 1) || (generic_temp_select_menu == in + 1)));
   return redrawRequired;
 }
 
@@ -2770,6 +2775,13 @@ public:
   bool instance_select_flag;
   uint8_t editorCount() const { return num_editors; }
 
+  // MIDI CC mapping (midi_cc_mapping.h). Defined below the class: a FLASHMEM
+  // function defined inside the class body is implicitly inline and clashes
+  // with the section of the other FLASHMEM functions.
+  void* selectedValuePtr() const;                // value pointer of the selected editor (NULL if none)
+  void redrawEditorByValue(const void* valuePtr);  // redraw every editor bound to valuePtr
+  void redrawEditor(uint8_t index);              // redraw one editor (its position in the page)
+
   // clear, but dont reset this UI.
   // this can be called for massive refreshs without loosing the current selection.
   // All UI elements must be defined again afterwards.
@@ -3020,6 +3032,29 @@ public:
     }
   };
 } ui;
+
+// ---- UI members for the MIDI CC mapping (midi_cc_mapping.h) ----
+
+// value pointer of the selected editor (NULL if none) - MIDI CC auto-learn
+FLASHMEM void* UI::selectedValuePtr() const
+{
+  return (generic_temp_select_menu < num_editors) ? editors[generic_temp_select_menu].value : NULL;
+}
+
+// redraw value / gauge of every editor bound to valuePtr - realtime MIDI CC feedback
+FLASHMEM void UI::redrawEditorByValue(const void* valuePtr)
+{
+  for (uint8_t i = 0; i < num_editors; i++)
+    if (editors[i].value == valuePtr)
+      editors[i].draw_editor(true);
+}
+
+// redraw value / gauge of one editor (by its position in the page) - realtime MIDI CC feedback
+FLASHMEM void UI::redrawEditor(uint8_t index)
+{
+  if (index < num_editors)
+    editors[index].draw_editor(true);
+}
 
 
 #if defined LED_RINGS
@@ -3916,7 +3951,7 @@ FLASHMEM void lcdml_menu_control(void)
         if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
-          || (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) && generic_temp_select_menu == 1)) {
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)) {
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
           LCDML.loop_menu();
@@ -4440,7 +4475,7 @@ FLASHMEM void lcdml_menu_control(void)
     encoderDir[ENC_R].ButtonLong(true);
     if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
       || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
-      (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) && generic_temp_select_menu == 1))
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
     { // handle long press ENC_R
       LCDML.BT_enter();
       LCDML.OTHER_updateFunc();
@@ -5804,377 +5839,6 @@ FLASHMEM void UI_handle_OP(uint8_t param)
 
 
 
-FLASHMEM void print_custom_mappings()
-{
-  display.setTextSize(1);
-  uint8_t line = 9;
-  int offset = generic_temp_select_menu - 3;
-  if (offset < 10 || offset >= 99)
-    offset = 0;
-  if (offset > 9)
-    offset = generic_temp_select_menu - 3 - 9;
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  for (uint8_t y = 0 + offset; y < 10 + offset; y++)
-  {
-    display.setCursor(1 * CHAR_width_small, line * 12);
-
-    if (generic_temp_select_menu - 3 == y)
-      display.setTextColor(COLOR_SYSTEXT, RED);
-    else
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-    print_formatted_number((y + 1), 2); // entry no.
-    if (custom_midi_map[y].type == 0)
-    {
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      show_no_grid(line * 12, 5 * CHAR_width_small, 7, "NONE");
-    }
-    else if (custom_midi_map[y].type == 1)
-    {
-      display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-      show_no_grid(line * 12, 5 * CHAR_width_small, 7, "KEY/PAD");
-    }
-    else if (custom_midi_map[y].type == 2)
-    {
-      display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-      show_no_grid(line * 12, 5 * CHAR_width_small, 7, "MIDI CC");
-    }
-    else if (custom_midi_map[y].type == 3)
-    {
-      display.setTextColor(PINK, COLOR_BACKGROUND);
-      show_no_grid(line * 12, 5 * CHAR_width_small, 7, "UI KEY ");
-    }
-    display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-    show_no_grid(line * 12, 14 * CHAR_width_small, 3, custom_midi_map[y].in);
-    display.setTextColor(COLOR_CHORDS, COLOR_BACKGROUND);
-    show_no_grid(line * 12, 19 * CHAR_width_small, 3, custom_midi_map[y].out);
-    display.setTextColor(COLOR_INSTR, COLOR_BACKGROUND);
-    show_no_grid(line * 12, 24 * CHAR_width_small, 3, custom_midi_map[y].channel);
-
-    if (generic_temp_select_menu - 3 == y)
-      display.setTextColor(COLOR_SYSTEXT, RED);
-    else if (custom_midi_map[y].in == 0)
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-    else if (custom_midi_map[y].type == 1)
-      display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-    else if (custom_midi_map[y].type == 2)
-      display.setTextColor(COLOR_INSTR, COLOR_BACKGROUND);
-    else if (custom_midi_map[y].type == 3)
-      display.setTextColor(PINK, COLOR_BACKGROUND);
-
-    if (custom_midi_map[y].in == 0)
-      show_no_grid(line * 12, 34 * CHAR_width_small, 14, "EMPTY SLOT");
-    else if (custom_midi_map[y].type == 1)
-    {
-
-      show_no_grid(line * 12, 34 * CHAR_width_small, 14, get_drum_name_from_note(custom_midi_map[y].out));
-    }
-    else if (custom_midi_map[y].type == 2)
-    {
-
-      for (uint8_t i = 0; i < sizeof(cc_dest_values); i++)
-      {
-        if (custom_midi_map[y].out == cc_dest_values[i])
-        {
-          show_no_grid(line * 12, 34 * CHAR_width_small, 14, cc_names[i]);
-        }
-      }
-    }
-    else if (custom_midi_map[y].type == 3)
-    {
-      for (uint8_t i = 0; i < sizeof(cc_dest_values_UI_mapping); i++)
-      {
-        if (custom_midi_map[y].out == cc_dest_values_UI_mapping[i])
-        {
-          show_no_grid(line * 12, 34 * CHAR_width_small, 14, cc_names_UI_mapping[i]);
-        }
-      }
-    }
-    line++;
-  }
-}
-
-FLASHMEM void clear_dexed_instance_icons()
-{
-  checkWebRemote();
-  display.fillRect(14 * CHAR_width - 2, 5, 45, 9, COLOR_BACKGROUND);
-}
-
-FLASHMEM void print_custom_mapping_drums()
-{
-  clear_dexed_instance_icons();
-  display.setTextSize(1);
-
-  display.setCursor(CHAR_width_small * 5, DISPLAY_HEIGHT - CHAR_height_small);
-  if (seq.smartfilter)
-  {
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("WARNING: SMART FILTER IS ON!"));
-  }
-  else
-  {
-    display.setTextColor(GREEN, COLOR_BACKGROUND);
-    display.print(F("SMART FILTER IS OFF"));
-  }
-
-  setCursor_textGrid_small(1, 6);
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  display.print(F("SET YOUR MIDI DEVICE TO DRUM CH. "));
-  display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-  display.print(F("["));
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.print(drum_midi_channel);
-  display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-  display.print(F("]        "));
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  setCursor_textGrid_small(1, 7);
-  display.print(F("TOUCH "));
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.print(F("LEARN "));
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  display.print(F("TO REMAP YOUR FAVORITE DRUMS "));
-}
-
-FLASHMEM void print_custom_mapping_cc()
-{
-  UI_update_instance_icons();
-  display.setTextSize(1);
-  setCursor_textGrid_small(1, 6);
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  display.print(F("MAP MIDI CC TO DEXED PARAMETERS, INSTANCE "));
-  display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-  display.print(F("["));
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.print(selected_instance_id + 1);
-  display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-  display.print(F("] "));
-  setCursor_textGrid_small(1, 7);
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  display.print(F("SWITCH INSTANCES WITH "));
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.print(F("LONG PUSH "));
-  display.setTextColor(RED, COLOR_BACKGROUND);
-  display.print(F("ENCODER_R   "));
-}
-
-FLASHMEM void print_custom_mapping_ui()
-{
-  clear_dexed_instance_icons();
-  display.setTextSize(1);
-  setCursor_textGrid_small(1, 6);
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  display.print(F("MAP/ADD CUSTOM MIDI KEYS FOR MIDI UI CONTROL "));
-  setCursor_textGrid_small(1, 7);
-  display.setTextColor(COLOR_ARP, COLOR_BACKGROUND);
-  display.print(F("USEFUL WHEN YOU CAN'T SEND DEFAULT CC VALUES"));
-}
-
-FLASHMEM void print_mapping_help_text()
-{
-  if (global_edit_state == false && generic_temp_select_menu == 0)
-    print_custom_mapping_drums();
-  else if (global_edit_state == false && generic_temp_select_menu == 1)
-    print_custom_mapping_cc();
-  else if (global_edit_state == false && generic_temp_select_menu == 2)
-    print_custom_mapping_ui();
-}
-
-FLASHMEM void draw_scrollbar_custom_mappings()
-{
-  if (generic_temp_select_menu > 2)
-    drawScrollbar(DISPLAY_WIDTH - CHAR_width_small * 2, 9 * 12, 10, NUM_CUSTOM_MIDI_MAPPINGS, generic_temp_select_menu - 3, 12);
-  else
-    drawScrollbar(DISPLAY_WIDTH - CHAR_width_small * 2, 9 * 12, 10, NUM_CUSTOM_MIDI_MAPPINGS, 0, 12);
-  print_custom_mappings();
-}
-
-FLASHMEM void UI_func_custom_mappings(uint8_t param)
-{
-  char displayname[8] = { 0, 0, 0, 0, 0, 0, 0 };
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    registerTouchHandler(handle_touchscreen_custom_mappings);
-    encoderDir[ENC_R].reset();
-    display.fillScreen(COLOR_BACKGROUND);
-    generic_menu = 0;
-    generic_temp_select_menu = 0;
-
-    global_edit_state = false;
-    helptext_l(back_text);
-    helptext_r(F("SELECT MAPPING TYPE"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(1);
-    draw_button_on_grid(36, 1, "PREV.", "", 0);
-#if defined ESP_DISPLAY
-    display.drawLocalBitmap(CHAR_width_small * 38 + 4, CHAR_height * 1 + 8, BITMAP_PLAY, GREEN);
-#else
-    drawBitmap(CHAR_width_small * 38 + 4, CHAR_height * 1 + 8, special_chars[BITMAP_PLAY], 8, 8, GREEN);
-#endif
-    draw_button_on_grid(45, 1, "MIDI", "LEARN", 0);
-    display.setTextSize(1);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(1, 9);
-    display.print(F("NO  TYPE     IN   OUT  CH.  NAME"));
-    print_custom_mapping_drums();
-    print_custom_mappings();
-    draw_scrollbar_custom_mappings();
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.turned) {
-      if (global_edit_state) {
-        switch (generic_temp_select_menu) {
-        case 0:
-          selectSample(findSmartFilteredSample(activeSample, e.dir));
-          break;
-
-        case 1:
-          generic_menu = constrain(generic_menu + e.dir, 0, MAX_CC_DEST - 1);
-          break;
-
-        case 2:
-          generic_menu = constrain(generic_menu + e.dir, 0, 7);
-          break;
-        }
-      }
-      else {
-        generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 2 + NUM_CUSTOM_MIDI_MAPPINGS);
-        print_mapping_help_text();
-        draw_scrollbar_custom_mappings();
-      }
-    }
-    if (e.longPressed) {
-      increment_dexed_instance_round_robin();
-      print_custom_mapping_cc();
-    }
-    else if (e.pressed)
-    {
-      if (generic_temp_select_menu < 3)
-      {
-        global_edit_state = !global_edit_state;
-
-        if (global_edit_state == false)
-          helptext_r(F("SELECT MAPPING TYPE"));
-        else
-        {
-          generic_menu = 0;
-          helptext_r(F("SELECT DESTINATION"));
-        }
-        display.setTextSize(2);
-      }
-      if (generic_temp_select_menu > 2)
-      { // is in data line
-
-        custom_midi_map[generic_temp_select_menu - 3].type = 0;
-        custom_midi_map[generic_temp_select_menu - 3].in = 0;
-        custom_midi_map[generic_temp_select_menu - 3].out = 0;
-        custom_midi_map[generic_temp_select_menu - 3].channel = 0;
-        print_custom_mappings();
-      }
-    }
-
-    display.setTextSize(2);
-
-    setCursor_textGrid_small(3, 1);
-    if (generic_temp_select_menu == 0)
-    {
-      setModeColor(0);
-      display.print(F("NOTES/DRUMS"));
-    }
-    else if (generic_temp_select_menu == 1)
-    {
-      setModeColor(1);
-      display.print(F("MIDI CC    "));
-    }
-    else if (generic_temp_select_menu == 2)
-    {
-      setModeColor(2);
-      display.print(F("NOTES TO UI"));
-      if (global_edit_state == false)
-        helptext_r(F("SELECT MAPPING TYPE"));
-      else
-        helptext_r(F("SELECT DESTINATION"));
-    }
-    display.setTextSize(2);
-    if (generic_temp_select_menu < 3)
-    {
-      if (global_edit_state)
-      {
-        display.setTextColor(GREY2, COLOR_BACKGROUND);
-        setCursor_textGrid_small(1, 1);
-        display.print(" ");
-        setCursor_textGrid_small(25, 1);
-        display.print(" ");
-
-        display.setTextColor(COLOR_SYSTEXT, RED);
-        setCursor_textGrid_small(1, 3);
-        display.print("[");
-        setCursor_textGrid_small(9, 3);
-        display.print("]");
-      }
-      else
-      {
-        display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-        setCursor_textGrid_small(1, 1);
-        display.print("[");
-        setCursor_textGrid_small(25, 1);
-        display.print("]");
-
-        display.setTextColor(GREY2, COLOR_BACKGROUND);
-        setCursor_textGrid_small(1, 3);
-        display.print(" ");
-        setCursor_textGrid_small(9, 3);
-        display.print(" ");
-      }
-    }
-    if (generic_temp_select_menu == 3)
-    { // gone from menu to data lines
-
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      setCursor_textGrid_small(1, 1);
-      display.print(" ");
-      setCursor_textGrid_small(25, 1);
-      display.print(" ");
-      helptext_r(F("DELETE MAPPING"));
-    }
-
-    display.setTextSize(2);
-    if (generic_temp_select_menu == 0)
-    {
-      setCursor_textGrid_small(3, 3);
-      snprintf_P(displayname, sizeof(displayname), PSTR("%03d"), activeSample);
-      display.print(displayname);
-
-      // display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      show_no_grid(4 * CHAR_height_small - 2, 11 * CHAR_width_small, 12, basename(drum_config[activeSample].name));
-    }
-    else if (generic_temp_select_menu == 1)
-    {
-
-      setCursor_textGrid_small(3, 3);
-      snprintf_P(displayname, sizeof(displayname), PSTR("%03d"), cc_dest_values[generic_menu]);
-      display.print(displayname);
-      show_no_grid(4 * CHAR_height_small - 2, 11 * CHAR_width_small, 12, cc_names[generic_menu]);
-    }
-    else if (generic_temp_select_menu == 2)
-    {
-
-      setCursor_textGrid_small(3, 3);
-      snprintf_P(displayname, sizeof(displayname), PSTR("%03d"), cc_dest_values_UI_mapping[generic_menu]);
-      display.print(displayname);
-      show_no_grid(4 * CHAR_height_small - 2, 11 * CHAR_width_small, 12, cc_names_UI_mapping[generic_menu]);
-    }
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    unregisterTouchHandler();
-    seq.midi_learn_active = false;
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-  }
-}
-
 FLASHMEM static void as_draw_activity(int16_t x, int16_t y, int16_t w, int16_t h,
   int8_t level, int8_t max_level, uint16_t color)
 {
@@ -6681,6 +6345,7 @@ FLASHMEM static void as_build_page()
   else {
     as_build_analog_editors(AS_ANALOG_TOP);
     as_build_trio_editors(AS_TRIO_TOP);
+    scc_analog_page_enter();          // fixed-width status line first, then the side texts
     helptext_l(back_text);
     helptext_r(F("EDIT VALUE"));
   }
@@ -6771,6 +6436,8 @@ FLASHMEM void update_analog_synths_activity()
   else if (as_analog_act > 0) {
     as_analog_act--;
   }
+
+  scc_ui_tick();   // MIDI CC realtime UI + status line (Analog Synths & MIDI Mappings page)
 
   // ---- Everything below only paints on the Analog Synths page ----
   if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_analog_synths))
@@ -24898,6 +24565,29 @@ FLASHMEM static void    granularPlayModeRenderer(Editor* e, bool refresh) {
 
 extern void  display_granular_status();
 
+// redraw the waveform when position / spread / density or the sample changed
+// (from the page loop, and from midi_cc_mapping.h when a CC changed them)
+FLASHMEM void granular_page_refresh_waveform()
+{
+  static uint8_t last_sample_index = granular_params.sample_note;
+  static int last_position = -1, last_spread = -1, last_density = -1;
+
+  if (last_position != granular_params.grain_position ||
+    last_spread != granular_params.spread ||
+    last_density != granular_params.density)
+  {
+    drawGranularWaveform(false);
+    last_position = granular_params.grain_position;
+    last_spread = granular_params.spread;
+    last_density = granular_params.density;
+  }
+  else if (last_sample_index != granular_params.sample_note)
+  {
+    drawGranularWaveform(true);
+    last_sample_index = granular_params.sample_note;
+  }
+}
+
 FLASHMEM void UI_func_granular(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
@@ -24926,49 +24616,32 @@ FLASHMEM void UI_func_granular(uint8_t param)
 
     // First column with gauges
     ui.setCursor(0, 13);
-    ui.addEditor("GRAIN SIZE", 0, 100, granularGetter_1, granularSetter_1, granularRenderer_1);
-    ui.addEditor("POSITION", 0, 100, granularGetter_2, granularSetter_2, granularRenderer_2);
-    ui.addEditor("SPREAD", 0, 100, granularGetter_3, granularSetter_3, granularRenderer_3);
-    ui.addEditor("DENSITY", 0, 100, granularGetter_4, granularSetter_4, granularRenderer_4);
-    ui.addEditor("VOLUME", 0, 100, granularGetter_5, granularSetter_5, granularRenderer_5);
-    ui.addEditor("PITCH", 0, 100, granularGetter_6, granularSetter_6, granularRenderer_6);
-    ui.addEditor("ATTACK", 0, 100, granularGetter_7, granularSetter_7, granularRenderer_7);
-    ui.addEditor("RELEASE", 0, 100, granularGetter_8, granularSetter_8, granularRenderer_8);
+    ui.addCustomEditor("GRAIN SIZE", 0, 100, &granular_params.grain_size, granularGetter_1, granularSetter_1, granularRenderer_1);
+    ui.addCustomEditor("POSITION", 0, 100, &granular_params.grain_position, granularGetter_2, granularSetter_2, granularRenderer_2);
+    ui.addCustomEditor("SPREAD", 0, 100, &granular_params.spread, granularGetter_3, granularSetter_3, granularRenderer_3);
+    ui.addCustomEditor("DENSITY", 0, 100, &granular_params.density, granularGetter_4, granularSetter_4, granularRenderer_4);
+    ui.addCustomEditor("VOLUME", 0, 100, &granular_params.volume, granularGetter_5, granularSetter_5, granularRenderer_5);
+    ui.addCustomEditor("PITCH", 0, 100, &granular_params.semitones, granularGetter_6, granularSetter_6, granularRenderer_6);
+    ui.addCustomEditor("ATTACK", 0, 100, &granular_params.attack, granularGetter_7, granularSetter_7, granularRenderer_7);
+    ui.addCustomEditor("RELEASE", 0, 100, &granular_params.release, granularGetter_8, granularSetter_8, granularRenderer_8);
 
     // Second column with gauges
     ui.setCursor(22, 13);
-    ui.addEditor("PLAY MODE", 0, 2, granularPlayModeGetter, granularPlayModeSetter, granularPlayModeRenderer);  // NEW
-    ui.addEditor("FILTER MODE", 0, 3, granularFilterModeGetter, granularFilterModeSetter, granularFilterModeRenderer);
-    ui.addEditor("FILTER FREQ", 0, 100, granularGetter_10, granularSetter_10, granularRenderer_10);
-    ui.addEditor("FILTER RESO", 0, 100, granularGetter_11, granularSetter_11, granularRenderer_11);
-    ui.addEditor("REVERB", 0, 100, granularGetter_12, granularSetter_12, granularRenderer_12);
-    ui.addEditor("DELAY1", 0, 100, granularGetter_13, granularSetter_13, granularRenderer_13);
-    ui.addEditor("DELAY2", 0, 100, granularGetter_14, granularSetter_14, granularRenderer_14);
-    ui.addEditor("PAN", -99, 99, granularPanGetter, granularPanSetter, granularPanRenderer);
+    ui.addCustomEditor("PLAY MODE", 0, 2, &granular_params.play_mode, granularPlayModeGetter, granularPlayModeSetter, granularPlayModeRenderer);  // NEW
+    ui.addCustomEditor("FILTER MODE", 0, 3, &granular_params.filter_mode, granularFilterModeGetter, granularFilterModeSetter, granularFilterModeRenderer);
+    ui.addCustomEditor("FILTER FREQ", 0, 100, &granular_params.filter_freq, granularGetter_10, granularSetter_10, granularRenderer_10);
+    ui.addCustomEditor("FILTER RESO", 0, 100, &granular_params.filter_resonance, granularGetter_11, granularSetter_11, granularRenderer_11);
+    ui.addCustomEditor("REVERB", 0, 100, &granular_params.rev_send, granularGetter_12, granularSetter_12, granularRenderer_12);
+    ui.addCustomEditor("DELAY1", 0, 100, &granular_params.delay_send_1, granularGetter_13, granularSetter_13, granularRenderer_13);
+    ui.addCustomEditor("DELAY2", 0, 100, &granular_params.delay_send_2, granularGetter_14, granularSetter_14, granularRenderer_14);
+    ui.addCustomEditor("PAN", -99, 99, &granular_params.pan, granularPanGetter, granularPanSetter, granularPanRenderer);
     ui.addEditor("MIDI CH", 1, 17, granularMidiGetter, granularMidiSetter, granularMidiRenderer);
   }
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     ui.handle_input();
-
-    static uint8_t last_sample_index = granular_params.sample_note;
-    static int last_position = -1, last_spread = -1, last_density = -1;
-
-    if (last_position != granular_params.grain_position ||
-      last_spread != granular_params.spread ||
-      last_density != granular_params.density)
-    {
-      drawGranularWaveform(false);
-      last_position = granular_params.grain_position;
-      last_spread = granular_params.spread;
-      last_density = granular_params.density;
-    }
-    else if (last_sample_index != granular_params.sample_note)
-    {
-      drawGranularWaveform(true);
-      last_sample_index = granular_params.sample_note;
-    }
+    granular_page_refresh_waveform();
   }
 
   if (LCDML.FUNC_close()) // ****** CLOSE *********
@@ -26033,6 +25706,10 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 
 #include "ambient/ambient_garden_impl.h"
 #include "synth_drums/synth_drums_page.h"
+
+// MIDI CC -> instrument parameters, auto-learn, the MIDI MAPPINGS page.
+// The parameter list is midi_cc_params.h.
+#include "midi_cc_mapping.h"
 
 #ifdef MDT_CIRCLE
 bool ui_screensaver_running(void)

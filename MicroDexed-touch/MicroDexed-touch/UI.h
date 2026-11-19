@@ -76,7 +76,12 @@ void previewWavSliceEditor();
 void previewWavFilemanager();
 
 void getNoteName(char* noteName, uint8_t noteNumber);
-void print_custom_mappings(void);
+// MIDI mappings (midi_cc_mapping.h, included by UI.cpp): MIDI CC -> instrument
+// parameters (list: midi_cc_params.h), auto-learn, the MIDI MAPPINGS page
+bool scc_handle_midi_cc(uint8_t channel, uint8_t cc, uint8_t value); // true = CC consumed
+bool mm_learn_note(uint8_t channel, uint8_t note);                   // true = consumed by MIDI learn
+bool mm_learn_cc(uint8_t channel, uint8_t cc);                       // true = consumed by MIDI learn
+void mm_handle_touch(void);
 void update_midi_learn_button();
 bool touch_button_back_page();
 bool legacy_touch_button_back_page();
