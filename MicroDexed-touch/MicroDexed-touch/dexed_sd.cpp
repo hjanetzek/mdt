@@ -2668,10 +2668,10 @@ FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
    SD SYNTH DRUMS: a kit = per key: note, model, knobs, key settings, plus the kit's name.
    Two homes: the performance (/PERFORMANCE/<n>/synthdrm.json, saved and loaded with it) and the global presets
    (/SYNTHDRUMS/pbNN.json, picked on the Synth Drums page). The MIDI channel is not part of a kit, it lives with the
-   other channel settings in sequencer.json. A performance without the file (saved before the synth drums existed)
+   other channel settings in sequencer.json. The mixer level ("level") is saved with the performance's file only. A performance without the file (saved before the synth drums existed)
    gets the default kit.
  ******************************************************************************/
-FLASHMEM static bool synth_drums_write_file(const char* path)
+FLASHMEM static bool synth_drums_write_file(const char* path, bool with_level = false)
 {
   AudioSynthDrums& d = synth_drums();
   AudioNoInterrupts();
@@ -2683,6 +2683,8 @@ FLASHMEM static bool synth_drums_write_file(const char* path)
     data_json["version"] = 1;
     data_json["name"] = synth_drums_kit_name;
     data_json["source"] = synth_drums_kit_source;
+    if (with_level)
+      data_json["level"] = synth_drums_level_get();   // the mixer's SYNTH DRM level: the performance's, not part of a global kit
     for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)
     {
       JsonObject key = data_json["keys"].createNestedObject();
@@ -2781,7 +2783,7 @@ FLASHMEM bool save_sd_synth_drums_json(uint8_t number)
   // from now on the kit that plays is the performance's own kit: the page shows "00:PERF"
   synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
   snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
-  return synth_drums_write_file(filename);
+  return synth_drums_write_file(filename, true);
 }
 
 FLASHMEM bool load_sd_synth_drums_json(uint8_t number)
@@ -2796,9 +2798,11 @@ FLASHMEM bool load_sd_synth_drums_json(uint8_t number)
     synth_drums().loadDefaultKit(); // no (or a broken) file: the default kit
     synth_drums_kit_name[0] = 0;
     synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
+    synth_drums_set_level(100);
     return false;
   }
   synth_drums_apply_doc();
+  synth_drums_set_level(constrain((int)(g_json_doc["level"] | 100), 0, 100));   // none in older files: full
   // the kit loaded with the performance is the performance's own kit ("00:PERF"), whichever preset it was made from
   synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
   return true;

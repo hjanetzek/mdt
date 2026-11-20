@@ -5122,6 +5122,100 @@ FLASHMEM void set_dexed_delay_level(uint8_t delay_no, uint8_t instance, uint8_t 
 
 FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id);
 
+// ---------------------------------------------------------------------------
+// Sequencer transport by MIDI (MIDI input only), set up on the MIDI MAPPINGS
+// page: a CC (section "MIDI CC > SEQUENCER + REMOTE BUTTONS") or a key / pad
+// (section "NOTES > UI REMOTE BUTTONS") mapped to
+//   "Seq PLAY/STP" (200)  PLAY / STOP: as the long press of ENC_L
+//   "Seq. Stop"    (201)  STOP
+//   "Seq REC TOGL" (202)  REC on / off: as the REC button of the sequencer's
+//                         status bar
+//   "Panic Dexed"  (203)  all Dexed instances panic
+// and the fixed CC 115 (PLAY / STOP). Called by handle_generic() before the
+// sequencer takes the input, so they work on every page (also LIVE TRK and
+// with REC armed). A button press acts once: CC values 64..127 / note-ons
+// act, CC 0..63 / note-offs (the release) are taken and ignored. Any channel.
+// Returns true when the event was one of these (nothing else gets it then).
+// ---------------------------------------------------------------------------
+extern void toggle_sequencer_play_status(void);    // UI.cpp: the long press of ENC_L
+extern void useq_ui_message(const char* msg);       // sequencer status bar message
+
+FLASHMEM static void transport_action(uint8_t cmd)
+{
+  switch (cmd)
+  {
+  case 200:                                          // PLAY / STOP
+    toggle_sequencer_play_status();
+    break;
+  case 201:                                          // STOP
+    if (seq_any_running())
+      handleStop();
+    break;
+  case 202:                                          // REC on / off
+    useqRecorder.setArmed(!useqRecorder.armed());
+    useq_ui_message(useqRecorder.armed() ? "REC ARMED" : "REC OFF");
+    break;
+  case 203:                                          // panic
+    for (uint8_t i = 0; i < NUM_DEXED; i++)
+      MicroDexed[i]->panic();
+    break;
+  }
+}
+
+// MIDI learn on the MIDI MAPPINGS page takes every key and CC
+FLASHMEM static bool transport_learning(void)
+{
+  return seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings);
+}
+
+FLASHMEM bool handle_transport_note(byte inChannel, byte inNote, byte inVelocity, bool on)
+{
+  (void)inChannel;
+  if (transport_learning())
+    return false;
+  for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
+  {
+    const custom_midi_map_t& m = custom_midi_map[c];
+    if (m.type != MM_TYPE_NOTE_UI || m.in != inNote)
+      continue;
+    // "START" (25) of older mappings never did anything: it is PLAY / STOP now
+    const uint8_t cmd = m.out == 25 ? 200 : m.out;
+    if (cmd < 200 || cmd > 203)
+      return false;                                  // a remote button: the normal way
+    if (on && inVelocity > 0)
+      transport_action(cmd);
+    return true;                                     // its note-off too
+  }
+  return false;
+}
+
+FLASHMEM bool handle_transport_cc(byte inChannel, byte inCtrl, byte inValue)
+{
+  (void)inChannel;
+  uint8_t cmd = 0;
+  if (inCtrl == 115)
+    cmd = 200;
+  else
+  {
+    if (transport_learning())
+      return false;
+    for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
+    {
+      if (custom_midi_map[c].type == MM_TYPE_CC_DEXED && custom_midi_map[c].in == inCtrl &&
+        custom_midi_map[c].out >= 200 && custom_midi_map[c].out <= 203)
+      {
+        cmd = custom_midi_map[c].out;
+        break;
+      }
+    }
+  }
+  if (cmd == 0)
+    return false;
+  if (inValue >= 64)                                 // 0..63: the button's release
+    transport_action(cmd);
+  return true;
+}
+
 // controller by MIDI channel (MIDI input, MIDI mappings)
 FLASHMEM void handleControlChange(byte inChannel, byte inCtrl, byte inValue)
 {
@@ -5136,16 +5230,10 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
   inCtrl = constrain(inCtrl, 0, 127);
   inValue = constrain(inValue, 0, 127);
 
-  if (!midi_targeted() && inCtrl == 115 && inValue == 127) // MIDI seq start/stop
-  {
-    // #ifdef DEBUG
-    // LOG.printf_P(PSTR("MIDI START/STOP , ch:%d d1:%d d2:%d"),  inChannel, inCtrl, inValue);
-    // #endif
-    if (!seq_any_running())
-      handleStart();
-    else
-      handleStop();
-  }
+  // sequencer transport (CC 115, mapped PLAY/STOP, STOP, REC, panic); MIDI
+  // input normally comes through handle_generic(), which checks this first
+  if (!midi_targeted() && handle_transport_cc(inChannel, inCtrl, inValue))
+    return;
 
   if (!midi_targeted())
     remote_MIDI_CC = 0;
@@ -5416,23 +5504,7 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
           else
             MicroDexed[instance_id]->setMonoMode(false);
           break;
-        case 200: // CC 200: seq start/stop
-          if (!seq_any_running())
-            handleStart();
-          //  else
-          //  handleStop();
-          break;
-        case 201: // CC 201: seq stop
-          if (seq_any_running())
-            handleStop();
-          break;
-        case 202: // CC 202: seq record (arms REC of the sequencer)
-          useqRecorder.setArmed(true);
-          break;
-        case 203: // CC 203: dexed panic
-          for (uint8_t i = 0; i < NUM_DEXED; i++)
-            MicroDexed[i]->panic();
-          break;
+        // (200-203: sequencer transport and panic, see handle_transport_cc())
         }
       }
     }

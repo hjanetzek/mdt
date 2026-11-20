@@ -70,6 +70,37 @@ static constexpr uint8_t USEQ_DEST_DIN_BASE = 32;
 static constexpr uint8_t USEQ_DEST_INT_BASE = 48;
 static constexpr uint8_t USEQ_DEST_CV = 64;
 uint8_t useq_track_dest(const UseqTrack& t);
+// destination of a device / instrument / channel setting (as a track's)
+uint8_t useq_dest_of(uint8_t device, uint8_t instrument, uint8_t channel);
+
+// ---------------------------------------------------------------------------
+//  TAPE1-4: four linear tracks of their own, beside the 12 SONG and the 12
+//  LIVE tracks. Each has its own instrument (device / instrument / channel)
+//  and its own tape (512 bars). No SONG or LIVE track is used for them.
+//
+//  Storage: the store keeps tapes per track index, and the 12 SONG tracks
+//  never use theirs (they play chains), so TAPE n keeps its notes in the
+//  tape of index useq_tape_store(n) = n. Only the TAPE code reads them; the
+//  SONG tracks 1-4 themselves are not affected.
+//
+//  Song recordings of older projects (and imports of the old Live
+//  Sequencer) are in the tapes of the LIVE tracks (layer = TAPE1-4); they
+//  keep playing with their LIVE track's instrument, under the TAPE's mute.
+// ---------------------------------------------------------------------------
+struct UseqTapeCfg {
+  uint8_t device;       // as UseqTrack
+  uint8_t instrument;
+  uint8_t channel;
+  uint8_t quantize;     // REC QUANTIZE (UseqQuantize), 0 = off
+};
+extern UseqTapeCfg useqTapeCfg[USEQ_NUM_LAYERS];
+inline uint8_t useq_tape_store(uint8_t tape) { return (uint8_t)(tape & 3); }   // tape index in the store
+// TAPE1-4: DX1-DX4, internal
+void useq_tape_cfg_reset();
+// the instrument TAPE n plays with
+uint8_t useq_tape_dest(uint8_t tape);
+// voices of the TAPEs are kept apart from every track (track id USEQ_TAPE_VOICE + n)
+static constexpr uint8_t USEQ_TAPE_VOICE = 0xF0;
 inline bool useq_dest_is_drum(uint8_t d) { return d == USEQ_INS_DRUM || d == USEQ_INS_SLICES; }
 // a kit: the note picks the sound (drum samples, slices, Synth Drums keys), so
 // no transpose may move it. (The Synth Drums are not "drum" above: their
@@ -144,6 +175,11 @@ public:
   // layers of a track with notes sounding right now (one-shot drums have no voices)
   uint8_t heldLayers(uint8_t t) const;
   uint8_t heldCount(uint8_t t, uint8_t layer) const;     // notes of this layer sounding now
+  // TAPE1-4 (own voices): note-ons (counter), last note, one-shot, notes sounding now
+  uint8_t tapeNoteOnCount(uint8_t n) const { return n < USEQ_NUM_LAYERS ? tapeOnCnt_[n] : 0; }
+  uint8_t tapeLastNote(uint8_t n) const { return n < USEQ_NUM_LAYERS ? tapeLastNote_[n] : 0; }
+  bool    tapeLastOneShot(uint8_t n) const { return n < USEQ_NUM_LAYERS && tapeOneShot_[n]; }
+  uint8_t tapeHeld(uint8_t n) const { return heldCount((uint8_t)(USEQ_TAPE_VOICE + (n & 3)), n & 3); }
   // layer mutes from automation (song automation and pattern automation)
   uint8_t autoLayerMutes(uint8_t track) const { return track < USEQ_NUM_TRACKS ? run_[track].autoLayerMutes : 0; }
   uint32_t songTick() const { return songStep_ * USEQ_TICKS_PER_STEP + subTick_; }
@@ -362,6 +398,20 @@ private:
   uint32_t gridRowSteps() const;   // steps of a grid row (AUTO: the longest LIVE loop)
   int16_t gridRow_ = -1;
   void songTapeEvent(uint8_t t, const UseqNote& e);
+  // TAPE1-4: their own tapes, instruments and voices
+  void tapeTick(uint8_t tape, uint8_t k);
+  void tapeEvent(uint8_t tape, const UseqNote& e);
+  void playTapeNote(uint8_t tape, uint8_t dest, int16_t note, uint8_t vel, uint32_t len, bool latch);
+  // the longest of TAPE1-4 in steps (worked out in service(), read by the
+  // timer): the song position runs on past the song's end while a TAPE still
+  // plays or records, as on a tape recorder (the song rows repeat meanwhile)
+  volatile uint32_t tapeEnd_ = 0;
+  uint8_t  tapeEndCount_ = 0;
+  void     updateTapeEnd();
+  bool     tapeRolls() const;
+  volatile uint8_t tapeOnCnt_[USEQ_NUM_LAYERS] = { 0 };
+  volatile uint8_t tapeLastNote_[USEQ_NUM_LAYERS] = { 0 };
+  volatile bool    tapeOneShot_[USEQ_NUM_LAYERS] = { false };
   uint8_t partOfRow(uint8_t row) const;
   uint8_t  metroMode_ = METRO_REC, metroBeat_ = 73, metroBar_ = 82, metroVel_ = 127;
   volatile bool recActive_ = false;

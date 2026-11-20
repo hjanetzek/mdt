@@ -480,22 +480,24 @@ PROGMEM const char cc_names[MAX_CC_DEST][13] = {
     "BUTTON A    ",
     "Bank Select ",
     "Reverb Send ",
-    "Seq. Start  ",
-    "Seq. Stop   ",
-    "Seq. RECORD ",
+    "Seq PLAY/STP",          // 200: start / stop, as the long press of ENC_L
+    "Seq. Stop   ",          // 201
+    "Seq REC TOGL",          // 202: REC on / off, as the sequencer's REC button
     "Panic Dexed ",
 };
 
-PROGMEM const char cc_names_UI_mapping[8][13] = {
-
+PROGMEM const char cc_names_UI_mapping[NUM_UI_DEST][13] = {   // as cc_dest_values_UI_mapping (UI.h)
     "Cursor RIGHT",
     "Cursor LEFT ",
     "Cursor UP   ",
     "Cursor DOWN ",
     "SELECT      ",
-    "START",
     "BUTTON B    ",
     "BUTTON A    ",
+    "Seq PLAY/STP",
+    "Seq REC TOGL",
+    "Seq. Stop   ",
+    "Panic Dexed ",
 };
 
 
@@ -17720,6 +17722,11 @@ extern AudioAnalyzePeak trio_peak_l;
 extern AudioAnalyzePeak trio_peak_r;
 extern AudioAnalyzePeak analog_peak_l;
 extern AudioAnalyzePeak analog_peak_r;
+// Synth Drums mixer strip (synth_drums_glue.cpp): peak taps and the level on the master mixers
+extern AudioAnalyzePeak synth_drums_peak_l;
+extern AudioAnalyzePeak synth_drums_peak_r;
+extern uint8_t synth_drums_level_get(void);
+extern void synth_drums_set_level(uint8_t level);
 
 // every mixer level is 0..100; the code below relies on that
 static_assert(SOUND_INTENSITY_MIN == 0 && SOUND_INTENSITY_MAX == 100 &&
@@ -17742,6 +17749,7 @@ enum : uint8_t {
   MX_SP1,
   MX_SP2,
   MX_DRM,
+  MX_SDR,   // Synth Drums
   MX_REV,   // first FX/master strip (stereo meters from here on)
   MX_MST,
   MX_NUM
@@ -17785,6 +17793,7 @@ static const mx_info_t mx_info[] PROGMEM = {
   { "SP1", "MSAMPLE 1", MX_C_SAMPLE },
   { "SP2", "MSAMPLE 2", MX_C_SAMPLE },
   { "DRM", "DRUMS", MX_C_SAMPLE },
+  { "SDR", "SYNTH DRM", MX_C_SAMPLE },
   { "REV", "REVERB", MX_C_REVERB },
   { "MST", "MASTER", MX_C_MASTER },
 };
@@ -17929,6 +17938,7 @@ FLASHMEM static uint8_t mx_raw_get(uint8_t i)
     const float f = seq.drums_volume * (100.0f / VOL_MAX_FLOAT) + 0.5f;
     return (f <= 0.0f) ? 0 : (f >= 100.0f) ? 100 : (uint8_t)f;
   }
+  case MX_SDR: return synth_drums_level_get();
   case MX_REV: return configuration.fx.reverb_level;
   case MX_MST: return configuration.sys.vol;
   default:     return 0;
@@ -17982,6 +17992,9 @@ FLASHMEM static bool mx_raw_set(uint8_t i, int16_t value)
     seq.drums_volume = mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0, VOL_MAX_FLOAT);
     master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
     master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
+    break;
+  case MX_SDR:
+    synth_drums_set_level(v);
     break;
   case MX_REV: {
     configuration.fx.reverb_level = v;
@@ -18485,6 +18498,7 @@ FLASHMEM static void mx_update_meters()
   ts.msp_peak[0] = (uint8_t)((ts.msp_peak[0] * 15) >> 4);
   ts.msp_peak[1] = (uint8_t)((ts.msp_peak[1] * 15) >> 4);
   mx_meter_mono(MX_DRM, mx_pk2(drum_mixer_peak_l, drum_mixer_peak_r));
+  mx_meter_mono(MX_SDR, mx_pk2(synth_drums_peak_l, synth_drums_peak_r));
   mx_meter_stereo(MX_REV, MX_PEAK_REV, mx_pk(reverb_return_peak_l), mx_pk(reverb_return_peak_r));
   mx_meter_stereo(MX_MST, MX_PEAK_MST, mx_pk(master_peak_l), mx_pk(master_peak_r));
 }

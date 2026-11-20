@@ -31,15 +31,39 @@ const char useq_chord_names[USEQ_CHORD_COUNT][6] = {
   "MAJ", "MIN", "7", "AUG", "DIM", "MAJ7", "MIN7", "SUS2", "SUS4", "ADD9", "9", "MIN9", "5"
 };
 
-uint8_t useq_track_dest(const UseqTrack& t) {
-  const uint8_t ch = (t.channel >= 1 && t.channel <= 16) ? t.channel : 1;
-  switch (t.device) {
+uint8_t useq_dest_of(uint8_t device, uint8_t instrument, uint8_t channel) {
+  const uint8_t ch = (channel >= 1 && channel <= 16) ? channel : 1;
+  switch (device) {
   case USEQ_DEV_MIDI_USB: return USEQ_DEST_USB_BASE + ch - 1;
   case USEQ_DEV_MIDI_DIN: return USEQ_DEST_DIN_BASE + ch - 1;
   case USEQ_DEV_MIDI_INT: return USEQ_DEST_INT_BASE + ch - 1;
   case USEQ_DEV_CV:       return USEQ_DEST_CV;
-  default:                return t.instrument < USEQ_INS_COUNT ? t.instrument : (uint8_t)USEQ_INS_DRUM;
+  default:                return instrument < USEQ_INS_COUNT ? instrument : (uint8_t)USEQ_INS_DRUM;
   }
+}
+
+uint8_t useq_track_dest(const UseqTrack& t) {
+  return useq_dest_of(t.device, t.instrument, t.channel);
+}
+
+// ---------------------------------------------------------------------------
+//  TAPE1-4 setup
+// ---------------------------------------------------------------------------
+UseqTapeCfg useqTapeCfg[USEQ_NUM_LAYERS];
+
+USEQ_FLASHMEM void useq_tape_cfg_reset() {
+  for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) {
+    UseqTapeCfg& c = useqTapeCfg[l];
+    c.device = USEQ_DEV_INTERNAL;
+    c.instrument = (uint8_t)(USEQ_INS_DX1 + l);         // DX1 .. DX4
+    c.channel = 1;
+    c.quantize = 0;                                     // as played
+  }
+}
+
+uint8_t useq_tape_dest(uint8_t tape) {
+  const UseqTapeCfg& c = useqTapeCfg[tape & 3];
+  return useq_dest_of(c.device, c.instrument, c.channel);
 }
 
 static uint16_t useq_lower_bound(const UseqNote* n, uint16_t count, uint32_t key) {
@@ -155,10 +179,14 @@ USEQ_FLASHMEM uint32_t UseqEngine::rowStartStep(uint8_t row) const {
 uint32_t UseqEngine::longestTape() const {
   uint32_t m = 0;
   for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
-    if (isTape(t) || st_->track(t).mode == USEQ_TRACK_LIVE) {   // LIVE: the song track's recordings
+    if (isTape(t) || st_->track(t).mode == USEQ_TRACK_LIVE) {   // LIVE: older song recordings
       const uint32_t l = st_->tapeLengthSteps(t);
       if (l > m) m = l;
     }
+  for (uint8_t n = 0; n < USEQ_NUM_LAYERS; n++) {               // TAPE1-4
+    const uint32_t l = st_->tapeLengthSteps(useq_tape_store(n));
+    if (l > m) m = l;
+  }
   return m;
 }
 
@@ -339,6 +367,10 @@ USEQ_FLASHMEM bool UseqEngine::start(uint8_t fromRow, uint8_t countInBars) {
         if (isTape(t)) anyTape = true;
         if (isLive(t) && livePatternOf(t) != USEQ_NONE) anyLive = true;
       }
+      // TAPE1-4: with content, or one in REC (recording from an empty song)
+      for (uint8_t n = 0; n < USEQ_NUM_LAYERS; n++)
+        if (st_->tapeLengthSteps(useq_tape_store(n)) > 0) anyTape = true;
+      if (st_->song().tapeRec < USEQ_NUM_LAYERS) anyTape = true;
       if (!anyLive && (!anyTape || (longestTape() == 0 && !recActive_))) return false;
       tapeOnly = true;                       // no song: play (or record) tapes and LIVE tracks
     }
@@ -354,6 +386,7 @@ USEQ_FLASHMEM bool UseqEngine::start(uint8_t fromRow, uint8_t countInBars) {
   subTick_ = 0;
   clockBudget_ = 0;
   fxqHead_ = fxqTail_ = 0;
+  updateTapeEnd();
   if (tapeOnly_) {
     row_ = 0;
     rowStep_ = 0;
@@ -495,9 +528,11 @@ void UseqEngine::tick() {
   for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
     if (run_[t].pattern != USEQ_NONE) dispatchTick(t, k);
 
-  if (mode_ == USEQ_PLAY_SONG && !st_->song().gridMode)   // the song track (TAPE1-4)
-    for (uint8_t t = USEQ_LIVE_FIRST; t < USEQ_NUM_TRACKS; t++)
+  if (mode_ == USEQ_PLAY_SONG && !st_->song().gridMode) {  // the song track (TAPE1-4)
+    for (uint8_t n = 0; n < USEQ_NUM_LAYERS; n++) tapeTick(n, k);   // their own tapes
+    for (uint8_t t = USEQ_LIVE_FIRST; t < USEQ_NUM_TRACKS; t++)    // older song recordings
       if (st_->track(t).mode == USEQ_TRACK_LIVE) songTapeTick(t, k);
+  }
 
   for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
     if (run_[t].arp.active) arpTick(t);
@@ -562,7 +597,7 @@ void UseqEngine::advanceStep() {
     applyPendingMutes(USEQ_MUTE_NEXT_ROW, -1);
     applyPendingMutes(USEQ_MUTE_NEXT_PATTERN, -1);   // every pattern restarts here
     loadRow(next);
-    if (jump) songStep_ = rowStartStep(next);   // loop or song end
+    if (jump && !tapeRolls()) songStep_ = rowStartStep(next);   // loop or song end (TAPEs: see tapeRolls)
     // the part of the new row; outside every part (e.g. a CONT row after it)
     // the song simply plays on until it enters a part again
     const uint8_t part = partOfRow(next);
@@ -1067,8 +1102,9 @@ void UseqEngine::songTapeTick(uint8_t t, uint8_t k) {
     if (n[i].tick == k) songTapeEvent(t, n[i]);
 }
 
-// as recorded: no layer mutes of the loop, no pattern chance / FX; the
-// TAPE layer's mute, the track's mute / solo, transpose and arp apply
+// older song recordings (in a LIVE track's tape, layer = TAPE1-4), as
+// recorded: no layer mutes of the loop, no pattern chance / FX; the TAPE's
+// mute, the track's mute / solo, transpose and arp apply
 void UseqEngine::songTapeEvent(uint8_t t, const UseqNote& e) {
   const uint8_t sl = e.layer();
   if ((st_->song().tapeMute >> sl) & 1) return;
@@ -1090,6 +1126,91 @@ void UseqEngine::songTapeEvent(uint8_t t, const UseqNote& e) {
   }
   default: return;
   }
+}
+
+// ---------------------------------------------------------------------------
+//  TAPE1-4: their own tapes, played at the song step with their instruments.
+//  Only the TAPE's mute applies (and a soloed track silences them, as any
+//  track that is not soloed); no transpose, arp or harmonizing: as recorded.
+// ---------------------------------------------------------------------------
+void UseqEngine::tapeTick(uint8_t tape, uint8_t k) {
+  if ((st_->song().tapeMute >> tape) & 1) return;
+  const uint32_t seg = songStep_ / USEQ_TAPE_SEG_STEPS;
+  if (seg >= USEQ_TAPE_SEGMENTS) return;
+  const uint8_t p = st_->tapeSegment(useq_tape_store(tape), (uint8_t)seg);
+  if (p == USEQ_NONE) return;
+  const UseqNote* n;
+  uint16_t count;
+  uint32_t ver;
+  st_->engineNotes(p, n, count, ver);
+  if (!n || !count) return;
+  const uint8_t step = (uint8_t)(songStep_ % USEQ_TAPE_SEG_STEPS);
+  for (uint16_t i = useq_lower_bound(n, count, useq_note_key(step, 0, 0, 0, 0)); i < count && n[i].step == step; i++)
+    if (n[i].tick == k) tapeEvent(tape, n[i]);
+}
+
+void UseqEngine::tapeEvent(uint8_t tape, const UseqNote& e) {
+  for (uint8_t i = 0; i < USEQ_NUM_TRACKS; i++)
+    if (st_->track(i).flags & USEQ_TRK_SOLO) return;
+  const uint8_t dest = useq_tape_dest(tape);
+  switch (e.kind()) {
+  case USEQ_KIND_CC:             out_->controlChange(dest, e.note, e.vel); return;
+  case USEQ_KIND_PITCHBEND:      out_->pitchBend(dest, useq_pitchbend_value(e)); return;
+  case USEQ_KIND_CHAN_PRESSURE:  out_->channelPressure(dest, e.vel); return;
+  case USEQ_KIND_POLY_PRESSURE:  out_->polyPressure(dest, e.note, e.vel); return;
+  case USEQ_KIND_NOTE:
+    playTapeNote(tape, dest, (int16_t)e.note, e.vel ? e.vel : 1, e.len, e.len == USEQ_LEN_LATCH);
+    return;
+  default: return;
+  }
+}
+
+// as playNote(), without a track: no arp, no track activity, own voice id
+void UseqEngine::playTapeNote(uint8_t tape, uint8_t dest, int16_t note, uint8_t vel, uint32_t len, bool latch) {
+  if (note < 0 || note > 127) return;
+  tapeOnCnt_[tape & 3]++;                        // activity for the UI
+  tapeLastNote_[tape & 3] = (uint8_t)note;
+  tapeOneShot_[tape & 3] = useq_dest_is_drum(dest);
+  if (useq_dest_is_drum(dest)) {                 // one-shots, no note off
+    out_->noteOn(dest, (uint8_t)note, vel);
+    return;
+  }
+  const uint8_t id = (uint8_t)(USEQ_TAPE_VOICE + (tape & 3));
+  for (uint8_t i = 0; i < VOICE_COUNT; i++) {    // latched notes of this TAPE end (as releaseLatched)
+    Voice& v = voices_[i];
+    if (v.active && v.latched && v.track == id && v.off == OFF_NEVER && v.start < now_) {
+      v.latched = false;
+      v.off = now_;
+    }
+  }
+  for (uint8_t i = 0; i < VOICE_COUNT; i++) {    // retrigger of a sounding note
+    Voice& v = voices_[i];
+    if (v.active && v.dest == dest && v.note == note) {
+      out_->noteOff(v.dest, v.note);
+      v.active = false;
+    }
+  }
+  uint8_t slot = VOICE_COUNT;
+  uint32_t oldest = OFF_NEVER;
+  uint8_t oldestIdx = 0;
+  for (uint8_t i = 0; i < VOICE_COUNT; i++) {
+    if (!voices_[i].active) { slot = i; break; }
+    if (voices_[i].off < oldest) { oldest = voices_[i].off; oldestIdx = i; }
+  }
+  if (slot == VOICE_COUNT) {
+    slot = oldestIdx;
+    out_->noteOff(voices_[slot].dest, voices_[slot].note);
+  }
+  out_->noteOn(dest, (uint8_t)note, vel);
+  Voice& v = voices_[slot];
+  v.active = true;
+  v.track = id;
+  v.layer = (uint8_t)(4 | (tape & 3));
+  v.dest = dest;
+  v.note = (uint8_t)note;
+  v.latched = latch;
+  v.start = now_;
+  v.off = latch ? OFF_NEVER : now_ + (len ? len : 1);
 }
 
 void UseqEngine::releaseTrack(uint8_t t) {
@@ -1225,6 +1346,27 @@ USEQ_FLASHMEM void UseqEngine::service() {
     if (out_) out_->voiceFx(q.dest, q.cmd, q.val);
   }
   if (st_) st_->collectGarbage();
+  if (st_ && ++tapeEndCount_ >= 32) { tapeEndCount_ = 0; updateTapeEnd(); }   // TAPE1-4 length
+}
+
+USEQ_FLASHMEM void UseqEngine::updateTapeEnd() {
+  uint32_t m = 0;
+  for (uint8_t n = 0; n < USEQ_NUM_LAYERS; n++) {
+    const uint32_t l = st_->tapeLengthSteps(useq_tape_store(n));
+    if (l > m) m = l;
+  }
+  tapeEnd_ = m;
+}
+
+// The song reached its end (or loop end) and would jump back. A TAPE being
+// recorded, or a TAPE with notes still ahead, keeps the song position running
+// forward instead: the rows repeat, the tape plays / records on, up to the
+// tape's end (512 bars). Not in song grid mode (the TAPEs do not play there).
+bool UseqEngine::tapeRolls() const {
+  if (st_->song().gridMode) return false;
+  if (songStep_ >= (uint32_t)USEQ_TAPE_SEGMENTS * USEQ_TAPE_SEG_STEPS) return false;
+  if (recActive_ && st_->song().tapeRec < USEQ_NUM_LAYERS) return true;   // recording into a TAPE
+  return songStep_ < tapeEnd_;                                           // a TAPE still plays
 }
 
 USEQ_FLASHMEM void UseqEngine::refreshTrack(uint8_t t) {

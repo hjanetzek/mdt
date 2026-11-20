@@ -36,6 +36,22 @@ bool stash_valid = false;
 
 AudioSynthDrums& synth_drums();
 
+// ---- mixer: level and meters ----
+AudioAnalyzePeak synth_drums_peak_l, synth_drums_peak_r;   // the mixer page's meters (before the level, like the drums' own)
+static uint8_t drums_level = 100;
+SD_CODE static void apply_level() {
+  // level 100 = VOL_MAX_FLOAT (what the glue always used), a squared curve below it like the other strips
+  const float x = (float)drums_level * 0.01f;
+  const float g = VOL_MAX_FLOAT * x * x;
+  master_mixer_l.gain(MASTER_MIX_CH_SYNTH_DRUMS, g);
+  master_mixer_r.gain(MASTER_MIX_CH_SYNTH_DRUMS, g);
+}
+SD_CODE uint8_t synth_drums_level_get() { return drums_level; }
+SD_CODE void synth_drums_set_level(uint8_t level) {
+  drums_level = level > 100 ? 100 : level;
+  apply_level();
+}
+
 SD_CODE void synth_drums_stash_kit() {
   if (!sd_psram_ok()) return;
   AudioSynthDrums& d = synth_drums();
@@ -85,8 +101,9 @@ SD_CODE void synth_drums_setup() {
   // PAN setting runs the same way as everywhere else: low = left, high = right.
   new AudioConnection(d, 0, master_mixer_r, MASTER_MIX_CH_SYNTH_DRUMS);
   new AudioConnection(d, 1, master_mixer_l, MASTER_MIX_CH_SYNTH_DRUMS);
-  master_mixer_l.gain(MASTER_MIX_CH_SYNTH_DRUMS, VOL_MAX_FLOAT);
-  master_mixer_r.gain(MASTER_MIX_CH_SYNTH_DRUMS, VOL_MAX_FLOAT);
+  apply_level();
+  new AudioConnection(d, 0, synth_drums_peak_l, 0);   // meters for the mixer page
+  new AudioConnection(d, 1, synth_drums_peak_r, 0);
 
   // reverb send: mono, into both sides of the reverb input
   new AudioConnection(d, 2, reverb_mixer_l, REVERB_MIX_CH_SYNTH_DRUMS);

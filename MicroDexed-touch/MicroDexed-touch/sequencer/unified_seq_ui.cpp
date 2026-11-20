@@ -634,13 +634,28 @@ USEQ_FLASHMEM bool useq_ui_content_focused() { return !s_tabsFocused; }
 
 static void drawTabs();
 
-USEQ_FLASHMEM void useq_open_song_tape(uint8_t layer) {
+void useq_tape_editor_set_tape(int8_t tape);    // unified_seq_ui_tape.cpp
+
+// the editor of a LIVE track over the song (its older song recordings and
+// the mutes of its layers), with this TAPE layer
+USEQ_FLASHMEM static void openTapeEditor(int8_t tape, uint8_t layer) {
   if (!useq_is_live_track(useqSel.track)) useq_ui_enter_part(true);
   useq_tape_editor_set_layer(layer);
-  if (s_tab == USEQ_TAB_PATT) { view()->leave(); s_songTapeEdit = true; view()->enter(); useq_ui_full_redraw(); return; }
+  if (s_tab == USEQ_TAB_PATT) {
+    view()->leave();                              // (leaving ends a TAPE mode)
+    useq_tape_editor_set_tape(tape);
+    s_songTapeEdit = true;
+    view()->enter();
+    useq_ui_full_redraw();
+    return;
+  }
+  useq_tape_editor_set_tape(tape);
   s_songTapeEdit = true;
   useq_ui_goto_tab(USEQ_TAB_PATT);
 }
+USEQ_FLASHMEM void useq_open_song_tape(uint8_t layer) { openTapeEditor(-1, layer); }
+// TAPE1-4: the notes of the TAPE's own tape
+USEQ_FLASHMEM void useq_open_tape_track(uint8_t tape) { openTapeEditor((int8_t)(tape & 3), tape & 3); }
 
 USEQ_FLASHMEM void useq_ui_goto_tab(uint8_t tab) {
   if (tab >= USEQ_TAB_COUNT || tab == s_tab) return;
@@ -721,7 +736,14 @@ USEQ_FLASHMEM bool useq_ui_omni_input() {
   if (s_keepInput) return true;                         // an instrument page opened from LIVE
   if (!s_pageOpen) return false;                        // other pages: normal routing (zones still work)
   if (useqRecorder.armed()) return true;                // recording / step entry
+  if (s_tab == USEQ_TAB_TRACK) return true;              // TRACK: hear the track (or TAPE) being set up
   return s_tab == USEQ_TAB_LIVE && useq_live_routes_input();
+}
+
+// TRACK tab open with TAPE1-4 selected: that TAPE (0..3), else -1
+int8_t useq_track_view_tape();
+USEQ_FLASHMEM int8_t useq_ui_track_tab_tape() {
+  return (s_pageOpen && s_tab == USEQ_TAB_TRACK) ? useq_track_view_tape() : (int8_t)-1;
 }
 
 USEQ_FLASHMEM void useq_toggle_play(void) {

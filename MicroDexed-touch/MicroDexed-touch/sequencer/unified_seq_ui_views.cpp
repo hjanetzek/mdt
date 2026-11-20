@@ -35,13 +35,13 @@ USEQ_FLASHMEM static void refreshSel() { useqEngine.refreshTrack(useqSel.track);
 //  TRACK setup (list)
 // ============================================================================
 USEQ_FLASHMEM static void fmtOnOff(int16_t v, char* b) { strcpy(b, v ? "ON" : "OFF"); }
-// TRACK: 1-12 SONG, L1-L12 LIVE, then TAPE1-4: the song track's layers
-// (linear recording, layer mute automation), shown like 4 tracks
+// TRACK: 1-12 SONG, L1-L12 LIVE, then TAPE1-4: the song track, four linear
+// tracks with their own state, track (holding the notes) and instrument
 static int8_t s_tapeSel = -1;                       // TAPE1-4 selected (0..3), -1: a real track
 USEQ_FLASHMEM static bool tapeSel() { return s_tapeSel >= 0; }
 USEQ_FLASHMEM static bool notTape() { return s_tapeSel < 0; }
 USEQ_FLASHMEM static void fmtTrack(int16_t v, char* b) {
-  if (v >= USEQ_NUM_TRACKS) sprintf(b, "TAPE%d  SONG TRACK", v - USEQ_NUM_TRACKS + 1);
+  if (v >= USEQ_NUM_TRACKS) sprintf(b, "TAPE%d  LINEAR", v - USEQ_NUM_TRACKS + 1);
   else if (useq_is_live_track((uint8_t)v)) sprintf(b, "L%d  LIVE", v - USEQ_LIVE_FIRST + 1);
   else sprintf(b, "%d  SONG", v + 1);
 }
@@ -191,38 +191,63 @@ USEQ_FLASHMEM static int16_t chordVoicesGet() { return (int16_t)selTrack().chord
 USEQ_FLASHMEM static void chordVoicesSet(int16_t v) { selTrack().chordVoices = (uint8_t)v; }
 USEQ_FLASHMEM static void fmtChordVoices(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "AS ENTERED"); }
 
-// ---- TAPE1-4 (the song track) ----
-USEQ_FLASHMEM static int16_t tapeMuteGet() { return (int16_t)((useqStore.song().tapeMute >> s_tapeSel) & 1); }
-USEQ_FLASHMEM static void tapeMuteSet(int16_t v) {
-  if (v) useqStore.song().tapeMute |= (uint8_t)(1 << s_tapeSel);
-  else useqStore.song().tapeMute &= (uint8_t)~(1 << s_tapeSel);
+// ---- TAPE1-4 (the song track): four linear tracks with their own setup ----
+// the LIVE / SONG page opens TRACK with a TAPE selected
+// TRACK follows the selection of the page you come from: a TAPE selected on
+// LIVE / SONG (or open in the TAPE editor) shows that TAPE, a track selected
+// anywhere else shows that track.
+static uint8_t s_tapeSelTrack = 0xFF;               // useqSel.track when the TAPE was selected
+USEQ_FLASHMEM void useq_track_view_select_tape(uint8_t layer) {
+  if (layer >= USEQ_NUM_LAYERS) return;
+  s_tapeSel = (int8_t)layer;
+  s_tapeSelTrack = useqSel.track;
 }
-USEQ_FLASHMEM static int16_t tapeRecGet() { return useqStore.song().tapeRec == (uint8_t)s_tapeSel ? 1 : 0; }
-USEQ_FLASHMEM static void tapeRecSet(int16_t v) {
-  UseqSong& s = useqStore.song();
-  if (v) s.tapeRec = (uint8_t)s_tapeSel;
-  else if (s.tapeRec == (uint8_t)s_tapeSel) s.tapeRec = 0xFF;
+USEQ_FLASHMEM void useq_track_view_select_track() { s_tapeSel = -1; }
+USEQ_FLASHMEM int8_t useq_track_view_tape() { return s_tapeSel; }
+USEQ_FLASHMEM static UseqTapeCfg& tapeCfg() { return useqTapeCfg[s_tapeSel & 3]; }
+USEQ_FLASHMEM static int16_t tapeStateGet() { return (int16_t)useq_tape_state((uint8_t)s_tapeSel); }
+USEQ_FLASHMEM static void tapeStateSet(int16_t v) { useq_tape_set_state((uint8_t)s_tapeSel, (uint8_t)v); }
+USEQ_FLASHMEM static void fmtTapeState(int16_t v, char* b) {
+  static const char* const n[USEQ_TAPE_STATES] = { "PLAY", "REC (TAKES THE INPUT)", "MUTE" };
+  strcpy(b, n[v >= 0 && v < USEQ_TAPE_STATES ? v : 0]);
 }
-USEQ_FLASHMEM static void fmtTapeRec(int16_t v, char* b) { strcpy(b, v ? "ON (REC: NOTES, MUTES)" : "OFF (REC: LOOPS)"); }
+USEQ_FLASHMEM static bool tapeInternal() { return tapeSel() && tapeCfg().device == USEQ_DEV_INTERNAL; }
+USEQ_FLASHMEM static bool tapeMidi() { return tapeSel() && tapeCfg().device != USEQ_DEV_INTERNAL && tapeCfg().device != USEQ_DEV_CV; }
+USEQ_FLASHMEM static int16_t tapeQGet() { return (int16_t)tapeCfg().quantize; }
+USEQ_FLASHMEM static void tapeQSet(int16_t v) { tapeCfg().quantize = (uint8_t)v; }
+USEQ_FLASHMEM static int16_t tapeDevGet() { return (int16_t)tapeCfg().device; }
+USEQ_FLASHMEM static void tapeDevSet(int16_t v) { useq_input_all_off(); tapeCfg().device = (uint8_t)v; }
+USEQ_FLASHMEM static int16_t tapeInsGet() { return (int16_t)tapeCfg().instrument; }
+USEQ_FLASHMEM static void tapeInsSet(int16_t v) { useq_input_all_off(); tapeCfg().instrument = (uint8_t)v; }
+USEQ_FLASHMEM static int16_t tapeChGet() { return (int16_t)tapeCfg().channel; }
+USEQ_FLASHMEM static void tapeChSet(int16_t v) { useq_input_all_off(); tapeCfg().channel = (uint8_t)v; }
 USEQ_FLASHMEM static void tapeClearMutes() {
   char m[24];
   snprintf(m, sizeof(m), "%u MUTES CLEARED", useqStore.clearSongTapeLayer((uint8_t)s_tapeSel, false));
   useq_ui_message(m);
 }
-USEQ_FLASHMEM static void tapeEdit() { useq_open_song_tape((uint8_t)s_tapeSel); }
+void useq_open_tape_track(uint8_t tape);    // unified_seq_ui.cpp
+USEQ_FLASHMEM static void tapeEdit() { useq_open_tape_track((uint8_t)s_tapeSel); }
 USEQ_FLASHMEM static void tapeClearAll() {
   useqStore.clearSongTapeLayer((uint8_t)s_tapeSel, true);
+  useqStore.clearTape(useq_tape_store((uint8_t)s_tapeSel));   // its own notes
   useq_ui_message("TAPE CLEARED");
 }
 
 static const UseqListItem kTrackItems[] = {
   { "TRACK", useq_kTrackItems_0, useq_kTrackItems_1,
     0, USEQ_NUM_TRACKS + USEQ_NUM_LAYERS - 1, 4, fmtTrack, nullptr, false, nullptr },
-  { "TAPE MUTE", tapeMuteGet, tapeMuteSet,
-    0, 1, 1, fmtOnOff, nullptr, false, tapeSel },
-  { "RECORD INTO", tapeRecGet, tapeRecSet,
-    0, 1, 1, fmtTapeRec, nullptr, false, tapeSel },
-  { "EDIT NOTES + MUTES", nullptr, nullptr, 0, 0, 0, nullptr, tapeEdit, false, tapeSel },
+  { "STATE", tapeStateGet, tapeStateSet,
+    0, USEQ_TAPE_STATES - 1, 1, fmtTapeState, nullptr, false, tapeSel },
+  { "DEVICE", tapeDevGet, tapeDevSet,
+    0, USEQ_DEV_CV, 1, fmtDevice, nullptr, false, tapeSel },
+  { "INSTRUMENT", tapeInsGet, tapeInsSet,
+    0, USEQ_INS_COUNT - 1, 4, fmtInstr, nullptr, false, tapeInternal },
+  { "MIDI CHANNEL", tapeChGet, tapeChSet,
+    1, 16, 4, nullptr, nullptr, false, tapeMidi },
+  { "REC QUANTIZE", tapeQGet, tapeQSet,
+    0, USEQ_Q_4, 1, fmtQuant, nullptr, false, tapeSel },
+  { "EDIT NOTES", nullptr, nullptr, 0, 0, 0, nullptr, tapeEdit, false, tapeSel },
   { "CLEAR MUTES", nullptr, nullptr, 0, 0, 0, nullptr, tapeClearMutes, true, tapeSel },
   { "CLEAR TAPE", nullptr, nullptr, 0, 0, 0, nullptr, tapeClearAll, true, tapeSel },
   { "MODE", useq_kTrackItems_2, useq_kTrackItems_3,
@@ -304,7 +329,11 @@ namespace {
   public:
     using UseqListView::UseqListView;
 
-    USEQ_FLASHMEM void enter() override { circleOn_ = false; UseqListView::enter(); }
+    USEQ_FLASHMEM void enter() override {
+      circleOn_ = false;
+      if (s_tapeSel >= 0 && useqSel.track != s_tapeSelTrack) s_tapeSel = -1;   // another track selected since
+      UseqListView::enter();
+    }
 
     USEQ_FLASHMEM void draw(bool full) override {
       const bool want = inArp();

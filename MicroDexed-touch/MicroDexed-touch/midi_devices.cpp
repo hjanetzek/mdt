@@ -104,6 +104,8 @@ extern void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, by
 extern void handleAfterTouch(byte inChannel, byte inPressure);
 extern void handlePitchBend(byte inChannel, int16_t inPitch);
 extern void handleControlChange(byte inChannel, byte inData1, byte inData2);
+extern bool handle_transport_cc(byte inChannel, byte inCtrl, byte inValue);   // sequencer PLAY/STOP, REC by CC
+extern bool handle_transport_note(byte inChannel, byte inNote, byte inVelocity, bool on);   // ... by key / pad
 extern void handleProgramChange(byte inChannel, byte inProgram);
 extern void handleAfterTouchPoly(byte inChannel, byte inNumber, byte inVelocity);
 extern void handleSystemExclusive(byte* data, unsigned len);
@@ -350,6 +352,13 @@ FLASHMEM void handle_generic(byte inChannel, byte inData1, byte inData2, const c
     // The sequencer first: its keyboard zones (Chord / Song Arranger) on every
     // page, and on its own page (or while recording) the notes of the
     // selected track. Everything else takes the normal routing below.
+    // Sequencer transport by CC or key / pad (CC 115, mapped PLAY/STOP, STOP,
+    // REC, panic) before the sequencer takes the input: on LIVE TRK, TRACK or
+    // with REC armed it would otherwise go to the selected track.
+    if (event == midi::ControlChange && handle_transport_cc(inChannel, inData1, inData2)) return;
+    if ((event == midi::NoteOn || event == midi::NoteOff) &&
+      handle_transport_note(inChannel, inData1, inData2, event == midi::NoteOn)) return;
+
 #if defined APC
     // the APC Mini (USB host, channel 1) controls the sequencer through its
     // own pad / fader handling below and is never recorded or played as notes

@@ -9,6 +9,20 @@ UseqRecorder useqRecorder;
 
 static constexpr int32_t TAPE_SEG_TICKS = (int32_t)USEQ_TAPE_SEG_STEPS * USEQ_TICKS_PER_STEP;
 
+// TAPE1-4: the TAPE being recorded (0..3), -1 = a track. The recorder then
+// records into the TAPE's own tape (track_ = useq_tape_store(tape)), in its
+// layer, with its REC QUANTIZE and the velocity as played.
+static int8_t s_recTape = -1;
+USEQ_FLASHMEM void useq_recorder_set_tape(int8_t tape) {
+  if (tape >= USEQ_NUM_LAYERS) tape = -1;
+  if (tape == s_recTape) return;
+  useqRecorder.stop();                  // the take of the other target ends
+  s_recTape = tape;
+}
+USEQ_FLASHMEM static uint8_t recQuantize(const UseqStore* st, uint8_t track) {
+  return s_recTape >= 0 ? useqTapeCfg[s_recTape].quantize : st->track(track).quantize;
+}
+
 USEQ_FLASHMEM void UseqRecorder::setArmed(bool a) {
   if (armed_ && !a) stop();
   armed_ = a;
@@ -28,10 +42,10 @@ USEQ_FLASHMEM bool UseqRecorder::recording() const {
 
 USEQ_FLASHMEM bool UseqRecorder::position(Pos& p) const {
   uint8_t a, step, tick;
-  // TAPE: the song track's layer chosen in TRACK / LIVE TAPE (tapeRec): the
-  // notes go linear into this LIVE track's tape, in that layer
-  const bool songTape = st_->track(track_).mode == USEQ_TRACK_LIVE && st_->song().tapeRec < USEQ_NUM_LAYERS;
-  if ((st_->track(track_).mode == USEQ_TRACK_TAPE || songTape) && eng_->playMode() == USEQ_PLAY_SONG) {
+  // TAPE1-4 in REC: linear into the TAPE's own tape (not in song grid mode:
+  // the TAPEs do not play there); a TAPE track of an older project: its tape
+  const bool songTape = s_recTape >= 0 && !st_->song().gridMode;
+  if ((songTape || (s_recTape < 0 && st_->track(track_).mode == USEQ_TRACK_TAPE)) && eng_->playMode() == USEQ_PLAY_SONG) {
     if (!eng_->tapePosition(track_, a, step, tick)) return false;
     p.tape = true;
     p.pattern = USEQ_NONE;
@@ -39,6 +53,7 @@ USEQ_FLASHMEM bool UseqRecorder::position(Pos& p) const {
     p.lenTicks = 0;
     return true;
   }
+  if (s_recTape >= 0) return false;      // a TAPE records only into its tape (song mode, no grid)
   if (!eng_->recordPosition(track_, a, step, tick)) return false;
   p.tape = false;
   p.pattern = a;
@@ -48,7 +63,7 @@ USEQ_FLASHMEM bool UseqRecorder::position(Pos& p) const {
 }
 
 USEQ_FLASHMEM int32_t UseqRecorder::quantize(const Pos& p, int32_t abs) const {
-  const uint8_t q = st_->track(track_).quantize;
+  const uint8_t q = recQuantize(st_, track_);
   const int32_t grid = useq_quantize_ticks[q < USEQ_Q_COUNT ? q : 0];
   if (grid <= 0) return abs;
   int32_t r = ((abs + grid / 2) / grid) * grid;
@@ -100,8 +115,7 @@ USEQ_FLASHMEM void UseqRecorder::updateTake(const Pos& p) {
   if (p.tape) {                                   // TAPE: one take per recording session
     if (!takeTape_) {
       takeTape_ = true;
-      const uint8_t tr = st_->song().tapeRec;
-      tapeLayer_ = (st_->track(track_).mode == USEQ_TRACK_LIVE && tr < USEQ_NUM_LAYERS) ? (int8_t)tr : firstEmptyTapeLayer();
+      tapeLayer_ = s_recTape >= 0 ? s_recTape : firstEmptyTapeLayer();   // a TAPE: its own layer
       takeUsed_ = false;
     }
     takeSong_ = false;
@@ -141,7 +155,7 @@ USEQ_FLASHMEM bool UseqRecorder::mergeNearDuplicate(const Pos& p, int32_t abs, c
     if (pat == USEQ_NONE) return false;
     within = abs % TAPE_SEG_TICKS;
   }
-  const uint8_t q = st_->track(track_).quantize;
+  const uint8_t q = recQuantize(st_, track_);
   const int32_t grid = useq_quantize_ticks[q < USEQ_Q_COUNT ? q : 0];
   const int32_t window = grid > 0 ? (grid / 4 > 3 ? grid / 4 : 3) : 3;   // 3 ticks ~ 16 ms at 120 BPM
   const int32_t s0 = (within - window) / USEQ_TICKS_PER_STEP, s1 = (within + window) / USEQ_TICKS_PER_STEP;
@@ -189,7 +203,7 @@ USEQ_FLASHMEM bool UseqRecorder::takeEvent(uint8_t& layer) {
   layer = (uint8_t)takeLayer_;
   if (!takeUsed_) {
     takeUsed_ = true;
-    st_->track(track_).layerMute &= (uint8_t)~(1 << layer);   // the new layer is unmuted
+    if (s_recTape < 0) st_->track(track_).layerMute &= (uint8_t)~(1 << layer);   // the new layer is unmuted
   }
   return true;
 }
@@ -207,7 +221,7 @@ USEQ_FLASHMEM bool UseqRecorder::noteOn(uint8_t note, uint8_t vel) {
   }
   for (auto& h : held_) {
     if (h.used) continue;
-    const uint8_t fixed = st_->track(track_).velocity;
+    const uint8_t fixed = s_recTape >= 0 ? 0 : st_->track(track_).velocity;   // a TAPE: as played
     h.used = true;
     h.layer = layer;
     h.note = note;

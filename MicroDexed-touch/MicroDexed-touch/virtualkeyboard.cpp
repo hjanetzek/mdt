@@ -286,7 +286,7 @@ FLASHMEM void print_octave_label(void)
   display.setTextSize(1);                        // small font
   display.setTextColor(dark_keyboard ? GREY2 : COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(x, y);
-  display.printf(F("OC%d"), ts.virtual_keyboard_octave);
+  display.printf(F("OC%d"), ts.virtual_keyboard_octave - 1);   // same naming as getNoteName(): MIDI 60 = C4
 
 }
 
@@ -307,7 +307,8 @@ FLASHMEM void print_octaves_on_keyboard()
         int labelX = layout.whiteX[i] + (layout.whiteW - labelWidth) / 2;
         display.setCursor(labelX, VIRT_KEYB_YPOS + 57.75);
         display.print("C");
-        uint8_t octave = ts.virtual_keyboard_octave + layout.whiteNote[i] / 12;
+        // played note = octave*12 + offset; name it like getNoteName() (MIDI 60 = C4)
+        int8_t octave = (int8_t)ts.virtual_keyboard_octave - 1 + layout.whiteNote[i] / 12;
         display.print(octave);
       }
     }

@@ -37,6 +37,20 @@ bool useq_input_keyboard_override();
 // a note of the Chord / Song Arranger keyboard zones: taken (true) or not
 bool useq_input_arranger_note(uint8_t note, uint8_t vel, bool on);
 
+// ---- TAPE1-4 (the song track) ----------------------------------------------
+// Each TAPE has a state, set on its button in LIVE / SONG (and in TRACK):
+//   PLAY  plays (EMPTY when it has nothing yet)
+//   REC   takes the MIDI / keyboard input with its own instrument (whatever
+//         LIVE track is selected) and records it linear into its own tape
+//         while REC is armed and the song plays; only one TAPE at a time
+//   MUTE  silent
+enum UseqTapeState : uint8_t { USEQ_TAPE_PLAY = 0, USEQ_TAPE_REC, USEQ_TAPE_MUTE, USEQ_TAPE_STATES };
+uint8_t useq_tape_state(uint8_t layer);
+void    useq_tape_set_state(uint8_t layer, uint8_t state);   // REC also arms the recorder
+// the TAPE taking the input now (REC state, song track mode, a LIVE track
+// selected), -1 = none: the selected track takes it
+int8_t  useq_tape_input_layer();
+
 // step recording: the visible editor takes notes while REC is armed and stopped
 typedef void (*UseqStepInputFn)(uint8_t note, uint8_t vel, bool on);
 void useq_set_step_input(UseqStepInputFn fn);

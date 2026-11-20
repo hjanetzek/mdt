@@ -10,6 +10,9 @@
 #include "sequencer/unified_seq_tools.h"
 #include "sequencer/unified_seq_transport.h"
 
+int8_t useq_ui_track_tab_tape();   // unified_seq_ui.cpp: TRACK tab with a TAPE selected
+void useq_recorder_set_tape(int8_t tape);   // unified_seq_record.cpp: record into TAPE1-4 (-1: a track)
+
 namespace {
   bool s_active = false;
   UseqStepInputFn s_stepFn = nullptr;
@@ -17,7 +20,23 @@ namespace {
   struct Held { uint8_t dest; uint8_t sent; uint8_t track; bool viaArp; bool used; };
   Held s_held[128];
 
-  USEQ_FLASHMEM uint8_t selDest() { return useq_track_dest(useqStore.track(useqSel.track)); }
+  // what the input plays and records: the TAPE in REC state, else the selected
+  // track. In TRACK with a TAPE selected (not in REC) the input plays that
+  // TAPE's sound to try it, but records nothing.
+  // track: for a TAPE its own tape in the store (useq_tape_store), no SONG / LIVE track
+  struct Target { uint8_t track; uint8_t dest; int8_t tape; bool rec; };
+  USEQ_FLASHMEM Target target() {
+    const int8_t l = useq_tape_input_layer();
+    if (l >= 0) return { useq_tape_store((uint8_t)l), useq_tape_dest((uint8_t)l), l, true };
+    const int8_t tl = useq_ui_track_tab_tape();
+    if (tl >= 0 && tl < USEQ_NUM_LAYERS) return { useq_tape_store((uint8_t)tl), useq_tape_dest((uint8_t)tl), tl, false };
+    return { useqSel.track, useq_track_dest(useqStore.track(useqSel.track)), -1, true };
+  }
+  // the recorder records into a TAPE or a track
+  USEQ_FLASHMEM void recTarget(const Target& tg) {
+    useq_recorder_set_tape(tg.rec ? tg.tape : (int8_t)-1);
+    useqRecorder.setTrack(tg.track);
+  }
 
   // keys held right now (for the CHORD view)
   uint32_t s_keyDown[4] = { 0, 0, 0, 0 };
@@ -104,19 +123,22 @@ USEQ_FLASHMEM void useq_input_note(uint8_t note, uint8_t vel, bool on) {
     if (on && vel > 0) songZoneNote((uint8_t)(note - sg.songZoneLo));
     return;
   }
-  const uint8_t t = useqSel.track;
+  const Target tg = target();
+  const uint8_t t = tg.track;
   const UseqTrack& trk = useqStore.track(t);
   Held& h = s_held[note];
   if (on && vel > 0) {
     if (h.used) useq_input_note(note, 0, false);             // retrigger
-    const uint8_t dest = selDest();
-    const int16_t tr = useq_dest_is_kit(dest) ? 0 : trk.transpose;   // kits: the note is the sound
+    const uint8_t dest = tg.dest;
+    // kits: the note is the sound; a TAPE plays as recorded (no transpose)
+    const int16_t tr = (useq_dest_is_kit(dest) || tg.tape >= 0) ? 0 : trk.transpose;
     int16_t sent = (int16_t)note + tr;
     if (sent < 0) sent = 0;
     if (sent > 127) sent = 127;
     h = { dest, (uint8_t)sent, t, false, true };
-    // play: through the track's arp while running, else directly (thru)
-    if (useqEngine.isRunning() && trk.arp.enabled && !useq_dest_is_kit(dest)) {   // kits: no arp, as in the engine
+    // play: through the track's arp while running, else directly (thru);
+    // a TAPE plays its notes as recorded, without the arp
+    if (tg.tape < 0 && useqEngine.isRunning() && trk.arp.enabled && !useq_dest_is_kit(dest)) {   // kits: no arp, as in the engine
       h.viaArp = true;
       useqEngine.inputNote(t, note, vel, true);
     }
@@ -125,12 +147,12 @@ USEQ_FLASHMEM void useq_input_note(uint8_t note, uint8_t vel, bool on) {
     }
     // record or step-enter; the Synth Drums only take notes a key of the kit
     // plays (the note still goes out: the kit page lists missed notes)
-    const bool recordable = dest != USEQ_INS_SYNTHDRUMS || useq_sdrum_valid(note);
-    if (!recordable && useqRecorder.armed()) useq_ui_message(useq_sdrum_name(note));
+    const bool recordable = tg.rec && (dest != USEQ_INS_SYNTHDRUMS || useq_sdrum_valid(note));
+    if (tg.rec && !recordable && useqRecorder.armed()) useq_ui_message(useq_sdrum_name(note));
     if (useqRecorder.armed() && recordable) {
-      useqRecorder.setTrack(t);
+      recTarget(tg);
       if (useqRecorder.recording()) useqRecorder.noteOn(note, vel);
-      else if (!useqEngine.isRunning() && s_stepFn) s_stepFn(note, vel, true);
+      else if (tg.tape < 0 && !useqEngine.isRunning() && s_stepFn) s_stepFn(note, vel, true);   // step entry: tracks
     }
   }
   else {
@@ -172,10 +194,11 @@ USEQ_FLASHMEM bool useq_midi_input(uint8_t channel, uint8_t type, uint8_t d1, ui
   const bool omni = useq_ui_omni_input();
   const uint8_t kind = type & 0xF0;
   if (!omni && !((kind == 0x90 || kind == 0x80) && inArrangerZone(d1 & 0x7F))) return false;
-  const uint8_t dest = selDest();
+  const Target tg = target();
+  const uint8_t dest = tg.dest;
   UseqOutput* o = useq_firmware_output();
-  const bool rec = useqRecorder.armed() && useqRecorder.recording();
-  if (rec) useqRecorder.setTrack(useqSel.track);
+  const bool rec = tg.rec && useqRecorder.armed() && useqRecorder.recording();
+  if (rec) recTarget(tg);
   switch (type & 0xF0) {
   case 0x90: useq_input_note(d1 & 0x7F, d2 & 0x7F, d2 > 0); return true;
   case 0x80: useq_input_note(d1 & 0x7F, 0, false); return true;
@@ -200,4 +223,52 @@ USEQ_FLASHMEM bool useq_midi_input(uint8_t channel, uint8_t type, uint8_t d1, ui
   default:
     return false;              // program change, sysex ...: normal routing
   }
+}
+
+// ============================================================================
+//  TAPE1-4: state, input target, track
+// ============================================================================
+USEQ_FLASHMEM uint8_t useq_tape_state(uint8_t layer) {
+  if (layer >= USEQ_NUM_LAYERS) return USEQ_TAPE_PLAY;
+  const UseqSong& s = useqStore.song();
+  if (s.tapeRec == layer) return USEQ_TAPE_REC;
+  return ((s.tapeMute >> layer) & 1) ? USEQ_TAPE_MUTE : USEQ_TAPE_PLAY;
+}
+
+USEQ_FLASHMEM void useq_tape_set_state(uint8_t layer, uint8_t state) {
+  if (layer >= USEQ_NUM_LAYERS || state >= USEQ_TAPE_STATES) return;
+  UseqSong& s = useqStore.song();
+  const bool wasRec = s.tapeRec == layer;
+  if (wasRec != (state == USEQ_TAPE_REC)) {
+    useq_input_all_off();                       // held notes end on the sound they started on
+    useqRecorder.stop();                        // a take ends, the next one goes to the new target
+  }
+  if (state == USEQ_TAPE_REC) {                 // the recorder records into this TAPE from now on
+    useq_recorder_set_tape((int8_t)layer);
+    useqRecorder.setTrack(useq_tape_store(layer));
+  }
+  else if (wasRec) useq_recorder_set_tape(-1);
+  const uint8_t bit = (uint8_t)(1 << layer);
+  switch (state) {
+  case USEQ_TAPE_REC:
+    s.tapeRec = layer;                          // the TAPE in REC before plays again
+    s.tapeMute &= (uint8_t)~bit;                // recording into a TAPE: hear it
+    if (!useqRecorder.armed()) useqRecorder.setArmed(true);
+    break;
+  case USEQ_TAPE_MUTE:
+    if (wasRec) { s.tapeRec = 0xFF; if (useqRecorder.armed()) useqRecorder.setArmed(false); }
+    s.tapeMute |= bit;
+    break;
+  default:
+    if (wasRec) { s.tapeRec = 0xFF; if (useqRecorder.armed()) useqRecorder.setArmed(false); }
+    s.tapeMute &= (uint8_t)~bit;
+    break;
+  }
+}
+
+USEQ_FLASHMEM int8_t useq_tape_input_layer() {
+  const UseqSong& s = useqStore.song();
+  if (s.tapeRec >= USEQ_NUM_LAYERS || s.gridMode) return -1;
+  if (!useq_is_live_track(useqSel.track)) return -1;     // a SONG track selected: that track
+  return (int8_t)s.tapeRec;
 }

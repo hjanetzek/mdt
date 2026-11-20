@@ -339,6 +339,7 @@ SD_CODE void AudioSynthDrums::setKnob(uint8_t key, uint8_t knob, uint8_t value) 
 
 SD_CODE void AudioSynthDrums::setKeyParam(uint8_t key, KeyParam param, uint8_t value) {
   if (!impl_ || key >= kKeys || param >= kKeyParams) return;
+  if (param == P_LAG) value = 0;                 // lag retired: kept in the saved format, always 0
   impl_->par[TP_DRUM(key, kKeyParamDp[param])] = value > 127 ? 127 : value;
 }
 

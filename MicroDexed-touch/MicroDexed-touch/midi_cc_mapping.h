@@ -1003,7 +1003,11 @@ FLASHMEM void scc_ui_tick()
  *  MIDI MAPPINGS PAGE - one list, three sections
  *    1 NOTES > DRUM SOUNDS     (type MM_TYPE_NOTE_DRUM)
  *    2 MIDI CC > PARAMETERS    (MM_TYPE_CC_DEXED + MM_TYPE_CC_SYNTH)
- *    3 NOTES > UI REMOTE       (MM_TYPE_NOTE_UI)
+ *    3 MIDI CC > SEQUENCER + REMOTE BUTTONS
+ *                              (MM_TYPE_CC_DEXED with an out of
+ *                               cc_dest_values_UI_mapping: sequencer
+ *                               PLAY/STOP, REC, STOP, panic, cursor, A/B ...)
+ *    4 NOTES > UI REMOTE       (MM_TYPE_NOTE_UI, the same destinations)
  *
  *  ENC R turn : select row          | while editing: change field value
  *  ENC R push : ADD row = MIDI learn | entry: edit DEST > (INST) > IN > CH > done
@@ -1012,7 +1016,7 @@ FLASHMEM void scc_ui_tick()
  *               default touch buttons (GRID.X[5]) LEARN / EDIT / +- / DELETE,
  *               scrollbar = page
  * ===================================================================== */
-enum : uint8_t { MM_SEC_NOTES = 0, MM_SEC_CC, MM_SEC_UI, MM_SEC_COUNT };
+enum : uint8_t { MM_SEC_NOTES = 0, MM_SEC_CC, MM_SEC_CTRL, MM_SEC_UI, MM_SEC_COUNT };
 enum : uint8_t { MM_ROW_HEADER = 0, MM_ROW_ENTRY, MM_ROW_ADD };
 enum : uint8_t { MM_F_NONE = 0, MM_F_DEST, MM_F_SUB, MM_F_IN, MM_F_CH };
 
@@ -1040,27 +1044,41 @@ static bool     mm_need_rebuild = false;     // set from the MIDI handler
 static uint8_t  mm_pending_slot = MM_NONE;   // select this entry after the rebuild
 static uint8_t  mm_pending_field = MM_F_NONE;
 
-FLASHMEM static uint8_t mm_section_of(uint8_t type)
+// index in the sequencer / remote destinations (cc_dest_values_UI_mapping), -1 = none;
+// "START" (25) of older mappings did nothing and is PLAY / STOP now
+FLASHMEM static int16_t mm_ui_index(uint8_t out)
 {
-  switch (type) {
+  if (out == 25) out = 200;
+  for (uint8_t i = 0; i < sizeof(cc_dest_values_UI_mapping); i++)
+    if (cc_dest_values_UI_mapping[i] == out) return i;
+  return -1;
+}
+
+FLASHMEM static uint8_t mm_section_of(const custom_midi_map_t& m)
+{
+  switch (m.type) {
   case MM_TYPE_NOTE_DRUM: return MM_SEC_NOTES;
-  case MM_TYPE_CC_DEXED:
+  case MM_TYPE_CC_DEXED:  return mm_ui_index(m.out) >= 0 ? MM_SEC_CTRL : MM_SEC_CC;
   case MM_TYPE_CC_SYNTH:  return MM_SEC_CC;
   case MM_TYPE_NOTE_UI:   return MM_SEC_UI;
   }
   return MM_NONE;
 }
 
+// a section of CC inputs (learn: move a knob) or of notes (play a key)
+FLASHMEM static inline bool mm_sec_is_cc(uint8_t s) { return s == MM_SEC_CC || s == MM_SEC_CTRL; }
+
 FLASHMEM static uint16_t mm_section_color(uint8_t s)
 {
-  return s == MM_SEC_NOTES ? COLOR_DRUMS : (s == MM_SEC_CC ? COLOR_INSTR : PINK);
+  return s == MM_SEC_NOTES ? COLOR_DRUMS : (s == MM_SEC_CC ? COLOR_INSTR : (s == MM_SEC_CTRL ? MIDDLEGREEN : PINK));
 }
 
 FLASHMEM static const char* mm_section_title(uint8_t s)
 {
   if (s == MM_SEC_NOTES) return PSTR("NOTES > DRUM SOUNDS");
   if (s == MM_SEC_CC)    return PSTR("MIDI CC > INSTRUMENT PARAMETERS");
-  return PSTR("NOTES > UI REMOTE BUTTONS");
+  if (s == MM_SEC_CTRL)  return PSTR("MIDI CC > SEQUENCER + REMOTE BUTTONS");
+  return PSTR("NOTES > SEQUENCER + REMOTE BUTTONS");
 }
 
 FLASHMEM static void mm_build_rows()
@@ -1069,7 +1087,7 @@ FLASHMEM static void mm_build_rows()
   for (uint8_t s = 0; s < MM_SEC_COUNT; s++) {
     mm_rows[mm_row_count++] = { MM_ROW_HEADER, s, MM_NONE };
     for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-      if (mm_slot_used(c) && mm_section_of(custom_midi_map[c].type) == s)
+      if (mm_slot_used(c) && mm_section_of(custom_midi_map[c]) == s)
         mm_rows[mm_row_count++] = { MM_ROW_ENTRY, s, c };
     mm_rows[mm_row_count++] = { MM_ROW_ADD, s, MM_NONE };
   }
@@ -1112,13 +1130,6 @@ FLASHMEM static int16_t mm_drum_index(uint8_t note)
 {
   for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1; i++)
     if (drum_config[i].midinote == note) return i;
-  return -1;
-}
-
-FLASHMEM static int16_t mm_ui_index(uint8_t out)
-{
-  for (uint8_t i = 0; i < sizeof(cc_dest_values_UI_mapping); i++)
-    if (cc_dest_values_UI_mapping[i] == out) return i;
   return -1;
 }
 
@@ -1166,7 +1177,7 @@ FLASHMEM static bool mm_field_available(uint8_t slot, uint8_t f)
 {
   const custom_midi_map_t& m = custom_midi_map[slot];
   if (f == MM_F_CH)
-    return m.type == MM_TYPE_CC_DEXED || m.type == MM_TYPE_CC_SYNTH;
+    return (m.type == MM_TYPE_CC_DEXED && mm_ui_index(m.out) < 0) || m.type == MM_TYPE_CC_SYNTH;
   if (f == MM_F_SUB) {
     const uint8_t i = mm_param_of(m);
     return i < SCC_NUM && scc_nsub(i) > 1;
@@ -1215,6 +1226,11 @@ FLASHMEM static void mm_entry_texts(uint8_t slot, char* in_t, char* ch_t, char* 
   }
   case MM_TYPE_CC_DEXED: {
     sprintf(in_t, PSTR("CC %3d"), m.in);
+    const int16_t u = mm_ui_index(m.out);
+    if (u >= 0) {                                  // sequencer / remote button: any channel
+      snprintf(dst_t, 32, PSTR("%s"), cc_names_UI_mapping[u]);
+      break;
+    }
     sprintf(ch_t, PSTR("%3d"), m.channel);        // target channel
     const int16_t i = mm_cc_dest_index(m);
     snprintf(dst_t, 32, PSTR("%s"), i >= 0 ? cc_names[i] : PSTR("?"));
@@ -1241,7 +1257,7 @@ FLASHMEM static uint8_t mm_count_section(uint8_t s)
 {
   uint8_t n = 0;
   for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
-    if (mm_slot_used(c) && mm_section_of(custom_midi_map[c].type) == s) n++;
+    if (mm_slot_used(c) && mm_section_of(custom_midi_map[c]) == s) n++;
   return n;
 }
 
@@ -1281,9 +1297,11 @@ FLASHMEM static void mm_draw_row(uint8_t vis)
     const bool armed = seq.midi_learn_active && mm_learn_sec == row.section && mm_learn_slot == MM_NONE;
     const char* t;
     if (armed)
-      t = (row.section == MM_SEC_CC) ? PSTR(" >> MOVE A KNOB / FADER NOW <<") : PSTR(" >> PLAY A KEY / PAD NOW <<");
+      t = mm_sec_is_cc(row.section) ? PSTR(" >> MOVE A KNOB / FADER NOW <<") : PSTR(" >> PLAY A KEY / PAD NOW <<");
+    else if (row.section == MM_SEC_CTRL)
+      t = PSTR(" + ADD: PUSH, THEN PRESS A BUTTON (CC)");
     else
-      t = (row.section == MM_SEC_CC) ? PSTR(" + ADD: PUSH, THEN MOVE A KNOB") : PSTR(" + ADD: PUSH, THEN PLAY A KEY");
+      t = mm_sec_is_cc(row.section) ? PSTR(" + ADD: PUSH, THEN MOVE A KNOB") : PSTR(" + ADD: PUSH, THEN PLAY A KEY");
     mm_seg(0, y + 1, MM_COLS, t, sel ? COLOR_SYSTEXT : (armed ? RED : GREY1), bg);
     return;
   }
@@ -1504,7 +1522,9 @@ FLASHMEM static void mm_toggle_learn()
     seq.midi_learn_active = true;
     mm_learn_sec = r->section;
     mm_learn_slot = (r->kind == MM_ROW_ENTRY) ? r->slot : MM_NONE;
-    if (r->section == MM_SEC_CC)
+    if (r->section == MM_SEC_CTRL)
+      mm_status(PSTR("PRESS A BUTTON (CC) NOW"));
+    else if (r->section == MM_SEC_CC)
       mm_status(PSTR("MOVE A KNOB / FADER NOW"));
     else if (r->section == MM_SEC_NOTES)
       mm_status(PSTR("PLAY A PAD ON DRUM CH %d"), drum_midi_channel);
@@ -1554,7 +1574,8 @@ FLASHMEM static void mm_change_value(int8_t dir)
     m.in = constrain((int16_t)m.in + dir, is_cc ? 1 : 0, is_cc ? 119 : 127);
     for (uint8_t c = 0; c < NUM_CUSTOM_MIDI_MAPPINGS; c++)
       if (c != r->slot && mm_slot_used(c) && custom_midi_map[c].in == m.in &&
-        mm_section_of(custom_midi_map[c].type) == r->section) {
+        (mm_section_of(custom_midi_map[c]) == r->section ||
+          (mm_sec_is_cc(r->section) && mm_sec_is_cc(mm_section_of(custom_midi_map[c]))))) {
         mm_status(PSTR("INPUT %d IS USED TWICE!"), m.in);
         break;
       }
@@ -1577,14 +1598,19 @@ FLASHMEM static void mm_change_value(int8_t dir)
       i = constrain(i < 0 ? 0 : i + dir, 0, NUM_DRUMSET_CONFIG - 2);
       m.out = drum_config[i].midinote;
     }
-    else if (m.type == MM_TYPE_NOTE_UI) {
+    else if (m.type == MM_TYPE_NOTE_UI || r->section == MM_SEC_CTRL) {
+      // the sequencer / remote buttons: a short list that wraps around
+      const int16_t n = (int16_t)sizeof(cc_dest_values_UI_mapping);
       int16_t i = mm_ui_index(m.out);
-      i = constrain(i < 0 ? 0 : i + dir, 0, (int16_t)sizeof(cc_dest_values_UI_mapping) - 1);
+      i = i < 0 ? 0 : ((i + dir) % n + n) % n;
       m.out = cc_dest_values_UI_mapping[i];
     }
-    else {
+    else {                                         // instrument parameters (not the buttons above)
       int16_t d = mm_cc_dest_index(m);
-      d = constrain(d < 0 ? 0 : d + dir, 0, MAX_CC_DEST + SCC_NUM - 1);
+      const int16_t last = MAX_CC_DEST + SCC_NUM - 1;
+      d = d < 0 ? 0 : d + dir;
+      while (d >= 0 && d <= last && d < MAX_CC_DEST && mm_ui_index(cc_dest_values[d]) >= 0) d += dir ? dir : 1;
+      if (d < 0 || d > last) break;                // at an end: stays
       mm_cc_dest_apply(m, d);
     }
     break;
@@ -1617,7 +1643,7 @@ FLASHMEM static void mm_learn_done(uint8_t slot, bool is_new)
 
 FLASHMEM bool mm_learn_note(uint8_t ch, uint8_t note)
 {
-  if (!seq.midi_learn_active || mm_learn_sec == MM_NONE || mm_learn_sec == MM_SEC_CC)
+  if (!seq.midi_learn_active || mm_learn_sec == MM_NONE || mm_sec_is_cc(mm_learn_sec))
     return false;
   const uint8_t type = (mm_learn_sec == MM_SEC_NOTES) ? MM_TYPE_NOTE_DRUM : MM_TYPE_NOTE_UI;
 
@@ -1665,7 +1691,7 @@ FLASHMEM bool mm_learn_note(uint8_t ch, uint8_t note)
 
 FLASHMEM bool mm_learn_cc(uint8_t ch, uint8_t cc)
 {
-  if (!seq.midi_learn_active || mm_learn_sec != MM_SEC_CC)
+  if (!seq.midi_learn_active || !mm_sec_is_cc(mm_learn_sec))
     return false;
   if (!mm_cc_learnable(cc)) {
     mm_status(PSTR("CC%d IS RESERVED, TRY AGAIN"), cc);
@@ -1680,6 +1706,12 @@ FLASHMEM bool mm_learn_cc(uint8_t ch, uint8_t cc)
       dup = c;
       break;
     }
+  }
+
+  // the CC is already used in the other CC section: it moves to this one
+  if (dup != MM_NONE && mm_section_of(custom_midi_map[dup]) != mm_learn_sec && dup != mm_learn_slot) {
+    mm_clear_slot(dup);
+    dup = MM_NONE;
   }
 
   uint8_t slot = mm_learn_slot;
@@ -1698,11 +1730,17 @@ FLASHMEM bool mm_learn_cc(uint8_t ch, uint8_t cc)
       return true;
     }
     is_new = true;
-    // no destination yet: the CC does nothing until one is picked
-    custom_midi_map[slot].type = MM_TYPE_CC_SYNTH;
-    custom_midi_map[slot].out = MM_NONE;
     custom_midi_map[slot].sub = 0;
-    custom_midi_map[slot].channel = ch;
+    if (mm_learn_sec == MM_SEC_CTRL) {             // sequencer / remote button: PLAY/STOP to start with
+      custom_midi_map[slot].type = MM_TYPE_CC_DEXED;
+      custom_midi_map[slot].out = 200;             // Seq PLAY/STP
+      custom_midi_map[slot].channel = 1;           // (not used for these)
+    }
+    else {                                         // no destination yet: does nothing until one is picked
+      custom_midi_map[slot].type = MM_TYPE_CC_SYNTH;
+      custom_midi_map[slot].out = MM_NONE;
+      custom_midi_map[slot].channel = ch;
+    }
   }
   else if (custom_midi_map[slot].type == MM_TYPE_CC_SYNTH && custom_midi_map[slot].channel != 0)
     custom_midi_map[slot].channel = ch;

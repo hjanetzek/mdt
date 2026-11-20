@@ -38,6 +38,11 @@ void UI_func_drums(uint8_t param);
 void UI_func_cv_page(uint8_t param);
 void UI_func_midi_channels(uint8_t param);
 void UI_func_synth_drums(uint8_t param);
+// TRACK tab with TAPE1-4 selected (unified_seq_ui_views.cpp)
+void useq_track_view_select_tape(uint8_t layer);
+void useq_track_view_select_track();
+// TAPE1-4: the editor on the TAPE's own notes (unified_seq_ui.cpp)
+void useq_open_tape_track(uint8_t tape);
 #include <stdio.h>
 
 using namespace UseqLayout;
@@ -80,6 +85,9 @@ namespace {   // local: all methods are plain functions in flash
       gBgValid_ = false;
     }
     USEQ_FLASHMEM void leave() override {
+      // TRACK shows what was selected here: the TAPE on SONG, else the track
+      if (sub_ == SUB_TAPE && !useqStore.song().gridMode) useq_track_view_select_tape(tapeSel_);
+      else useq_track_view_select_track();
       keyOff();
       if (chEdit_) { chEdit_ = false; global_edit_state = false; }
       if (sub_ == SUB_PART) global_edit_state = false;   // a PART field being edited
@@ -179,8 +187,9 @@ namespace {   // local: all methods are plain functions in flash
         break;
       case SUB_TAPE:
         if (useqStore.song().gridMode) { gridEncoder(r, l); break; }
+        // R = TAPE, press = PLAY > REC > MUTE
         if (d) tapeSel_ = (uint8_t)clampi((int32_t)tapeSel_ + d, 0, USEQ_NUM_LAYERS - 1);
-        if (r.pressed) toggleTapeMute(tapeSel_);
+        if (r.pressed) cycleTapeState(tapeSel_);
         break;
       default:
         break;
@@ -218,7 +227,7 @@ namespace {   // local: all methods are plain functions in flash
     static constexpr uint16_t CI_N = 300;
     // 12 tracks: MTX 4 x 3 buttons, CHORD HARMONIZE 2 x 6 buttons
     static constexpr int16_t MTX_H = 56;
-    static constexpr uint16_t TAPE_LAYER_COLOR = 0x8A00;   // song (TAPE) layers with content: orange-brown
+    static constexpr uint16_t TAPE_LAYER_COLOR = DARKGREEN;   // TAPE1-4 playing (content, not muted): dark green
     static constexpr uint8_t HARM_COLS = USEQ_LIVE_TRACKS / 2;
     static constexpr int16_t HARM_W = W / HARM_COLS;
     UseqDrawCache cache_{ CI_N };              // keys in PSRAM
@@ -271,7 +280,7 @@ namespace {   // local: all methods are plain functions in flash
       case SUB_TAPE:                               // SONG: song track (TAPE1-4) or song grid
         if (i == 0) { strcpy(b, s.gridMode ? "GRID" : "TAPE"); active = true; }
         else if (s.gridMode) b[0] = 0;
-        else if (i == 1) { strcpy(b, "REC"); active = useqStore.song().tapeRec == tapeSel_; }
+        else if (i == 1) b[0] = 0;                // REC / PLAY / MUTE: on the TAPE buttons
         else { strcpy(b, "CLEAR"); active = tapeConfirm_ >= 0; }
         break;
       default:
@@ -329,11 +338,7 @@ namespace {   // local: all methods are plain functions in flash
           clearBody();
           break;
         }
-        if (s.gridMode) break;
-        else if (c == 1) {                         // REC records into this TAPE layer
-          s.tapeRec = s.tapeRec == tapeSel_ ? 0xFF : tapeSel_;
-          useq_ui_message(s.tapeRec == tapeSel_ ? "REC INTO TAPE" : "REC: LOOPS");
-        }
+        if (s.gridMode || c == 1) break;           // (the TAPE buttons set REC / PLAY / MUTE)
         else {                                     // a second press within 3 s clears
           if (tapeConfirm_ == tapeSel_ && millis() - tapeConfirmMs_ < 3000) { tapeClear(tapeSel_, true); tapeConfirm_ = -1; }
           else { tapeConfirm_ = tapeSel_; tapeConfirmMs_ = millis(); useq_ui_message("PRESS AGAIN"); }
@@ -681,7 +686,13 @@ namespace {   // local: all methods are plain functions in flash
       }
       // help line: what the next tap does
       const char* help;
-      if (!useqRecorder.armed()) help = "TAP SELECTED TRACK: INSTRUMENT  HOLD: EDITOR";
+      char tapeHelp[48];
+      const int8_t tl = useq_tape_input_layer();
+      if (tl >= 0) {                                 // the input goes to a TAPE, not this track
+        snprintf(tapeHelp, sizeof(tapeHelp), "INPUT: TAPE%u (SONG)  SET IT TO PLAY: TRACKS", tl + 1);
+        help = tapeHelp;
+      }
+      else if (!useqRecorder.armed()) help = "TAP SELECTED TRACK: INSTRUMENT  HOLD: EDITOR";
       else if (act_ == LA_MUTE) help = useqRecorder.takeActive() ? "TAP SELECTED TRACK: DISCARD TAKE"
         : "TAP SELECTED TRACK: LAYER MODE";
       else help = "TAP A LAYER OF THE SELECTED TRACK";
@@ -1151,6 +1162,35 @@ namespace {   // local: all methods are plain functions in flash
     uint32_t tapeConfirmMs_ = 0;
     uint32_t tapeStatsMs_ = 0, tapeKey_ = 0;
     uint16_t tapeNotes_[USEQ_NUM_LAYERS] = { 0 }, tapeAuto_[USEQ_NUM_LAYERS] = { 0 };
+    uint16_t tapeOld_[USEQ_NUM_LAYERS] = { 0 };          // song recordings of imported projects (LIVE tracks' tapes)
+    // activity of TAPE1-4, as the LIVE tracks' layer cells: note-ons seen,
+    // one-shot drums shown 100 ms, the last note played
+    uint8_t  tOnSeen_[USEQ_NUM_LAYERS] = { 0 };
+    uint32_t tShotUntil_[USEQ_NUM_LAYERS] = { 0 };
+    char     tNote_[USEQ_NUM_LAYERS][6] = { { 0 } };
+    // notes of TAPE n sounding now (at least 1 for a new note-on or a one-shot)
+    USEQ_FLASHMEM uint8_t tapeActivity(uint8_t n) {
+      bool pulse = false;
+      const uint8_t on = useqEngine.tapeNoteOnCount(n);
+      if (on != tOnSeen_[n]) {                           // only note-ons count
+        tOnSeen_[n] = on;
+        const uint8_t note = useqEngine.tapeLastNote(n);
+        const uint8_t d = useq_tape_dest(n);
+        if (useqEngine.tapeLastOneShot(n)) tShotUntil_[n] = millis() + 100;
+        else pulse = true;
+        if (d == USEQ_INS_DRUM) {                        // drums: the sound's short name
+          const char* name = useq_drum_name(note);
+          uint8_t k = 0;
+          if (name) for (; k < 3 && name[k]; k++) tNote_[n][k] = name[k];
+          tNote_[n][k] = 0;
+          if (!k) ug_note_name(note, tNote_[n]);
+        }
+        else ug_note_name(note, tNote_[n]);
+      }
+      uint8_t nn = useqEngine.tapeHeld(n);
+      if (!nn && (pulse || (int32_t)(tShotUntil_[n] - millis()) > 0)) nn = 1;
+      return nn;
+    }
     uint16_t tapeTracks_[USEQ_NUM_LAYERS] = { 0 };       // bit per LIVE track with notes
     uint32_t tapeEnd_[USEQ_NUM_LAYERS] = { 0 };          // last step with content
 
@@ -1158,14 +1198,28 @@ namespace {   // local: all methods are plain functions in flash
       if (tapeStatsMs_ && millis() - tapeStatsMs_ < 500) return;
       tapeStatsMs_ = millis();
       uint32_t key = useqStore.songAutoVersion() * 2654435761UL;
-      for (uint8_t t = USEQ_LIVE_FIRST; t < USEQ_NUM_TRACKS; t++)
+      for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) {
+        if (t >= USEQ_NUM_LAYERS && t < USEQ_LIVE_FIRST) continue;   // the tapes of TAPE1-4 and of the LIVE tracks
         for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++) {
           const uint8_t p = useqStore.tapeSegment(t, sg);
           if (p != USEQ_NONE) key = key * 31 + useqStore.version(p) + p;
         }
+      }
       if (key == tapeKey_) return;
       tapeKey_ = key;
-      for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) { tapeNotes_[l] = tapeAuto_[l] = tapeTracks_[l] = 0; tapeEnd_[l] = 0; }
+      for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) { tapeNotes_[l] = tapeAuto_[l] = tapeTracks_[l] = tapeOld_[l] = 0; tapeEnd_[l] = 0; }
+      for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++)            // the TAPE's own tape
+        for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++) {
+          const uint8_t p = useqStore.tapeSegment(useq_tape_store(l), sg);
+          if (p == USEQ_NONE) continue;
+          const UseqNote* n = useqStore.notes(p);
+          const uint16_t c = useqStore.noteCount(p);
+          tapeNotes_[l] = (uint16_t)(tapeNotes_[l] + c > 65535 ? 65535 : tapeNotes_[l] + c);
+          for (uint16_t i = 0; i < c; i++) {
+            const uint32_t st = (uint32_t)sg * USEQ_TAPE_SEG_STEPS + n[i].step;
+            if (st > tapeEnd_[l]) tapeEnd_[l] = st;
+          }
+        }
       for (uint8_t t = USEQ_LIVE_FIRST; t < USEQ_NUM_TRACKS; t++) {
         if (useqStore.track(t).mode != USEQ_TRACK_LIVE) continue;
         for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++) {
@@ -1174,7 +1228,7 @@ namespace {   // local: all methods are plain functions in flash
           const UseqNote* n = useqStore.notes(p);
           for (uint16_t i = 0; i < useqStore.noteCount(p); i++) {
             const uint8_t l = n[i].layer();
-            if (tapeNotes_[l] < 65535) tapeNotes_[l]++;
+            if (tapeOld_[l] < 65535) tapeOld_[l]++;              // not the TAPE's own notes
             tapeTracks_[l] |= (uint16_t)(1u << (t - USEQ_LIVE_FIRST));
             const uint32_t st = (uint32_t)sg * USEQ_TAPE_SEG_STEPS + n[i].step;
             if (st > tapeEnd_[l]) tapeEnd_[l] = st;
@@ -1192,72 +1246,112 @@ namespace {   // local: all methods are plain functions in flash
       }
     }
 
+    // TAPE1-4: four linear tracks of their own (no SONG / LIVE track is used).
+    // Per TAPE (column), each row its own button:
+    //   TAPEn / state    tap = PLAY > REC > MUTE (REC: the input plays and
+    //                    records this TAPE with its own instrument)
+    //   NOTES n / BAR n  tap = edit the TAPE's notes
+    //   MUTES n          tap = the LIVE tracks' layer mutes recorded in it
+    //   INS / name       tap = its instrument in TRACK (a large button, as NOTES)
+    static constexpr int16_t TP_NOTES = 37, TP_MUTES = 66, TP_INS = 80, TP_END = 108;
     USEQ_FLASHMEM void drawTape() {
       tapeStats();
       if (tapeConfirm_ >= 0 && millis() - tapeConfirmMs_ >= 3000) tapeConfirm_ = -1;
-      const uint8_t mutes = useqStore.song().tapeMute;
       const int16_t cw = W / USEQ_NUM_LAYERS;
+      const bool recNow = useqRecorder.recording();
       for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) {
         const int16_t x = l * cw;
         const bool sel = !hdrFocus_ && tapeSel_ == l;
-        const bool muted = (mutes >> l) & 1;
-        const bool has = tapeNotes_[l] || tapeAuto_[l];
-        char n1[8], n2[8];
+        const uint8_t st = useq_tape_state(l);
+        const bool has = tapeNotes_[l] || tapeAuto_[l] || tapeOld_[l];
+        char n1[8], n2[12];
         snprintf(n1, sizeof(n1), "TAPE%u", l + 1);
-        const bool rec = useqStore.song().tapeRec == l;
-        strcpy(n2, rec ? (muted ? "REC M" : "REC") : (!has ? "EMPTY" : (muted ? "MUTED" : "PLAYS")));
-        uint16_t bg = rec ? RED : (!has ? GREY4 : (muted ? GREY3 : TAPE_LAYER_COLOR));
-        if (sel) bg = C_CURSOR;
-        const uint16_t fg = (has || sel) ? COLOR_SYSTEXT : GREY2;
-        ug_field_c(cache_, 10 + l * 8, x + 1, TB_Y, cw - 3, 17, n1, fg, bg);
-        ug_field_c(cache_, 11 + l * 8, x + 1, TB_Y + 17, cw - 3, 17, n2, fg, bg);
-        char b[20];
-        // NOTES / MUTES / TRACKS / BAR + track marks: one dark cyan button
-        // (tap = edit the TAPE layer's notes and mutes), as the TAPE button above
-        const uint16_t ebg = DX_DARKCYAN, efg = has ? COLOR_SYSTEXT : GREY1;
-        snprintf(b, sizeof(b), "NOTES %u", tapeNotes_[l]);
-        ug_field(cache_, 12 + l * 8, x + 1, TB_Y + 38, cw - 3, 14, b, 3, 4, efg, ebg);
-        snprintf(b, sizeof(b), "MUTES %u", tapeAuto_[l]);
-        ug_field(cache_, 13 + l * 8, x + 1, TB_Y + 52, cw - 3, 14, b, 3, 3, efg, ebg);
-        uint8_t nt = 0;
-        for (uint8_t t = 0; t < USEQ_LIVE_TRACKS; t++) if ((tapeTracks_[l] >> t) & 1) nt++;
-        snprintf(b, sizeof(b), "TRACKS %u", nt);
-        ug_field(cache_, 14 + l * 8, x + 1, TB_Y + 66, cw - 3, 14, b, 3, 3, efg, ebg);
-        if (has) snprintf(b, sizeof(b), "BAR %lu", (unsigned long)(tapeEnd_[l] / 16 + 1));
-        else strcpy(b, "EDIT");
-        ug_field(cache_, 15 + l * 8, x + 1, TB_Y + 80, cw - 3, 14, b, 3, 3, efg, ebg);
-        ug_field(cache_, 16 + l * 8, x + 1, TB_Y + 94, cw - 3, 14, "", 0, 0, efg, ebg);   // the marks' row
-        // which LIVE tracks: 12 small marks
-        for (uint8_t t = 0; t < USEQ_LIVE_TRACKS; t++) {
-          const bool on = (tapeTracks_[l] >> t) & 1;
-          ug_fill(x + 3 + t * 6, TB_Y + 98, 5, 6, on ? TAPE_LAYER_COLOR : GREY3);
+        uint16_t bg;
+        if (st == USEQ_TAPE_REC) {
+          const bool armed = useqRecorder.armed();
+          strcpy(n2, !armed ? "REC OFF" : (recNow ? "RECORDING" : "REC"));
+          bg = !armed ? 0x6000 : ((recNow && blink_) ? MIDDLEGREEN : RED);
         }
+        else if (st == USEQ_TAPE_MUTE) { strcpy(n2, "MUTED"); bg = GREY3; }
+        else if (has && tNote_[l][0]) { snprintf(n2, sizeof(n2), "PLAYS %s", tNote_[l]); bg = TAPE_LAYER_COLOR; }
+        else { strcpy(n2, has ? "PLAYS" : "EMPTY"); bg = has ? TAPE_LAYER_COLOR : GREY4; }
+        const uint16_t fg = (has || sel || st == USEQ_TAPE_REC) ? COLOR_SYSTEXT : GREY2;
+        // the button: TAPEn over the full width; the status line leaves 3 px
+        // at its right edge for the note indicator of the LIVE tracks' layer
+        // cells (a white bar from the bottom, 6 px per sounding note)
+        const int16_t bw = cw - 6, BH = 17, BY = TB_Y + 17;
+        ug_field_c(cache_, 10 + l * 8, x + 1, TB_Y, cw - 3, 17, n1, COLOR_SYSTEXT, sel ? C_CURSOR : bg);
+        ug_field_c(cache_, 11 + l * 8, x + 1, BY, bw, BH, n2, fg, bg);
+        const uint8_t nn = tapeActivity(l);
+        int16_t bar = (int16_t)(nn * 6);
+        if (bar > BH) bar = BH;
+        if (cache_.changed(52 + l, ((uint32_t)bar << 16) | bg)) {
+          ug_fill(x + 1 + bw, BY, 3, BH - bar, bg);
+          if (bar) ug_fill(x + 1 + bw, BY + BH - bar, 3, bar, COLOR_SYSTEXT);
+        }
+        char b[20];
+        // NOTES: one button of two lines (the TAPE's own notes and its length)
+        const uint16_t nfg = tapeNotes_[l] ? COLOR_SYSTEXT : GREY1;
+        snprintf(b, sizeof(b), "NOTES %u", tapeNotes_[l]);
+        ug_field_c(cache_, 12 + l * 8, x + 1, TB_Y + TP_NOTES, cw - 3, 14, b, nfg, DX_DARKCYAN);
+        if (tapeNotes_[l]) snprintf(b, sizeof(b), "BAR %lu", (unsigned long)(tapeEnd_[l] / 16 + 1));
+        else strcpy(b, "EDIT");
+        ug_field_c(cache_, 13 + l * 8, x + 1, TB_Y + TP_NOTES + 14, cw - 3, 13, b, nfg, DX_DARKCYAN);
+        // MUTES: a grey button of its own
+        snprintf(b, sizeof(b), "MUTES %u", tapeAuto_[l]);
+        ug_field_c(cache_, 14 + l * 8, x + 1, TB_Y + TP_MUTES + 1, cw - 3, 12, b, tapeAuto_[l] ? COLOR_SYSTEXT : C_BTNTXT, C_BTN);
+        // INS: the instrument, a large button of two lines (as NOTES)
+        char ins[24];
+        useq_dest_name(useq_tape_dest(l), ins);
+        ins[12] = 0;                                      // fits the column
+        ug_field_c(cache_, 15 + l * 8, x + 1, TB_Y + TP_INS + 1, cw - 3, 14, "INS", COLOR_SYSTEXT, DX_DARKCYAN);
+        ug_field_c(cache_, 16 + l * 8, x + 1, TB_Y + TP_INS + 15, cw - 3, TP_END - TP_INS - 15, ins, COLOR_SYSTEXT, DX_DARKCYAN);
       }
-      ug_field(cache_, 50, 0, TB_Y + 112, W, 12,
-        "SONG TRACK: REC = RECORD INTO THIS LAYER", 2, 2, GREY2, COLOR_BACKGROUND);
-      ug_field(cache_, 51, 0, TB_Y + 126, W, 12,
-        tapeConfirm_ >= 0 ? "CLEAR: PRESS AGAIN" : "TAP TAPE: MUTE   TAP NOTES: EDIT", 2, 2,
+      ug_field(cache_, 50, 0, TB_Y + TP_END + 4, W, 12,
+        "TAP TAPE: PLAY > REC > MUTE", 2, 2, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 51, 0, TB_Y + TP_END + 18, W, 12,
+        tapeConfirm_ >= 0 ? "CLEAR: PRESS AGAIN" : "NOTES: EDIT  MUTES: LIVE LAYERS  INS: SOUND", 2, 2,
         tapeConfirm_ >= 0 ? RED : GREY2, COLOR_BACKGROUND);
     }
 
-    USEQ_FLASHMEM void toggleTapeMute(uint8_t l) {
-      UseqSong& s = useqStore.song();
-      s.tapeMute ^= (uint8_t)(1 << l);
-      useq_ui_message(((s.tapeMute >> l) & 1) ? "TAPE MUTED" : "TAPE PLAYS");
+    USEQ_FLASHMEM void cycleTapeState(uint8_t l) {
+      const uint8_t st = useq_tape_state(l);
+      char m[24];
+      if (st == USEQ_TAPE_REC && !useqRecorder.armed()) {   // REC shown, recorder off: arm it
+        useqRecorder.setArmed(true);
+        snprintf(m, sizeof(m), "TAPE%u: REC ARMED", l + 1);
+      }
+      else {
+        const uint8_t next = (uint8_t)((st + 1) % USEQ_TAPE_STATES);
+        useq_tape_set_state(l, next);
+        static const char* const n[USEQ_TAPE_STATES] = { "PLAYS", "REC", "MUTED" };
+        snprintf(m, sizeof(m), "TAPE%u: %s", l + 1, n[next]);
+      }
+      useq_ui_message(m);
+      tapeStatsMs_ = 0;
       dirty = true;
     }
 
     USEQ_FLASHMEM void tapeTouch(const UseqTouch& t) {
-      const uint8_t l = (uint8_t)(t.x / (W / USEQ_NUM_LAYERS));
-      if (l >= USEQ_NUM_LAYERS || t.y >= TB_Y + 110) return;
+      const int16_t cw = W / USEQ_NUM_LAYERS;
+      const uint8_t l = (uint8_t)(t.x / cw);
+      if (l >= USEQ_NUM_LAYERS || t.y >= TB_Y + TP_END) return;
       tapeSel_ = l;
-      if (t.y < TB_Y + 36) { toggleTapeMute(l); return; }   // the TAPE button: mute
-      useq_open_song_tape(l);                              // below it: edit its notes and mutes
+      const int16_t y = (int16_t)(t.y - TB_Y);
+      if (y < 36) { cycleTapeState(l); return; }                 // the TAPE button: PLAY > REC > MUTE
+      if (y >= TP_NOTES && y < TP_MUTES) { useq_open_tape_track(l); return; }   // the TAPE's own notes
+      if (y >= TP_MUTES && y < TP_INS) { useq_open_song_tape(l); return; }      // the LIVE tracks' layer mutes
+      if (y >= TP_INS && y < TP_END) {                            // its instrument: the TAPE in TRACK
+        useq_track_view_select_tape(l);
+        useq_ui_goto_tab(USEQ_TAB_TRACK);
+        return;
+      }
     }
 
     // notes too (all): the layer's notes in every LIVE track's tape, and its mutes
     USEQ_FLASHMEM void tapeClear(uint8_t l, bool notes) {
-      useqStore.clearSongTapeLayer(l, notes);
+      useqStore.clearSongTapeLayer(l, notes);                 // mutes, older recordings in the LIVE tracks
+      if (notes) useqStore.clearTape(useq_tape_store(l));      // the TAPE's own notes
       char m[20];
       snprintf(m, sizeof(m), notes ? "TAPE%u CLEARED" : "TAPE%u MUTES CLEARED", l + 1);
       useq_ui_message(m);

@@ -18,6 +18,11 @@
 //  Mutes: tap a layer row = select the mark there, or set a new one (it
 //  switches the layer at that beat); a selected mark: edit row DEL < >
 //  LAY- LAY+ M/U TAPE OK.
+//
+//  TAPE mode (useq_open_tape_track, from NOTES on the LIVE / SONG page):
+//  the notes of one of TAPE1-4, its own tape (no LIVE track). The header's
+//  first button and the bottom bar switch between TAPE1-4; there is no mute
+//  lane (the mutes belong to the LIVE tracks: MUTES on the LIVE / SONG page).
 // ============================================================================
 #include "config.h"
 #include "sequencer/unified_seq_config.h"
@@ -26,6 +31,7 @@
 #include <stdio.h>
 
 void useq_toggle_play(void);
+void useq_track_view_select_tape(uint8_t layer);   // unified_seq_ui_views.cpp
 
 namespace {
 
@@ -52,8 +58,10 @@ namespace {
 
     const char* label() const override { return "PATT"; }
 
+    USEQ_FLASHMEM void setTape(int8_t tape) { tape_ = tape < USEQ_NUM_LAYERS ? tape : (int8_t)-1; }
     USEQ_FLASHMEM void enter() override {
       hdrFocus_ = false; sel_ = false; autoSel_ = -1;
+      if (tape_ >= 0) { layer_ = newLayer_ = (uint8_t)tape_; mutes_ = false; all_ = false; }
       if (!useq_is_live_track(useqSel.track)) useqSel.track = USEQ_LIVE_FIRST;
       autoRange(); full_ = true; dirty = true;
     }
@@ -70,6 +78,8 @@ namespace {
         cache_.clear();
         full_ = false;
         dNotes_ = dRuler_ = dLane_ = true;
+        rStart_ = oStart_ = 0xFFFFFFFFUL;              // ruler and overview: all again
+        bitsKey_ = 0;
       }
       drawHeader();
       if (dRuler_) { dRuler_ = false; drawRuler(); drawOverview(); }
@@ -78,7 +88,7 @@ namespace {
       }
       else {
         if (dNotes_) { dNotes_ = false; drawNotes(); }
-        if (dLane_) { dLane_ = false; drawLane(); }
+        if (dLane_) { dLane_ = false; if (tape_ >= 0) drawTapeInfo(); else drawLane(); }
       }
       if (!all_) drawScroll();
       drawBottom();
@@ -94,6 +104,8 @@ namespace {
     USEQ_FLASHMEM void leave() override {
       if (sel_ || autoSel_ >= 0) global_edit_state = false;
       sel_ = false; autoSel_ = -1;
+      if (tape_ >= 0) useq_track_view_select_tape((uint8_t)tape_);   // TRACK shows this TAPE
+      tape_ = -1;                                      // next time: as opened
       useq_song_tape_closed();                         // the PATT tab is the pattern editor again
     }
 
@@ -101,7 +113,7 @@ namespace {
       syncEditState();
       if (!useqEngine.isRunning()) { if (play_ >= 0) { play_ = -1; dRuler_ = true; dirty = true; } return; }
       uint8_t sg, st, tk;
-      if (!useqEngine.tapePosition(useqSel.track, sg, st, tk)) return;
+      if (!useqEngine.tapePosition(track(), sg, st, tk)) return;
       const int32_t p = (int32_t)sg * SEG_STEPS + st;
       if (p == play_) return;
       play_ = p;
@@ -196,6 +208,7 @@ namespace {
         drawCell(oldStep, oldPitch);
         drawCell(curStep_, curPitch_);
       }
+      if (curStep_ != oldStep) stepPreview();            // another step: hear it (STEP PREVIEW)
       if (r.pressed) {
         UseqNote n; uint8_t seg;
         if (findAt(curStep_, curPitch_, n, seg)) select(n, seg);
@@ -241,7 +254,7 @@ namespace {
         }
         return;
       }
-      if (t.y >= LANE_Y && t.y < LANE_Y + LANE_H) { laneTouch(t.x, t.y); return; }
+      if (t.y >= LANE_Y && t.y < LANE_Y + LANE_H) { if (tape_ < 0) laneTouch(t.x, t.y); return; }
       if (t.y >= NY && t.y < NY + NH && t.x >= NX && t.x < NX + NW) {
         if (mutes_) { mutes_ = false; dLane_ = true; }   // touching the notes: the encoders edit notes
         const uint32_t step = stepAt(t.x);
@@ -277,7 +290,25 @@ namespace {
     static constexpr uint16_t CI_N = 40;
     UseqDrawCache cache_{ CI_N };             // keys in PSRAM
 
-    USEQ_FLASHMEM uint8_t track() const { return useqSel.track; }
+    int8_t   tape_ = -1;                              // TAPE mode: TAPE1-4 (0..3), -1: a LIVE track
+    // the tape being edited: a TAPE's own, or the LIVE track's (older song recordings)
+    USEQ_FLASHMEM uint8_t track() const { return tape_ >= 0 ? useq_tape_store((uint8_t)tape_) : useqSel.track; }
+    USEQ_FLASHMEM void switchTape(uint8_t n) {
+      tape_ = (int8_t)(n & 3);
+      layer_ = newLayer_ = (uint8_t)tape_;
+      sel_ = false; autoSel_ = -1;
+      autoRange(); full_ = true; dirty = true;
+    }
+    // TAPE mode: in place of the mute lane, what this TAPE is
+    // (cached fields: painted only when the text changes)
+    USEQ_FLASHMEM void drawTapeInfo() {
+      char ins[24], b[48];
+      useq_dest_name(useq_tape_dest((uint8_t)tape_), ins);
+      snprintf(b, sizeof(b), "TAPE%d  LINEAR TRACK  %s", tape_ + 1, ins);
+      ug_field(cache_, 30, 0, LANE_Y, W, 13, b, 4, 3, COLOR_SYSTEXT, COLOR_BACKGROUND);
+      ug_field(cache_, 31, 0, LANE_Y + 13, W, 13, "INSTRUMENT: TRACK TAB   MUTES: LIVE/SONG", 4, 2, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 32, 0, LANE_Y + 26, W, LANE_H - 26, "", 0, 0, COLOR_BACKGROUND, COLOR_BACKGROUND);
+    }
     bool all_ = false;                               // ALL: the mutes of all 12 tracks, read only
     bool mutes_ = false;                             // the encoders edit the mute lane
     uint8_t laneRow_ = 0;                            // MUTES: the loop layer row of the cursor
@@ -343,6 +374,7 @@ namespace {
       // the longest song recording of all LIVE tracks, the mutes, at least 4 bars more
       uint32_t t = 0;
       for (uint8_t k = USEQ_LIVE_FIRST; k < USEQ_NUM_TRACKS; k++) { const uint32_t l = useqStore.tapeLengthSteps(k); if (l > t) t = l; }
+      for (uint8_t k = 0; k < USEQ_NUM_LAYERS; k++) { const uint32_t l = useqStore.tapeLengthSteps(useq_tape_store(k)); if (l > t) t = l; }   // TAPE1-4
       if (useqStore.songAutoCount()) { const uint32_t a = useqStore.songAutoEnd() / USEQ_TICKS_PER_STEP + 1; if (a > t) t = a; }
       t += 64;
       t = ((t + 15) / 16) * 16;
@@ -384,6 +416,7 @@ namespace {
     USEQ_FLASHMEM void headerPress(uint8_t i) {
       switch (i) {
       case 0:                                          // L1 .. L12, then ALL (the mutes of every track)
+        if (tape_ >= 0) { switchTape((uint8_t)(tape_ + 1)); return; }   // TAPE mode: TAPE1 .. TAPE4
         if (all_) { all_ = false; useqSel.track = USEQ_LIVE_FIRST; }
         else if (track() == USEQ_NUM_TRACKS - 1) { all_ = true; allSel_ = (uint8_t)(track() - USEQ_LIVE_FIRST); }
         else useqSel.track = (uint8_t)(track() + 1);
@@ -396,6 +429,7 @@ namespace {
         break;
       }
       case 2:                                          // the encoders edit NOTES or MUTES
+        if (tape_ >= 0) { useq_ui_message("TAPE: NOTES ONLY"); break; }
         mutes_ = !mutes_;
         sel_ = false; autoSel_ = -1;
         dNotes_ = dLane_ = true;
@@ -413,7 +447,11 @@ namespace {
         char b[10];
         bool active = false;
         switch (i) {
-        case 0: if (all_) strcpy(b, "TRK ALL"); else snprintf(b, sizeof(b), "TRK L%u", track() - USEQ_LIVE_FIRST + 1); break;
+        case 0:
+          if (tape_ >= 0) snprintf(b, sizeof(b), "TAPE%d", tape_ + 1);
+          else if (all_) strcpy(b, "TRK ALL");
+          else snprintf(b, sizeof(b), "TRK L%u", track() - USEQ_LIVE_FIRST + 1);
+          break;
         case 1: snprintf(b, sizeof(b), "%u BAR%s", (unsigned)(kZoomBars[zoom_ < ZOOMS ? zoom_ : 2] % 100u), zoom_ ? "S" : ""); break;
         case 2: strcpy(b, mutes_ ? "MUTES" : "NOTES"); active = mutes_; break;   // what the encoders edit
         case 3: strcpy(b, useqEngine.isRunning() ? "STOP" : "PLAY"); active = useqEngine.isRunning(); break;
@@ -427,29 +465,71 @@ namespace {
     }
 
     // ----------------------------------------------------------------- ruler
-    USEQ_FLASHMEM void drawRuler() {
-      ug_fill(0, RUL_Y, W, RUL_H, COLOR_BACKGROUND);
+    // Drawn in full only when the window (start, zoom) changes. While the
+    // song plays only the playhead moves: its old 2 px are given back (with
+    // the bar number under them) and the new ones painted.
+    uint32_t rStart_ = 0xFFFFFFFFUL, rVis_ = 0;
+    int16_t  rPlayX_ = -1;
+    USEQ_FLASHMEM uint32_t rulerEvery() const {
       const uint32_t bars = vis() / 16;
-      const uint32_t every = bars <= 8 ? 1 : (bars <= 16 ? 2 : (bars <= 32 ? 4 : (bars <= 128 ? 16 : 64)));
+      return bars <= 8 ? 1 : (bars <= 16 ? 2 : (bars <= 32 ? 4 : (bars <= 128 ? 16 : 64)));
+    }
+    // the bar numbers whose text touches x0..x1 (all with x0 = 0, x1 = W)
+    USEQ_FLASHMEM void rulerLabels(int16_t x0, int16_t x1) {
+      const uint32_t every = rulerEvery();
       char b[12];
-      for (uint32_t s = start_; s < start_ + vis(); s += 16) {
+      for (uint32_t s = ((start_ + 15) / 16) * 16; s < start_ + vis(); s += 16) {
         const uint32_t bar = s / 16;
         if (bar % every) continue;
         const int16_t x = xOf((int32_t)s);
         snprintf(b, sizeof(b), "%lu", (unsigned long)(bar + 1));
+        const int16_t xe = (int16_t)(x + 1 + (int16_t)strlen(b) * CW);
+        if (xe <= x0 || x + 1 >= x1) continue;
         ug_text(x + 1, RUL_Y, b, GREY1, COLOR_BACKGROUND);
       }
-      if (play_ >= (int32_t)start_ && play_ < (int32_t)(start_ + vis())) ug_fill(xOf(play_), RUL_Y, 2, RUL_H, RED);
+    }
+    USEQ_FLASHMEM void drawRuler() {
+      const bool window = start_ != rStart_ || vis() != rVis_;
+      if (window) {
+        rStart_ = start_; rVis_ = vis();
+        ug_fill(0, RUL_Y, W, RUL_H, COLOR_BACKGROUND);
+        rulerLabels(0, W);
+        rPlayX_ = -1;
+      }
+      const int16_t px = (play_ >= (int32_t)start_ && play_ < (int32_t)(start_ + vis())) ? xOf(play_) : (int16_t)-1;
+      if (px == rPlayX_) return;
+      if (rPlayX_ >= 0) {                                  // the old playhead: background and text back
+        ug_fill(rPlayX_, RUL_Y, 2, RUL_H, COLOR_BACKGROUND);
+        rulerLabels(rPlayX_, rPlayX_ + 2);
+      }
+      if (px >= 0) ug_fill(px, RUL_Y, 2, RUL_H, RED);
+      rPlayX_ = px;
     }
 
+    // overview: the whole song, the visible window, the playhead; the same way
+    uint32_t oTotal_ = 0, oStart_ = 0xFFFFFFFFUL, oVis_ = 0;
+    int16_t  oX0_ = 0, oX1_ = 0, oPlayX_ = -1;
     USEQ_FLASHMEM void drawOverview() {
       const uint32_t total = totalSteps();
-      ug_fill(0, OV_Y, W, OV_H, GREY4);
-      int16_t x0 = (int16_t)((int32_t)start_ * W / (int32_t)total), x1 = (int16_t)((int32_t)(start_ + vis()) * W / (int32_t)total);
-      if (x1 > W) x1 = W;
-      if (x1 <= x0) x1 = x0 + 2;
-      ug_fill(x0, OV_Y, x1 - x0, OV_H, C_CURSOR);
-      if (play_ >= 0) ug_fill((int16_t)(play_ * W / (int32_t)total), OV_Y, 2, OV_H, RED);
+      if (total != oTotal_ || start_ != oStart_ || vis() != oVis_) {
+        oTotal_ = total; oStart_ = start_; oVis_ = vis();
+        int16_t x0 = (int16_t)((int32_t)start_ * W / (int32_t)total), x1 = (int16_t)((int32_t)(start_ + vis()) * W / (int32_t)total);
+        if (x1 > W) x1 = W;
+        if (x1 <= x0) x1 = x0 + 2;
+        oX0_ = x0; oX1_ = x1;
+        ug_fill(0, OV_Y, x0, OV_H, GREY4);                 // three pieces, nothing painted twice
+        ug_fill(x0, OV_Y, x1 - x0, OV_H, C_CURSOR);
+        ug_fill(x1, OV_Y, W - x1, OV_H, GREY4);
+        oPlayX_ = -1;
+      }
+      int16_t px = play_ >= 0 ? (int16_t)(play_ * W / (int32_t)total) : (int16_t)-1;
+      if (px > W - 2) px = W - 2;
+      if (px == oPlayX_) return;
+      if (oPlayX_ >= 0)                                    // give the old 2 px their color back
+        for (int16_t x = oPlayX_; x < oPlayX_ + 2; x++)
+          ug_fill(x, OV_Y, 1, OV_H, (x >= oX0_ && x < oX1_) ? C_CURSOR : GREY4);
+      if (px >= 0) ug_fill(px, OV_Y, 2, OV_H, RED);
+      oPlayX_ = px;
     }
 
     // ----------------------------------------------------------------- notes
@@ -471,30 +551,51 @@ namespace {
       cfill(x, y, w, 1, c); cfill(x, y + h - 1, w, 1, c);
       cfill(x, y, 1, h, c); cfill(x + w - 1, y, 1, h, c);
     }
+    // The notes area, painted row by row from left to right: every pixel gets
+    // its final color once (background, beat line or note), so nothing is
+    // painted over and nothing flickers. Only the cursor frame goes on top.
+    struct Span { int16_t x0, x1; uint16_t color; uint8_t row; };
+    static constexpr uint16_t MAX_SPANS = 192;
+    Span*    spans_ = nullptr;                       // in PSRAM, made on first use
+    static constexpr uint8_t MAX_BEATS = 80;
+    int16_t  beatX_[MAX_BEATS];
+    uint16_t beatC_[MAX_BEATS];
+    uint8_t  beats_ = 0;
+
+    // background of x0..x1 in one row band (y, h): bg with the beat lines in it
+    USEQ_FLASHMEM void paintGap(int16_t x0, int16_t x1, int16_t y, int16_t h, uint16_t bg) {
+      int16_t x = x0;
+      for (uint8_t i = 0; i < beats_ && x < x1; i++) {
+        const int16_t bx = beatX_[i];
+        if (bx < x || bx >= x1) continue;
+        if (bx > x) cfill(x, y, bx - x, h, bg);
+        cfill(bx, y, 1, h, beatC_[i]);
+        x = (int16_t)(bx + 1);
+      }
+      if (x < x1) cfill(x, y, x1 - x, h, bg);
+    }
+
     USEQ_FLASHMEM void drawNotesIn(int16_t cx0, int16_t cx1, int8_t r0, int8_t r1) {
       if (cx0 < NX) cx0 = NX;
       if (cx1 > NX + NW) cx1 = NX + NW;
       if (r0 < 0) r0 = 0;
       if (r1 > ROWS - 1) r1 = ROWS - 1;
       if (cx1 <= cx0 || r1 < r0) return;
+      if (!spans_) spans_ = (Span*)useq_malloc(sizeof(Span) * MAX_SPANS);
       clipX0_ = cx0; clipX1_ = cx1; clipY0_ = NY + r0 * RH; clipY1_ = NY + (r1 + 1) * RH;
       const bool whole = cx0 == NX && cx1 == NX + NW && r0 == 0 && r1 == ROWS - 1;
-      // background: rows (black keys darker), bar and beat lines
-      for (int8_t r = r0; r <= r1; r++) {
-        const uint8_t pitch = (uint8_t)(pLow_ + ROWS - 1 - r);
-        const int16_t y = NY + r * RH;
-        cfill(NX, y, NW, RH - 1, isBlack(pitch) ? COLOR_BACKGROUND : GREY4);
-        cfill(NX, y + RH - 1, NW, 1, COLOR_BACKGROUND);
-        if (whole) drawKeyRow(pitch);                 // the piano keys (as the pattern editor's roll)
-      }
+      // beat and bar lines (x sorted)
+      beats_ = 0;
       const int32_t pxBeat = 4 * NW / (int32_t)vis();
-      for (uint32_t s = (start_ / 4) * 4; s < start_ + vis(); s += 4) {
-        if (s < start_) continue;
+      for (uint32_t s = ((start_ + 3) / 4) * 4; s < start_ + vis() && beats_ < MAX_BEATS; s += 4) {
         const bool bar = s % 16 == 0;
         if (!bar && pxBeat < 4) continue;
-        cfill(xOf((int32_t)s), NY, 1, NH, bar ? GREY2 : GREY3);
+        beatX_[beats_] = xOf((int32_t)s);
+        beatC_[beats_++] = bar ? GREY2 : GREY3;
       }
-      // notes of the visible segments (one before for notes reaching in)
+      // the visible notes as spans (one segment before: notes reaching in)
+      uint16_t nsp = 0;
+      bool overflow = false;
       const int32_t segFrom = (int32_t)(start_ / SEG_STEPS) - 1, segTo = (int32_t)((start_ + vis() - 1) / SEG_STEPS);
       for (int32_t sg = segFrom < 0 ? 0 : segFrom; sg <= segTo && sg < USEQ_TAPE_SEGMENTS; sg++) {
         const uint8_t p = useqStore.tapeSegment(track(), (uint8_t)sg);
@@ -504,6 +605,8 @@ namespace {
           const UseqNote& e = n[i];
           if (!useq_kind_is_note(e.kind())) continue;
           if (e.note < pLow_ || e.note >= pLow_ + ROWS) continue;
+          const int8_t row = (int8_t)(ROWS - 1 - (e.note - pLow_));
+          if (row < r0 || row > r1) continue;
           const int32_t a = sg * (int32_t)SEG_STEPS + e.step;
           const int32_t len = e.len ? (e.len + USEQ_TICKS_PER_STEP - 1) / USEQ_TICKS_PER_STEP : 1;
           if (a + len <= (int32_t)start_ || a >= (int32_t)(start_ + vis())) continue;
@@ -511,10 +614,67 @@ namespace {
           if (x0 < NX) x0 = NX;
           if (x1 > NX + NW) x1 = NX + NW;
           if (x1 - x0 < 2) x1 = x0 + 2;
-          const int16_t y = NY + (ROWS - 1 - (e.note - pLow_)) * RH + 1;
+          if (x1 <= cx0 || x0 >= cx1) continue;
           const bool inLayer = (layerMask() >> e.layer()) & 1;
           const bool isSel = sel_ && sg == selSeg_ && useq_note_key(e) == useq_note_key(selNote_);
-          cfill(x0, y, x1 - x0, RH - 3, isSel ? COLOR_SYSTEXT : (inLayer ? kLayerColor[e.layer()] : GREY3));
+          const uint16_t col = isSel ? COLOR_SYSTEXT : (inLayer ? kLayerColor[e.layer()] : GREY3);
+          if (!spans_ || nsp >= MAX_SPANS) { overflow = true; continue; }
+          spans_[nsp++] = { x0, x1, col, (uint8_t)row };
+        }
+      }
+      // rows: left to right, gaps with background and beat lines, notes in their color
+      for (int8_t r = r0; r <= r1; r++) {
+        const uint8_t pitch = (uint8_t)(pLow_ + ROWS - 1 - r);
+        const int16_t y = NY + r * RH;
+        const uint16_t bg = isBlack(pitch) ? COLOR_BACKGROUND : GREY4;
+        // this row's spans to the end block [first, nsp), then sorted by x
+        uint16_t first = nsp;
+        for (int16_t i = (int16_t)nsp - 1; i >= 0; i--) {
+          if (spans_[i].row != (uint8_t)r) continue;
+          first--;
+          const Span sp = spans_[i];
+          spans_[i] = spans_[first];
+          spans_[first] = sp;
+        }
+        for (uint16_t i = first + 1; i < nsp; i++) {
+          const Span sp = spans_[i];
+          uint16_t j = i;
+          while (j > first && spans_[j - 1].x0 > sp.x0) { spans_[j] = spans_[j - 1]; j--; }
+          spans_[j] = sp;
+        }
+        int16_t x = cx0;
+        for (uint16_t i = first; i < nsp; i++) {
+          int16_t a = spans_[i].x0 < x ? x : spans_[i].x0;
+          const int16_t e = spans_[i].x1 > cx1 ? cx1 : spans_[i].x1;
+          if (e <= a) continue;
+          if (a > x) paintGap(x, a, y, RH - 1, bg);
+          paintGap(a, e, y, 1, bg);                               // the line above the note
+          cfill(a, y + 1, e - a, RH - 3, spans_[i].color);
+          paintGap(a, e, y + RH - 2, 1, bg);                      // and below it
+          x = e;
+        }
+        if (x < cx1) paintGap(x, cx1, y, RH - 1, bg);
+        cfill(cx0, y + RH - 1, cx1 - cx0, 1, COLOR_BACKGROUND);   // the gap between the rows
+        nsp = first;                                              // this row's spans are done
+        if (whole) drawKeyRow(pitch);                             // the piano keys
+      }
+      if (overflow) {                                             // very many notes: the rest on top
+        const int32_t sgF = segFrom < 0 ? 0 : segFrom;
+        for (int32_t sg = sgF; sg <= segTo && sg < USEQ_TAPE_SEGMENTS; sg++) {
+          const uint8_t p = useqStore.tapeSegment(track(), (uint8_t)sg);
+          if (p == USEQ_NONE) continue;
+          const UseqNote* n = useqStore.notes(p);
+          for (uint16_t i = 0; i < useqStore.noteCount(p); i++) {
+            const UseqNote& e = n[i];
+            if (!useq_kind_is_note(e.kind()) || e.note < pLow_ || e.note >= pLow_ + ROWS) continue;
+            const int32_t a = sg * (int32_t)SEG_STEPS + e.step;
+            const int32_t len = e.len ? (e.len + USEQ_TICKS_PER_STEP - 1) / USEQ_TICKS_PER_STEP : 1;
+            if (a + len <= (int32_t)start_ || a >= (int32_t)(start_ + vis())) continue;
+            int16_t x0 = xOf(a), x1 = xOf(a + len);
+            if (x1 - x0 < 2) x1 = x0 + 2;
+            const bool inLayer = (layerMask() >> e.layer()) & 1;
+            cfill(x0, NY + (ROWS - 1 - (e.note - pLow_)) * RH + 1, x1 - x0, RH - 3, inLayer ? kLayerColor[e.layer()] : GREY3);
+          }
         }
       }
       // cursor (in MUTES mode the cursor is in the lane)
@@ -777,9 +937,40 @@ namespace {
       selNote_ = n;
       selSeg_ = seg;
       autoSel_ = -1;
-      useq_preview(track(), n);
+      previewNote(n);
       noteMessage();
       dNotes_ = true;
+    }
+
+    // audition a note with the sound it plays with: a TAPE's own instrument
+    // (as recorded, no transpose), or the LIVE track's
+    USEQ_FLASHMEM void previewNote(const UseqNote& n) {
+      if (tape_ < 0) { useq_preview(track(), n, useq_note_ms(n)); return; }
+      const UseqPreviewSound s{ track(), useq_tape_dest((uint8_t)tape_), (int8_t)-useqStore.track(track()).transpose };
+      useq_preview_with(s, n, useq_note_ms(n));
+    }
+
+    // The cursor moved to another step (L): the notes starting there sound,
+    // as in the pattern editor's piano roll (MORE: STEP PREVIEW). Zoomed out,
+    // one cursor move covers several steps: the notes of all of them. Only
+    // the layers shown; nothing while a note is selected or mutes are edited.
+    USEQ_FLASHMEM void stepPreview() {
+      if (sel_ || mutes_ || all_ || !useq_step_preview_allowed()) return;
+      useq_preview_stop();                               // fast moves: the last place sounds
+      const uint32_t from = curStep_, to = curStep_ + (uint32_t)stepUnit();   // [from, to)
+      for (uint32_t sg = from / SEG_STEPS; sg <= (to - 1) / SEG_STEPS && sg < USEQ_TAPE_SEGMENTS; sg++) {
+        const uint8_t p = useqStore.tapeSegment(track(), (uint8_t)sg);
+        if (p == USEQ_NONE) continue;
+        const UseqNote* n = useqStore.notes(p);
+        const uint16_t cnt = useqStore.noteCount(p);
+        for (uint16_t i = 0; i < cnt; i++) {
+          const UseqNote& e = n[i];
+          const uint32_t a = sg * SEG_STEPS + e.step;
+          if (a < from || a >= to) continue;
+          if (!useq_kind_is_note(e.kind()) || !((layerMask() >> e.layer()) & 1)) continue;
+          previewNote(e);
+        }
+      }
     }
 
     USEQ_FLASHMEM void noteMessage() {
@@ -825,7 +1016,7 @@ namespace {
       if (r >= 0) { selNote_ = n; curPitch_ = n.note; }
       if (n.note < pLow_) pLow_ = n.note;
       if (n.note >= pLow_ + ROWS) pLow_ = (uint8_t)(n.note - ROWS + 1);
-      useq_preview(track(), n);
+      previewNote(n);
       noteMessage();
       dNotes_ = true;
     }
@@ -887,6 +1078,8 @@ namespace {
     }
 
     bool bottomEdit_ = false;
+    uint32_t bitsKey_ = 0;                                // tapes the layer bits were worked out for
+    uint8_t  bits_ = 0;
     USEQ_FLASHMEM void drawBottom() {
       const bool edit = sel_ || autoSel_ >= 0;
       if (edit != bottomEdit_) {                          // the other row: clear the area first
@@ -902,7 +1095,27 @@ namespace {
             i == 0 ? COLOR_SYSTEXT : C_BTNTXT, i == 0 ? RED : C_BTN);
         return;
       }
-      const uint8_t bits = tapeLayerBits(), mutes = useqStore.song().tapeMute;   // TAPE1-4 muted
+      // which TAPEs / layers have notes: worked out again only when a tape changed
+      uint32_t key = 0x811C9DC5UL ^ (uint32_t)(tape_ + 2) ^ ((uint32_t)track() << 8);
+      for (uint8_t k = 0; k < (tape_ >= 0 ? USEQ_NUM_LAYERS : 1); k++) {
+        const uint8_t tr = tape_ >= 0 ? useq_tape_store(k) : track();
+        for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++) {
+          const uint8_t p = useqStore.tapeSegment(tr, sg);
+          if (p != USEQ_NONE) key = (key ^ (useqStore.version(p) + p * 7919UL + k)) * 16777619UL;
+        }
+      }
+      if (key != bitsKey_ || !bitsKey_) {
+        bitsKey_ = key ? key : 1;
+        uint8_t bits = 0;
+        if (tape_ >= 0) {                                 // TAPE mode: which TAPEs have notes
+          for (uint8_t k = 0; k < USEQ_NUM_LAYERS; k++)
+            if (useqStore.tapeLengthSteps(useq_tape_store(k)) > 0) bits |= (uint8_t)(1 << k);
+        }
+        else bits = tapeLayerBits();
+        bits_ = bits;
+      }
+      const uint8_t bits = bits_;
+      const uint8_t mutes = useqStore.song().tapeMute;   // TAPE1-4 muted
       for (uint8_t i = 0; i < 5; i++) {
         char b[8];
         uint16_t fg, bg;
@@ -966,6 +1179,11 @@ namespace {
         dirty = true;
         return;
       }
+      if (t.released && !lbLong_ && tape_ >= 0) {                           // TAPE mode: that TAPE
+        if (i < USEQ_NUM_LAYERS) switchTape(i);
+        lbLong_ = false;
+        return;
+      }
       if (t.released && !lbLong_) {                                         // tap: this layer
         layer_ = i < USEQ_NUM_LAYERS ? i : (uint8_t)USEQ_NUM_LAYERS;
         if (layer_ < USEQ_NUM_LAYERS) newLayer_ = layer_;
@@ -982,4 +1200,5 @@ namespace {
 
 USEQ_FLASHMEM UseqView* useq_tape_view() { return &s_tape; }
 USEQ_FLASHMEM void useq_tape_editor_set_layer(uint8_t layer) { s_tape.setLayer(layer); }
+USEQ_FLASHMEM void useq_tape_editor_set_tape(int8_t tape) { s_tape.setTape(tape); }
 

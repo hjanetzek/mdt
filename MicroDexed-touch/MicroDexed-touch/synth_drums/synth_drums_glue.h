@@ -50,3 +50,8 @@ void synth_drums_missed_clear();
 uint8_t synth_drums_missed_version();   // changes whenever the list does
 
 AudioSynthDrums& synth_drums();
+
+// The drums' level on the master mixers (the MIXER page's SYNTH DRM strip): 0..100, default 100 = full, as before the
+// strip existed. Not saved with the kit. synth_drums_setup() applies it.
+uint8_t synth_drums_level_get();
+void synth_drums_set_level(uint8_t level);

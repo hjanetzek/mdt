@@ -206,7 +206,12 @@ enum {
   ENC_L = 1
 };
 
-PROGMEM static const uint8_t cc_dest_values_UI_mapping[8] = { 20, 21, 22, 23, 24, 25, 26, 27 };
+// NOTES > UI REMOTE BUTTONS and MIDI CC > SEQUENCER + REMOTE BUTTONS
+// (names: cc_names_UI_mapping in UI.cpp, same order). 200-203: sequencer
+// transport and panic (handle_transport_note / _cc in MicroDexed-touch.ino);
+// the old "START" (25) did nothing and now is PLAY/STOP (200).
+#define NUM_UI_DEST 11
+PROGMEM static const uint8_t cc_dest_values_UI_mapping[NUM_UI_DEST] = { 20, 21, 22, 23, 24, 26, 27, 200, 202, 201, 203 };
 
 bool ui_has_editors();
 int16_t ui_get_led_ring_value();

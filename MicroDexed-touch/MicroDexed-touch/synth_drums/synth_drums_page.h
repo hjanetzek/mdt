@@ -83,7 +83,7 @@ FLASHMEM void refresh_layout() {
 static const D::KeyParam kParams[] PROGMEM = { D::P_VOLUME, D::P_PAN, D::P_MODE, D::P_DRIVE,
                                        D::P_RANDOM, D::P_SEND_REVERB, D::P_SEND_DELAY1, D::P_SEND_DELAY2,
                                        D::P_CUTOFF, D::P_RESONANCE, D::P_FILTER_ENV, D::P_FILTER_TYPE,
-                                       D::P_ATTACK, D::P_HOLD, D::P_DECAY, D::P_LAG };
+                                       D::P_ATTACK, D::P_HOLD, D::P_DECAY };
 static const char kModeNames[6][9] PROGMEM = { "one-shot", "gated", "loop", "choke 1", "choke 2", "choke 3" };
 static const char kFilterNames[4][9] PROGMEM = { "off", "lowpass", "highpass", "bandpass" };
 
@@ -153,6 +153,28 @@ FLASHMEM void note_render(Editor* e, bool refresh) {
   note_name(n, name);
   char buf[16];
   snprintf(buf, sizeof buf, PSTR("[%3u %-4s]"), (unsigned)n, name);
+  print_up(buf);
+}
+
+// ---- the drums' MIDI channel (global, not per key) ----
+// Editor value 0 = off, 1 = omni, 2..17 = channel 1..16; synth_drums_midi_channel holds MIDI_CHANNEL_OFF,
+// MIDI_CHANNEL_OMNI or 1..16 (synth_drums_glue.h).
+FLASHMEM int16_t midich_get(Editor*) {
+  const uint8_t c = synth_drums_midi_channel;
+  if (c == MIDI_CHANNEL_OFF) return 0;
+  if (c == MIDI_CHANNEL_OMNI) return 1;
+  return c >= 1 && c <= 16 ? c + 1 : 0;
+}
+FLASHMEM void midich_set(Editor*, int16_t v) {
+  synth_drums_midi_channel = v <= 0 ? MIDI_CHANNEL_OFF : v == 1 ? MIDI_CHANNEL_OMNI : (uint8_t)(v - 1);
+}
+FLASHMEM void midich_render(Editor* e, bool refresh) {
+  prepare_multi_options(e, refresh);
+  const int16_t v = e->get();
+  char buf[16];
+  if (v <= 0) snprintf(buf, sizeof buf, PSTR("[%-8.8s]"), PSTR("off"));
+  else if (v == 1) snprintf(buf, sizeof buf, PSTR("[%-8.8s]"), PSTR("omni"));
+  else snprintf(buf, sizeof buf, PSTR("[%-8u]"), (unsigned)(v - 1));
   print_up(buf);
 }
 
@@ -343,10 +365,6 @@ FLASHMEM static bool param_text(D::KeyParam p, int v, char* out, size_t n) {
     case D::P_DECAY:
       if (v >= 127) snprintf(out, n, PSTR("model"));          // off: the model's own length
       else fmt_time(out, n, key_secs(v));
-      return true;
-    case D::P_LAG:                                      // 0 .. 60 ms
-      if (v == 0) snprintf(out, n, PSTR("off"));
-      else { const unsigned t = (unsigned)(v & 127) * 600u / 127u; snprintf(out, n, PSTR("%u.%u ms"), t / 10, t % 10); }
       return true;
     case D::P_CUTOFF: {
       float hz = D::cutoffHz((uint8_t)v);                // (50 Hz .. 20 kHz)
@@ -641,7 +659,7 @@ FLASHMEM void build(bool full) {
   ui.addCustomEditor(PSTR("ATTACK"), 0, 127, NULL, param_get, param_set, param_render);
   ui.addCustomEditor(PSTR("HOLD"), 0, 127, NULL, param_get, param_set, param_render);
   ui.addCustomEditor(PSTR("DECAY"), 0, 127, NULL, param_get, param_set, param_render);
-  ui.addCustomEditor(PSTR("LAG"), 0, 127, NULL, param_get, param_set, param_render);
+  ui.addCustomEditor(PSTR("MIDI CH"), 0, 17, NULL, midich_get, midich_set, midich_render);   // after the key settings: not in kParams
 
   if (generic_temp_select_menu >= ui.editorCount())      // the page may have got shorter
     generic_temp_select_menu = ui.editorCount() - 1;

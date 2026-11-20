@@ -6,6 +6,7 @@
 
 
 #include "sequencer/unified_seq_store.h"
+#include "sequencer/unified_seq_engine.h"   // TAPE1-4 setup (useqTapeCfg)
 #include <new>
 
 // ---------------------------------------------------------------------------
@@ -1233,6 +1234,7 @@ USEQ_FLASHMEM void UseqStore::clearSong() {
   song_->chordAutostart = 0;
   song_->tapeMute = 0;
   song_->tapeRec = 0xFF;
+  useq_tape_cfg_reset();                                // TAPE1-4: DX1-DX4
   song_->gridMode = 0;
   song_->gridBars = 0;                                  // AUTO
   song_->gridStart = song_->gridEnd = 0;

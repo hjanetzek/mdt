@@ -270,6 +270,10 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
   o.line("LOOP %u %u", st.song().loopStart, st.song().loopEnd);
   o.line("ARRANGER %u %u", st.song().arranger, st.song().partSwitch);
   o.line("TAPEMUTE %u", st.song().tapeMute);       // TAPE1-4 (the song track's layers) muted
+  for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) {    // TAPE1-4: their instruments (their notes: TAPE lines)
+    const UseqTapeCfg& c = useqTapeCfg[l];
+    o.line("TAPEINS %u %u %u %u %u", l, c.device, c.instrument, c.channel, c.quantize);
+  }
   {                                                  // song grid: mode, bars per row, start, end, loop; rows with layers
     const UseqSong& sg = st.song();
     o.line("GRID %u %u %u %u %u", sg.gridMode, sg.gridBars, sg.gridStart, sg.gridEnd, sg.gridLoop);
@@ -516,6 +520,27 @@ USEQ_FLASHMEM bool useq_backup_info(UseqFileIO& io, uint8_t perf, uint8_t n, uin
   return true;
 }
 
+// the notes of TAPE n (layer n) in a LIVE track's tape into the TAPE's own tape
+USEQ_FLASHMEM static void useq_tape_move_in(UseqStore& st, uint8_t track, uint8_t tape) {
+  const uint8_t bit = (uint8_t)(1 << tape), dst = useq_tape_store(tape);
+  for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++) {
+    const uint8_t p = st.tapeSegment(track, sg);
+    if (p == USEQ_NONE) continue;
+    bool any = false;
+    for (uint16_t i = 0; i < st.noteCount(p) && !any; i++) any = ((bit >> st.notes(p)[i].layer()) & 1) != 0;
+    if (!any) continue;
+    const uint8_t q = st.tapeEnsureSegment(dst, sg);
+    if (q == USEQ_NONE) return;
+    bool ok = true;
+    for (uint16_t i = 0; i < st.noteCount(p); i++) {
+      const UseqNote n = st.notes(p)[i];
+      if (((bit >> n.layer()) & 1) && st.insertNote(q, n, USEQ_DUP_KEEP_LOUDER) < 0) ok = false;
+    }
+    if (!ok) return;
+    st.removeNotes(p, 0, USEQ_MAX_STEPS - 1, bit);
+  }
+}
+
 USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngine& eng, const char* path) {
   if (!st.isReady() || !io.openRead(path)) return false;
   s_saveNo = 0;
@@ -524,6 +549,9 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
   if (io.readLine(line, sizeof(line)) < 0 || strncmp(line, "USEQ ", 5) != 0) { io.close(); return false; }
 
   st.clearAll();
+  useq_tape_cfg_reset();                      // a file without TAPEINS lines: DX1-DX4
+  uint8_t tapeCfgTrack[USEQ_NUM_LAYERS];      // TAPECFG (test version): where its TAPE notes are
+  memset(tapeCfgTrack, USEQ_NONE, sizeof(tapeCfgTrack));
   Vec<UseqNote> notes;
   Vec<UseqFx> fx;
   int16_t curPat = -1;
@@ -645,6 +673,26 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
     else if (!strcmp(kw, "TAPEMUTE")) {
       st.song().tapeMute = (uint8_t)(t.next(0) & 0x0F);
     }
+    else if (!strcmp(kw, "TAPEINS") || !strcmp(kw, "TAPECFG")) {
+      // TAPEINS <tape> <device> <instrument> <channel> <quantize>; TAPECFG (a short-lived
+      // test version) had <track> <own> before them: its TAPE notes were in that
+      // LIVE track's tape, they are moved into the TAPE after loading
+      const bool cfg = kw[4] == 'C';
+      const long l = t.next(-1);
+      long cfgTrack = -1;
+      if (cfg) { cfgTrack = t.next(-1); t.next(0); }
+      if (cfg && l >= 0 && l < USEQ_NUM_LAYERS && cfgTrack >= USEQ_LIVE_FIRST && cfgTrack < USEQ_NUM_TRACKS)
+        tapeCfgTrack[l] = (uint8_t)cfgTrack;
+      if (l >= 0 && l < USEQ_NUM_LAYERS) {
+        UseqTapeCfg& c = useqTapeCfg[l];
+        const long dv = t.next(USEQ_DEV_INTERNAL), in = t.next(USEQ_INS_DX1 + l), ch = t.next(1);
+        c.device = (uint8_t)(dv >= 0 && dv <= USEQ_DEV_CV ? dv : USEQ_DEV_INTERNAL);
+        c.instrument = (uint8_t)(in >= 0 && in < USEQ_INS_COUNT ? in : USEQ_INS_DX1);
+        c.channel = (uint8_t)(ch >= 1 && ch <= 16 ? ch : 1);
+        const long q = t.next(0);
+        c.quantize = (uint8_t)(q >= 0 && q < USEQ_Q_COUNT ? q : 0);
+      }
+    }
     else if (!strcmp(kw, "GRID")) {
       UseqSong& sg = st.song();
       sg.gridMode = (uint8_t)(t.next(0) != 0);
@@ -693,6 +741,8 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
   io.close();
   useq_fix_parts(st);                         // older files: LIVE / TAPE tracks into the LIVE part
   useq_flatten_song_patterns(st);             // SONG patterns: one layer (older files)
+  for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++)   // test version: its TAPE notes into the TAPEs
+    if (tapeCfgTrack[l] != USEQ_NONE) useq_tape_move_in(st, tapeCfgTrack[l], l);
   return true;
 }
 
@@ -1241,6 +1291,9 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
   }
 
   st.clearAll();
+  // (the old song recordings go to the LIVE tracks' tapes, as before: they
+  // play with their own track's instrument, TAPE1-4 only mute them)
+  useq_tape_cfg_reset();
   const float bpm = L->bpm > 0 ? (float)L->bpm : 120.0f;
   rep.bpm = L->bpm > 0 ? (float)L->bpm : 0;
   rep.clock = (uint8_t)(L->clock >= 0 && L->clock <= 2 ? L->clock : 0);   // old: 0 internal, 1 slave, 2 master
