@@ -557,19 +557,20 @@ namespace {
     struct Span { int16_t x0, x1; uint16_t color; uint8_t row; };
     static constexpr uint16_t MAX_SPANS = 192;
     Span*    spans_ = nullptr;                       // in PSRAM, made on first use
-    static constexpr uint8_t MAX_BEATS = 80;
-    int16_t  beatX_[MAX_BEATS];
-    uint16_t beatC_[MAX_BEATS];
-    uint8_t  beats_ = 0;
-
-    // background of x0..x1 in one row band (y, h): bg with the beat lines in it
+    // background of x0..x1 in one row band (y, h): bg with the beat and bar
+    // lines in it (worked out here from the zoom: no tables in RAM)
     USEQ_FLASHMEM void paintGap(int16_t x0, int16_t x1, int16_t y, int16_t h, uint16_t bg) {
+      const bool beats = 4 * NW / (int32_t)vis() >= 4;     // else bar lines only
+      const uint32_t first = stepAt(x0) & ~3u;              // a beat at or left of x0
       int16_t x = x0;
-      for (uint8_t i = 0; i < beats_ && x < x1; i++) {
-        const int16_t bx = beatX_[i];
-        if (bx < x || bx >= x1) continue;
+      for (uint32_t s = first < start_ ? ((start_ + 3) / 4) * 4 : first; s < start_ + vis() && x < x1; s += 4) {
+        const bool bar = s % 16 == 0;
+        if (!bar && !beats) continue;
+        const int16_t bx = xOf((int32_t)s);
+        if (bx >= x1) break;
+        if (bx < x) continue;
         if (bx > x) cfill(x, y, bx - x, h, bg);
-        cfill(bx, y, 1, h, beatC_[i]);
+        cfill(bx, y, 1, h, bar ? GREY2 : GREY3);
         x = (int16_t)(bx + 1);
       }
       if (x < x1) cfill(x, y, x1 - x, h, bg);
@@ -584,15 +585,6 @@ namespace {
       if (!spans_) spans_ = (Span*)useq_malloc(sizeof(Span) * MAX_SPANS);
       clipX0_ = cx0; clipX1_ = cx1; clipY0_ = NY + r0 * RH; clipY1_ = NY + (r1 + 1) * RH;
       const bool whole = cx0 == NX && cx1 == NX + NW && r0 == 0 && r1 == ROWS - 1;
-      // beat and bar lines (x sorted)
-      beats_ = 0;
-      const int32_t pxBeat = 4 * NW / (int32_t)vis();
-      for (uint32_t s = ((start_ + 3) / 4) * 4; s < start_ + vis() && beats_ < MAX_BEATS; s += 4) {
-        const bool bar = s % 16 == 0;
-        if (!bar && pxBeat < 4) continue;
-        beatX_[beats_] = xOf((int32_t)s);
-        beatC_[beats_++] = bar ? GREY2 : GREY3;
-      }
       // the visible notes as spans (one segment before: notes reaching in)
       uint16_t nsp = 0;
       bool overflow = false;

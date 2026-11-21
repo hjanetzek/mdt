@@ -5,6 +5,10 @@
 # MicroDexed-touch
 
 <br><p>
+<img src="https://codeberg.org/positionhigh/MicroDexed-touch/raw/branch/main/doc/Capacitive_Touch/mdtgrp.png" >
+<br>
+(MDT running on Steamdeck, MDT Teensy-based Hardware and on the Anbernic RG353V)
+<br><p>
 <img src="https://codeberg.org/positionhigh/MicroDexed-touch/raw/branch/main/doc/Capacitive_Touch/mdt_capacitive_touch.png" >
 <br>
 (SLA PRINTED ENCLOSURE, DISPLAY SIZE LEFT: 2.8", MIDDLE: 2,8" and RIGHT: 3.2")

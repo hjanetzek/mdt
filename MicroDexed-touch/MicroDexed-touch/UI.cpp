@@ -67,8 +67,8 @@
 #include "analog/trio_engine.h"
 #include "analog/analog_engine.h"
 
-extern trio_t   trio_osc;
-extern analog_t analog_osc;
+extern trio_t   trio_osc[NUM_TRIO_INST];
+extern analog_t analog_osc[NUM_ANALOG_INST];
 extern bool global_edit_state;
 
 #ifdef RA_DISPLAY
@@ -2766,6 +2766,9 @@ private:
   Editor* buttonLongHandler = NULL;  // a special editor assigned to a long button press
 
 public:
+  // a page action for a long press of ENC_R (e.g. switch the instance);
+  // checked before buttonLongHandler, cleared with the editors
+  void (*buttonLongFn)(void) = NULL;
 
 #if defined LED_RINGS || defined LED_DEBUG
   int16_t getLEDRingValue();
@@ -2801,6 +2804,7 @@ public:
     num_editors = 0;
     instance_select_flag = false;
     buttonLongHandler = NULL;
+    buttonLongFn = NULL;
     encoderLeftHandler = NULL;
   };
 
@@ -2818,6 +2822,7 @@ public:
     num_editors = 0;
     instance_select_flag = false;
     buttonLongHandler = NULL;
+    buttonLongFn = NULL;
     encoderLeftHandler = NULL;
   };
 
@@ -2929,9 +2934,10 @@ public:
   }
 
   // check if the current UI snags on long button presses
+  // (an editor toggled by it, or a page action such as switching the instance)
   bool handlesButtonLong()
   {
-    return buttonLongHandler != NULL;
+    return buttonLongHandler != NULL || buttonLongFn != NULL;
   }
 
   // assign the editor just added to the left encoder (always, no selection needed)
@@ -2991,6 +2997,12 @@ public:
         // change currently selected editor's value by right encoder
         current_editor.handle_parameter_editor(e);
       }
+    }
+
+    // a page action on a long press (switch the instance ...)
+    if (buttonLongFn && e.longPressed) {
+      buttonLongFn();
+      return;                          // the page was rebuilt
     }
 
     // optionally toggle a specific editor by long button press
@@ -3953,6 +3965,7 @@ FLASHMEM void lcdml_menu_control(void)
         if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)) {
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
@@ -4477,6 +4490,7 @@ FLASHMEM void lcdml_menu_control(void)
     encoderDir[ENC_R].ButtonLong(true);
     if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
       || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
     { // handle long press ENC_R
       LCDML.BT_enter();
@@ -5938,11 +5952,15 @@ FLASHMEM static void as_draw_adsr(int16_t x0, int16_t y0, int16_t w, int16_t h,
 *  Analog Synths page - state (RAM-lean)
 * ==========================================================================*/
 
-// Engine-facing activity state (names unchanged, set from the note-on code)
-int8_t  as_trio_act = 0;
-int8_t  as_analog_act = 0;
-volatile uint8_t as_trio_noteon_pulse = 0;
-volatile uint8_t as_analog_noteon_pulse = 0;
+// Engine-facing activity state, one per instance (set from the note-on code)
+int8_t  as_trio_act[NUM_TRIO_INST] = { 0 };
+int8_t  as_analog_act[NUM_ANALOG_INST] = { 0 };
+volatile uint8_t as_trio_noteon_pulse[NUM_TRIO_INST] = { 0 };
+volatile uint8_t as_analog_noteon_pulse[NUM_ANALOG_INST] = { 0 };
+
+// The instance the page shows: ANALOG 1 + TRIO 1, or ANALOG 2 + TRIO 2.
+// A long press of ENC_R switches (as on the MicroSynth page).
+uint8_t as_inst = 0;
 
 // Complete page state in ONE byte
 enum : uint8_t {
@@ -5953,9 +5971,9 @@ enum : uint8_t {
 };
 static uint8_t as_state = AS_DIRTY_AN | AS_DIRTY_TRI;
 
-// Preset indices (editor value pointers, must stay in RAM)
-static uint8_t as_analog_preset_idx = 0;
-static uint8_t as_trio_preset_idx = 0;
+// Preset indices per instance (editor value pointers, must stay in RAM)
+static uint8_t as_analog_preset_idx[NUM_ANALOG_INST] = { 0 };
+static uint8_t as_trio_preset_idx[NUM_TRIO_INST] = { 0 };
 
 // Layout - enums take no storage
 enum {
@@ -6002,7 +6020,7 @@ static const char AS_S_INT3[]    PROGMEM = "INT3";
 static const char AS_S_PW[]      PROGMEM = "PW";
 static const char AS_S_MODE[]    PROGMEM = "MODE";
 static const char AS_S_EMPTY[]   PROGMEM = "";
-static const char AS_S_PRESETFMT[] PROGMEM = "%-12.12s";
+static const char AS_S_PRESETFMT[] PROGMEM = "%-11.11s";   // (11: the V.KEYB button follows)
 
 FLASHMEM static bool    as_is_open() { return as_state & AS_KB_OPEN; }
 FLASHMEM static bool    as_view_trio() { return as_state & AS_VIEW_TRIO; }
@@ -6028,13 +6046,13 @@ FLASHMEM bool analog_synths_kb_open() { return as_is_open(); }
 FLASHMEM static void as_analog_u8_set(Editor* e, int16_t v)
 {
   *((uint8_t*)e->value) = (uint8_t)v;
-  analog_update_all_settings();
+  analog_update_instance(as_inst);
   as_state |= AS_DIRTY_AN;
 }
 FLASHMEM static void as_trio_u8_set(Editor* e, int16_t v)
 {
   *((uint8_t*)e->value) = (uint8_t)v;
-  trio_update_all_settings();
+  trio_update_instance(as_inst);
   as_state |= AS_DIRTY_TRI;
 }
 FLASHMEM static int16_t as_trio_i8_get(Editor* e)
@@ -6044,7 +6062,7 @@ FLASHMEM static int16_t as_trio_i8_get(Editor* e)
 FLASHMEM static void as_trio_i8_set(Editor* e, int16_t v)
 {
   *((int8_t*)e->value) = (int8_t)v;
-  trio_update_all_settings();
+  trio_update_instance(as_inst);
 }
 
 /* Transpose is read from the struct at every note-on inside handleNoteOn(),
@@ -6053,57 +6071,59 @@ FLASHMEM static int16_t as_transpose_i8_get(Editor* e) { return *((int8_t*)e->va
 FLASHMEM static void    as_transpose_i8_set(Editor* e, int16_t v) { *((int8_t*)e->value) = (int8_t)v; }
 
 /* --- Preset loaders --------------------------------------------------- */
-FLASHMEM void as_apply_analog_preset(uint8_t idx)
+FLASHMEM void as_apply_analog_preset(uint8_t inst, uint8_t idx)
 {
-  if (idx >= ANALOG_NPRESETS) return;
+  if (idx >= ANALOG_NPRESETS || inst >= NUM_ANALOG_INST) return;
   const preset_t* pr = &ANALOG_PRESETS[idx];
-  analog_osc.wave = (uint8_t)constrain((int)pr->e[0], 0, 4);
-  analog_osc.dtn = (uint8_t)constrain((int)pr->e[1], 0, 127);
-  analog_osc.mix = (uint8_t)constrain((int)pr->e[2], 0, 127);
-  analog_osc.nois = (uint8_t)constrain((int)pr->e[3], 0, 127);
-  analog_osc.cut = (uint8_t)constrain((int)pr->e[4], 0, 127);
-  analog_osc.res = (uint8_t)constrain((int)pr->e[5], 0, 127);
-  analog_osc.drv = (uint8_t)constrain((int)pr->e[6], 0, 127);
-  analog_osc.ktr = (uint8_t)constrain((int)pr->e[7], 0, 127);
-  analog_osc.env_attack = (uint8_t)constrain((int)pr->env[0], 0, 127);
-  analog_osc.env_decay = (uint8_t)constrain((int)pr->env[1], 0, 127);
-  analog_osc.env_sustain = (uint8_t)constrain((int)pr->env[2], 0, 127);
-  analog_osc.env_release = (uint8_t)constrain((int)pr->env[3], 0, 127);
-  analog_osc.env_to_cut = (uint8_t)constrain((int)pr->fenv, 0, 127);
-  analog_osc.env_to_pw = (uint8_t)constrain((int)pr->fenv / 2, 0, 127);
-  analog_osc.delay_send_1 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
-  analog_osc.delay_send_2 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
-  analog_osc.rev_send = (uint8_t)constrain((int)pr->fx[3], 0, 100);
-  strncpy(analog_osc.name, pr->name, FILENAME_MAX_LEN - 1);
-  analog_osc.name[FILENAME_MAX_LEN - 1] = '\0';
-  analog_update_all_settings();
+  analog_t& o = analog_osc[inst];
+  o.wave = (uint8_t)constrain((int)pr->e[0], 0, 4);
+  o.dtn = (uint8_t)constrain((int)pr->e[1], 0, 127);
+  o.mix = (uint8_t)constrain((int)pr->e[2], 0, 127);
+  o.nois = (uint8_t)constrain((int)pr->e[3], 0, 127);
+  o.cut = (uint8_t)constrain((int)pr->e[4], 0, 127);
+  o.res = (uint8_t)constrain((int)pr->e[5], 0, 127);
+  o.drv = (uint8_t)constrain((int)pr->e[6], 0, 127);
+  o.ktr = (uint8_t)constrain((int)pr->e[7], 0, 127);
+  o.env_attack = (uint8_t)constrain((int)pr->env[0], 0, 127);
+  o.env_decay = (uint8_t)constrain((int)pr->env[1], 0, 127);
+  o.env_sustain = (uint8_t)constrain((int)pr->env[2], 0, 127);
+  o.env_release = (uint8_t)constrain((int)pr->env[3], 0, 127);
+  o.env_to_cut = (uint8_t)constrain((int)pr->fenv, 0, 127);
+  o.env_to_pw = (uint8_t)constrain((int)pr->fenv / 2, 0, 127);
+  o.delay_send_1 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
+  o.delay_send_2 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
+  o.rev_send = (uint8_t)constrain((int)pr->fx[3], 0, 100);
+  strncpy(o.name, pr->name, FILENAME_MAX_LEN - 1);
+  o.name[FILENAME_MAX_LEN - 1] = '\0';
+  analog_update_instance(inst);
   as_state |= AS_DIRTY_AN;
 }
 
-FLASHMEM void as_apply_trio_preset(uint8_t idx)
+FLASHMEM void as_apply_trio_preset(uint8_t inst, uint8_t idx)
 {
-  if (idx >= TRIO_NPRESETS) return;
+  if (idx >= TRIO_NPRESETS || inst >= NUM_TRIO_INST) return;
   const preset_t* pr = &TRIO_PRESETS[idx];
-  trio_osc.wave = (uint8_t)constrain((int)pr->e[0], 0, 15);
-  trio_osc.int2 = (int8_t)constrain((int)pr->e[1], -24, 24);
-  trio_osc.int3 = (int8_t)constrain((int)pr->e[2], -24, 24);
-  trio_osc.dtn = (uint8_t)constrain((int)pr->e[3], 0, 50);
-  trio_osc.mode = (uint8_t)constrain((int)pr->e[4], 0, 3);
-  trio_osc.cut = (uint8_t)constrain((int)pr->e[5], 0, 127);
-  trio_osc.res = (uint8_t)constrain((int)pr->e[6], 0, 127);
-  trio_osc.pw = (uint8_t)constrain((int)pr->e[7], 0, 127);
-  trio_osc.env_attack = (uint8_t)constrain((int)pr->env[0], 0, 127);
-  trio_osc.env_decay = (uint8_t)constrain((int)pr->env[1], 0, 127);
-  trio_osc.env_sustain = (uint8_t)constrain((int)pr->env[2], 0, 127);
-  trio_osc.env_release = (uint8_t)constrain((int)pr->env[3], 0, 127);
-  trio_osc.env_to_cut = (uint8_t)constrain((int)pr->fenv, 0, 127);
-  trio_osc.env_to_pw = 0;
-  trio_osc.delay_send_1 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
-  trio_osc.delay_send_2 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
-  trio_osc.rev_send = (uint8_t)constrain((int)pr->fx[3], 0, 100);
-  strncpy(trio_osc.name, pr->name, FILENAME_MAX_LEN - 1);
-  trio_osc.name[FILENAME_MAX_LEN - 1] = '\0';
-  trio_update_all_settings();
+  trio_t& o = trio_osc[inst];
+  o.wave = (uint8_t)constrain((int)pr->e[0], 0, 15);
+  o.int2 = (int8_t)constrain((int)pr->e[1], -24, 24);
+  o.int3 = (int8_t)constrain((int)pr->e[2], -24, 24);
+  o.dtn = (uint8_t)constrain((int)pr->e[3], 0, 50);
+  o.mode = (uint8_t)constrain((int)pr->e[4], 0, 3);
+  o.cut = (uint8_t)constrain((int)pr->e[5], 0, 127);
+  o.res = (uint8_t)constrain((int)pr->e[6], 0, 127);
+  o.pw = (uint8_t)constrain((int)pr->e[7], 0, 127);
+  o.env_attack = (uint8_t)constrain((int)pr->env[0], 0, 127);
+  o.env_decay = (uint8_t)constrain((int)pr->env[1], 0, 127);
+  o.env_sustain = (uint8_t)constrain((int)pr->env[2], 0, 127);
+  o.env_release = (uint8_t)constrain((int)pr->env[3], 0, 127);
+  o.env_to_cut = (uint8_t)constrain((int)pr->fenv, 0, 127);
+  o.env_to_pw = 0;
+  o.delay_send_1 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
+  o.delay_send_2 = (uint8_t)constrain((int)pr->fx[2], 0, 100);
+  o.rev_send = (uint8_t)constrain((int)pr->fx[3], 0, 100);
+  strncpy(o.name, pr->name, FILENAME_MAX_LEN - 1);
+  o.name[FILENAME_MAX_LEN - 1] = '\0';
+  trio_update_instance(inst);
   as_state |= AS_DIRTY_TRI;
 }
 
@@ -6131,13 +6151,13 @@ FLASHMEM static void as_trio_preset_renderer(Editor* e, bool refresh)
 FLASHMEM static void as_analog_preset_set(Editor* e, int16_t v)
 {
   *((uint8_t*)e->value) = (uint8_t)v;
-  as_apply_analog_preset((uint8_t)v);
+  as_apply_analog_preset(as_inst, (uint8_t)v);
   ui.draw_editors(true);
 }
 FLASHMEM static void as_trio_preset_set(Editor* e, int16_t v)
 {
   *((uint8_t*)e->value) = (uint8_t)v;
-  as_apply_trio_preset((uint8_t)v);
+  as_apply_trio_preset(as_inst, (uint8_t)v);
   ui.draw_editors(true);
 }
 FLASHMEM static void as_analog_wave_renderer(Editor* e, bool refresh)
@@ -6163,12 +6183,12 @@ FLASHMEM static void as_draw_env_graph(bool trio)
 
   if (trio)
     as_draw_adsr(AS_ENV_X, y, AS_ENV_W, AS_ENV_H,
-      trio_osc.env_attack, trio_osc.env_decay,
-      trio_osc.env_sustain, trio_osc.env_release, RED);
+      trio_osc[as_inst].env_attack, trio_osc[as_inst].env_decay,
+      trio_osc[as_inst].env_sustain, trio_osc[as_inst].env_release, RED);
   else
     as_draw_adsr(AS_ENV_X, y, AS_ENV_W, AS_ENV_H,
-      analog_osc.env_attack, analog_osc.env_decay,
-      analog_osc.env_sustain, analog_osc.env_release, RED);
+      analog_osc[as_inst].env_attack, analog_osc[as_inst].env_decay,
+      analog_osc[as_inst].env_sustain, analog_osc[as_inst].env_release, RED);
 
   checkWebRemote();
   display.drawRect(AS_ENV_X - 1, y - 1, AS_ENV_W + 2, AS_ENV_H + 2, GREY3);
@@ -6204,8 +6224,64 @@ FLASHMEM static void as_draw_kb_button()
   display.console = false;
 }
 
+/* --- Instance selection, as on the DEXED pages -------------------------
+ * The synth name is the selectable item (inverted when selected, white on
+ * red while editing), followed by the instance icons of the DEXED pages:
+ * 9x9 squares with the number, the active one white, the other grey.
+ * Select the name with the right encoder, push, turn = the other instance
+ * (or long press ENC_R anywhere on the page). The setter only asks for the
+ * switch; the page loop does it after the input (it rebuilds the page,
+ * which must not happen inside the editor's own call). */
+static uint8_t as_inst_req = 0;          // the instance asked for (editor value)
+static uint8_t as_help_inst = 0;         // help line shows "< > INSTANCE"
+static const char AS_S_ANALOG[] PROGMEM = "ANALOG";
+static const char AS_S_TRIO[] PROGMEM = "TRIO";
+
+FLASHMEM static void as_inst_renderer(Editor* e, bool refresh)
+{
+  (void)refresh;
+  const uint8_t cur = *((uint8_t*)e->value);
+  const bool sel = e->select_id == generic_temp_select_menu;
+  display.setTextSize(1);
+
+  // the name (colours as "DEXED" on its pages; the page's red when not selected)
+  if (sel && global_edit_state)  display.setTextColor(COLOR_SYSTEXT, RED);
+  else if (sel)                  display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
+  else                           display.setTextColor(RED, COLOR_BACKGROUND);
+  setCursor_textGrid_small(e->x, e->y);
+  display.print(e->name);
+
+  // the instance icons (as UI_update_instance_icons())
+  setCursor_textGrid_small(e->x + strlen(e->name) + 1, e->y);
+  const int16_t x0 = display.getCursorX(), y = display.getCursorY();
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) {
+    const int16_t x = x0 + i * CHAR_width;
+    const uint16_t bg = (i == cur) ? COLOR_SYSTEXT : GREY2;
+    checkWebRemote();
+    display.fillRect(x, y - 1, 9, 9, bg);
+    display.setCursor(x + 2, y);
+    display.setTextColor(COLOR_BACKGROUND, bg);
+    display.print(i + 1);
+  }
+  display.setTextColor(GREY1, COLOR_BACKGROUND);
+}
+
+FLASHMEM static void as_inst_set(Editor* e, int16_t v)
+{
+  *((uint8_t*)e->value) = (uint8_t)v;    // the page loop switches (as_check_inst_request)
+}
+
+// the synth name with its instance icons, at column 1 of the header row
+FLASHMEM static void as_add_inst_editor(const char* name, uint8_t row)
+{
+  as_inst_req = as_inst;
+  ui.setCursor(1, row);
+  ui.addEditor(name, 0, NUM_ANALOG_INST - 1, &as_inst_req, NULL, &as_inst_set, &as_inst_renderer);
+}
+
 /* --- Editor builders ---------------------------------------------------
- * top     = header row: synth name at column 1, preset name one space after it
+ * top     = header row: synth name at column 1, the instance marker "1 2"
+ *           one space after it, the preset name one space after that
  * top+2.. = 3 columns x 8 rows of parameters (rows top+2 .. top+9)
  * Header and preset share one row so each synth gets 8 parameter rows
  * (ANALOG rows 3..10, TRIO rows 14..21; row 22 stays free as before). */
@@ -6213,49 +6289,47 @@ FLASHMEM static void as_build_analog_editors(uint8_t top)
 {
   const uint8_t first = ui.editorCount();
   display.setTextSize(1);
-  display.setTextColor(RED, COLOR_BACKGROUND);
-  setCursor_textGrid_small(1, top);
-  display.print(F("ANALOG"));
+  as_add_inst_editor(AS_S_ANALOG, top);   // "ANALOG" + instance icons 1 2
 
-  ui.setCursor(8, top);     // "ANALOG" + 1 space
-  ui.addEditor(AS_S_EMPTY, 0, ANALOG_NPRESETS - 1, &as_analog_preset_idx,
+  ui.setCursor(12, top);    // after the icons
+  ui.addEditor(AS_S_EMPTY, 0, ANALOG_NPRESETS - 1, &as_analog_preset_idx[as_inst],
     NULL, &as_analog_preset_set, &as_analog_preset_renderer);
 
   // column 1: oscillators + modulation amounts
   ui.setCursor(1, top + 2);
-  ui.addEditor(AS_S_WAVE, 0, 4, &analog_osc.wave, NULL, &as_analog_u8_set, &as_analog_wave_renderer);
-  ui.addEditor(AS_S_DTN, 0, 127, &analog_osc.dtn, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_MIX, 0, 127, &analog_osc.mix, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_NOIS, 0, 127, &analog_osc.nois, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_ENVPW, 0, 127, &analog_osc.env_to_pw, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_ENVCUT, 0, 127, &analog_osc.env_to_cut, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_VELCUT, 0, 100, &analog_osc.vel_to_cut, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_KTR, 0, 127, &analog_osc.ktr, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_WAVE, 0, 4, &analog_osc[as_inst].wave, NULL, &as_analog_u8_set, &as_analog_wave_renderer);
+  ui.addEditor(AS_S_DTN, 0, 127, &analog_osc[as_inst].dtn, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_MIX, 0, 127, &analog_osc[as_inst].mix, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_NOIS, 0, 127, &analog_osc[as_inst].nois, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_ENVPW, 0, 127, &analog_osc[as_inst].env_to_pw, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_ENVCUT, 0, 127, &analog_osc[as_inst].env_to_cut, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_VELCUT, 0, 100, &analog_osc[as_inst].vel_to_cut, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_KTR, 0, 127, &analog_osc[as_inst].ktr, NULL, &as_analog_u8_set);
 
   // column 2: filter + envelope, starts one row lower (rows top+3 .. top+9)
   // so the V.KEYB button above it stays clear
   ui.setCursor(19, top + 3);
-  ui.addEditor(AS_S_CUT, 0, 127, &analog_osc.cut, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_RES, 0, 127, &analog_osc.res, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_DRV, 0, 127, &analog_osc.drv, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_ATK, 0, 127, &analog_osc.env_attack, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_DEC, 0, 127, &analog_osc.env_decay, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_SUS, 0, 127, &analog_osc.env_sustain, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_REL, 0, 127, &analog_osc.env_release, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_CUT, 0, 127, &analog_osc[as_inst].cut, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_RES, 0, 127, &analog_osc[as_inst].res, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_DRV, 0, 127, &analog_osc[as_inst].drv, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_ATK, 0, 127, &analog_osc[as_inst].env_attack, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_DEC, 0, 127, &analog_osc[as_inst].env_decay, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_SUS, 0, 127, &analog_osc[as_inst].env_sustain, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_REL, 0, 127, &analog_osc[as_inst].env_release, NULL, &as_analog_u8_set);
 
   // column 3: level / routing
   ui.setCursor(35, top + 2);
-  ui.addCustomEditor(AS_S_TRANSP, -24, 24, &analog_osc.transpose,
+  ui.addCustomEditor(AS_S_TRANSP, -24, 24, &analog_osc[as_inst].transpose,
     &as_transpose_i8_get, &as_transpose_i8_set, NULL);
-  ui.addEditor(AS_S_LEVEL, 0, 100, &analog_osc.sound_intensity, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_VELVOL, 0, 100, &analog_osc.vel_to_amp, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_REV, 0, 100, &analog_osc.rev_send, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_DLY1, 0, 100, &analog_osc.delay_send_1, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_DLY2, 0, 100, &analog_osc.delay_send_2, NULL, &as_analog_u8_set);
-  ui.addEditor(AS_S_PAN, PANORAMA_MIN, PANORAMA_MAX, &analog_osc.pan,
+  ui.addEditor(AS_S_LEVEL, 0, 100, &analog_osc[as_inst].sound_intensity, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_VELVOL, 0, 100, &analog_osc[as_inst].vel_to_amp, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_REV, 0, 100, &analog_osc[as_inst].rev_send, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_DLY1, 0, 100, &analog_osc[as_inst].delay_send_1, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_DLY2, 0, 100, &analog_osc[as_inst].delay_send_2, NULL, &as_analog_u8_set);
+  ui.addEditor(AS_S_PAN, PANORAMA_MIN, PANORAMA_MAX, &analog_osc[as_inst].pan,
     NULL, &as_analog_u8_set, &synth_pan_renderer);
   ui.addEditor(AS_S_CHANNEL, MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
-    &analog_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
+    &analog_osc[as_inst].midi_channel, NULL, NULL, &midi_channel_renderer);
 
   as_analog_editor_count = ui.editorCount() - first;
 }
@@ -6263,49 +6337,47 @@ FLASHMEM static void as_build_analog_editors(uint8_t top)
 FLASHMEM static void as_build_trio_editors(uint8_t top)
 {
   display.setTextSize(1);
-  display.setTextColor(RED, COLOR_BACKGROUND);
-  setCursor_textGrid_small(1, top);
-  display.print(F("TRIO"));
+  as_add_inst_editor(AS_S_TRIO, top);     // "TRIO" + instance icons 1 2
 
-  ui.setCursor(6, top);     // "TRIO" + 1 space
-  ui.addEditor(AS_S_EMPTY, 0, TRIO_NPRESETS - 1, &as_trio_preset_idx,
+  ui.setCursor(10, top);    // after the icons
+  ui.addEditor(AS_S_EMPTY, 0, TRIO_NPRESETS - 1, &as_trio_preset_idx[as_inst],
     NULL, &as_trio_preset_set, &as_trio_preset_renderer);
 
   // column 1: oscillators + modulation amounts
   ui.setCursor(1, top + 2);
-  ui.addEditor(AS_S_WAVE, 0, 15, &trio_osc.wave, NULL, &as_trio_u8_set, &as_trio_wave_renderer);
-  ui.addCustomEditor(AS_S_INT2, -24, 24, (void*)&trio_osc.int2, &as_trio_i8_get, &as_trio_i8_set, NULL);
-  ui.addCustomEditor(AS_S_INT3, -24, 24, (void*)&trio_osc.int3, &as_trio_i8_get, &as_trio_i8_set, NULL);
-  ui.addEditor(AS_S_DTN, 0, 50, &trio_osc.dtn, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_PW, 0, 127, &trio_osc.pw, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_ENVPW, 0, 127, &trio_osc.env_to_pw, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_ENVCUT, 0, 127, &trio_osc.env_to_cut, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_VELCUT, 0, 100, &trio_osc.vel_to_cut, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_WAVE, 0, 15, &trio_osc[as_inst].wave, NULL, &as_trio_u8_set, &as_trio_wave_renderer);
+  ui.addCustomEditor(AS_S_INT2, -24, 24, (void*)&trio_osc[as_inst].int2, &as_trio_i8_get, &as_trio_i8_set, NULL);
+  ui.addCustomEditor(AS_S_INT3, -24, 24, (void*)&trio_osc[as_inst].int3, &as_trio_i8_get, &as_trio_i8_set, NULL);
+  ui.addEditor(AS_S_DTN, 0, 50, &trio_osc[as_inst].dtn, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_PW, 0, 127, &trio_osc[as_inst].pw, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_ENVPW, 0, 127, &trio_osc[as_inst].env_to_pw, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_ENVCUT, 0, 127, &trio_osc[as_inst].env_to_cut, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_VELCUT, 0, 100, &trio_osc[as_inst].vel_to_cut, NULL, &as_trio_u8_set);
 
   // column 2: filter + envelope
   ui.setCursor(19, top + 2);
-  ui.addEditor(AS_S_MODE, 0, 3, &trio_osc.mode, NULL, &as_trio_u8_set, &as_trio_mode_renderer);
-  ui.addEditor(AS_S_CUT, 0, 127, &trio_osc.cut, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_RES, 0, 127, &trio_osc.res, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_KTR, 0, 127, &trio_osc.ktr, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_ATK, 0, 127, &trio_osc.env_attack, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_DEC, 0, 127, &trio_osc.env_decay, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_SUS, 0, 127, &trio_osc.env_sustain, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_REL, 0, 127, &trio_osc.env_release, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_MODE, 0, 3, &trio_osc[as_inst].mode, NULL, &as_trio_u8_set, &as_trio_mode_renderer);
+  ui.addEditor(AS_S_CUT, 0, 127, &trio_osc[as_inst].cut, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_RES, 0, 127, &trio_osc[as_inst].res, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_KTR, 0, 127, &trio_osc[as_inst].ktr, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_ATK, 0, 127, &trio_osc[as_inst].env_attack, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_DEC, 0, 127, &trio_osc[as_inst].env_decay, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_SUS, 0, 127, &trio_osc[as_inst].env_sustain, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_REL, 0, 127, &trio_osc[as_inst].env_release, NULL, &as_trio_u8_set);
 
   // column 3: level / routing
   ui.setCursor(35, top + 2);
-  ui.addCustomEditor(AS_S_TRANSP, -24, 24, &trio_osc.transpose,
+  ui.addCustomEditor(AS_S_TRANSP, -24, 24, &trio_osc[as_inst].transpose,
     &as_transpose_i8_get, &as_transpose_i8_set, NULL);
-  ui.addEditor(AS_S_LEVEL, 0, 100, &trio_osc.sound_intensity, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_VELVOL, 0, 100, &trio_osc.vel_to_amp, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_REV, 0, 100, &trio_osc.rev_send, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_DLY1, 0, 100, &trio_osc.delay_send_1, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_DLY2, 0, 100, &trio_osc.delay_send_2, NULL, &as_trio_u8_set);
-  ui.addEditor(AS_S_PAN, PANORAMA_MIN, PANORAMA_MAX, &trio_osc.pan,
+  ui.addEditor(AS_S_LEVEL, 0, 100, &trio_osc[as_inst].sound_intensity, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_VELVOL, 0, 100, &trio_osc[as_inst].vel_to_amp, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_REV, 0, 100, &trio_osc[as_inst].rev_send, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_DLY1, 0, 100, &trio_osc[as_inst].delay_send_1, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_DLY2, 0, 100, &trio_osc[as_inst].delay_send_2, NULL, &as_trio_u8_set);
+  ui.addEditor(AS_S_PAN, PANORAMA_MIN, PANORAMA_MAX, &trio_osc[as_inst].pan,
     NULL, &as_trio_u8_set, &synth_pan_renderer);
   ui.addEditor(AS_S_CHANNEL, MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1,
-    &trio_osc.midi_channel, NULL, NULL, &midi_channel_renderer);
+    &trio_osc[as_inst].midi_channel, NULL, NULL, &midi_channel_renderer);
 }
 
 /* --- Page building ------------------------------------------------------ */
@@ -6318,16 +6390,22 @@ FLASHMEM static void as_clamp_selection()
   }
 }
 
-FLASHMEM static void as_draw_page_extras()
+// envelope graphs and activity bars of the shown synths (instance dependent)
+FLASHMEM static void as_draw_synth_extras()
 {
   if (as_analog_visible()) {
     as_draw_env_graph(false);
-    as_draw_activity(AS_ACT_X, AS_ENV_Y_UPPER, AS_ACT_W, AS_ENV_H, as_analog_act, 8, RED);
+    as_draw_activity(AS_ACT_X, AS_ENV_Y_UPPER, AS_ACT_W, AS_ENV_H, as_analog_act[as_inst], 8, RED);
   }
   if (as_trio_visible()) {
     as_draw_env_graph(true);
-    as_draw_activity(AS_ACT_X, as_trio_env_y(), AS_ACT_W, AS_ENV_H, as_trio_act, 8, RED);
+    as_draw_activity(AS_ACT_X, as_trio_env_y(), AS_ACT_W, AS_ENV_H, as_trio_act[as_inst], 8, RED);
   }
+}
+
+FLASHMEM static void as_draw_page_extras()
+{
+  as_draw_synth_extras();
   as_draw_kb_button();
 }
 
@@ -6337,9 +6415,12 @@ FLASHMEM static void as_build_upper_synth()
   else                as_build_analog_editors(AS_ANALOG_TOP);
 }
 
+static void as_switch_instance(void);
+
 FLASHMEM static void as_build_page()
 {
   ui.clear();   // clears screen + editors, keeps selection and edit state
+  ui.buttonLongFn = as_switch_instance;   // long press ENC_R: the other instance
 
   if (as_is_open()) {
     as_build_upper_synth();
@@ -6350,6 +6431,7 @@ FLASHMEM static void as_build_page()
     scc_analog_page_enter();          // fixed-width status line first, then the side texts
     helptext_l(back_text);
     helptext_r(F("EDIT VALUE"));
+    as_help_inst = 0;
   }
 
   as_clamp_selection();
@@ -6368,6 +6450,7 @@ FLASHMEM static void as_rebuild_upper_half()
   display.console = false;
 
   ui.clear_noisemaker();   // drops the editors only - screen and selection untouched
+  ui.buttonLongFn = as_switch_instance;
   as_build_upper_synth();
   as_clamp_selection();
   as_draw_page_extras();
@@ -6387,7 +6470,7 @@ FLASHMEM void analog_synths_toggle_keyboard()
     else {
       as_state &= (uint8_t)~AS_VIEW_TRIO;
     }
-    ts.virtual_keyboard_instrument = as_view_trio() ? VK_TRIO : VK_ANALOG;
+    ts.virtual_keyboard_instrument = as_view_trio() ? VK_TRIO_N(as_inst) : VK_ANALOG_N(as_inst);
     as_state |= AS_KB_OPEN;
   }
   else {
@@ -6409,34 +6492,109 @@ FLASHMEM void analog_synths_check_kb_instrument()
   virtual_keyboard_print_current_instrument(false);
 
   const uint8_t inst = ts.virtual_keyboard_instrument;
-  if (inst != VK_ANALOG && inst != VK_TRIO) return;
+  if (inst != VK_ANALOG && inst != VK_TRIO && inst != VK_ANALOG2 && inst != VK_TRIO2) return;
 
-  const bool wantTrio = (inst == VK_TRIO);
-  if (wantTrio != as_view_trio()) {
+  // the keyboard picked another synth or instance: the upper half follows
+  const bool wantTrio = (inst == VK_TRIO || inst == VK_TRIO2);
+  const uint8_t wantInst = (inst == VK_TRIO2 || inst == VK_ANALOG2) ? 1 : 0;
+  if (wantTrio != as_view_trio() || wantInst != as_inst) {
     if (wantTrio) as_state |= AS_VIEW_TRIO;
     else          as_state &= (uint8_t)~AS_VIEW_TRIO;
+    as_inst = wantInst;
+    as_inst_req = wantInst;
+    as_state |= AS_DIRTY_AN | AS_DIRTY_TRI;
     as_rebuild_upper_half();
+  }
+}
+
+/* --- ANALOG 1 + TRIO 1 <-> ANALOG 2 + TRIO 2 ---------------------------- */
+// clear the page area 0..h (pixels) except the V.KEYB button
+FLASHMEM static void as_clear_keep_kb_button(int16_t h)
+{
+  const int16_t bx1 = AS_KB_BTN_X + AS_KB_BTN_W, by1 = AS_KB_BTN_Y + AS_KB_BTN_H;
+  checkWebRemote();
+  display.fillRect(0, 0, AS_KB_BTN_X, h, COLOR_BACKGROUND);                       // left of it
+  display.fillRect(bx1, 0, DISPLAY_WIDTH - bx1, h, COLOR_BACKGROUND);             // right of it
+  display.fillRect(AS_KB_BTN_X, 0, AS_KB_BTN_W, AS_KB_BTN_Y, COLOR_BACKGROUND);   // above
+  if (h > by1)
+    display.fillRect(AS_KB_BTN_X, by1, AS_KB_BTN_W, h - by1, COLOR_BACKGROUND);   // below
+  display.console = false;
+}
+
+// Only what belongs to the instance is drawn again: names with their icons,
+// presets, values, envelope graphs, activity. The V.KEYB button, the help /
+// status line and the open keyboard stay as they are.
+FLASHMEM static void as_set_instance(uint8_t inst)
+{
+  as_inst = inst ? 1 : 0;
+  as_inst_req = as_inst;
+  as_state |= AS_DIRTY_AN | AS_DIRTY_TRI;
+
+  if (as_is_open()) {
+    ts.virtual_keyboard_instrument = as_view_trio() ? VK_TRIO_N(as_inst) : VK_ANALOG_N(as_inst);   // plays the shown synth
+    as_clear_keep_kb_button(AS_UPPER_ROWS * CHAR_height_small);
+  }
+  else
+    as_clear_keep_kb_button(DISPLAY_HEIGHT - CHAR_height_small);   // all but the help line
+
+  ui.clear_noisemaker();               // the editors only - same parameter and edit state stay selected
+  ui.buttonLongFn = as_switch_instance;
+  if (as_is_open())
+    as_build_upper_synth();
+  else {
+    as_build_analog_editors(AS_ANALOG_TOP);
+    as_build_trio_editors(AS_TRIO_TOP);
+  }
+  as_clamp_selection();
+  as_draw_synth_extras();
+  if (as_is_open())
+    drawVirtualKeyboard(VK_DRAW_INSTRUMENT_NAME);   // its instrument name (TRIO 1 / TRIO 2 ...)
+}
+
+// long press ENC_R
+FLASHMEM static void as_switch_instance(void)
+{
+  as_set_instance(as_inst ? 0 : 1);
+}
+
+// the page loop: the instance editor asked for the other instance; the help
+// line follows the selection, as on the DEXED pages (dual view only, the
+// keyboard covers it otherwise)
+FLASHMEM static void as_check_inst_request(void)
+{
+  if (as_inst_req != as_inst) as_set_instance(as_inst_req);
+  if (as_is_open()) return;
+  const uint8_t onInst = ui.selectedValuePtr() == &as_inst_req ? 1 : 0;
+  if (onInst != as_help_inst) {
+    as_help_inst = onInst;
+    // (at most 12 characters: the centred 28-character MIDI-learn status
+    // field of this page takes the middle of the bottom row)
+    if (onInst) helptext_r(F("< > INSTANCE"));
+    else        helptext_r(F("EDIT VALUE"));
   }
 }
 
 /* --- 50 ms control-rate update ------------------------------------------ */
 FLASHMEM void update_analog_synths_activity()
 {
-  // ---- Activity decay: always runs, page-agnostic ----
-  if (as_trio_noteon_pulse) {
-    as_trio_noteon_pulse = 0;
-    as_trio_act = 8;
+  // ---- Activity decay: always runs, page-agnostic, every instance ----
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++) {
+    if (as_trio_noteon_pulse[i]) {
+      as_trio_noteon_pulse[i] = 0;
+      as_trio_act[i] = 8;
+    }
+    else if (as_trio_act[i] > 0) {
+      as_trio_act[i]--;
+    }
   }
-  else if (as_trio_act > 0) {
-    as_trio_act--;
-  }
-
-  if (as_analog_noteon_pulse) {
-    as_analog_noteon_pulse = 0;
-    as_analog_act = 8;
-  }
-  else if (as_analog_act > 0) {
-    as_analog_act--;
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) {
+    if (as_analog_noteon_pulse[i]) {
+      as_analog_noteon_pulse[i] = 0;
+      as_analog_act[i] = 8;
+    }
+    else if (as_analog_act[i] > 0) {
+      as_analog_act[i]--;
+    }
   }
 
   scc_ui_tick();   // MIDI CC realtime UI + status line (Analog Synths & MIDI Mappings page)
@@ -6446,13 +6604,13 @@ FLASHMEM void update_analog_synths_activity()
     return;
 
   if (as_analog_visible()) {
-    as_draw_activity(AS_ACT_X, AS_ENV_Y_UPPER, AS_ACT_W, AS_ENV_H, as_analog_act, 8, RED);
+    as_draw_activity(AS_ACT_X, AS_ENV_Y_UPPER, AS_ACT_W, AS_ENV_H, as_analog_act[as_inst], 8, RED);
     if (as_state & AS_DIRTY_AN)
       as_draw_env_graph(false);
   }
 
   if (as_trio_visible()) {
-    as_draw_activity(AS_ACT_X, as_trio_env_y(), AS_ACT_W, AS_ENV_H, as_trio_act, 8, RED);
+    as_draw_activity(AS_ACT_X, as_trio_env_y(), AS_ACT_W, AS_ENV_H, as_trio_act[as_inst], 8, RED);
     if (as_state & AS_DIRTY_TRI)
       as_draw_env_graph(true);
   }
@@ -6469,20 +6627,21 @@ FLASHMEM void UI_func_analog_synths(uint8_t param)
     encoderDir[ENC_R].reset();
     display.setTextSize(1);
 
-    /* Apply the indexed preset if the ADSR is still empty. */
-    if (analog_osc.env_attack == 0 && analog_osc.env_decay == 0 &&
-      analog_osc.env_sustain == 0 && analog_osc.env_release == 0) {
-      as_apply_analog_preset(as_analog_preset_idx);
-    }
-    if (trio_osc.env_attack == 0 && trio_osc.env_decay == 0 &&
-      trio_osc.env_sustain == 0 && trio_osc.env_release == 0) {
-      as_apply_trio_preset(as_trio_preset_idx);
-    }
+    /* Apply the indexed preset where an ADSR is still empty (every instance). */
+    for (uint8_t i = 0; i < NUM_ANALOG_INST; i++)
+      if (analog_osc[i].env_attack == 0 && analog_osc[i].env_decay == 0 &&
+        analog_osc[i].env_sustain == 0 && analog_osc[i].env_release == 0)
+        as_apply_analog_preset(i, as_analog_preset_idx[i]);
+    for (uint8_t i = 0; i < NUM_TRIO_INST; i++)
+      if (trio_osc[i].env_attack == 0 && trio_osc[i].env_decay == 0 &&
+        trio_osc[i].env_sustain == 0 && trio_osc[i].env_release == 0)
+        as_apply_trio_preset(i, as_trio_preset_idx[i]);
 
     /* Reset activity state on page entry. */
-    as_trio_act = as_analog_act = 0;
-    as_trio_noteon_pulse = 0;
-    as_analog_noteon_pulse = 0;
+    memset(as_trio_act, 0, sizeof(as_trio_act));
+    memset(as_analog_act, 0, sizeof(as_analog_act));
+    for (uint8_t i = 0; i < NUM_TRIO_INST; i++) as_trio_noteon_pulse[i] = 0;
+    for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) as_analog_noteon_pulse[i] = 0;
 
     /* Fresh entry starts in the dual view; returning from the volume
      * overlay / screensaver keeps the keyboard open. */
@@ -6501,6 +6660,7 @@ FLASHMEM void UI_func_analog_synths(uint8_t param)
   if (LCDML.FUNC_loop())
   {
     ui.handle_input();
+    as_check_inst_request();   // the instance marker was turned: switch now
   }
 
   if (LCDML.FUNC_close())
@@ -10709,10 +10869,12 @@ FLASHMEM uint8_t count_omni()
   if (configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI)
     count++;
 
-  if (trio_osc.midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (analog_osc.midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++)
+    if (trio_osc[i].midi_channel == MIDI_CHANNEL_OMNI)
+      count++;
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++)
+    if (analog_osc[i].midi_channel == MIDI_CHANNEL_OMNI)
+      count++;
 
   if (microsynth[0].midi_channel == MIDI_CHANNEL_OMNI)
     count++;
@@ -10752,8 +10914,10 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
     granular_params.midi_channel,
 #endif
     configuration.epiano.midi_channel,
-    trio_osc.midi_channel,
-    analog_osc.midi_channel,
+    trio_osc[0].midi_channel,
+    trio_osc[1].midi_channel,
+    analog_osc[0].midi_channel,
+    analog_osc[1].midi_channel,
     microsynth[0].midi_channel,
     microsynth[1].midi_channel,
     braids_osc.midi_channel,
@@ -16561,13 +16725,14 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 }
 
 // ---- 2-column layout table for the MIDI channels page ----
-// Column-major navigation: indices 0..7 fill the LEFT column top-to-bottom,
-// then 8..14 fill the RIGHT column top-to-bottom. Missing rows are the
-// visual group spacers.
+// Column-major navigation: indices 0..9 fill the LEFT column top-to-bottom,
+// then 10..17 fill the RIGHT column top-to-bottom. Missing rows are the
+// visual group spacers. (The rows 14/15/17/18 of TRIO / ANALOG are also used
+// by the activity display in MicroDexed-touch.ino.)
 
-#define MIDI_CH_ROWS 16
+#define MIDI_CH_ROWS 18
 
-static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] = {
+static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flash, not RAM1)
   // LEFT column (col 0)
   /* 0 DEXED#1   */ {0,  5},
   /* 1 DEXED#2   */ {0,  6},
@@ -16575,23 +16740,26 @@ static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] = {
   /* 3 DEXED#4   */ {0,  8},
   /* 4 GRANULAR  */ {0, 10},   // spacer at row 9
   /* 5 EPIANO    */ {0, 12},   // spacer at row 11
-  /* 6 TRIO      */ {0, 14},   // spacer at row 13
-  /* 7 ANALOG    */ {0, 16},   // spacer at row 15
+  /* 6 TRIO#1    */ {0, 14},   // spacer at row 13
+  /* 7 TRIO#2    */ {0, 15},
+  /* 8 ANALOG#1  */ {0, 17},   // spacer at row 16
+  /* 9 ANALOG#2  */ {0, 18},
 
   // RIGHT column (col 1)
-  /* 8 MSYN#1    */ {1,  5},
-  /* 9 MSYN#2    */ {1,  6},
-  /*10 BRAIDS    */ {1,  8},   // spacer at row 7
-  /*11 MSP#1     */ {1, 10},   // spacer at row 9
-  /*12 MSP#2     */ {1, 11},
-  /*13 DRUMS     */ {1, 13},   // spacer at row 12
-  /*14 SLICES    */ {1, 15},   // spacer at row 14
-  /*15 SYNTH DRUMS */ {1, 17},   // spacer at row 16
+  /*10 MSYN#1    */ {1,  5},
+  /*11 MSYN#2    */ {1,  6},
+  /*12 BRAIDS    */ {1,  8},   // spacer at row 7
+  /*13 MSP#1     */ {1, 10},   // spacer at row 9
+  /*14 MSP#2     */ {1, 11},
+  /*15 DRUMS     */ {1, 13},   // spacer at row 12
+  /*16 SLICES    */ {1, 15},   // spacer at row 14
+  /*17 SYNTH DRUMS */ {1, 17},   // spacer at row 16
 };
 
-static const char* const midi_channel_labels[MIDI_CH_ROWS] = {
+static const char midi_channel_labels[MIDI_CH_ROWS][16] PROGMEM = {     // (flash, not RAM1)
   "DEXED INST #1", "DEXED INST #2", "DEXED INST #3", "DEXED INST #4",
-  "GRANULAR SYNTH", "MDA EPIANO", "TRIO SYNTH", "ANALOG SYNTH",
+  "GRANULAR SYNTH", "MDA EPIANO", "TRIO SYNTH #1", "TRIO SYNTH #2",
+  "ANALOG SYNTH #1", "ANALOG SYNTH #2",
   "MICROSYNTH #1", "MICROSYNTH #2", "BRAIDS SYNTH",
   "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES" , "SYNTH DRUMS"
 };
@@ -16599,36 +16767,43 @@ static const char* const midi_channel_labels[MIDI_CH_ROWS] = {
 static constexpr uint8_t MIDI_CH_LABEL_X(uint8_t col) { return (col == 0) ? 1 : 31; }
 static constexpr uint8_t MIDI_CH_VALUE_X(uint8_t col) { return (col == 0) ? 18 : 49; }
 
-static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
+// the MIDI channel setting of a row (NULL: not compiled / not present)
+static FLASHMEM uint8_t* midi_channel_ptr(uint8_t idx)
 {
   switch (idx) {
-  case 0:  return configuration.dexed[0].midi_channel;
-  case 1:  return configuration.dexed[1].midi_channel;
+  case 0:  return &configuration.dexed[0].midi_channel;
+  case 1:  return &configuration.dexed[1].midi_channel;
 #if (NUM_DEXED > 2)
-  case 2:  return configuration.dexed[2].midi_channel;
-  case 3:  return configuration.dexed[3].midi_channel;
-#else
-  case 2: case 3: return MIDI_CHANNEL_ABSENT;
+  case 2:  return &configuration.dexed[2].midi_channel;
+  case 3:  return &configuration.dexed[3].midi_channel;
 #endif
-#ifdef GRANULAR
-  case 4:  return granular_params.midi_channel;
-#else
-  case 4:  return MIDI_CHANNEL_ABSENT;
-#endif
-  case 5:  return configuration.epiano.midi_channel;
-  case 6:  return trio_osc.midi_channel;
-  case 7:  return analog_osc.midi_channel;
-  case 8:  return microsynth[0].midi_channel;
-  case 9:  return microsynth[1].midi_channel;
-  case 10: return braids_osc.midi_channel;
-  case 11: return msp[0].midi_channel;
-  case 12: return msp[1].midi_channel;
-  case 13: return drum_midi_channel;
-  case 14: return slices_midi_channel;
-  case 15: return synth_drums_midi_channel;
-  default: return MIDI_CHANNEL_ABSENT;
+  // (4 GRANULAR: its own case below, the field's type is the granular engine's)
+  case 5:  return &configuration.epiano.midi_channel;
+  case 6:  return &trio_osc[0].midi_channel;
+  case 7:  return &trio_osc[1].midi_channel;
+  case 8:  return &analog_osc[0].midi_channel;
+  case 9:  return &analog_osc[1].midi_channel;
+  case 10: return &microsynth[0].midi_channel;
+  case 11: return &microsynth[1].midi_channel;
+  case 12: return &braids_osc.midi_channel;
+  case 13: return &msp[0].midi_channel;
+  case 14: return &msp[1].midi_channel;
+  case 15: return &drum_midi_channel;
+  case 16: return &slices_midi_channel;
+  case 17: return &synth_drums_midi_channel;
+  default: return NULL;
   }
 }
+
+static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
+{
+#ifdef GRANULAR
+  if (idx == 4) return granular_params.midi_channel;
+#endif
+  const uint8_t* p = midi_channel_ptr(idx);
+  return p ? *p : MIDI_CHANNEL_ABSENT;
+}
+
 
 
 FLASHMEM void UI_func_midi_channels(uint8_t param)
@@ -16705,42 +16880,14 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 
         generic_temp_select_menu = new_menu;
       }
-      else if (generic_temp_select_menu == 0)
-        configuration.dexed[0].midi_channel = constrain(configuration.dexed[0].midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 1)
-        configuration.dexed[1].midi_channel = constrain(configuration.dexed[1].midi_channel + e.dir, 0, 17);
-#if (NUM_DEXED>2)
-      else if (generic_temp_select_menu == 2)
-        configuration.dexed[2].midi_channel = constrain(configuration.dexed[2].midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 3)
-        configuration.dexed[3].midi_channel = constrain(configuration.dexed[3].midi_channel + e.dir, 0, 17);
-#endif
 #ifdef GRANULAR
       else if (generic_temp_select_menu == 4)
         granular_params.midi_channel = constrain(granular_params.midi_channel + e.dir, 0, 17);
 #endif
-      else if (generic_temp_select_menu == 5)
-        configuration.epiano.midi_channel = constrain(configuration.epiano.midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 6)
-        trio_osc.midi_channel = constrain(trio_osc.midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 7)
-        analog_osc.midi_channel = constrain(analog_osc.midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 8)
-        microsynth[0].midi_channel = constrain(microsynth[0].midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 9)
-        microsynth[1].midi_channel = constrain(microsynth[1].midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 10)
-        braids_osc.midi_channel = constrain(braids_osc.midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 11)
-        msp[0].midi_channel = constrain(msp[0].midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 12)
-        msp[1].midi_channel = constrain(msp[1].midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 13)
-        drum_midi_channel = constrain(drum_midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 14)
-        slices_midi_channel = constrain(slices_midi_channel + e.dir, 0, 17);
-      else if (generic_temp_select_menu == 15)
-        synth_drums_midi_channel = constrain(synth_drums_midi_channel + e.dir, 0, 17);
+      else {
+        uint8_t* p = midi_channel_ptr(generic_temp_select_menu);
+        if (p) *p = constrain(*p + e.dir, 0, 17);
+      }
     }
 
     if (e.pressed)
@@ -17694,10 +17841,15 @@ FLASHMEM void update_braids_volume()
    MIXER page
    --------------------------------------------------------------------------
    Top row: one vertical channel strip per sound source (DEXED 1-4, EPIANO,
-   MICROSYNTH 1/2, BRAIDS, TRIO, ANALOG, MULTISAMPLE 1/2, DRUMS).
+   MICROSYNTH 1/2, BRAIDS, TRIO 1/2, ANALOG 1/2, MULTISAMPLE 1/2, DRUMS,
+   SYNTH DRUMS).
    Second row: info panel of the selected channel (with a horizontal fader)
    on the left, narrow REVERB return and MASTER strips (stereo meters) in
    the right column. Bottom row: BACK, MUTE, SOLO, LEVEL -, LEVEL +.
+   Too many sources for one row (strips narrower than 24 px, e.g. with 4
+   DEXED instances): the instrument strips use two rows, the second one
+   left of REVERB / MASTER; the selected channel's name and level are then
+   shown in the title line instead of the info panel.
    Every strip has a level lane with fader cap and a live dB meter.
 
    Touch : tap a fader to select it, drag up/down on it to change the
@@ -17718,10 +17870,10 @@ FLASHMEM void update_braids_volume()
    from the std::string temporaries TouchButton::drawButton() always makes.
    ========================================================================== */
 
-extern AudioAnalyzePeak trio_peak_l;
-extern AudioAnalyzePeak trio_peak_r;
-extern AudioAnalyzePeak analog_peak_l;
-extern AudioAnalyzePeak analog_peak_r;
+extern AudioAnalyzePeak* trio_peak_l[NUM_TRIO_INST];
+extern AudioAnalyzePeak* trio_peak_r[NUM_TRIO_INST];
+extern AudioAnalyzePeak* analog_peak_l[NUM_ANALOG_INST];
+extern AudioAnalyzePeak* analog_peak_r[NUM_ANALOG_INST];
 // Synth Drums mixer strip (synth_drums_glue.cpp): peak taps and the level on the master mixers
 extern AudioAnalyzePeak synth_drums_peak_l;
 extern AudioAnalyzePeak synth_drums_peak_r;
@@ -17745,7 +17897,9 @@ enum : uint8_t {
   MX_MS2,
   MX_BRD,
   MX_TRI,
+  MX_TR2,
   MX_ANA,
+  MX_AN2,
   MX_SP1,
   MX_SP2,
   MX_DRM,
@@ -17788,8 +17942,10 @@ static const mx_info_t mx_info[] PROGMEM = {
   { "MS1", "MSYNTH 1", MX_C_MSYN },
   { "MS2", "MSYNTH 2", MX_C_MSYN },
   { "BRD", "BRAIDS", MX_C_BRAIDS },
-  { "TRI", "TRIO", MX_C_ANALOG },
-  { "ANA", "ANALOG", MX_C_ANALOG },
+  { "TR1", "TRIO 1", MX_C_ANALOG },
+  { "TR2", "TRIO 2", MX_C_ANALOG },
+  { "AN1", "ANALOG 1", MX_C_ANALOG },
+  { "AN2", "ANALOG 2", MX_C_ANALOG },
   { "SP1", "MSAMPLE 1", MX_C_SAMPLE },
   { "SP2", "MSAMPLE 2", MX_C_SAMPLE },
   { "DRM", "DRUMS", MX_C_SAMPLE },
@@ -17803,24 +17959,28 @@ static_assert(MX_EP <= NUM_DEXED, "more DEXED strips than DEXED instances");
 // ---- geometry (320x240) ----
 // per row: label, MUTE/SOLO status line, fader frame, value. Both rows use the same
 // lane height, so dragging feels the same everywhere.
-static constexpr int16_t MX_ROW2_DY = 115;                    // row 2 = row 1 moved down
+// two rows of instrument strips when one row would be too narrow
+static constexpr uint8_t MX_NUM_INSTR = MX_REV;
+static constexpr bool    MX_TWO_ROWS = DISPLAY_WIDTH / MX_NUM_INSTR < 24;
+static constexpr int16_t MX_ROW2_DY = MX_TWO_ROWS ? 96 : 115;  // row 2 = row 1 moved down
 static constexpr int16_t MX_LBL_Y = 13;                       // row 1 label
 static constexpr int16_t MX_LBL_H = 11;
 static constexpr int16_t MX_ST_Y = MX_LBL_Y + MX_LBL_H + 1;   // row 1 MUTE/SOLO status line
 static constexpr int16_t MX_ST_H = 3;
 static constexpr int16_t MX_BODY_Y = MX_ST_Y + MX_ST_H + 2;   // row 1 fader frame
-static constexpr int16_t MX_BODY_H = 84;
+static constexpr int16_t MX_BODY_H = MX_TWO_ROWS ? 64 : 84;
 static constexpr int16_t MX_LANE_OFS = 2;                     // lane top inside the frame
-static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 80 px
+static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 80 px (two rows: 60 px)
 static constexpr int16_t MX_VAL_DY = MX_BODY_H + 3;           // value text below the frame
 static constexpr int16_t MX_ROW_H = MX_VAL_DY + 10 + (MX_BODY_Y - MX_LBL_Y); // touchable height of a row
 static constexpr int16_t MX_LVL_W = 5;                        // level lane width
 
-// row 1: instrument strips across the full width
-static constexpr uint8_t MX_NUM_INSTR = MX_REV;
-static constexpr int16_t MX_PITCH = DISPLAY_WIDTH / MX_NUM_INSTR; // 24 px (13 strips) / 29 px (11 strips)
+// row 1: instrument strips across the full width (two rows: the first half)
+static constexpr uint8_t MX_ROW1_N = MX_TWO_ROWS ? (MX_NUM_INSTR + 1) / 2 : MX_NUM_INSTR;
+static constexpr uint8_t MX_ROW2_N = MX_NUM_INSTR - MX_ROW1_N;   // two rows: the rest, in row 2
+static constexpr int16_t MX_PITCH = DISPLAY_WIDTH / MX_ROW1_N;   // 29 px (11 strips), two rows ~35 px
 static constexpr int16_t MX_W = MX_PITCH - 2;
-static constexpr int16_t MX_ROW1_X = (DISPLAY_WIDTH - MX_NUM_INSTR * MX_PITCH) / 2 + 1; // centered
+static constexpr int16_t MX_ROW1_X = (DISPLAY_WIDTH - MX_ROW1_N * MX_PITCH) / 2 + 1; // centered
 // row 2: narrow REVERB + MASTER strips in the right column (above nothing but themselves)
 static constexpr int16_t MX_FX_X = 270;                       // GRID.X[5]
 static constexpr int16_t MX_FX_W = 23;
@@ -17835,12 +17995,19 @@ static constexpr int16_t MX_BTN_Y = 205;                      // GRID row 5: BAC
 static constexpr int16_t MX_ZONE_YEL = MX_LANE_H * 3 / 4;  // -12 dB
 static constexpr int16_t MX_ZONE_RED = MX_LANE_H * 9 / 10; // ~-5 dB
 
-static constexpr bool mx_row2(uint8_t i) { return i >= MX_REV; }
+// two rows: the instrument strips of row 2, left of REVERB / MASTER
+static constexpr int16_t MX_PITCH2 = MX_ROW2_N ? (MX_FX_X - 6) / MX_ROW2_N : 1;
+static constexpr int16_t MX_W2 = MX_PITCH2 - 2;
+static constexpr int16_t MX_ROW2_X = ((MX_FX_X - 6) - MX_ROW2_N * MX_PITCH2) / 2 + 1;
+
+static constexpr bool mx_fx(uint8_t i) { return i >= MX_REV; }                            // REVERB / MASTER
+static constexpr bool mx_row2(uint8_t i) { return mx_fx(i) || (MX_TWO_ROWS && i >= MX_ROW1_N); }
 static constexpr int16_t mx_x(uint8_t i)
 {
-  return mx_row2(i) ? MX_FX_X + (i - MX_REV) * MX_FX_PITCH : MX_ROW1_X + i * MX_PITCH;
+  return mx_fx(i) ? MX_FX_X + (i - MX_REV) * MX_FX_PITCH
+    : (mx_row2(i) ? MX_ROW2_X + (i - MX_ROW1_N) * MX_PITCH2 : MX_ROW1_X + i * MX_PITCH);
 }
-static constexpr int16_t mx_w(uint8_t i) { return mx_row2(i) ? MX_FX_W : MX_W; }
+static constexpr int16_t mx_w(uint8_t i) { return mx_fx(i) ? MX_FX_W : (mx_row2(i) ? MX_W2 : MX_W); }
 static constexpr int16_t mx_dy(uint8_t i) { return mx_row2(i) ? MX_ROW2_DY : 0; }
 static constexpr int16_t mx_lane_top(uint8_t i) { return MX_BODY_Y + mx_dy(i) + MX_LANE_OFS; }
 static constexpr int16_t mx_lane_bot(uint8_t i) { return mx_lane_top(i) + MX_LANE_H; } // exclusive
@@ -17848,11 +18015,14 @@ static constexpr int16_t mx_met_x(uint8_t i) { return mx_x(i) + 2 + MX_LVL_W + 1
 static constexpr int16_t mx_met_w(uint8_t i) { return mx_w(i) - 4 - MX_LVL_W - 1; }
 
 static_assert(MX_LANE_H < 256, "meter heights are stored in uint8_t");
-static_assert(mx_x(MX_NUM_INSTR - 1) + MX_W <= DISPLAY_WIDTH, "instrument strips do not fit the display");
+static_assert(mx_x(MX_ROW1_N - 1) + MX_W <= DISPLAY_WIDTH, "instrument strips do not fit the display");
+static_assert(!MX_TWO_ROWS || mx_x(MX_NUM_INSTR - 1) + MX_W2 < MX_FX_X, "row 2 instrument strips run into REVERB / MASTER");
+static_assert(!MX_TWO_ROWS || MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 10 <= MX_BTN_Y, "row 2 instrument strips overlap the button row");
+static_assert(!MX_TWO_ROWS || MX_W2 >= 3 * CHAR_width_small, "row 2 strips too narrow for their labels");
 static_assert(mx_x(MX_NUM - 1) + MX_FX_W <= DISPLAY_WIDTH, "REVERB/MASTER strips do not fit the display");
 static_assert(MX_BODY_Y + MX_VAL_DY + 10 <= MX_INFO_Y, "row 1 overlaps row 2");
 static_assert(MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 8 <= 240, "row 2 does not fit the display");
-static_assert(MX_INFO_Y + MX_INFO_H < MX_BTN_Y, "info panel overlaps the button row");
+static_assert(MX_TWO_ROWS || MX_INFO_Y + MX_INFO_H < MX_BTN_Y, "info panel overlaps the button row");
 static_assert(MX_BTN_Y == GRID.Y[5], "mixer button row must match the touch button grid");
 static_assert(MX_FX_X == GRID.X[5], "REVERB/MASTER column must match the touch button grid");
 static_assert(GRID.X[4] + TouchButton::BUTTON_SIZE_X < MX_FX_X, "bottom buttons must stay left of the REVERB/MASTER strips");
@@ -17866,10 +18036,10 @@ static_assert(mx_met_w(MX_REV) >= 9, "REVERB/MASTER strips too narrow for a ster
 //   instruments: MUTE + SOLO (any SOLO silences every instrument without SOLO)
 //   REVERB:      MUTE only (SOLO does not affect the reverb return)
 //   MASTER:      the MUTE button becomes CLEAR M/S (clear all MUTE and SOLO)
-static_assert(MX_NUM <= 16, "mute/solo masks are 16 bit");
-static constexpr uint16_t MX_INSTR_MASK = (uint16_t)((1u << MX_NUM_INSTR) - 1);
-static constexpr uint16_t MX_MUTE_MASK = (uint16_t)(MX_INSTR_MASK | (1u << MX_REV)); // channels that can be muted
-static constexpr uint16_t mx_bit(uint8_t i) { return (uint16_t)(1u << i); }
+static_assert(MX_NUM <= 32, "mute/solo masks are 32 bit");
+static constexpr uint32_t MX_INSTR_MASK = (uint32_t)((1ul << MX_NUM_INSTR) - 1);
+static constexpr uint32_t MX_MUTE_MASK = (uint32_t)(MX_INSTR_MASK | (1ul << MX_REV)); // channels that can be muted
+static constexpr uint32_t mx_bit(uint8_t i) { return (uint32_t)(1ul << i); }
 
 // ---- page state: lives in RAM2 and survives leaving the page ----
 enum : uint8_t {
@@ -17882,7 +18052,7 @@ enum : uint8_t {
   MX_T_H_DRAG     // dragging the horizontal fader
 };
 
-static constexpr uint32_t MX_MAGIC = 0x4D584D53; // "MXMS"
+static constexpr uint32_t MX_MAGIC = 0x4D584D54; // "MXMT" (layout with TRIO / ANALOG 1+2)
 
 typedef struct {
   uint32_t magic;          // MX_MAGIC once initialised (RAM2 holds garbage after power-up)
@@ -17891,9 +18061,9 @@ typedef struct {
   int8_t step;             // -1 / +1 while a LEVEL button is held
   uint8_t v0;              // level when the drag started
   int16_t p0;              // touch position (y, or x for the horizontal fader) when the drag started
-  uint16_t mute;           // MUTE pressed
-  uint16_t solo;           // SOLO pressed
-  uint16_t silenced;       // engine level is held at 0 by the mixer, real level in saved[]
+  uint32_t mute;           // MUTE pressed
+  uint32_t solo;           // SOLO pressed
+  uint32_t silenced;       // engine level is held at 0 by the mixer, real level in saved[]
   uint32_t t_next;         // next auto-repeat of a LEVEL button (millis)
   uint32_t t_poll;         // next check for level changes from elsewhere (millis)
   uint8_t shown[MX_NUM];   // level currently drawn per strip
@@ -17930,8 +18100,10 @@ FLASHMEM static uint8_t mx_raw_get(uint8_t i)
   case MX_MS1: return microsynth[0].sound_intensity;
   case MX_MS2: return microsynth[1].sound_intensity;
   case MX_BRD: return braids_osc.sound_intensity;
-  case MX_TRI: return trio_osc.sound_intensity;
-  case MX_ANA: return analog_osc.sound_intensity;
+  case MX_TRI: return trio_osc[0].sound_intensity;
+  case MX_TR2: return trio_osc[1].sound_intensity;
+  case MX_ANA: return analog_osc[0].sound_intensity;
+  case MX_AN2: return analog_osc[1].sound_intensity;
   case MX_SP1: return msp[0].sound_intensity;
   case MX_SP2: return msp[1].sound_intensity;
   case MX_DRM: {
@@ -17975,12 +18147,14 @@ FLASHMEM static bool mx_raw_set(uint8_t i, int16_t value)
     update_braids_volume();
     break;
   case MX_TRI:
-    trio_osc.sound_intensity = v;
-    trio_update_all_settings();
+  case MX_TR2:
+    trio_osc[i == MX_TR2].sound_intensity = v;
+    trio_update_instance(i == MX_TR2);
     break;
   case MX_ANA:
-    analog_osc.sound_intensity = v;
-    analog_update_all_settings();
+  case MX_AN2:
+    analog_osc[i == MX_AN2].sound_intensity = v;
+    analog_update_instance(i == MX_AN2);
     break;
   case MX_SP1:
     msp[0].sound_intensity = v;
@@ -18211,8 +18385,34 @@ static constexpr int16_t MX_INFO_BAR_X = MX_INFO_X + 9;
 static constexpr int16_t MX_INFO_BAR_W = MX_INFO_W - 17;
 static constexpr int16_t MX_INFO_HINT_Y = MX_INFO_Y + 50;
 
+// two rows of strips: no room for the info panel. The selected channel's
+// name and level are shown in the title line (red while editing).
+FLASHMEM static void mx_draw_title_info()
+{
+  const mx_info_t& ci = mx_info[mx.sel];
+  const bool silent = mx_is_silenced(mx.sel);
+  const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
+  const int16_t x0 = 6 * CHAR_width_small + 4;                   // after "MIXER"
+  char buf[32];
+  checkWebRemote();
+  display.fillRect(x0, 1, DISPLAY_WIDTH - x0 - 2, 10, bg);
+  display.fillRect(x0 + 2, 3, 3, 6, ci.color);
+  display.setTextSize(1);
+  display.setTextColor(COLOR_SYSTEXT, bg);
+  snprintf_P(buf, sizeof(buf), PSTR("%-9s %3u"), ci.name, mx.shown[mx.sel]);
+  display.setCursor(x0 + 9, 3);
+  display.print(buf);
+  display.setTextColor(silent ? RED : (global_edit_state ? COLOR_SYSTEXT : GREY2), bg);
+  display.setCursor(DISPLAY_WIDTH - 19 * CHAR_width_small - 4, 3);
+  if (global_edit_state)
+    display.print(F("TURN:LEVEL PUSH:OK"));
+  else
+    display.print(F("PUSH:EDIT HOLD:M/S"));
+}
+
 FLASHMEM static void mx_draw_info_value()
 {
+  if (MX_TWO_ROWS) { mx_draw_title_info(); return; }
   const uint8_t v = mx.shown[mx.sel];
   const bool silent = mx_is_silenced(mx.sel);
   char buf[4];
@@ -18233,6 +18433,7 @@ FLASHMEM static void mx_draw_info_value()
 
 FLASHMEM static void mx_draw_info_hint()
 {
+  if (MX_TWO_ROWS) { mx_draw_title_info(); return; }
   const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
   checkWebRemote();
   display.fillRect(MX_INFO_BAR_X - 1, MX_INFO_HINT_Y, MX_INFO_BAR_W + 2, 15, bg);
@@ -18247,6 +18448,7 @@ FLASHMEM static void mx_draw_info_hint()
 
 FLASHMEM static void mx_draw_info()
 {
+  if (MX_TWO_ROWS) { mx_draw_title_info(); return; }
   const mx_info_t& ci = mx_info[mx.sel];
   checkWebRemote();
   display.fillRect(MX_INFO_X + 3, MX_INFO_Y, MX_INFO_W - 3, MX_INFO_BAR_Y - 1 - MX_INFO_Y, COLOR_BACKGROUND);
@@ -18265,12 +18467,14 @@ FLASHMEM static void mx_draw_page()
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(2, 3);
   display.print(F("MIXER"));
-  display.setTextColor(GREY2, COLOR_BACKGROUND);
-  display.setCursor(DISPLAY_WIDTH - 17 * CHAR_width_small - 2, 3);
-  display.print(F("DRAG TO SET LEVEL"));
+  if (!MX_TWO_ROWS) {              // (two rows: the title line shows the selected channel)
+    display.setTextColor(GREY2, COLOR_BACKGROUND);
+    display.setCursor(DISPLAY_WIDTH - 17 * CHAR_width_small - 2, 3);
+    display.print(F("DRAG TO SET LEVEL"));
 
-  checkWebRemote();
-  display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, MX_INFO_BAR_W + 2, MX_INFO_BAR_H + 2, GREY3);
+    checkWebRemote();
+    display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, MX_INFO_BAR_W + 2, MX_INFO_BAR_H + 2, GREY3);
+  }
 
   for (uint8_t i = 0; i < MX_NUM; i++)
     mx_draw_strip(i);
@@ -18369,7 +18573,7 @@ FLASHMEM static void mx_clear_mute_solo()
 // REVERB toggles MUTE, MASTER clears all
 FLASHMEM static void mx_cycle_mute_solo(uint8_t i)
 {
-  const uint16_t b = mx_bit(i);
+  const uint32_t b = mx_bit(i);
   if (i == MX_MST) {
     mx_clear_mute_solo();
     return;
@@ -18490,8 +18694,10 @@ FLASHMEM static void mx_update_meters()
   mx_meter_mono(MX_MS1, mx_pk(microsynth_peak_osc_0));
   mx_meter_mono(MX_MS2, mx_pk(microsynth_peak_osc_1));
   mx_meter_mono(MX_BRD, mx_pk2(braids_peak_l, braids_peak_r));
-  mx_meter_mono(MX_TRI, mx_pk2(trio_peak_l, trio_peak_r));
-  mx_meter_mono(MX_ANA, mx_pk2(analog_peak_l, analog_peak_r));
+  mx_meter_mono(MX_TRI, mx_pk2(*trio_peak_l[0], *trio_peak_r[0]));
+  mx_meter_mono(MX_TR2, mx_pk2(*trio_peak_l[1], *trio_peak_r[1]));
+  mx_meter_mono(MX_ANA, mx_pk2(*analog_peak_l[0], *analog_peak_r[0]));
+  mx_meter_mono(MX_AN2, mx_pk2(*analog_peak_l[1], *analog_peak_r[1]));
   // multisample players have no analyzer: use the note-on level and let it decay
   mx_meter_mono(MX_SP1, ts.msp_peak[0] * (1.0f / 127.0f));
   mx_meter_mono(MX_SP2, ts.msp_peak[1] * (1.0f / 127.0f));
@@ -18521,7 +18727,7 @@ FLASHMEM void mixer_touch_update(void)
         mx.touch = MX_T_ARMED;
         mx.p0 = ty;
       }
-      else if (tx >= MX_HF_X && tx < MX_HF_X + MX_HF_W && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
+      else if (!MX_TWO_ROWS && tx >= MX_HF_X && tx < MX_HF_X + MX_HF_W && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
         TouchButton::isAreaPressed(0, 0, DISPLAY_WIDTH, MX_BTN_Y);
         mx.touch = MX_T_H_ARMED;
         mx.p0 = tx;
@@ -18646,6 +18852,52 @@ FLASHMEM void UI_func_mixer(uint8_t param)
   }
 }
 
+// ---- SIDECHAIN page: the targets ------------------------------------------
+// menu 0..3: TRIGGER, SOURCE, SPEED, STEPS; 4..16 the targets, each a row:
+// the send (COMPRESSED) and 100 - send (UNCOMPRESSED)
+enum : uint8_t {
+  SC_MENU_FIRST = 4,
+  SC_MENU_MSYNTH1 = 7,      // MSYNTH1 / MSYNTH2 share one send
+  SC_MENU_FX = 14,          // DELAY A, DELAY B, REVERB: one row lower
+  SC_MENU_LAST = 16
+};
+static const char sc_names[SC_MENU_LAST - SC_MENU_FIRST + 1][8] PROGMEM = {
+  "DEXED1", "DEXED2", "EPIANO", "MSYNTH1", "MSYNTH2", "BRAIDS",
+  "TRIO1", "TRIO2", "ANALOG1", "ANALOG2",
+  "DELAY A", "DELAY B", "REVERB"
+};
+FLASHMEM static uint8_t sc_row(uint8_t m) { return (uint8_t)(m + 6 + (m >= SC_MENU_FX ? 1 : 0)); }   // rows 10..19, 21..23
+
+// the send of a target (NULL: not a target)
+FLASHMEM static uint8_t* sc_send_ptr(uint8_t m)
+{
+  switch (m) {
+  case 4:  return &configuration.dexed[0].sidechain_send;
+  case 5:  return &configuration.dexed[1].sidechain_send;
+  case 6:  return &configuration.epiano.sidechain_send;
+  case 7:
+  case 8:  return &microsynth[0].sidechain_send;      // both MicroSynths: one sidechain input
+  case 9:  return &braids_osc.sidechain_send;
+  case 10: return &trio_osc[0].sidechain_send;
+  case 11: return &trio_osc[1].sidechain_send;
+  case 12: return &analog_osc[0].sidechain_send;
+  case 13: return &analog_osc[1].sidechain_send;
+  case 14: return &configuration.fx.delay1_sidechain_send;
+  case 15: return &configuration.fx.delay2_sidechain_send;
+  case 16: return &configuration.fx.reverb_sidechain_send;
+  default: return NULL;
+  }
+}
+
+// both bars of a target row (sel: the menu item for the highlight, 99 = none)
+FLASHMEM static void sc_print_row(uint8_t m, uint8_t sel)
+{
+  const uint8_t* p = sc_send_ptr(m);
+  if (!p) return;
+  print_small_intbar(11, sc_row(m), *p, sel, 1, 1);
+  print_small_intbar(23, sc_row(m), 100 - *p, 99, 1, 1);
+}
+
 FLASHMEM void print_sidechain_static_texts()
 {
   setCursor_textGrid_small(1, 1);
@@ -18680,24 +18932,11 @@ FLASHMEM void print_sidechain_static_texts()
   setCursor_textGrid_small(23, 8);
   display.print(F("UNCOMPRESSED"));
 
-  setCursor_textGrid_small(1, 10);
-  display.print(F("DEXED1"));
-  setCursor_textGrid_small(1, 11);
-  display.print(F("DEXED2"));
-  setCursor_textGrid_small(1, 12);
-  display.print(F("EPIANO"));
-  setCursor_textGrid_small(1, 13);
-  display.print(F("MSYNTH1"));
-  setCursor_textGrid_small(1, 14);
-  display.print(F("MSYNTH2"));
-  setCursor_textGrid_small(1, 15);
-  display.print(F("BRAIDS"));
-  setCursor_textGrid_small(1, 17);
-  display.print(F("DELAY A"));
-  setCursor_textGrid_small(1, 18);
-  display.print(F("DELAY B"));
-  setCursor_textGrid_small(1, 19);
-  display.print(F("REVERB"));
+  // the target rows: names, then (below) both bars of every row
+  for (uint8_t m = SC_MENU_FIRST; m <= SC_MENU_LAST; m++) {
+    setCursor_textGrid_small(1, sc_row(m));
+    display.print(sc_names[m - SC_MENU_FIRST]);
+  }
 
   // display.setTextSize(2);
 
@@ -18717,26 +18956,8 @@ FLASHMEM void print_sidechain_static_texts()
   print_formatted_number(sidechain_sample_number, 3);
   show_no_grid(6 * CHAR_height_small + 2, 15 * CHAR_width_small, 14, basename(drum_config[sidechain_sample_number].name));
 
-  print_small_intbar(11, 10, configuration.dexed[0].sidechain_send, 3, 1, 1);
-  print_small_intbar(11, 11, configuration.dexed[1].sidechain_send, 4, 1, 1);
-  print_small_intbar(11, 12, configuration.epiano.sidechain_send, 5, 1, 1);
-  print_small_intbar(11, 13, microsynth[0].sidechain_send, 6, 1, 1);
-  print_small_intbar(11, 14, microsynth[0].sidechain_send, 7, 1, 1);
-  print_small_intbar(11, 15, braids_osc.sidechain_send, 8, 1, 1);
-
-  print_small_intbar(11, 17, configuration.fx.delay1_sidechain_send, 9, 1, 1);
-  print_small_intbar(11, 18, configuration.fx.delay2_sidechain_send, 10, 1, 1);
-  print_small_intbar(11, 19, configuration.fx.reverb_sidechain_send, 11, 1, 1);
-
-  print_small_intbar(23, 10, 100 - configuration.dexed[0].sidechain_send, 3, 1, 1);
-  print_small_intbar(23, 11, 100 - configuration.dexed[1].sidechain_send, 4, 1, 1);
-  print_small_intbar(23, 12, 100 - microsynth[0].sidechain_send, 5, 1, 1);
-  print_small_intbar(23, 13, 100 - microsynth[0].sidechain_send, 6, 1, 1);
-  print_small_intbar(23, 14, 100 - configuration.epiano.sidechain_send, 7, 1, 1);
-  print_small_intbar(23, 15, 100 - braids_osc.sidechain_send, 8, 1, 1);
-  print_small_intbar(23, 17, 100 - configuration.fx.delay1_sidechain_send, 9, 1, 1);
-  print_small_intbar(23, 18, 100 - configuration.fx.delay2_sidechain_send, 10, 1, 1);
-  print_small_intbar(23, 19, 100 - configuration.fx.reverb_sidechain_send, 11, 1, 1);
+  for (uint8_t m = SC_MENU_FIRST; m <= SC_MENU_LAST; m++)
+    sc_print_row(m, m);
 
 
   char displayname[8] = { 0, 0, 0, 0, 0, 0, 0 };
@@ -18812,76 +19033,15 @@ FLASHMEM void print_sidechain_editor_values()
 
 
 
-  if (menu_item_check(4))
-  {
-    setModeColor(4);
-    print_small_intbar(11, 10, configuration.dexed[0].sidechain_send, 4, 1, 1);
-
-    print_small_intbar(23, 10, 100 - configuration.dexed[0].sidechain_send, 99, 1, 1);
-
+  for (uint8_t m = SC_MENU_FIRST; m <= SC_MENU_LAST; m++) {
+    if (menu_item_check(m)) {
+      setModeColor(m);
+      sc_print_row(m, m);
+      // MSYNTH1 / MSYNTH2 share one send (one sidechain input): show both
+      if (m == SC_MENU_MSYNTH1) sc_print_row(SC_MENU_MSYNTH1 + 1, 99);
+      if (m == SC_MENU_MSYNTH1 + 1) sc_print_row(SC_MENU_MSYNTH1, 99);
+    }
   }
-  if (menu_item_check(5))
-  {
-    setModeColor(5);
-    print_small_intbar(11, 11, configuration.dexed[1].sidechain_send, 5, 1, 1);
-
-    print_small_intbar(23, 11, 100 - configuration.dexed[1].sidechain_send, 99, 1, 1);
-  }
-
-  if (menu_item_check(6))
-  {
-    setModeColor(6);
-    print_small_intbar(11, 12, configuration.epiano.sidechain_send, 6, 1, 1);
-    print_small_intbar(23, 12, 100 - configuration.epiano.sidechain_send, 99, 1, 1);
-  }
-
-  if (menu_item_check(7))
-  {
-    setModeColor(7);
-    print_small_intbar(11, 13, microsynth[0].sidechain_send, 7, 1, 1);
-    print_small_intbar(23, 13, 100 - microsynth[0].sidechain_send, 99, 1, 1);
-
-    print_small_intbar(11, 14, microsynth[0].sidechain_send, 99, 1, 1);
-    print_small_intbar(23, 14, 100 - microsynth[0].sidechain_send, 99, 1, 1);
-  }
-
-  if (menu_item_check(8))
-  {
-    setModeColor(8);
-    print_small_intbar(11, 14, microsynth[0].sidechain_send, 8, 1, 1);
-    print_small_intbar(23, 14, 100 - microsynth[0].sidechain_send, 99, 1, 1);
-
-    print_small_intbar(11, 13, microsynth[0].sidechain_send, 7, 99, 1);
-    print_small_intbar(23, 13, 100 - microsynth[0].sidechain_send, 99, 1, 1);
-
-  }
-
-  if (menu_item_check(9))
-  {
-    setModeColor(9);
-    print_small_intbar(11, 15, braids_osc.sidechain_send, 9, 1, 1);
-    print_small_intbar(23, 15, 100 - braids_osc.sidechain_send, 99, 1, 1);
-  }
-
-  if (menu_item_check(10))
-  {
-    setModeColor(10);
-    print_small_intbar(11, 17, configuration.fx.delay1_sidechain_send, 10, 1, 1);
-    print_small_intbar(23, 17, 100 - configuration.fx.delay1_sidechain_send, 99, 1, 1);
-  }
-  if (menu_item_check(11))
-  {
-    setModeColor(11);
-    print_small_intbar(11, 18, configuration.fx.delay2_sidechain_send, 11, 1, 1);
-    print_small_intbar(23, 18, 100 - configuration.fx.delay2_sidechain_send, 99, 1, 1);
-  }
-  if (menu_item_check(12))
-  {
-    setModeColor(12);
-    print_small_intbar(11, 19, configuration.fx.reverb_sidechain_send, 12, 1, 1);
-    print_small_intbar(23, 19, 100 - configuration.fx.reverb_sidechain_send, 99, 1, 1);
-  }
-
 }
 
 extern void set_sidechain_levels();
@@ -18908,7 +19068,7 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
     {
       if (!global_edit_state)
       {
-        generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir * 1, 0, 12);
+        generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir * 1, 0, SC_MENU_LAST);
       }
 
       else if (global_edit_state)
@@ -18934,42 +19094,9 @@ FLASHMEM void UI_func_sidechain(uint8_t param)
           sidechain_speed = uint16_t(60000 / seq_current_bpm() / 4) * sidechain_steps;
         }
 
-        else if (generic_temp_select_menu == 4) // dexed 0 target 
+        else if (uint8_t* p = sc_send_ptr(generic_temp_select_menu)) // a target's send
         {
-          configuration.dexed[0].sidechain_send = constrain(configuration.dexed[0].sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 5) // dexed 1 target 
-        {
-          configuration.dexed[1].sidechain_send = constrain(configuration.dexed[1].sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 6) // epiano target 
-        {
-          configuration.epiano.sidechain_send = constrain(configuration.epiano.sidechain_send + e.dir * e.speed, 0, 100);
-        }
-
-        else if (generic_temp_select_menu == 7) // microsynth1 target 
-        {
-          microsynth[0].sidechain_send = constrain(microsynth[0].sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 8) // microsynth2 target 
-        {
-          microsynth[0].sidechain_send = constrain(microsynth[0].sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 9) // braids target 
-        {
-          braids_osc.sidechain_send = constrain(braids_osc.sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 10) // delay 1 target 
-        {
-          configuration.fx.delay1_sidechain_send = constrain(configuration.fx.delay1_sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 11) // delay 2 target 
-        {
-          configuration.fx.delay2_sidechain_send = constrain(configuration.fx.delay2_sidechain_send + e.dir * e.speed, 0, 100);
-        }
-        else if (generic_temp_select_menu == 12) // reverb target 
-        {
-          configuration.fx.reverb_sidechain_send = constrain(configuration.fx.reverb_sidechain_send + e.dir * e.speed, 0, 100);
+          *p = constrain(*p + e.dir * e.speed, 0, 100);
         }
       }
     }

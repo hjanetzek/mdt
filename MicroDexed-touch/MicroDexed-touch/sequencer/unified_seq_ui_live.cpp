@@ -38,6 +38,7 @@ void UI_func_drums(uint8_t param);
 void UI_func_cv_page(uint8_t param);
 void UI_func_midi_channels(uint8_t param);
 void UI_func_synth_drums(uint8_t param);
+extern uint8_t as_inst;   // UI.cpp: the instance the Analog Synths page shows (0, 1)
 // TRACK tab with TAPE1-4 selected (unified_seq_ui_views.cpp)
 void useq_track_view_select_tape(uint8_t layer);
 void useq_track_view_select_track();
@@ -62,9 +63,11 @@ namespace {   // local: all methods are plain functions in flash
 
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
-    static const char* const n[USEQ_INS_COUNT] = {
-      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TRI", "ANA", "SDR" };
+    static const char n[USEQ_INS_COUNT][4] PROGMEM = {   // (flash, not RAM1)
+      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TR1", "AN1", "SDR" };
     if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
+    else if (dest == USEQ_INS_TRIO2) strcpy(out, "TR2");
+    else if (dest == USEQ_INS_ANALOG2) strcpy(out, "AN2");
     else if (dest == USEQ_DEST_CV) strcpy(out, "CV");
     else sprintf(out, "%c%u", dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
       (dest - USEQ_DEST_USB_BASE) % 16 + 1);
@@ -139,6 +142,7 @@ namespace {   // local: all methods are plain functions in flash
       if (sub_ == SUB_KEYS && savedVkIns_ >= 0 && useqSel.track != keysTrack_) dirty = true;   // track changed: follow it
       if (sub_ == SUB_TAPE && useqStore.song().gridMode && useqEngine.gridRowNow() != gShownRow_) { gDirty_ = true; dirty = true; }
       if (act_ != LA_MUTE && !useqRecorder.armed()) { act_ = LA_MUTE; dirty = true; }   // REC off ends the layer mode
+      tapeRecFollow();                                 // REC armed: the selected TAPE records
       if (millis() - lastMs_ < 60) return;
       lastMs_ = millis();
       blink_ = (millis() / 300) & 1;
@@ -187,9 +191,9 @@ namespace {   // local: all methods are plain functions in flash
         break;
       case SUB_TAPE:
         if (useqStore.song().gridMode) { gridEncoder(r, l); break; }
-        // R = TAPE, press = PLAY > REC > MUTE
-        if (d) tapeSel_ = (uint8_t)clampi((int32_t)tapeSel_ + d, 0, USEQ_NUM_LAYERS - 1);
-        if (r.pressed) cycleTapeState(tapeSel_);
+        // R = TAPE (REC armed: the REC moves with it), press = PLAY <-> MUTE
+        if (d) { tapeSel_ = (uint8_t)clampi((int32_t)tapeSel_ + d, 0, USEQ_NUM_LAYERS - 1); tapeRecFollow(); }
+        if (r.pressed) toggleTapeMute(tapeSel_);
         break;
       default:
         break;
@@ -689,7 +693,7 @@ namespace {   // local: all methods are plain functions in flash
       char tapeHelp[48];
       const int8_t tl = useq_tape_input_layer();
       if (tl >= 0) {                                 // the input goes to a TAPE, not this track
-        snprintf(tapeHelp, sizeof(tapeHelp), "INPUT: TAPE%u (SONG)  SET IT TO PLAY: TRACKS", tl + 1);
+        snprintf(tapeHelp, sizeof(tapeHelp), "INPUT: TAPE%u (SONG)  REC OFF: TRACKS", tl + 1);
         help = tapeHelp;
       }
       else if (!useqRecorder.armed()) help = "TAP SELECTED TRACK: INSTRUMENT  HOLD: EDITOR";
@@ -808,7 +812,9 @@ namespace {   // local: all methods are plain functions in flash
       case USEQ_INS_MSP1: case USEQ_INS_MSP2: LCDML.OTHER_jumpToFunc(UI_func_MultiSamplePlay); break;
       case USEQ_INS_SLICES:   LCDML.OTHER_jumpToFunc(UI_func_slice_editor); break;
       case USEQ_INS_GRANULAR: LCDML.OTHER_jumpToFunc(UI_func_granular); break;
-      case USEQ_INS_TRIO: case USEQ_INS_ANALOG: LCDML.OTHER_jumpToFunc(UI_func_analog_synths); break;
+      case USEQ_INS_TRIO: case USEQ_INS_ANALOG: case USEQ_INS_TRIO2: case USEQ_INS_ANALOG2:
+        as_inst = (d == USEQ_INS_TRIO2 || d == USEQ_INS_ANALOG2) ? 1 : 0;   // the page shows that instance
+        LCDML.OTHER_jumpToFunc(UI_func_analog_synths); break;
       case USEQ_INS_DRUM:     LCDML.OTHER_jumpToFunc(UI_func_drums); break;
       case USEQ_INS_SYNTHDRUMS: LCDML.OTHER_jumpToFunc(UI_func_synth_drums); break;
       case USEQ_DEST_CV:      LCDML.OTHER_jumpToFunc(UI_func_cv_page); break;
@@ -1110,10 +1116,23 @@ namespace {   // local: all methods are plain functions in flash
         if (r.pressed) global_edit_state = false;
         return;
       }
-      if (d) partField_ = (uint8_t)clampi((int32_t)partField_ + d, 0, PF_COUNT - 1);
+      // R = rows (the parts, then KEYS / ZONE below), L = the fields in a row
+      if (d) {
+        if (partField_ < PF_KEYS) {
+          const int16_t f = (int16_t)partField_ + d * PF_PER_ROW;
+          if (f >= PF_KEYS) partField_ = PF_KEYS;                 // below the last part: KEYS / ZONE
+          else if (f >= 0) partField_ = (uint8_t)f;
+        }
+        else if (d < 0)                                          // KEYS / ZONE up: the last part's row
+          partField_ = (uint8_t)((USEQ_SONG_PARTS - 1) * PF_PER_ROW + (partField_ - PF_KEYS));
+      }
       if (l.turned) {
-        if (partField_ < PF_KEYS) partField_ = (uint8_t)clampi((int32_t)partField_ + (int8_t)l.dir * PF_PER_ROW, 0, PF_COUNT - 1);
-        else partField_ = (uint8_t)clampi((int32_t)partField_ + (int8_t)l.dir, 0, PF_COUNT - 1);
+        if (partField_ < PF_KEYS) {
+          const uint8_t row = partField_ / PF_PER_ROW;
+          const int16_t col = clampi((int32_t)(partField_ % PF_PER_ROW) + (int8_t)l.dir, 0, PF_PER_ROW - 1);
+          partField_ = (uint8_t)(row * PF_PER_ROW + col);
+        }
+        else partField_ = (uint8_t)clampi((int32_t)partField_ + (int8_t)l.dir, PF_KEYS, PF_COUNT - 1);
       }
       if (r.pressed) {
         if (partField_ == PF_KEYS) partChange(1);
@@ -1248,8 +1267,9 @@ namespace {   // local: all methods are plain functions in flash
 
     // TAPE1-4: four linear tracks of their own (no SONG / LIVE track is used).
     // Per TAPE (column), each row its own button:
-    //   TAPEn / state    tap = PLAY > REC > MUTE (REC: the input plays and
-    //                    records this TAPE with its own instrument)
+    //   TAPEn / state    tap = PLAY <-> MUTE; REC only with the REC button:
+    //                    while it is armed the selected TAPE records (a tap
+    //                    selects), with its own instrument
     //   NOTES n / BAR n  tap = edit the TAPE's notes
     //   MUTES n          tap = the LIVE tracks' layer mutes recorded in it
     //   INS / name       tap = its instrument in TRACK (a large button, as NOTES)
@@ -1308,26 +1328,32 @@ namespace {   // local: all methods are plain functions in flash
         ug_field_c(cache_, 16 + l * 8, x + 1, TB_Y + TP_INS + 15, cw - 3, TP_END - TP_INS - 15, ins, COLOR_SYSTEXT, DX_DARKCYAN);
       }
       ug_field(cache_, 50, 0, TB_Y + TP_END + 4, W, 12,
-        "TAP TAPE: PLAY > REC > MUTE", 2, 2, GREY2, COLOR_BACKGROUND);
+        useqRecorder.armed() ? "REC: THE SELECTED TAPE RECORDS" : "TAP TAPE: PLAY / MUTE   REC: REC BUTTON",
+        2, 2, GREY2, COLOR_BACKGROUND);
       ug_field(cache_, 51, 0, TB_Y + TP_END + 18, W, 12,
         tapeConfirm_ >= 0 ? "CLEAR: PRESS AGAIN" : "NOTES: EDIT  MUTES: LIVE LAYERS  INS: SOUND", 2, 2,
         tapeConfirm_ >= 0 ? RED : GREY2, COLOR_BACKGROUND);
     }
 
-    USEQ_FLASHMEM void cycleTapeState(uint8_t l) {
+    // a TAPE button: PLAY <-> MUTE (REC is only set by the REC button)
+    USEQ_FLASHMEM void toggleTapeMute(uint8_t l) {
       const uint8_t st = useq_tape_state(l);
+      if (st == USEQ_TAPE_REC) { useq_ui_message("RECORDING: REC BUTTON"); return; }
+      const uint8_t next = st == USEQ_TAPE_MUTE ? USEQ_TAPE_PLAY : USEQ_TAPE_MUTE;
+      useq_tape_set_state(l, next);
       char m[24];
-      if (st == USEQ_TAPE_REC && !useqRecorder.armed()) {   // REC shown, recorder off: arm it
-        useqRecorder.setArmed(true);
-        snprintf(m, sizeof(m), "TAPE%u: REC ARMED", l + 1);
-      }
-      else {
-        const uint8_t next = (uint8_t)((st + 1) % USEQ_TAPE_STATES);
-        useq_tape_set_state(l, next);
-        static const char* const n[USEQ_TAPE_STATES] = { "PLAYS", "REC", "MUTED" };
-        snprintf(m, sizeof(m), "TAPE%u: %s", l + 1, n[next]);
-      }
+      snprintf(m, sizeof(m), "TAPE%u: %s", l + 1, next == USEQ_TAPE_MUTE ? "MUTED" : "PLAYS");
       useq_ui_message(m);
+      tapeStatsMs_ = 0;
+      dirty = true;
+    }
+
+    // REC armed with LIVE / SONG (TAPE) open: the selected TAPE is the one in
+    // REC (it moves with the selection); REC off is handled in useq_loop()
+    USEQ_FLASHMEM void tapeRecFollow() {
+      if (sub_ != SUB_TAPE || useqStore.song().gridMode || !useqRecorder.armed()) return;
+      if (useqStore.song().tapeRec == tapeSel_) return;
+      useq_tape_set_state(tapeSel_, USEQ_TAPE_REC);
       tapeStatsMs_ = 0;
       dirty = true;
     }
@@ -1338,7 +1364,11 @@ namespace {   // local: all methods are plain functions in flash
       if (l >= USEQ_NUM_LAYERS || t.y >= TB_Y + TP_END) return;
       tapeSel_ = l;
       const int16_t y = (int16_t)(t.y - TB_Y);
-      if (y < 36) { cycleTapeState(l); return; }                 // the TAPE button: PLAY > REC > MUTE
+      if (y < 36) {                                              // the TAPE button
+        if (useqRecorder.armed()) { tapeRecFollow(); dirty = true; return; }   // REC armed: select it (it records)
+        toggleTapeMute(l);                                       // else PLAY <-> MUTE
+        return;
+      }
       if (y >= TP_NOTES && y < TP_MUTES) { useq_open_tape_track(l); return; }   // the TAPE's own notes
       if (y >= TP_MUTES && y < TP_INS) { useq_open_song_tape(l); return; }      // the LIVE tracks' layer mutes
       if (y >= TP_INS && y < TP_END) {                            // its instrument: the TAPE in TRACK
@@ -1555,14 +1585,9 @@ namespace {   // local: all methods are plain functions in flash
     }
 
     USEQ_FLASHMEM void gridEncoder(const EncoderEvents& r, const EncoderEvents& l) {
-      if (r.turned) {                                      // R: the next cell, row by row
-        int16_t i = (int16_t)(gRow_ * USEQ_LIVE_TRACKS + gTrk_) + (int8_t)r.dir;
-        i = clampi(i, 0, USEQ_GRID_ROWS * USEQ_LIVE_TRACKS - 1);
-        gRow_ = (uint8_t)(i / USEQ_LIVE_TRACKS);
-        gTrk_ = (uint8_t)(i % USEQ_LIVE_TRACKS);
-        gDirty_ = true;
-      }
-      if (l.turned) { gRow_ = (uint8_t)clampi((int32_t)gRow_ + (int8_t)l.dir, 0, USEQ_GRID_ROWS - 1); gDirty_ = true; }
+      // as the SONG tab: R = rows (up / down), L = tracks (left / right)
+      if (r.turned) { gRow_ = (uint8_t)clampi((int32_t)gRow_ + (int8_t)r.dir, 0, USEQ_GRID_ROWS - 1); gDirty_ = true; }
+      if (l.turned) { gTrk_ = (uint8_t)clampi((int32_t)gTrk_ + (int8_t)l.dir, 0, USEQ_LIVE_TRACKS - 1); gDirty_ = true; }
       if (r.pressed) gridButton(0);                        // FILL / CLEAR CELL
     }
 
@@ -1606,7 +1631,9 @@ namespace {   // local: all methods are plain functions in flash
       case USEQ_INS_BRAIDS: return VK_BRAIDS;
       case USEQ_INS_GRANULAR: return VK_GRANULAR;
       case USEQ_INS_TRIO: return VK_TRIO;
+      case USEQ_INS_TRIO2: return VK_TRIO2;
       case USEQ_INS_ANALOG: return VK_ANALOG;
+      case USEQ_INS_ANALOG2: return VK_ANALOG2;
       case USEQ_INS_SYNTHDRUMS: return VK_SYNTHDRUMS;
       default: return 0xFF;
       }

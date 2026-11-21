@@ -42,8 +42,8 @@ extern microsynth_t     microsynth[NUM_MICROSYNTH];
 extern braids_t         braids_osc;
 extern AudioSynthEPiano ep;
 extern multisample_t    msp[NUM_MULTISAMPLES];
-extern trio_t           trio_osc;
-extern analog_t         analog_osc;
+extern trio_t           trio_osc[NUM_TRIO_INST];
+extern analog_t         analog_osc[NUM_ANALOG_INST];
 extern uint8_t          drum_midi_channel;
 extern uint8_t          slices_midi_channel;
 extern uint8_t          g_drum_fx_override_cmd;
@@ -121,8 +121,10 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
 #ifdef GRANULAR
   case USEQ_INS_GRANULAR: ch = granular_params.midi_channel; return true;
 #endif
-  case USEQ_INS_TRIO:    ch = trio_osc.midi_channel; return true;
-  case USEQ_INS_ANALOG:  ch = analog_osc.midi_channel; return true;
+  case USEQ_INS_TRIO:    ch = trio_osc[0].midi_channel; return true;
+  case USEQ_INS_TRIO2:   ch = trio_osc[1].midi_channel; return true;
+  case USEQ_INS_ANALOG:  ch = analog_osc[0].midi_channel; return true;
+  case USEQ_INS_ANALOG2: ch = analog_osc[1].midi_channel; return true;
   case USEQ_INS_SYNTHDRUMS: ch = synth_drums_midi_channel; return true;
   default:               return false;
   }
@@ -154,7 +156,9 @@ static uint8_t useq_instrument(uint8_t dest) {
   case USEQ_INS_GRANULAR: return MIDI_INST_GRANULAR;
 #endif
   case USEQ_INS_TRIO:    return MIDI_INST_TRIO;
+  case USEQ_INS_TRIO2:   return MIDI_INST_TRIO2;
   case USEQ_INS_ANALOG:  return MIDI_INST_ANALOG;
+  case USEQ_INS_ANALOG2: return MIDI_INST_ANALOG2;
   case USEQ_INS_SYNTHDRUMS: return MIDI_INST_SYNTH_DRUMS;
   case USEQ_DEST_CV:     return MIDI_INST_CV;
   default:               return MIDI_INST_NONE;

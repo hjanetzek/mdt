@@ -228,16 +228,20 @@ void UI_func_analog_synths(uint8_t param);
 // Seed TRIO/ANALOG with a default preset when the oscillator struct is still
 // all-zero (e.g. before the user opens the Analog Synths page and before
 // any performance has been loaded). Defined in UI.cpp.
-void as_apply_trio_preset(uint8_t idx);
-void as_apply_analog_preset(uint8_t idx);
+// inst: 0 = TRIO 1 / ANALOG 1, 1 = TRIO 2 / ANALOG 2
+void as_apply_trio_preset(uint8_t inst, uint8_t idx);
+void as_apply_analog_preset(uint8_t inst, uint8_t idx);
 void update_analog_synths_activity();
 // Note-on-only activity pulses for the Analog Synths page.
 // Set to 1 by handleNoteOn() in MicroDexed-touch.ino; consumed and cleared
 // by update_analog_synths_activity() in UI.cpp.
-extern volatile uint8_t as_trio_noteon_pulse;
-extern volatile uint8_t as_analog_noteon_pulse;
-extern int8_t as_trio_act;    
-extern int8_t as_analog_act;   
+// (one per instance)
+extern volatile uint8_t as_trio_noteon_pulse[NUM_TRIO_INST];
+extern volatile uint8_t as_analog_noteon_pulse[NUM_ANALOG_INST];
+extern int8_t as_trio_act[NUM_TRIO_INST];
+extern int8_t as_analog_act[NUM_ANALOG_INST];
+// the instance the Analog Synths page shows (0 / 1), switched by a long press of ENC_R
+extern uint8_t as_inst;
 
 #if defined OLED_DISPLAYS
 FLASHMEM void mam_show_code_on_right_oled(const char* code);

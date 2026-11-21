@@ -72,8 +72,10 @@ extern void loadDexedOrigADSR(int instance);
 extern microsynth_t microsynth[NUM_MICROSYNTH];
 
 extern braids_t braids_osc;
-extern trio_t   trio_osc;
-extern analog_t analog_osc;
+extern trio_t   trio_osc[NUM_TRIO_INST];
+extern analog_t analog_osc[NUM_ANALOG_INST];
+extern void as_apply_trio_preset(uint8_t inst, uint8_t idx);     // UI.cpp
+extern void as_apply_analog_preset(uint8_t inst, uint8_t idx);
 
 extern uint8_t GAMEPAD_UP_0;
 extern uint8_t GAMEPAD_UP_1;
@@ -2850,13 +2852,14 @@ FLASHMEM bool get_sd_synth_drums_preset_name(uint8_t slot, char* name)
 /******************************************************************************
    SD TRIO / ANALOG (Analog Synths page)
  ******************************************************************************/
-FLASHMEM bool load_sd_trio_json(uint8_t number)
+FLASHMEM static bool load_sd_trio_inst(uint8_t number, uint8_t inst)
 {
+  trio_t& o = trio_osc[inst];
   if (number < 0) return false;
   if (sd_card_internal <= 0) return false;
 
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/trio.json", PERFORMANCE_CONFIG_PATH, number);
+  snprintf(filename, sizeof(filename), "/%s/%d/trio%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
   AudioNoInterrupts();
   if (!SD.exists(filename)) { AudioInterrupts(); return false; }
@@ -2868,183 +2871,250 @@ FLASHMEM bool load_sd_trio_json(uint8_t number)
   json.close();
   AudioInterrupts();
 
-  trio_osc.sound_intensity = data_json["vol"]  | (uint8_t)100;
-  trio_osc.wave            = data_json["wave"] | (uint8_t)0;
-  trio_osc.int2            = data_json["int2"] | (int8_t)0;
-  trio_osc.int3            = data_json["int3"] | (int8_t)-12;
-  trio_osc.dtn             = data_json["dtn"]  | (uint8_t)6;
-  trio_osc.mode            = data_json["mode"] | (uint8_t)0;
-  trio_osc.cut             = data_json["cut"]  | (uint8_t)80;
-  trio_osc.res             = data_json["res"]  | (uint8_t)40;
-  trio_osc.pw              = data_json["pw"]   | (uint8_t)64;
-  trio_osc.ktr             = data_json["ktr"]  | (uint8_t)0;   // 0 = older files sound unchanged
-  trio_osc.env_attack      = data_json["atk"]  | (uint8_t)10;
-  trio_osc.env_decay       = data_json["dec"]  | (uint8_t)70;
-  trio_osc.env_sustain     = data_json["sus"]  | (uint8_t)90;
-  trio_osc.env_release     = data_json["rel"]  | (uint8_t)60;
-  trio_osc.rev_send        = data_json["rev"]  | (uint8_t)0;
-  trio_osc.delay_send_1    = data_json["dly1"] | (uint8_t)0;
-  trio_osc.delay_send_2    = data_json["dly2"] | (uint8_t)0;
-  trio_osc.pan             = data_json["pan"]  | (uint8_t)20;
-  trio_osc.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_TRIO_MIDI_CHANNEL;
-  trio_osc.sidechain_send  = data_json["sc"]   | (uint8_t)0;
-  trio_osc.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
-  trio_osc.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
+  o.sound_intensity = data_json["vol"]  | (uint8_t)100;
+  o.wave            = data_json["wave"] | (uint8_t)0;
+  o.int2            = data_json["int2"] | (int8_t)0;
+  o.int3            = data_json["int3"] | (int8_t)-12;
+  o.dtn             = data_json["dtn"]  | (uint8_t)6;
+  o.mode            = data_json["mode"] | (uint8_t)0;
+  o.cut             = data_json["cut"]  | (uint8_t)80;
+  o.res             = data_json["res"]  | (uint8_t)40;
+  o.pw              = data_json["pw"]   | (uint8_t)64;
+  o.ktr             = data_json["ktr"]  | (uint8_t)0;   // 0 = older files sound unchanged
+  o.env_attack      = data_json["atk"]  | (uint8_t)10;
+  o.env_decay       = data_json["dec"]  | (uint8_t)70;
+  o.env_sustain     = data_json["sus"]  | (uint8_t)90;
+  o.env_release     = data_json["rel"]  | (uint8_t)60;
+  o.rev_send        = data_json["rev"]  | (uint8_t)0;
+  o.delay_send_1    = data_json["dly1"] | (uint8_t)0;
+  o.delay_send_2    = data_json["dly2"] | (uint8_t)0;
+  o.pan             = data_json["pan"]  | (uint8_t)20;
+  o.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_TRIO_MIDI_CHANNEL;
+  o.sidechain_send  = data_json["sc"]   | (uint8_t)0;
+  o.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
+  o.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
   // velocity sensitivity (0..100 %); files saved before this existed get the defaults
-  trio_osc.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
-  trio_osc.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
-  trio_osc.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
+  o.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
+  o.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
+  o.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
   {
     const char* n = data_json["name"] | "";
-    strncpy(trio_osc.name, n, FILENAME_MAX_LEN - 1);
-    trio_osc.name[FILENAME_MAX_LEN - 1] = '\0';
+    strncpy(o.name, n, FILENAME_MAX_LEN - 1);
+    o.name[FILENAME_MAX_LEN - 1] = '\0';
   }
-  trio_update_all_settings();
+  trio_update_instance(inst);
   return true;
+}
+
+FLASHMEM static bool save_sd_trio_inst(uint8_t number, uint8_t inst)
+{
+  const trio_t& o = trio_osc[inst];
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/trio%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+
+  AudioNoInterrupts();
+  SD.remove(filename);
+  json = SD.open(filename, FILE_WRITE);
+  if (!json) { AudioInterrupts(); return false; }
+
+  auto& data_json = g_json_doc; data_json.clear();
+  data_json["vol"]  = o.sound_intensity;
+  data_json["wave"] = o.wave;
+  data_json["int2"] = o.int2;
+  data_json["int3"] = o.int3;
+  data_json["dtn"]  = o.dtn;
+  data_json["mode"] = o.mode;
+  data_json["cut"]  = o.cut;
+  data_json["res"]  = o.res;
+  data_json["pw"]   = o.pw;
+  data_json["ktr"]  = o.ktr;
+  data_json["atk"]  = o.env_attack;
+  data_json["dec"]  = o.env_decay;
+  data_json["sus"]  = o.env_sustain;
+  data_json["rel"]  = o.env_release;
+  data_json["rev"]  = o.rev_send;
+  data_json["dly1"] = o.delay_send_1;
+  data_json["dly2"] = o.delay_send_2;
+  data_json["pan"]  = o.pan;
+  data_json["midi"] = o.midi_channel;
+  data_json["sc"]   = o.sidechain_send;
+  data_json["name"] = o.name;
+
+  data_json["env_to_cut"] = o.env_to_cut;
+  data_json["env_to_pw"]  = o.env_to_pw;
+  data_json["vel_to_amp"] = o.vel_to_amp;
+  data_json["vel_to_cut"] = o.vel_to_cut;
+  data_json["transpose"]  = o.transpose;
+
+  serializeJsonPretty(data_json, json);
+  json.close();
+  AudioInterrupts();
+  return true;
+}
+
+FLASHMEM static bool load_sd_analog_inst(uint8_t number, uint8_t inst)
+{
+  analog_t& o = analog_osc[inst];
+  if (number < 0) return false;
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/analog%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+
+  AudioNoInterrupts();
+  if (!SD.exists(filename)) { AudioInterrupts(); return false; }
+  json = SD.open(filename);
+  if (!json) { AudioInterrupts(); return false; }
+
+  auto& data_json = g_json_doc; data_json.clear();
+  deserializeJson(data_json, json);
+  json.close();
+  AudioInterrupts();
+
+  o.sound_intensity = data_json["vol"]  | (uint8_t)100;
+  o.wave            = data_json["wave"] | (uint8_t)0;
+  o.dtn             = data_json["dtn"]  | (uint8_t)10;
+  o.mix             = data_json["mix"]  | (uint8_t)64;
+  o.nois            = data_json["nois"] | (uint8_t)0;
+  o.cut             = data_json["cut"]  | (uint8_t)90;
+  o.res             = data_json["res"]  | (uint8_t)30;
+  o.drv             = data_json["drv"]  | (uint8_t)0;
+  o.ktr             = data_json["ktr"]  | (uint8_t)64;
+  o.env_attack      = data_json["atk"]  | (uint8_t)10;
+  o.env_decay       = data_json["dec"]  | (uint8_t)70;
+  o.env_sustain     = data_json["sus"]  | (uint8_t)90;
+  o.env_release     = data_json["rel"]  | (uint8_t)60;
+  o.rev_send        = data_json["rev"]  | (uint8_t)0;
+  o.delay_send_1    = data_json["dly1"] | (uint8_t)0;
+  o.delay_send_2    = data_json["dly2"] | (uint8_t)0;
+  o.pan             = data_json["pan"]  | (uint8_t)20;
+  o.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_ANALOG_MIDI_CHANNEL;
+  o.sidechain_send  = data_json["sc"]   | (uint8_t)0;
+  o.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
+  o.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
+  // velocity sensitivity (0..100 %); files saved before this existed get the defaults
+  o.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
+  o.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
+  o.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
+  {
+    const char* n = data_json["name"] | "";
+    strncpy(o.name, n, FILENAME_MAX_LEN - 1);
+    o.name[FILENAME_MAX_LEN - 1] = '\0';
+  }
+  analog_update_instance(inst);
+  return true;
+}
+
+FLASHMEM static bool save_sd_analog_inst(uint8_t number, uint8_t inst)
+{
+  const analog_t& o = analog_osc[inst];
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/analog%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+
+  AudioNoInterrupts();
+  SD.remove(filename);
+  json = SD.open(filename, FILE_WRITE);
+  if (!json) { AudioInterrupts(); return false; }
+
+  auto& data_json = g_json_doc; data_json.clear();
+  data_json["vol"]  = o.sound_intensity;
+  data_json["wave"] = o.wave;
+  data_json["dtn"]  = o.dtn;
+  data_json["mix"]  = o.mix;
+  data_json["nois"] = o.nois;
+  data_json["cut"]  = o.cut;
+  data_json["res"]  = o.res;
+  data_json["drv"]  = o.drv;
+  data_json["ktr"]  = o.ktr;
+  data_json["atk"]  = o.env_attack;
+  data_json["dec"]  = o.env_decay;
+  data_json["sus"]  = o.env_sustain;
+  data_json["rel"]  = o.env_release;
+  data_json["rev"]  = o.rev_send;
+  data_json["dly1"] = o.delay_send_1;
+  data_json["dly2"] = o.delay_send_2;
+  data_json["pan"]  = o.pan;
+  data_json["midi"] = o.midi_channel;
+  data_json["transpose"] = o.transpose;
+  data_json["sc"]   = o.sidechain_send;
+  data_json["name"] = o.name;
+  data_json["env_to_cut"] = o.env_to_cut;
+  data_json["env_to_pw"]  = o.env_to_pw;
+  data_json["vel_to_amp"] = o.vel_to_amp;
+  data_json["vel_to_cut"] = o.vel_to_cut;
+
+  serializeJsonPretty(data_json, json);
+  json.close();
+  AudioInterrupts();
+  return true;
+}
+
+// TRIO 1 / TRIO 2 and ANALOG 1 / ANALOG 2: trio.json / trio2.json,
+// analog.json / analog2.json. A performance saved before the second
+// instance existed has no trio2.json / analog2.json: instance 2 gets its
+// defaults (MIDI channel OFF), so it does not keep the previous performance.
+FLASHMEM static void trio_inst_defaults(uint8_t inst)
+{
+  trio_t& o = trio_osc[inst];
+  memset(&o, 0, sizeof(o));
+  o.sound_intensity = 100;
+  o.midi_channel = inst ? MIDI_CHANNEL_OFF : DEFAULT_TRIO_MIDI_CHANNEL;
+  o.pan = PANORAMA_DEFAULT;
+  o.rev_send = 50;
+  o.env_to_cut = 40;
+  o.vel_to_amp = 60;
+  o.vel_to_cut = 20;
+  as_apply_trio_preset(inst, 0);
+}
+
+FLASHMEM static void analog_inst_defaults(uint8_t inst)
+{
+  analog_t& o = analog_osc[inst];
+  memset(&o, 0, sizeof(o));
+  o.sound_intensity = 100;
+  o.midi_channel = inst ? MIDI_CHANNEL_OFF : DEFAULT_ANALOG_MIDI_CHANNEL;
+  o.pan = PANORAMA_DEFAULT;
+  o.rev_send = 50;
+  o.env_to_cut = 40;
+  o.vel_to_amp = 60;
+  o.vel_to_cut = 20;
+  as_apply_analog_preset(inst, 0);
+}
+
+FLASHMEM bool load_sd_trio_json(uint8_t number)
+{
+  bool ok = load_sd_trio_inst(number, 0);
+  for (uint8_t i = 1; i < NUM_TRIO_INST; i++)
+    if (!load_sd_trio_inst(number, i)) trio_inst_defaults(i);
+  return ok;
 }
 
 FLASHMEM bool save_sd_trio_json(uint8_t number)
 {
-  if (sd_card_internal <= 0) return false;
-
-  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/trio.json", PERFORMANCE_CONFIG_PATH, number);
-
-  AudioNoInterrupts();
-  SD.remove(filename);
-  json = SD.open(filename, FILE_WRITE);
-  if (!json) { AudioInterrupts(); return false; }
-
-  auto& data_json = g_json_doc; data_json.clear();
-  data_json["vol"]  = trio_osc.sound_intensity;
-  data_json["wave"] = trio_osc.wave;
-  data_json["int2"] = trio_osc.int2;
-  data_json["int3"] = trio_osc.int3;
-  data_json["dtn"]  = trio_osc.dtn;
-  data_json["mode"] = trio_osc.mode;
-  data_json["cut"]  = trio_osc.cut;
-  data_json["res"]  = trio_osc.res;
-  data_json["pw"]   = trio_osc.pw;
-  data_json["ktr"]  = trio_osc.ktr;
-  data_json["atk"]  = trio_osc.env_attack;
-  data_json["dec"]  = trio_osc.env_decay;
-  data_json["sus"]  = trio_osc.env_sustain;
-  data_json["rel"]  = trio_osc.env_release;
-  data_json["rev"]  = trio_osc.rev_send;
-  data_json["dly1"] = trio_osc.delay_send_1;
-  data_json["dly2"] = trio_osc.delay_send_2;
-  data_json["pan"]  = trio_osc.pan;
-  data_json["midi"] = trio_osc.midi_channel;
-  data_json["sc"]   = trio_osc.sidechain_send;
-  data_json["name"] = trio_osc.name;
-
-  data_json["env_to_cut"] = trio_osc.env_to_cut;
-  data_json["env_to_pw"]  = trio_osc.env_to_pw;
-  data_json["vel_to_amp"] = trio_osc.vel_to_amp;
-  data_json["vel_to_cut"] = trio_osc.vel_to_cut;
-  data_json["transpose"]  = trio_osc.transpose;
-
-  serializeJsonPretty(data_json, json);
-  json.close();
-  AudioInterrupts();
-  return true;
+  bool ok = true;
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++)
+    ok = save_sd_trio_inst(number, i) && ok;
+  return ok;
 }
 
 FLASHMEM bool load_sd_analog_json(uint8_t number)
 {
-  if (number < 0) return false;
-  if (sd_card_internal <= 0) return false;
-
-  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/analog.json", PERFORMANCE_CONFIG_PATH, number);
-
-  AudioNoInterrupts();
-  if (!SD.exists(filename)) { AudioInterrupts(); return false; }
-  json = SD.open(filename);
-  if (!json) { AudioInterrupts(); return false; }
-
-  auto& data_json = g_json_doc; data_json.clear();
-  deserializeJson(data_json, json);
-  json.close();
-  AudioInterrupts();
-
-  analog_osc.sound_intensity = data_json["vol"]  | (uint8_t)100;
-  analog_osc.wave            = data_json["wave"] | (uint8_t)0;
-  analog_osc.dtn             = data_json["dtn"]  | (uint8_t)10;
-  analog_osc.mix             = data_json["mix"]  | (uint8_t)64;
-  analog_osc.nois            = data_json["nois"] | (uint8_t)0;
-  analog_osc.cut             = data_json["cut"]  | (uint8_t)90;
-  analog_osc.res             = data_json["res"]  | (uint8_t)30;
-  analog_osc.drv             = data_json["drv"]  | (uint8_t)0;
-  analog_osc.ktr             = data_json["ktr"]  | (uint8_t)64;
-  analog_osc.env_attack      = data_json["atk"]  | (uint8_t)10;
-  analog_osc.env_decay       = data_json["dec"]  | (uint8_t)70;
-  analog_osc.env_sustain     = data_json["sus"]  | (uint8_t)90;
-  analog_osc.env_release     = data_json["rel"]  | (uint8_t)60;
-  analog_osc.rev_send        = data_json["rev"]  | (uint8_t)0;
-  analog_osc.delay_send_1    = data_json["dly1"] | (uint8_t)0;
-  analog_osc.delay_send_2    = data_json["dly2"] | (uint8_t)0;
-  analog_osc.pan             = data_json["pan"]  | (uint8_t)20;
-  analog_osc.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_ANALOG_MIDI_CHANNEL;
-  analog_osc.sidechain_send  = data_json["sc"]   | (uint8_t)0;
-  analog_osc.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
-  analog_osc.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
-  // velocity sensitivity (0..100 %); files saved before this existed get the defaults
-  analog_osc.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
-  analog_osc.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
-  analog_osc.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
-  {
-    const char* n = data_json["name"] | "";
-    strncpy(analog_osc.name, n, FILENAME_MAX_LEN - 1);
-    analog_osc.name[FILENAME_MAX_LEN - 1] = '\0';
-  }
-  analog_update_all_settings();
-  return true;
+  bool ok = load_sd_analog_inst(number, 0);
+  for (uint8_t i = 1; i < NUM_ANALOG_INST; i++)
+    if (!load_sd_analog_inst(number, i)) analog_inst_defaults(i);
+  return ok;
 }
 
 FLASHMEM bool save_sd_analog_json(uint8_t number)
 {
-  if (sd_card_internal <= 0) return false;
-
-  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/analog.json", PERFORMANCE_CONFIG_PATH, number);
-
-  AudioNoInterrupts();
-  SD.remove(filename);
-  json = SD.open(filename, FILE_WRITE);
-  if (!json) { AudioInterrupts(); return false; }
-
-  auto& data_json = g_json_doc; data_json.clear();
-  data_json["vol"]  = analog_osc.sound_intensity;
-  data_json["wave"] = analog_osc.wave;
-  data_json["dtn"]  = analog_osc.dtn;
-  data_json["mix"]  = analog_osc.mix;
-  data_json["nois"] = analog_osc.nois;
-  data_json["cut"]  = analog_osc.cut;
-  data_json["res"]  = analog_osc.res;
-  data_json["drv"]  = analog_osc.drv;
-  data_json["ktr"]  = analog_osc.ktr;
-  data_json["atk"]  = analog_osc.env_attack;
-  data_json["dec"]  = analog_osc.env_decay;
-  data_json["sus"]  = analog_osc.env_sustain;
-  data_json["rel"]  = analog_osc.env_release;
-  data_json["rev"]  = analog_osc.rev_send;
-  data_json["dly1"] = analog_osc.delay_send_1;
-  data_json["dly2"] = analog_osc.delay_send_2;
-  data_json["pan"]  = analog_osc.pan;
-  data_json["midi"] = analog_osc.midi_channel;
-  data_json["transpose"] = analog_osc.transpose;
-  data_json["sc"]   = analog_osc.sidechain_send;
-  data_json["name"] = analog_osc.name;
-  data_json["env_to_cut"] = analog_osc.env_to_cut;
-  data_json["env_to_pw"]  = analog_osc.env_to_pw;
-  data_json["vel_to_amp"] = analog_osc.vel_to_amp;
-  data_json["vel_to_cut"] = analog_osc.vel_to_cut;
-
-  serializeJsonPretty(data_json, json);
-  json.close();
-  AudioInterrupts();
-  return true;
+  bool ok = true;
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++)
+    ok = save_sd_analog_inst(number, i) && ok;
+  return ok;
 }
 
 

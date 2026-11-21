@@ -272,3 +272,11 @@ USEQ_FLASHMEM int8_t useq_tape_input_layer() {
   if (!useq_is_live_track(useqSel.track)) return -1;     // a SONG track selected: that track
   return (int8_t)s.tapeRec;
 }
+
+USEQ_FLASHMEM void useq_tape_rec_sync() {
+  UseqSong& s = useqStore.song();
+  if (s.tapeRec < USEQ_NUM_LAYERS && !useqRecorder.armed()) {
+    s.tapeRec = 0xFF;                         // the TAPE plays again
+    useq_recorder_set_tape(-1);
+  }
+}

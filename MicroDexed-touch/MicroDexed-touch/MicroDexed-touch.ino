@@ -287,28 +287,39 @@ extern uint16_t braids_filter_lfo_count[NUM_BRAIDS];
 extern bool braids_lfo_direction[NUM_BRAIDS];
 elapsedMillis braids_control_rate;
 
-/* TRIO */
-AudioSynthTrio* synthTrio[NUM_TRIO];
-AudioEffectEnvelope* trio_envelope[NUM_TRIO];
-AudioMixer<NUM_TRIO>         trio_mixer;
-AudioMixer<2>                trio_mixer_reverb;
-AudioEffectStereoPanorama    trio_stereo_panorama;
-AudioAnalyzePeak             trio_peak_l;
-AudioAnalyzePeak             trio_peak_r;
-uint8_t                      trio_slot = 0;
-trio_t                       trio_osc;
+/* TRIO 1 / TRIO 2 and ANALOG 1 / ANALOG 2
+ * As in the original code: the voices are created with new in setup(), the
+ * mixers, panoramas and meters are static objects (one per instance). The
+ * pointer arrays below point to them, for the code that works per instance. */
+AudioSynthTrio*              synthTrio[NUM_TRIO_INST][NUM_TRIO];
+AudioMixer<NUM_TRIO>         trio_mixer_obj[NUM_TRIO_INST];
+AudioMixer<2>                trio_mixer_reverb_obj[NUM_TRIO_INST];
+AudioEffectStereoPanorama    trio_stereo_panorama_obj[NUM_TRIO_INST];
+AudioAnalyzePeak             trio_peak_l_obj[NUM_TRIO_INST];
+AudioAnalyzePeak             trio_peak_r_obj[NUM_TRIO_INST];
+AudioMixer<NUM_TRIO>*        trio_mixer[NUM_TRIO_INST] = { &trio_mixer_obj[0], &trio_mixer_obj[1] };
+AudioMixer<2>*               trio_mixer_reverb[NUM_TRIO_INST] = { &trio_mixer_reverb_obj[0], &trio_mixer_reverb_obj[1] };
+AudioEffectStereoPanorama*   trio_stereo_panorama[NUM_TRIO_INST] = { &trio_stereo_panorama_obj[0], &trio_stereo_panorama_obj[1] };
+AudioAnalyzePeak*            trio_peak_l[NUM_TRIO_INST] = { &trio_peak_l_obj[0], &trio_peak_l_obj[1] };
+AudioAnalyzePeak*            trio_peak_r[NUM_TRIO_INST] = { &trio_peak_r_obj[0], &trio_peak_r_obj[1] };
+static_assert(NUM_TRIO_INST == 2 && NUM_ANALOG_INST == 2, "the pointer arrays list two instances");
+uint8_t                      trio_slot[NUM_TRIO_INST];
+trio_t                       trio_osc[NUM_TRIO_INST];
 elapsedMillis                trio_control_rate;
 
-/* ANALOG */
-AudioSynthAnalog* synthAnalog[NUM_ANALOG];
-AudioEffectEnvelope* analog_envelope[NUM_ANALOG];
-AudioMixer<NUM_ANALOG>       analog_mixer;
-AudioMixer<2>                analog_mixer_reverb;
-AudioEffectStereoPanorama    analog_stereo_panorama;
-AudioAnalyzePeak             analog_peak_l;
-AudioAnalyzePeak             analog_peak_r;
-uint8_t                      analog_slot = 0;
-analog_t                     analog_osc;
+AudioSynthAnalog*            synthAnalog[NUM_ANALOG_INST][NUM_ANALOG];
+AudioMixer<NUM_ANALOG>       analog_mixer_obj[NUM_ANALOG_INST];
+AudioMixer<2>                analog_mixer_reverb_obj[NUM_ANALOG_INST];
+AudioEffectStereoPanorama    analog_stereo_panorama_obj[NUM_ANALOG_INST];
+AudioAnalyzePeak             analog_peak_l_obj[NUM_ANALOG_INST];
+AudioAnalyzePeak             analog_peak_r_obj[NUM_ANALOG_INST];
+AudioMixer<NUM_ANALOG>*      analog_mixer[NUM_ANALOG_INST] = { &analog_mixer_obj[0], &analog_mixer_obj[1] };
+AudioMixer<2>*               analog_mixer_reverb[NUM_ANALOG_INST] = { &analog_mixer_reverb_obj[0], &analog_mixer_reverb_obj[1] };
+AudioEffectStereoPanorama*   analog_stereo_panorama[NUM_ANALOG_INST] = { &analog_stereo_panorama_obj[0], &analog_stereo_panorama_obj[1] };
+AudioAnalyzePeak*            analog_peak_l[NUM_ANALOG_INST] = { &analog_peak_l_obj[0], &analog_peak_l_obj[1] };
+AudioAnalyzePeak*            analog_peak_r[NUM_ANALOG_INST] = { &analog_peak_r_obj[0], &analog_peak_r_obj[1] };
+uint8_t                      analog_slot[NUM_ANALOG_INST];
+analog_t                     analog_osc[NUM_ANALOG_INST];
 elapsedMillis                analog_control_rate;
 
 
@@ -878,8 +889,8 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
 #endif
 }
 
-FLASHMEM void create_audio_trio_chain(uint8_t instance_id);
-FLASHMEM void create_audio_analog_chain(uint8_t instance_id);
+FLASHMEM void create_audio_trio_instance(uint8_t inst);
+FLASHMEM void create_audio_analog_instance(uint8_t inst);
 
 FLASHMEM void create_audio_braids_chain(uint8_t instance_id)
 {
@@ -1367,77 +1378,135 @@ extern void init_oled_displays();
 extern void clearRightOLED();
 #endif
 
-FLASHMEM void create_audio_trio_chain(uint8_t instance_id)
+// One TRIO instance: 8 voices -> voice mixer -> panorama -> master, meters,
+// reverb send, delay sends. The sidechain feed: create_analog_synths_sidechain().
+FLASHMEM void create_audio_trio_instance(uint8_t inst)
 {
-  synthTrio[instance_id] = new AudioSynthTrio();
-  trio_envelope[instance_id] = new AudioEffectEnvelope();
+  for (uint8_t v = 0; v < NUM_TRIO; v++)
+    synthTrio[inst][v] = new AudioSynthTrio();
+  trio_slot[inst] = 0;
 
-  dynamicConnections.emplace_back(new AudioConnection(*synthTrio[instance_id], 0, trio_mixer, instance_id));
+  AudioMixer<NUM_TRIO>& mix = *trio_mixer[inst];
+  AudioEffectStereoPanorama& pan = *trio_stereo_panorama[inst];
+  AudioMixer<2>& rev = *trio_mixer_reverb[inst];
+  const uint8_t mch = MASTER_MIX_CH_TRIO_N(inst);
+  const uint8_t rch = REVERB_MIX_CH_TRIO_N(inst);
+  const uint8_t dslot = TRIO_DELAY_SLOT_N(inst);
 
-  if (instance_id == 0) {
-    /* Dry path */
-    dynamicConnections.emplace_back(new AudioConnection(trio_mixer, 0, trio_stereo_panorama, 0));
-    dynamicConnections.emplace_back(new AudioConnection(trio_mixer, 0, trio_stereo_panorama, 1));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, master_mixer_r, MASTER_MIX_CH_TRIO));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, master_mixer_l, MASTER_MIX_CH_TRIO));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, sidechain_mixer_r, MASTER_MIX_CH_TRIO));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, sidechain_mixer_l, MASTER_MIX_CH_TRIO));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, trio_peak_r, 0));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, trio_peak_l, 0));
+  for (uint8_t v = 0; v < NUM_TRIO; v++)
+    dynamicConnections.emplace_back(new AudioConnection(*synthTrio[inst][v], 0, mix, v));
+  dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 0));
+  dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 1));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, master_mixer_r, mch));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, master_mixer_l, mch));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *trio_peak_r[inst], 0));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *trio_peak_l[inst], 0));
+  // reverb: panorama L/R -> send mixer (gain = REV) -> reverb input mixers
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, rev, 0));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, rev, 1));
+  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_r, rch));
+  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_l, rch));
+  // delays
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[1], dslot));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[1], dslot));
+}
 
-    /* Reverb — EXACT same pattern as Analog. Panorama L/R -> trio_mixer_reverb
-     * (intermediate 2-input mixer) -> output 0 to both reverb mixer inputs. */
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, trio_mixer_reverb, 0));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, trio_mixer_reverb, 1));
-    dynamicConnections.emplace_back(new AudioConnection(trio_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_TRIO));
-    dynamicConnections.emplace_back(new AudioConnection(trio_mixer_reverb, 0, reverb_mixer_l, REVERB_MIX_CH_TRIO));
+// ---------------------------------------------------------------------------
+//  TRIO 1/2 + ANALOG 1/2 -> sidechain
+//
+//  The sidechain mixers have 14 inputs, numbered like the master mixer, and
+//  the TRIO / ANALOG master channels are above that. So the four synths
+//  share one input: one small static pre-mixer per side sums their sends
+//  into input MASTER_MIX_CH_SIDECHAIN of the sidechain mixers (the sidechain's
+//  own master channel, never a source of the sidechain itself).
+//  As for every other source: master gets (1 - send), the sidechain gets
+//  send. The connections are permanent (made once in setup, as all others);
+//  only the gains change.
+// ---------------------------------------------------------------------------
+#define SC_IN_ANALOG_SYNTHS MASTER_MIX_CH_SIDECHAIN
+static_assert(SC_IN_ANALOG_SYNTHS < 14, "the TRIO / ANALOG sidechain input must exist on the sidechain mixers");
+static constexpr uint8_t AS_SC_SOURCES = NUM_TRIO_INST + NUM_ANALOG_INST;   // TRIO 1, TRIO 2, ANALOG 1, ANALOG 2
 
-    /* Delay sends */
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, *global_delay_in_mixer[0], TRIO_DELAY_SLOT));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, *global_delay_in_mixer[0], TRIO_DELAY_SLOT));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 0, *global_delay_in_mixer[1], TRIO_DELAY_SLOT));
-    dynamicConnections.emplace_back(new AudioConnection(trio_stereo_panorama, 1, *global_delay_in_mixer[1], TRIO_DELAY_SLOT));
+AudioMixer<AS_SC_SOURCES> as_sc_mixer_r;    // TRIO 1/2 + ANALOG 1/2 sidechain sends
+AudioMixer<AS_SC_SOURCES> as_sc_mixer_l;
+static bool as_sc_ready = false;
+
+FLASHMEM static AudioEffectStereoPanorama& as_sc_source(uint8_t k)
+{
+  return k < NUM_TRIO_INST ? *trio_stereo_panorama[k] : *analog_stereo_panorama[k - NUM_TRIO_INST];
+}
+
+// in setup(), after the sidechain mixers exist
+FLASHMEM void create_analog_synths_sidechain()
+{
+  for (uint8_t k = 0; k < AS_SC_SOURCES; k++) {
+    as_sc_mixer_r.gain(k, 0.0f);            // no send until a performance / the UI sets one
+    as_sc_mixer_l.gain(k, 0.0f);
+    dynamicConnections.emplace_back(new AudioConnection(as_sc_source(k), 0, as_sc_mixer_r, k));
+    dynamicConnections.emplace_back(new AudioConnection(as_sc_source(k), 1, as_sc_mixer_l, k));
+  }
+  dynamicConnections.emplace_back(new AudioConnection(as_sc_mixer_r, 0, sidechain_mixer_r, SC_IN_ANALOG_SYNTHS));
+  dynamicConnections.emplace_back(new AudioConnection(as_sc_mixer_l, 0, sidechain_mixer_l, SC_IN_ANALOG_SYNTHS));
+  sidechain_mixer_r.gain(SC_IN_ANALOG_SYNTHS, 1.0f);   // the sends are on the pre-mixer
+  sidechain_mixer_l.gain(SC_IN_ANALOG_SYNTHS, 1.0f);
+  as_sc_ready = true;
+}
+
+// sends of TRIO 1/2 and ANALOG 1/2 -> master / sidechain gains
+// (from set_sidechain_levels() and every TRIO / ANALOG settings update)
+FLASHMEM void analog_synths_sidechain_update()
+{
+  if (!as_sc_ready) return;
+  for (uint8_t k = 0; k < AS_SC_SOURCES; k++) {
+    const bool trio = k < NUM_TRIO_INST;
+    const uint8_t i = trio ? k : k - NUM_TRIO_INST;
+    const uint8_t send = trio ? trio_osc[i].sidechain_send : analog_osc[i].sidechain_send;
+    const float sc = mapfloat(send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT);
+    const uint8_t ch = trio ? MASTER_MIX_CH_TRIO_N(i) : MASTER_MIX_CH_ANALOG_N(i);
+    master_mixer_r.gain(ch, VOL_MAX_FLOAT - sc);
+    master_mixer_l.gain(ch, VOL_MAX_FLOAT - sc);
+    as_sc_mixer_r.gain(k, sc);
+    as_sc_mixer_l.gain(k, sc);
   }
 }
 
-FLASHMEM void create_audio_analog_chain(uint8_t instance_id)
+// One ANALOG instance: the same chain
+FLASHMEM void create_audio_analog_instance(uint8_t inst)
 {
-  synthAnalog[instance_id] = new AudioSynthAnalog();
-  analog_envelope[instance_id] = new AudioEffectEnvelope();
+  for (uint8_t v = 0; v < NUM_ANALOG; v++)
+    synthAnalog[inst][v] = new AudioSynthAnalog();
+  analog_slot[inst] = 0;
 
-  dynamicConnections.emplace_back(new AudioConnection(*synthAnalog[instance_id], 0, analog_mixer, instance_id));
+  AudioMixer<NUM_ANALOG>& mix = *analog_mixer[inst];
+  AudioEffectStereoPanorama& pan = *analog_stereo_panorama[inst];
+  AudioMixer<2>& rev = *analog_mixer_reverb[inst];
+  const uint8_t mch = MASTER_MIX_CH_ANALOG_N(inst);
+  const uint8_t rch = REVERB_MIX_CH_ANALOG_N(inst);
+  const uint8_t dslot = ANALOG_DELAY_SLOT_N(inst);
 
-  if (instance_id == 0) {
-    dynamicConnections.emplace_back(new AudioConnection(analog_mixer, 0, analog_stereo_panorama, 0));
-    dynamicConnections.emplace_back(new AudioConnection(analog_mixer, 0, analog_stereo_panorama, 1));
-
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, master_mixer_r, MASTER_MIX_CH_ANALOG));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, master_mixer_l, MASTER_MIX_CH_ANALOG));
-
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, sidechain_mixer_r, MASTER_MIX_CH_ANALOG));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, sidechain_mixer_l, MASTER_MIX_CH_ANALOG));
-
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, analog_peak_r, 0));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, analog_peak_l, 0));
-
-    /* Reverb send — same fix: single mixer output 0 → both reverb L and R */
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, analog_mixer_reverb, 0));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, analog_mixer_reverb, 1));
-    dynamicConnections.emplace_back(new AudioConnection(analog_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_ANALOG));
-    dynamicConnections.emplace_back(new AudioConnection(analog_mixer_reverb, 0, reverb_mixer_l, REVERB_MIX_CH_ANALOG));
-
-    /* Delay sends */
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, *global_delay_in_mixer[0], ANALOG_DELAY_SLOT));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, *global_delay_in_mixer[0], ANALOG_DELAY_SLOT));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 0, *global_delay_in_mixer[1], ANALOG_DELAY_SLOT));
-    dynamicConnections.emplace_back(new AudioConnection(analog_stereo_panorama, 1, *global_delay_in_mixer[1], ANALOG_DELAY_SLOT));
-  }
+  for (uint8_t v = 0; v < NUM_ANALOG; v++)
+    dynamicConnections.emplace_back(new AudioConnection(*synthAnalog[inst][v], 0, mix, v));
+  dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 0));
+  dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 1));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, master_mixer_r, mch));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, master_mixer_l, mch));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *analog_peak_r[inst], 0));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *analog_peak_l[inst], 0));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, rev, 0));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, rev, 1));
+  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_r, rch));
+  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_l, rch));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[1], dslot));
+  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[1], dslot));
 }
 
 
 FLASHMEM void setup()
 {
-
 #ifdef PSRAM
 
 #if defined(MDT_CIRCLE)
@@ -1794,41 +1863,38 @@ FLASHMEM void setup()
   }
 
   // create dynamic TRIO instances
-  for (uint8_t i = 0; i < NUM_TRIO; i++) create_audio_trio_chain(i);
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++) create_audio_trio_instance(i);
   // create dynamic ANALOG instances
-  for (uint8_t i = 0; i < NUM_ANALOG; i++) create_audio_analog_chain(i);
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) create_audio_analog_instance(i);
+  create_analog_synths_sidechain();         // their sidechain feed (connected on demand)
 
-  trio_osc.midi_channel = DEFAULT_TRIO_MIDI_CHANNEL;
-  analog_osc.midi_channel = DEFAULT_ANALOG_MIDI_CHANNEL;
-
-  // ---- TRIO / ANALOG routing defaults (must precede preset application,
-//      because presets only touch waveform / EG / pitch / env-amount) ----
-  trio_osc.sound_intensity = 100;
-  trio_osc.midi_channel = DEFAULT_TRIO_MIDI_CHANNEL;
-  trio_osc.pan = PANORAMA_DEFAULT;
-  trio_osc.rev_send = 50;
-  trio_osc.delay_send_1 = 0;
-  trio_osc.delay_send_2 = 0;
-  trio_osc.sidechain_send = 0;
-  trio_osc.env_to_cut = 40;   // FAT BASS default: env opens the filter a bit
-  trio_osc.env_to_pw = 0;
-  trio_osc.transpose = 0;
-  trio_osc.vel_to_amp = 60;   // % velocity -> level
-  trio_osc.vel_to_cut = 20;   // % velocity -> filter cutoff
-  trio_osc.ktr = 0;           // filter key tracking off (old TRIO behaviour)
-
-  analog_osc.sound_intensity = 100;
-  analog_osc.midi_channel = DEFAULT_ANALOG_MIDI_CHANNEL;
-  analog_osc.pan = PANORAMA_DEFAULT;
-  analog_osc.rev_send = 50;
-  analog_osc.delay_send_1 = 0;
-  analog_osc.delay_send_2 = 0;
-  analog_osc.sidechain_send = 0;
-  analog_osc.env_to_cut = 40;
-  analog_osc.env_to_pw = 0;
-  analog_osc.transpose = 0;
-  analog_osc.vel_to_amp = 60;
-  analog_osc.vel_to_cut = 20;
+  // ---- TRIO / ANALOG settings
+  // routing defaults (must precede preset application, because presets
+  // only touch waveform / EG / pitch / env-amount). Instance 2 starts with
+  // MIDI channel OFF.
+  memset(trio_osc, 0, sizeof(trio_osc));
+  memset(analog_osc, 0, sizeof(analog_osc));
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++) {
+    trio_t& t = trio_osc[i];
+    t.sound_intensity = 100;
+    t.midi_channel = i ? MIDI_CHANNEL_OFF : DEFAULT_TRIO_MIDI_CHANNEL;
+    t.pan = PANORAMA_DEFAULT;
+    t.rev_send = 50;
+    t.env_to_cut = 40;   // FAT BASS default: env opens the filter a bit
+    t.vel_to_amp = 60;   // % velocity -> level
+    t.vel_to_cut = 20;   // % velocity -> filter cutoff
+    t.ktr = 0;           // filter key tracking off (old TRIO behaviour)
+  }
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) {
+    analog_t& a = analog_osc[i];
+    a.sound_intensity = 100;
+    a.midi_channel = i ? MIDI_CHANNEL_OFF : DEFAULT_ANALOG_MIDI_CHANNEL;
+    a.pan = PANORAMA_DEFAULT;
+    a.rev_send = 50;
+    a.env_to_cut = 40;
+    a.vel_to_amp = 60;
+    a.vel_to_cut = 20;
+  }
 
   // ---- Reverb-send mixer safety net -----------------------------------
   // AudioMixer defaults to 1.0 on every input, but a stale value from a
@@ -1836,10 +1902,14 @@ FLASHMEM void setup()
   // at 0 — then reverb works only for whichever engines happened to be
   // re-initialised by an unrelated path. Forcing 1.0 here removes that
   // dependency entirely.
-  reverb_mixer_r.gain(REVERB_MIX_CH_TRIO, 1.0);
-  reverb_mixer_l.gain(REVERB_MIX_CH_TRIO, 1.0);
-  reverb_mixer_r.gain(REVERB_MIX_CH_ANALOG, 1.0);
-  reverb_mixer_l.gain(REVERB_MIX_CH_ANALOG, 1.0);
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++) {
+    reverb_mixer_r.gain(REVERB_MIX_CH_TRIO_N(i), 1.0);
+    reverb_mixer_l.gain(REVERB_MIX_CH_TRIO_N(i), 1.0);
+  }
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) {
+    reverb_mixer_r.gain(REVERB_MIX_CH_ANALOG_N(i), 1.0);
+    reverb_mixer_l.gain(REVERB_MIX_CH_ANALOG_N(i), 1.0);
+  }
 
   if (!braids_flanger_r.begin(braids_r_delayline, BRAIDS_FLANGE_DELAY_LENGTH, braids_flanger_idx, braids_flanger_depth, braids_flanger_freq))
   {
@@ -2153,22 +2223,26 @@ FLASHMEM void setup()
   master_mixer_r.gain(MASTER_MIX_CH_DELAY2, VOL_MAX_FLOAT);
   master_mixer_l.gain(MASTER_MIX_CH_DELAY2, VOL_MAX_FLOAT);
 
-  master_mixer_r.gain(MASTER_MIX_CH_TRIO, VOL_MAX_FLOAT);
-  master_mixer_l.gain(MASTER_MIX_CH_TRIO, VOL_MAX_FLOAT);
-  master_mixer_r.gain(MASTER_MIX_CH_ANALOG, VOL_MAX_FLOAT);
-  master_mixer_l.gain(MASTER_MIX_CH_ANALOG, VOL_MAX_FLOAT);
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++) {
+    master_mixer_r.gain(MASTER_MIX_CH_TRIO_N(i), VOL_MAX_FLOAT);
+    master_mixer_l.gain(MASTER_MIX_CH_TRIO_N(i), VOL_MAX_FLOAT);
+  }
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++) {
+    master_mixer_r.gain(MASTER_MIX_CH_ANALOG_N(i), VOL_MAX_FLOAT);
+    master_mixer_l.gain(MASTER_MIX_CH_ANALOG_N(i), VOL_MAX_FLOAT);
+  }
 
 
 
   // If no performance was loaded with trio/analog data, seed usable defaults
-  if (trio_osc.env_attack == 0 && trio_osc.env_decay == 0 &&
-    trio_osc.env_sustain == 0 && trio_osc.env_release == 0) {
-    as_apply_trio_preset(0);
-  }
-  if (analog_osc.env_attack == 0 && analog_osc.env_decay == 0 &&
-    analog_osc.env_sustain == 0 && analog_osc.env_release == 0) {
-    as_apply_analog_preset(0);
-  }
+  for (uint8_t i = 0; i < NUM_TRIO_INST; i++)
+    if (trio_osc[i].env_attack == 0 && trio_osc[i].env_decay == 0 &&
+      trio_osc[i].env_sustain == 0 && trio_osc[i].env_release == 0)
+      as_apply_trio_preset(i, 0);
+  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++)
+    if (analog_osc[i].env_attack == 0 && analog_osc[i].env_decay == 0 &&
+      analog_osc[i].env_sustain == 0 && analog_osc[i].env_release == 0)
+      as_apply_analog_preset(i, 0);
   trio_update_all_settings();
   analog_update_all_settings();
 
@@ -2405,14 +2479,16 @@ FLASHMEM void clear_midi_channel_activity_indicators()
   const uint8_t left = 17;
   const uint8_t right = 48;
 
-  // Left column: DEXED1..4, EP, TRIO, ANALOG
+  // Left column: DEXED1..4, EP, TRIO 1/2, ANALOG 1/2
   setCursor_textGrid_small(left, 5); display.print(" ");
   setCursor_textGrid_small(left, 6); display.print(" ");
   setCursor_textGrid_small(left, 7); display.print(" ");
   setCursor_textGrid_small(left, 8); display.print(" ");
   setCursor_textGrid_small(left, 12); display.print(" ");
   setCursor_textGrid_small(left, 14); display.print(" ");
-  setCursor_textGrid_small(left, 16); display.print(" ");
+  setCursor_textGrid_small(left, 15); display.print(" ");
+  setCursor_textGrid_small(left, 17); display.print(" ");
+  setCursor_textGrid_small(left, 18); display.print(" ");
 
   // Right column: MSYNTH1, MSYNTH2, BRAIDS, MSP1, MSP2, DRUMS
   setCursor_textGrid_small(right, 5); display.print(" ");
@@ -2458,8 +2534,10 @@ FLASHMEM void handle_touchscreen_midi_channel_page()
   print_midi_channel_activity(left, 8, microdexed_peak_3.read());
 #endif
   print_midi_channel_activity(left, 12, (ep_peak_l.read() + ep_peak_r.read()) / 2);
-  print_midi_channel_activity(left, 14, (float)as_trio_act / 8.0f);
-  print_midi_channel_activity(left, 16, (float)as_analog_act / 8.0f);
+  print_midi_channel_activity(left, 14, (float)as_trio_act[0] / 8.0f);
+  print_midi_channel_activity(left, 15, (float)as_trio_act[1] / 8.0f);
+  print_midi_channel_activity(left, 17, (float)as_analog_act[0] / 8.0f);
+  print_midi_channel_activity(left, 18, (float)as_analog_act[1] / 8.0f);
 
   if (microsynth_peak_osc_0.available())
     print_midi_channel_activity(right, 5, microsynth_peak_osc_0.read());
@@ -2549,6 +2627,8 @@ FLASHMEM void set_sidechain_levels()
   sidechain_mixer_r.gain(MASTER_MIX_CH_REVERB, mapfloat(configuration.fx.reverb_sidechain_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT));
   sidechain_mixer_l.gain(MASTER_MIX_CH_REVERB, mapfloat(configuration.fx.reverb_sidechain_send, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT));
 
+  // TRIO 1/2, ANALOG 1/2
+  analog_synths_sidechain_update();
 }
 
 FLASHMEM void update_sidechain()
@@ -4586,19 +4666,22 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         }
 
         // -----------------------------------------------------------------
-        // TRIO note-on (fixed 8 voices)
+        // TRIO 1 / 2 note-on (8 voices each)
         // -----------------------------------------------------------------
-        if (midi_for(MIDI_INST_TRIO, trio_osc.midi_channel == MIDI_CHANNEL_OMNI || trio_osc.midi_channel == inChannel)) {
+        for (uint8_t ti = 0; ti < NUM_TRIO_INST; ti++) {
+          trio_t& to = trio_osc[ti];
+          if (!midi_for(MIDI_INST_TRIO_N(ti), to.midi_channel == MIDI_CHANNEL_OMNI || to.midi_channel == inChannel))
+            continue;
           int8_t slot = -1;
 
           // Pass 0: same note already assigned
           for (uint8_t s = 0; s < NUM_TRIO; s++) {
-            if (trio_osc.note_buffer[s] == inNumber) { slot = s; break; }
+            if (to.note_buffer[s] == inNumber) { slot = s; break; }
           }
           // Pass 1: free & fully idle
           if (slot < 0) {
             for (uint8_t s = 0; s < NUM_TRIO; s++) {
-              if (trio_osc.note_buffer[s] == 0 && !synthTrio[s]->isBusy()) {
+              if (to.note_buffer[s] == 0 && !synthTrio[ti][s]->isBusy()) {
                 slot = s; break;
               }
             }
@@ -4606,53 +4689,56 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           // Pass 2: free but still in release
           if (slot < 0) {
             for (uint8_t s = 0; s < NUM_TRIO; s++) {
-              if (trio_osc.note_buffer[s] == 0) { slot = s; break; }
+              if (to.note_buffer[s] == 0) { slot = s; break; }
             }
           }
           // Pass 3: all held → round-robin steal
           if (slot < 0) {
-            trio_slot++;
-            if (trio_slot >= NUM_TRIO) trio_slot = 0;
-            slot = trio_slot;
+            trio_slot[ti]++;
+            if (trio_slot[ti] >= NUM_TRIO) trio_slot[ti] = 0;
+            slot = trio_slot[ti];
           }
 
-          synthTrio[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)trio_osc.transpose, 0, 127), inVelocity);
-          trio_osc.note_buffer[slot] = inNumber;
+          synthTrio[ti][slot]->noteOn((uint8_t)constrain((int)inNumber + (int)to.transpose, 0, 127), inVelocity);
+          to.note_buffer[slot] = inNumber;
 
-          as_trio_noteon_pulse = 1;   // NEW: flash the TRIO activity bar
+          as_trio_noteon_pulse[ti] = 1;   // flash the TRIO activity bar
         }
 
         // -----------------------------------------------------------------
-        // ANALOG note-on (fixed 8 voices)
+        // ANALOG 1 / 2 note-on (8 voices each)
         // -----------------------------------------------------------------
-        if (midi_for(MIDI_INST_ANALOG, analog_osc.midi_channel == MIDI_CHANNEL_OMNI || analog_osc.midi_channel == inChannel)) {
+        for (uint8_t ai = 0; ai < NUM_ANALOG_INST; ai++) {
+          analog_t& ao = analog_osc[ai];
+          if (!midi_for(MIDI_INST_ANALOG_N(ai), ao.midi_channel == MIDI_CHANNEL_OMNI || ao.midi_channel == inChannel))
+            continue;
           int8_t slot = -1;
 
           for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-            if (analog_osc.note_buffer[s] == inNumber) { slot = s; break; }
+            if (ao.note_buffer[s] == inNumber) { slot = s; break; }
           }
           if (slot < 0) {
             for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-              if (analog_osc.note_buffer[s] == 0 && !synthAnalog[s]->isBusy()) {
+              if (ao.note_buffer[s] == 0 && !synthAnalog[ai][s]->isBusy()) {
                 slot = s; break;
               }
             }
           }
           if (slot < 0) {
             for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-              if (analog_osc.note_buffer[s] == 0) { slot = s; break; }
+              if (ao.note_buffer[s] == 0) { slot = s; break; }
             }
           }
           if (slot < 0) {
-            analog_slot++;
-            if (analog_slot >= NUM_ANALOG) analog_slot = 0;
-            slot = analog_slot;
+            analog_slot[ai]++;
+            if (analog_slot[ai] >= NUM_ANALOG) analog_slot[ai] = 0;
+            slot = analog_slot[ai];
           }
 
-          synthAnalog[slot]->noteOn((uint8_t)constrain((int)inNumber + (int)analog_osc.transpose, 0, 127), inVelocity);
-          analog_osc.note_buffer[slot] = inNumber;
+          synthAnalog[ai][slot]->noteOn((uint8_t)constrain((int)inNumber + (int)ao.transpose, 0, 127), inVelocity);
+          ao.note_buffer[slot] = inNumber;
 
-          as_analog_noteon_pulse = 1;   // NEW: flash the ANALOG activity bar
+          as_analog_noteon_pulse[ai] = 1;   // flash the ANALOG activity bar
         }
 
 
@@ -4984,22 +5070,28 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 
   midiNoteOff(inNumber, inVelocity, inChannel, device);
 
-  // TRIO note-off
-  if (midi_for(MIDI_INST_TRIO, device == 0 && (trio_osc.midi_channel == MIDI_CHANNEL_OMNI || trio_osc.midi_channel == inChannel))) {
+  // TRIO 1 / 2 note-off
+  for (uint8_t ti = 0; ti < NUM_TRIO_INST; ti++) {
+    trio_t& to = trio_osc[ti];
+    if (!midi_for(MIDI_INST_TRIO_N(ti), device == 0 && (to.midi_channel == MIDI_CHANNEL_OMNI || to.midi_channel == inChannel)))
+      continue;
     for (uint8_t s = 0; s < NUM_TRIO; s++) {
-      if (trio_osc.note_buffer[s] == inNumber) {
-        synthTrio[s]->noteOff();
-        trio_osc.note_buffer[s] = 0;
+      if (to.note_buffer[s] == inNumber) {
+        synthTrio[ti][s]->noteOff();
+        to.note_buffer[s] = 0;
         break;
       }
     }
   }
-  // ANALOG note-off
-  if (midi_for(MIDI_INST_ANALOG, device == 0 && (analog_osc.midi_channel == MIDI_CHANNEL_OMNI || analog_osc.midi_channel == inChannel))) {
+  // ANALOG 1 / 2 note-off
+  for (uint8_t ai = 0; ai < NUM_ANALOG_INST; ai++) {
+    analog_t& ao = analog_osc[ai];
+    if (!midi_for(MIDI_INST_ANALOG_N(ai), device == 0 && (ao.midi_channel == MIDI_CHANNEL_OMNI || ao.midi_channel == inChannel)))
+      continue;
     for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-      if (analog_osc.note_buffer[s] == inNumber) {
-        synthAnalog[s]->noteOff();
-        analog_osc.note_buffer[s] = 0;
+      if (ao.note_buffer[s] == inNumber) {
+        synthAnalog[ai][s]->noteOff();
+        ao.note_buffer[s] = 0;
         break;
       }
     }

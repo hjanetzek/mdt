@@ -38,6 +38,12 @@ extern uint8_t drum_midi_channel;
 #include "synth_drums/synth_drums.h"        // AudioSynthDrums (the pads show the kit)
 void UI_func_synth_drums(uint8_t param);
 
+// the pitched sample players (their notes pick and pitch a sample)
+static inline bool vk_pitched_sample(uint8_t ins)
+{
+  return ins >= VK_PS_1 && ins <= VK_PS_3;
+}
+
 // instruments the keyboard shows as a grid of pads (not as piano keys)
 static inline bool vk_pad_instrument(uint8_t ins)
 {
@@ -51,8 +57,8 @@ extern microsynth_t microsynth[NUM_MICROSYNTH];
 extern braids_t braids_osc;
 extern uint8_t microsynth_selected_instance;
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
-extern trio_t   trio_osc;
-extern analog_t analog_osc;
+extern trio_t   trio_osc[NUM_TRIO_INST];
+extern analog_t analog_osc[NUM_ANALOG_INST];
 extern int numTouchPoints;
 extern void set_sample_pitch(uint8_t sample, float playbackspeed);
 extern float get_sample_p_offset(uint8_t sample);
@@ -83,7 +89,9 @@ static uint8_t vk_instrument(void)
   case VK_MICROSYNTH1: return MIDI_INST_MSYNTH + 1;
   case VK_EPIANO:      return MIDI_INST_EPIANO;
   case VK_TRIO:        return MIDI_INST_TRIO;
+  case VK_TRIO2:       return MIDI_INST_TRIO2;
   case VK_ANALOG:      return MIDI_INST_ANALOG;
+  case VK_ANALOG2:     return MIDI_INST_ANALOG2;
   case VK_DRUMS:       return MIDI_INST_DRUMS;
   case VK_BRAIDS:      return MIDI_INST_BRAIDS;
   case VK_GRANULAR:    return MIDI_INST_GRANULAR;
@@ -433,31 +441,53 @@ FLASHMEM void touch_button_oct_down()
    print_octave_label();
 }
 
-FLASHMEM void touch_button_inst_up()
+// The order of the INST - / INST + buttons (the VK_* numbers themselves
+// cannot change: they are used in arithmetic and saved). Synths first, as on
+// the mixer, then drums and samples, then the CV output.
+static const uint8_t vk_order[] PROGMEM = {
+  VK_DEXED0, VK_DEXED1, VK_DEXED2, VK_DEXED3, VK_EPIANO,
+  VK_MICROSYNTH0, VK_MICROSYNTH1, VK_BRAIDS,
+  VK_TRIO, VK_TRIO2, VK_ANALOG, VK_ANALOG2, VK_GRANULAR,
+  VK_DRUMS, VK_SYNTHDRUMS, VK_PS_1, VK_PS_2, VK_PS_3, VK_CV1
+};
+static constexpr uint8_t VK_ORDER_N = sizeof(vk_order) / sizeof(vk_order[0]);
+
+// an instrument this build has (no DEXED 3/4 with 2 instances, GRANULAR only if compiled)
+static bool vk_available(uint8_t ins)
 {
-  ts.virtual_keyboard_instrument++;
+  if ((ins == VK_DEXED2 || ins == VK_DEXED3) && NUM_DEXED <= 2) return false;
+#if !defined(GRANULAR)
+  if (ins == VK_GRANULAR) return false;
+#endif
+  return true;
+}
+
+static void vk_step_instrument(int8_t dir)
+{
+  int8_t pos = -1;
+  for (uint8_t i = 0; i < VK_ORDER_N; i++)
+    if (vk_order[i] == ts.virtual_keyboard_instrument) { pos = (int8_t)i; break; }
+  if (pos < 0) pos = 0;
+  for (int8_t p = pos + dir; p >= 0 && p < (int8_t)VK_ORDER_N; p += dir) {
+    if (vk_available(vk_order[p])) {
+      ts.virtual_keyboard_instrument = vk_order[p];
+      break;
+    }
+  }
   if (ts.virtual_keyboard_instrument == VK_DRUMS && ts.virtual_keyboard_octave > 6) {
     ts.virtual_keyboard_octave = 6;
-  }
-  const uint8_t vk_last = VK_SYNTHDRUMS;
-
-  if (ts.virtual_keyboard_instrument > vk_last) {
-    ts.virtual_keyboard_instrument = vk_last;
   }
   drawVirtualKeyboard(VK_DRAW_INSTRUMENT_NAME);
 }
 
+FLASHMEM void touch_button_inst_up()
+{
+  vk_step_instrument(1);
+}
+
 FLASHMEM void touch_button_inst_down()
 {
-  if (ts.virtual_keyboard_instrument > 1) {
-    ts.virtual_keyboard_instrument--;
-  }
-
-  if (ts.virtual_keyboard_instrument == VK_DRUMS && ts.virtual_keyboard_octave > 6) {
-    ts.virtual_keyboard_octave = 6;
-  }
-
-  drawVirtualKeyboard(VK_DRAW_INSTRUMENT_NAME);
+  vk_step_instrument(-1);
 }
 
 FLASHMEM void touch_check_all_keyboard_buttons()
@@ -537,12 +567,18 @@ FLASHMEM void virtual_keyboard_print_current_instrument(bool drawName)
   case VK_EPIANO:
     ts.virtual_keyboard_midi_channel = configuration.epiano.midi_channel;
     break;
-    case VK_TRIO:
-  ts.virtual_keyboard_midi_channel = trio_osc.midi_channel;
-  break;
-case VK_ANALOG:
-  ts.virtual_keyboard_midi_channel = analog_osc.midi_channel;
-  break;
+  case VK_TRIO:
+    ts.virtual_keyboard_midi_channel = trio_osc[0].midi_channel;
+    break;
+  case VK_TRIO2:
+    ts.virtual_keyboard_midi_channel = trio_osc[1].midi_channel;
+    break;
+  case VK_ANALOG:
+    ts.virtual_keyboard_midi_channel = analog_osc[0].midi_channel;
+    break;
+  case VK_ANALOG2:
+    ts.virtual_keyboard_midi_channel = analog_osc[1].midi_channel;
+    break;
   case VK_DRUMS:
     ts.virtual_keyboard_midi_channel = drum_midi_channel;
     break;
@@ -594,12 +630,18 @@ case VK_ANALOG:
     case VK_EPIANO:
       display.print(F("EPIANO "));
       break;
-      case VK_TRIO:
-  display.print(F("TRIO   "));
-  break;
-case VK_ANALOG:
-  display.print(F("ANALOG "));
-  break;
+    case VK_TRIO:
+      display.print(F("TRIO 1 "));
+      break;
+    case VK_TRIO2:
+      display.print(F("TRIO 2 "));
+      break;
+    case VK_ANALOG:
+      display.print(F("ANALOG1"));
+      break;
+    case VK_ANALOG2:
+      display.print(F("ANALOG2"));
+      break;
     case VK_DRUMS:
       display.print(F("DRUMS  "));
       break;
@@ -692,7 +734,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
         uint8_t note = ts.virtual_keyboard_octave * 12 + layout.whiteNote[i];
 
         // -------- EXACT instrument logic from original code --------
-        if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1 && ts.virtual_keyboard_instrument != VK_SYNTHDRUMS) {
+        if (vk_pitched_sample(ts.virtual_keyboard_instrument)) {
           set_sample_pitch(ts.virtual_keyboard_instrument - 10,
             (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
           vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
@@ -773,7 +815,7 @@ FLASHMEM void handleTouchVirtualKeyboard()
         uint8_t note = ts.virtual_keyboard_octave * 12 + layout.blackNote[b];
 
         // -------- SAME instrument logic --------
-        if (ts.virtual_keyboard_instrument > VK_GRANULAR && ts.virtual_keyboard_instrument != VK_CV1 && ts.virtual_keyboard_instrument != VK_SYNTHDRUMS) {
+        if (vk_pitched_sample(ts.virtual_keyboard_instrument)) {
           set_sample_pitch(ts.virtual_keyboard_instrument - 10,
             (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
           vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);

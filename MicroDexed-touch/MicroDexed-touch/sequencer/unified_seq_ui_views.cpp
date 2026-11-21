@@ -49,7 +49,13 @@ USEQ_FLASHMEM static void fmtMode(int16_t v, char* b) {
   strcpy(b, v == USEQ_TRACK_TAPE ? "TAPE (LINEAR)" : (v == USEQ_TRACK_LIVE ? "LIVE (4 LAYERS)" : "SONG (CHAINS)"));
 }
 USEQ_FLASHMEM static void fmtDevice(int16_t v, char* b) { strcpy(b, useq_device_name((uint8_t)v)); }
-USEQ_FLASHMEM static void fmtInstr(int16_t v, char* b) { strcpy(b, useq_instrument_name((uint8_t)v)); }
+// INSTRUMENT editors: the value is the position in useq_ins_list (the order
+// of the lists: synths, drums, samples), the track stores the instrument code
+USEQ_FLASHMEM static void fmtInstr(int16_t v, char* b) {
+  strcpy(b, useq_instrument_name(v >= 0 && v < USEQ_INS_NUM ? useq_ins_list[v] : (uint8_t)USEQ_INS_DX1));
+}
+USEQ_FLASHMEM static int16_t insPos(uint8_t code) { const int8_t p = useq_ins_pos(code); return p < 0 ? 0 : p; }
+USEQ_FLASHMEM static uint8_t insCode(int16_t pos) { return (pos >= 0 && pos < USEQ_INS_NUM) ? useq_ins_list[pos] : (uint8_t)USEQ_INS_DX1; }
 USEQ_FLASHMEM static void fmtQuant(int16_t v, char* b) { strcpy(b, useq_quantize_name((uint8_t)v)); }
 USEQ_FLASHMEM static void fmtVel(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "AS PLAYED"); }
 USEQ_FLASHMEM static void fmtSigned(int16_t v, char* b) { sprintf(b, "%+d", v); }
@@ -120,8 +126,8 @@ USEQ_FLASHMEM static void fmtLiveLen(int16_t v, char* b) {
 }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_4() { return (int16_t)selTrack().device; }
 USEQ_FLASHMEM static void useq_kTrackItems_5(int16_t v) { selTrack().device = (uint8_t)v; }
-USEQ_FLASHMEM static int16_t useq_kTrackItems_6() { return (int16_t)selTrack().instrument; }
-USEQ_FLASHMEM static void useq_kTrackItems_7(int16_t v) { selTrack().instrument = (uint8_t)v; }
+USEQ_FLASHMEM static int16_t useq_kTrackItems_6() { return insPos(selTrack().instrument); }
+USEQ_FLASHMEM static void useq_kTrackItems_7(int16_t v) { selTrack().instrument = insCode(v); }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_8() { return (int16_t)selTrack().channel; }
 USEQ_FLASHMEM static void useq_kTrackItems_9(int16_t v) { selTrack().channel = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_10() { return (int16_t)selTrack().harmonize; }
@@ -205,11 +211,15 @@ USEQ_FLASHMEM void useq_track_view_select_tape(uint8_t layer) {
 USEQ_FLASHMEM void useq_track_view_select_track() { s_tapeSel = -1; }
 USEQ_FLASHMEM int8_t useq_track_view_tape() { return s_tapeSel; }
 USEQ_FLASHMEM static UseqTapeCfg& tapeCfg() { return useqTapeCfg[s_tapeSel & 3]; }
-USEQ_FLASHMEM static int16_t tapeStateGet() { return (int16_t)useq_tape_state((uint8_t)s_tapeSel); }
-USEQ_FLASHMEM static void tapeStateSet(int16_t v) { useq_tape_set_state((uint8_t)s_tapeSel, (uint8_t)v); }
+// STATE: PLAY (0) / MUTE (1); REC is set by the REC button only (shown here)
+USEQ_FLASHMEM static int16_t tapeStateGet() { return useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_MUTE ? 1 : 0; }
+USEQ_FLASHMEM static void tapeStateSet(int16_t v) {
+  if (useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_REC) { useq_ui_message("RECORDING: REC BUTTON"); return; }
+  useq_tape_set_state((uint8_t)s_tapeSel, v ? USEQ_TAPE_MUTE : USEQ_TAPE_PLAY);
+}
 USEQ_FLASHMEM static void fmtTapeState(int16_t v, char* b) {
-  static const char* const n[USEQ_TAPE_STATES] = { "PLAY", "REC (TAKES THE INPUT)", "MUTE" };
-  strcpy(b, n[v >= 0 && v < USEQ_TAPE_STATES ? v : 0]);
+  if (useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_REC) strcpy(b, "REC (REC BUTTON)");
+  else strcpy(b, v ? "MUTE" : "PLAY");
 }
 USEQ_FLASHMEM static bool tapeInternal() { return tapeSel() && tapeCfg().device == USEQ_DEV_INTERNAL; }
 USEQ_FLASHMEM static bool tapeMidi() { return tapeSel() && tapeCfg().device != USEQ_DEV_INTERNAL && tapeCfg().device != USEQ_DEV_CV; }
@@ -217,8 +227,8 @@ USEQ_FLASHMEM static int16_t tapeQGet() { return (int16_t)tapeCfg().quantize; }
 USEQ_FLASHMEM static void tapeQSet(int16_t v) { tapeCfg().quantize = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t tapeDevGet() { return (int16_t)tapeCfg().device; }
 USEQ_FLASHMEM static void tapeDevSet(int16_t v) { useq_input_all_off(); tapeCfg().device = (uint8_t)v; }
-USEQ_FLASHMEM static int16_t tapeInsGet() { return (int16_t)tapeCfg().instrument; }
-USEQ_FLASHMEM static void tapeInsSet(int16_t v) { useq_input_all_off(); tapeCfg().instrument = (uint8_t)v; }
+USEQ_FLASHMEM static int16_t tapeInsGet() { return insPos(tapeCfg().instrument); }
+USEQ_FLASHMEM static void tapeInsSet(int16_t v) { useq_input_all_off(); tapeCfg().instrument = insCode(v); }
 USEQ_FLASHMEM static int16_t tapeChGet() { return (int16_t)tapeCfg().channel; }
 USEQ_FLASHMEM static void tapeChSet(int16_t v) { useq_input_all_off(); tapeCfg().channel = (uint8_t)v; }
 USEQ_FLASHMEM static void tapeClearMutes() {
@@ -238,11 +248,11 @@ static const UseqListItem kTrackItems[] = {
   { "TRACK", useq_kTrackItems_0, useq_kTrackItems_1,
     0, USEQ_NUM_TRACKS + USEQ_NUM_LAYERS - 1, 4, fmtTrack, nullptr, false, nullptr },
   { "STATE", tapeStateGet, tapeStateSet,
-    0, USEQ_TAPE_STATES - 1, 1, fmtTapeState, nullptr, false, tapeSel },
+    0, 1, 1, fmtTapeState, nullptr, false, tapeSel },
   { "DEVICE", tapeDevGet, tapeDevSet,
     0, USEQ_DEV_CV, 1, fmtDevice, nullptr, false, tapeSel },
   { "INSTRUMENT", tapeInsGet, tapeInsSet,
-    0, USEQ_INS_COUNT - 1, 4, fmtInstr, nullptr, false, tapeInternal },
+    0, USEQ_INS_NUM - 1, 4, fmtInstr, nullptr, false, tapeInternal },
   { "MIDI CHANNEL", tapeChGet, tapeChSet,
     1, 16, 4, nullptr, nullptr, false, tapeMidi },
   { "REC QUANTIZE", tapeQGet, tapeQSet,
@@ -257,7 +267,7 @@ static const UseqListItem kTrackItems[] = {
   { "DEVICE", useq_kTrackItems_4, useq_kTrackItems_5,
     0, USEQ_DEV_CV, 1, fmtDevice, nullptr, false, notTape },
   { "INSTRUMENT", useq_kTrackItems_6, useq_kTrackItems_7,
-    0, USEQ_INS_COUNT - 1, 4, fmtInstr, nullptr, false, isInternal },
+    0, USEQ_INS_NUM - 1, 4, fmtInstr, nullptr, false, isInternal },
   { "MIDI CHANNEL", useq_kTrackItems_8, useq_kTrackItems_9,
     1, 16, 4, nullptr, nullptr, false, isMidi },
   { "HARMONIZE", useq_kTrackItems_10, useq_kTrackItems_11,

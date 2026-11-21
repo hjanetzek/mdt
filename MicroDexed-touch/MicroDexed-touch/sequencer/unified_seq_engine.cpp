@@ -38,7 +38,7 @@ uint8_t useq_dest_of(uint8_t device, uint8_t instrument, uint8_t channel) {
   case USEQ_DEV_MIDI_DIN: return USEQ_DEST_DIN_BASE + ch - 1;
   case USEQ_DEV_MIDI_INT: return USEQ_DEST_INT_BASE + ch - 1;
   case USEQ_DEV_CV:       return USEQ_DEST_CV;
-  default:                return instrument < USEQ_INS_COUNT ? instrument : (uint8_t)USEQ_INS_DRUM;
+  default:                return useq_ins_valid(instrument) ? instrument : (uint8_t)USEQ_INS_DRUM;
   }
 }
 

@@ -57,9 +57,14 @@ enum MidiInstrument : uint8_t {
   MIDI_INST_ANALOG = 14,
   MIDI_INST_CV = 15,
   MIDI_INST_SYNTH_DRUMS = 16,
+  MIDI_INST_TRIO2 = 17,       // second TRIO / ANALOG instance (appended)
+  MIDI_INST_ANALOG2 = 18,
   MIDI_INST_COUNT,
   MIDI_INST_NONE = 0xFF       // by MIDI channel
 };
+// MIDI_INST_* of TRIO / ANALOG instance i (0, 1)
+#define MIDI_INST_TRIO_N(i)   ((uint8_t)((i) ? MIDI_INST_TRIO2 : MIDI_INST_TRIO))
+#define MIDI_INST_ANALOG_N(i) ((uint8_t)((i) ? MIDI_INST_ANALOG2 : MIDI_INST_ANALOG))
 #define MIDI_DEVICE_INSTRUMENT_BASE 32
 #define MIDI_DEVICE_INSTRUMENT(i) ((uint8_t)(MIDI_DEVICE_INSTRUMENT_BASE + (i)))
 
@@ -1306,7 +1311,12 @@ enum virtual_keyboard_instruments
   VK_PS_3,        // 15  (was 13)
   VK_CV1,         // 16  (was 14)
   VK_SYNTHDRUMS,  // 17  (appended: the numbers above are used in arithmetic)
+  VK_TRIO2,       // 18  second TRIO / ANALOG instance (appended)
+  VK_ANALOG2,     // 19
 };
+// virtual keyboard instrument of TRIO / ANALOG instance i (0, 1)
+#define VK_TRIO_N(i)   ((uint8_t)((i) ? VK_TRIO2 : VK_TRIO))
+#define VK_ANALOG_N(i) ((uint8_t)((i) ? VK_ANALOG2 : VK_ANALOG))
 
 enum master_mixer_ports
 {
@@ -1330,6 +1340,8 @@ enum master_mixer_ports
   MASTER_MIX_CH_TRIO,          
   MASTER_MIX_CH_ANALOG,         
   MASTER_MIX_CH_SYNTH_DRUMS,
+  MASTER_MIX_CH_TRIO2,          // second TRIO / ANALOG instance (appended)
+  MASTER_MIX_CH_ANALOG2,
   MASTER_MIX_CH_MAX,
 };
 
@@ -1352,6 +1364,8 @@ enum reverb_mixer_ports
  REVERB_MIX_CH_TRIO,         
  REVERB_MIX_CH_ANALOG,       
  REVERB_MIX_CH_SYNTH_DRUMS,
+ REVERB_MIX_CH_TRIO2,        // second TRIO / ANALOG instance (appended)
+ REVERB_MIX_CH_ANALOG2,
  REVERB_MIX_CH_MAX,
 };
 
@@ -1465,9 +1479,21 @@ extern uint8_t selected_category_count;
 #define TRIO_DELAY_SLOT   30
 #define ANALOG_DELAY_SLOT 31
 #define SYNTH_DRUMS_DELAY_SLOT   32   // the drums' delay send (delay 1 input)
+#define TRIO2_DELAY_SLOT   33          // second TRIO / ANALOG instance
+#define ANALOG2_DELAY_SLOT 34
 
-#define NUM_TRIO   8
-#define NUM_ANALOG 8
+#define NUM_TRIO   8                   // voices per TRIO instance
+#define NUM_ANALOG 8                   // voices per ANALOG instance
+#define NUM_TRIO_INST   2              // TRIO 1 / TRIO 2
+#define NUM_ANALOG_INST 2              // ANALOG 1 / ANALOG 2
+
+// per instance (0, 1): mixer channels and delay slots
+#define TRIO_DELAY_SLOT_N(i)       ((i) ? TRIO2_DELAY_SLOT : TRIO_DELAY_SLOT)
+#define ANALOG_DELAY_SLOT_N(i)     ((i) ? ANALOG2_DELAY_SLOT : ANALOG_DELAY_SLOT)
+#define MASTER_MIX_CH_TRIO_N(i)    ((i) ? MASTER_MIX_CH_TRIO2 : MASTER_MIX_CH_TRIO)
+#define MASTER_MIX_CH_ANALOG_N(i)  ((i) ? MASTER_MIX_CH_ANALOG2 : MASTER_MIX_CH_ANALOG)
+#define REVERB_MIX_CH_TRIO_N(i)    ((i) ? REVERB_MIX_CH_TRIO2 : REVERB_MIX_CH_TRIO)
+#define REVERB_MIX_CH_ANALOG_N(i)  ((i) ? REVERB_MIX_CH_ANALOG2 : REVERB_MIX_CH_ANALOG)
 #define DEFAULT_TRIO_MIDI_CHANNEL   MIDI_CHANNEL_OFF
 #define DEFAULT_ANALOG_MIDI_CHANNEL MIDI_CHANNEL_OFF
 

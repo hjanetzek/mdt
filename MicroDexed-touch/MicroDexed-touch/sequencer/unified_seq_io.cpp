@@ -201,7 +201,7 @@ USEQ_FLASHMEM void useq_track_from_dest(UseqTrack& t, uint8_t dest) {
   else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) { t.device = USEQ_DEV_MIDI_DIN; t.channel = dest - USEQ_DEST_DIN_BASE + 1; }
   else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) { t.device = USEQ_DEV_MIDI_INT; t.channel = dest - USEQ_DEST_INT_BASE + 1; }
   else if (dest == USEQ_DEST_CV) { t.device = USEQ_DEV_CV; }
-  else { t.device = USEQ_DEV_INTERNAL; t.instrument = dest < USEQ_INS_COUNT ? dest : (uint8_t)USEQ_INS_DX1; }
+  else { t.device = USEQ_DEV_INTERNAL; t.instrument = useq_ins_valid(dest) ? dest : (uint8_t)USEQ_INS_DX1; }
 }
 
 // ============================================================================
@@ -687,7 +687,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
         UseqTapeCfg& c = useqTapeCfg[l];
         const long dv = t.next(USEQ_DEV_INTERNAL), in = t.next(USEQ_INS_DX1 + l), ch = t.next(1);
         c.device = (uint8_t)(dv >= 0 && dv <= USEQ_DEV_CV ? dv : USEQ_DEV_INTERNAL);
-        c.instrument = (uint8_t)(in >= 0 && in < USEQ_INS_COUNT ? in : USEQ_INS_DX1);
+        c.instrument = (uint8_t)(in >= 0 && in < 256 && useq_ins_valid((uint8_t)in) ? in : USEQ_INS_DX1);
         c.channel = (uint8_t)(ch >= 1 && ch <= 16 ? ch : 1);
         const long q = t.next(0);
         c.quantize = (uint8_t)(q >= 0 && q < USEQ_Q_COUNT ? q : 0);

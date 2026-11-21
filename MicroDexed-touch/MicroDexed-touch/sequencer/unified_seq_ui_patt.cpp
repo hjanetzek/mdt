@@ -171,9 +171,11 @@ namespace {
   }
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
-    static const char* const n[USEQ_INS_COUNT] = {
-      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TRI", "ANA", "SDR" };
+    static const char n[USEQ_INS_COUNT][4] PROGMEM = {   // (flash, not RAM1)
+      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TR1", "AN1", "SDR" };
     if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
+    else if (dest == USEQ_INS_TRIO2) strcpy(out, "TR2");
+    else if (dest == USEQ_INS_ANALOG2) strcpy(out, "AN2");
     else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, "U%u", dest - USEQ_DEST_USB_BASE + 1);
     else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, "D%u", dest - USEQ_DEST_DIN_BASE + 1);
     else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, "I%u", dest - USEQ_DEST_INT_BASE + 1);
@@ -358,7 +360,7 @@ namespace {   // local: all methods are plain functions in flash
     }
     USEQ_FLASHMEM int16_t psRecall(uint8_t p) {
       uint8_t* m = psMem();
-      if (!m || p >= USEQ_NUM_PATTERNS || m[p] >= USEQ_INS_COUNT) return -1;
+      if (!m || p >= USEQ_NUM_PATTERNS || !useq_ins_valid(m[p])) return -1;
       return m[p];
     }
     uint16_t psChain_ = 0, psRow_ = 0;
@@ -879,7 +881,9 @@ static uint8_t pattVkFor(uint8_t dest) {
   case USEQ_INS_BRAIDS: return VK_BRAIDS;
   case USEQ_INS_GRANULAR: return VK_GRANULAR;
   case USEQ_INS_TRIO: return VK_TRIO;
+  case USEQ_INS_TRIO2: return VK_TRIO2;
   case USEQ_INS_ANALOG: return VK_ANALOG;
+  case USEQ_INS_ANALOG2: return VK_ANALOG2;
   case USEQ_INS_SYNTHDRUMS: return VK_SYNTHDRUMS;
   default: return VK_DEXED0;
   }
@@ -1651,11 +1655,13 @@ USEQ_FLASHMEM void UseqPattView::psPick(uint8_t track) {
   psDone(PSRC_PICK, track, 0);
 }
 
-// AUTO (-1), then the internal instruments; wraps
+// AUTO (-1), then the internal instruments in list order (useq_ins_list); wraps
 USEQ_FLASHMEM void UseqPattView::psManualStep(int8_t d) {
-  int16_t v = psManual_ + d;
-  if (v < -1) v = USEQ_INS_COUNT - 1;
-  if (v >= USEQ_INS_COUNT) v = -1;
+  int16_t pos = psManual_ < 0 ? -1 : useq_ins_pos((uint8_t)psManual_);   // -1 = AUTO
+  pos += d;
+  if (pos < -1) pos = USEQ_INS_NUM - 1;
+  if (pos >= USEQ_INS_NUM) pos = -1;
+  const int16_t v = pos < 0 ? -1 : (int16_t)useq_ins_list[pos];
   psManual_ = v;
   psRemember(pat(), v);                 // this pattern keeps it (AUTO forgets it)
   if (v < 0) useq_ui_message("PREVIEW: AUTOMATIC");
@@ -2629,20 +2635,29 @@ namespace {
   };
   const char* const kKindLabel[USEQ_KIND_COUNT] = { "NOTE", "CHRD", "PDRM", "CC", "BEND", "PRES", "PPRS", "AUTO" };
 
-  USEQ_FLASHMEM uint8_t nextTarget(uint8_t t, int8_t d) {
-    // TRACK, internal instruments, USB 1-16, DIN 1-16, INT 1-16, CV
-    static uint8_t order[1 + USEQ_INS_COUNT + 48 + 1];
-    static uint8_t n = 0;
-    if (!n) {
-      order[n++] = USEQ_FX_TARGET_TRACK;
-      for (uint8_t i = 0; i < USEQ_INS_COUNT; i++) order[n++] = i;
-      for (uint8_t i = USEQ_DEST_USB_BASE; i < USEQ_DEST_CV; i++) order[n++] = i;
-      order[n++] = USEQ_DEST_CV;
-    }
-    uint8_t pos = 0;
-    for (uint8_t i = 0; i < n; i++) if (order[i] == t) pos = i;
-    return order[(pos + (d > 0 ? 1 : n - 1)) % n];
+  // The order: TRACK, the internal instruments (list order), USB 1-16,
+  // DIN 1-16, INT 1-16, CV. Positions are worked out (no table in RAM).
+  static constexpr uint8_t DEST_ORDER_N = 1 + USEQ_INS_NUM + (USEQ_DEST_CV - USEQ_DEST_USB_BASE) + 1;
+  USEQ_FLASHMEM uint8_t destAt(uint8_t pos) {
+    if (pos == 0) return USEQ_FX_TARGET_TRACK;
+    if (pos <= USEQ_INS_NUM) return useq_ins_list[pos - 1];
+    return (uint8_t)(USEQ_DEST_USB_BASE + (pos - 1 - USEQ_INS_NUM));   // .. CV last
   }
+  USEQ_FLASHMEM uint8_t destPos(uint8_t t) {
+    if (t == USEQ_FX_TARGET_TRACK) return 0;
+    const int8_t p = useq_ins_pos(t);
+    if (p >= 0) return (uint8_t)(1 + p);
+    if (t >= USEQ_DEST_USB_BASE && t <= USEQ_DEST_CV) return (uint8_t)(1 + USEQ_INS_NUM + (t - USEQ_DEST_USB_BASE));
+    return 0;
+  }
+  // the next one in that order (first = 0: with TRACK, 1: without)
+  USEQ_FLASHMEM uint8_t stepDest(uint8_t t, int8_t d, uint8_t first) {
+    const uint8_t n = (uint8_t)(DEST_ORDER_N - first);
+    uint8_t pos = (uint8_t)(destPos(t) - (destPos(t) >= first ? first : 0));
+    if (pos >= n) pos = 0;
+    return destAt((uint8_t)(first + (pos + (d > 0 ? 1 : n - 1)) % n));
+  }
+  USEQ_FLASHMEM uint8_t nextTarget(uint8_t t, int8_t d) { return stepDest(t, d, 0); }
 }  // namespace
 
 USEQ_FLASHMEM void UseqPattView::detOpen(uint8_t step) {
@@ -2916,8 +2931,10 @@ USEQ_FLASHMEM void UseqPattView::detDelta(int16_t d, bool coarse) {
       insFxCmd_ = (uint8_t)c;
     }
     else if (id == FI_FXVAL) {
-      useqStore.setFx(pat(), detStep_, r.fxSlot, f.cmd,
-        (uint8_t)clampi((int32_t)f.val + d * (coarse ? 10 : 1), 0, useq_fx_param_max[f.cmd]), f.target);
+      // FX INS: the instruments in the order of the lists, then MIDI ports, CV
+      const uint8_t v = f.cmd == USEQ_FX_INS ? stepDest(f.val, (int8_t)d, 1)
+        : (uint8_t)clampi((int32_t)f.val + d * (coarse ? 10 : 1), 0, useq_fx_param_max[f.cmd]);
+      useqStore.setFx(pat(), detStep_, r.fxSlot, f.cmd, v, f.target);
     }
     else if (id == FI_FXTGT) {
       useqStore.setFx(pat(), detStep_, r.fxSlot, f.cmd, f.val, nextTarget(f.target, (int8_t)d));

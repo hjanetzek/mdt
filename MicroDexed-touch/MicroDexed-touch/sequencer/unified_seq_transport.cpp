@@ -8,6 +8,7 @@
 #include "sequencer/unified_seq_transport.h"
 #include "sequencer/unified_seq_output.h"
 #include "sequencer/unified_seq_record.h"
+#include "sequencer/unified_seq_input.h"      // useq_tape_rec_sync
 #include <TeensyTimerTool.h>
 using namespace TeensyTimerTool;
 
@@ -65,6 +66,7 @@ FLASHMEM void useq_setup() {
 void useq_loop() {
   useqEngine.service();
   useqRecorder.service();
+  useq_tape_rec_sync();          // REC off: no TAPE stays in REC
   if (useq_timer_on && !useqEngine.isRunning()) useq_timer_end();   // song ended itself
 }
 

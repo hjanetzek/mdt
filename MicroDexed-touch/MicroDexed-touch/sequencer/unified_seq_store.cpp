@@ -33,7 +33,7 @@ const char useq_fx_names[USEQ_FX_COUNT][3] = {
 const uint8_t useq_fx_param_max[USEQ_FX_COUNT] = {
   0, 100, 100, 100, 100, 127, 100, 96, 16, 1,
   1, 3, 3, 16, 22, 4, 127, 1, 15, 1,
-  0, 0, 31, 99, 99, 0, 64
+  0, 0, 31, 99, 99, 0, 66      // FX INS: up to ANALOG 2 (66, see unified_seq_types.h)
 };
 
 const uint8_t useq_fx_param_default[USEQ_FX_COUNT] = {

@@ -152,11 +152,12 @@ extern const uint8_t useq_fx_param_default[USEQ_FX_COUNT];
 static constexpr uint8_t USEQ_FX_TARGET_TRACK = 0xFF;   // the playing track's instrument
 
 // Instrument code used by FX INS and FX targets:
-//   0..14  internal instrument (UseqInstrument)
+//   0..15  internal instrument (UseqInstrument)
 //   16..31 USB host MIDI channel 1..16
 //   32..47 DIN MIDI channel 1..16
 //   48..63 USB device MIDI channel 1..16
 //   64     CV output
+//   65, 66 internal: TRIO 2, ANALOG 2
 
 struct UseqFx {
   uint8_t step;     // 0..127
@@ -308,8 +309,29 @@ enum UseqInstrument : uint8_t {
   USEQ_INS_MSP1, USEQ_INS_MSP2, USEQ_INS_SLICES, USEQ_INS_GRANULAR,
   USEQ_INS_TRIO, USEQ_INS_ANALOG,
   USEQ_INS_SYNTHDRUMS,   // appended: saved songs keep their instrument numbers
-  USEQ_INS_COUNT
+  USEQ_INS_COUNT,        // (the codes 0..15; 16..64 are MIDI ports and CV)
+  // added later: after the CV output, because 16..64 are destinations that
+  // saved patterns use (FX INS values, FX targets) and must not move
+  USEQ_INS_TRIO2 = 65,
+  USEQ_INS_ANALOG2 = 66
 };
+
+// every internal instrument, in the order the lists show them (and cycle
+// through): synths, drums, samples
+static constexpr uint8_t useq_ins_list[] = {
+  USEQ_INS_DX1, USEQ_INS_DX2, USEQ_INS_DX3, USEQ_INS_DX4, USEQ_INS_EPIANO,
+  USEQ_INS_MSYNTH1, USEQ_INS_MSYNTH2, USEQ_INS_BRAIDS,
+  USEQ_INS_TRIO, USEQ_INS_TRIO2, USEQ_INS_ANALOG, USEQ_INS_ANALOG2, USEQ_INS_GRANULAR,
+  USEQ_INS_DRUM, USEQ_INS_SYNTHDRUMS, USEQ_INS_SLICES, USEQ_INS_MSP1, USEQ_INS_MSP2
+};
+static constexpr uint8_t USEQ_INS_NUM = sizeof(useq_ins_list);
+// an internal instrument code
+inline bool useq_ins_valid(uint8_t c) { return c < USEQ_INS_COUNT || c == USEQ_INS_TRIO2 || c == USEQ_INS_ANALOG2; }
+// position in useq_ins_list, -1 if none
+inline int8_t useq_ins_pos(uint8_t c) {
+  for (uint8_t i = 0; i < USEQ_INS_NUM; i++) if (useq_ins_list[i] == c) return (int8_t)i;
+  return -1;
+}
 
 enum UseqQuantize : uint8_t {
   USEQ_Q_OFF = 0, USEQ_Q_64, USEQ_Q_32, USEQ_Q_16T, USEQ_Q_16,

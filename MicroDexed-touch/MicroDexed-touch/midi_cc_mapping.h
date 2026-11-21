@@ -96,12 +96,14 @@ FLASHMEM static void scc_ap_epiano(const scc_param_t& p, uint8_t sub, int16_t v)
 FLASHMEM static void scc_ap_msynth(const scc_param_t& p, uint8_t sub, int16_t v);
 
 // the line types of midi_cc_params.h
-#define CC_ANALOG_PRESET(id, name) { id, SCC_I_ANALOG, SCC_VT_PRESET_AN, 0, 0, 0, (void*)&as_analog_preset_idx, 0, name, NULL }
-#define CC_TRIO_PRESET(id, name)   { id, SCC_I_TRIO, SCC_VT_PRESET_TRIO, 0, 0, 0, (void*)&as_trio_preset_idx, 0, name, NULL }
+// TRIO / ANALOG: the field of instance 1 (trio_osc[0].x), instance 2 is one
+// struct further (stride); the preset index is one byte per instance
+#define CC_ANALOG_PRESET(id, name) { id, SCC_I_ANALOG, SCC_VT_PRESET_AN, 0, 0, 0, (void*)&as_analog_preset_idx[0], 1, name, NULL }
+#define CC_TRIO_PRESET(id, name)   { id, SCC_I_TRIO, SCC_VT_PRESET_TRIO, 0, 0, 0, (void*)&as_trio_preset_idx[0], 1, name, NULL }
 #define CC_ANALOG(id, name, lo, hi, field) \
-  { id, SCC_I_ANALOG, scc_vt_of(&(field)), 0, lo, hi, (void*)&(field), 0, name, scc_ap_analog }
+  { id, SCC_I_ANALOG, scc_vt_of(&(field)), 0, lo, hi, (void*)&(field), (uint16_t)sizeof(analog_t), name, scc_ap_analog }
 #define CC_TRIO(id, name, lo, hi, field) \
-  { id, SCC_I_TRIO, scc_vt_of(&(field)), 0, lo, hi, (void*)&(field), 0, name, scc_ap_trio }
+  { id, SCC_I_TRIO, scc_vt_of(&(field)), 0, lo, hi, (void*)&(field), (uint16_t)sizeof(trio_t), name, scc_ap_trio }
 #define CC_BRAIDS(id, name, lo, hi, field, row) \
   { id, SCC_I_BRAIDS, scc_vt_of(&(field)), row, lo, hi, (void*)&(field), 0, name, scc_ap_braids }
 #define CC_GRANULAR(id, name, lo, hi, field, index) \
@@ -161,6 +163,8 @@ FLASHMEM static uint8_t scc_inst_count(uint8_t inst)
   switch (inst) {
   case SCC_I_DEXED:  return NUM_DEXED;
   case SCC_I_MSYNTH: return NUM_MICROSYNTH;
+  case SCC_I_ANALOG: return NUM_ANALOG_INST;
+  case SCC_I_TRIO:   return NUM_TRIO_INST;
   case SCC_I_DRUMS:  return NUM_DRUMSET_CONFIG - 1;
   case SCC_I_SDRUMS: return AudioSynthDrums::kKeys;
   }
@@ -217,8 +221,9 @@ FLASHMEM static void scc_name(uint8_t i, uint8_t sub, char* buf, uint8_t len)
   const scc_param_t& p = SCC_PARAMS[i];
   char pre[8];
   switch (p.inst) {
-  case SCC_I_ANALOG:   strlcpy(pre, PSTR("ANALOG"), sizeof pre); break;
-  case SCC_I_TRIO:     strlcpy(pre, PSTR("TRIO"), sizeof pre); break;
+  // instance digit as one character (sub is 0 / 1): "ANALOG1", "TRIO2"
+  case SCC_I_ANALOG:   strlcpy(pre, PSTR("ANALOG"), sizeof pre); pre[6] = (char)('1' + (sub & 1)); pre[7] = 0; break;
+  case SCC_I_TRIO:     strlcpy(pre, PSTR("TRIO"), sizeof pre);   pre[4] = (char)('1' + (sub & 1)); pre[5] = 0; break;
   case SCC_I_BRAIDS:   strlcpy(pre, PSTR("BRAIDS"), sizeof pre); break;
   case SCC_I_GRANULAR: strlcpy(pre, PSTR("GRAN"), sizeof pre); break;
   case SCC_I_DEXED:    snprintf_P(pre, sizeof pre, PSTR("DX%u"), (unsigned)(sub + 1)); break;
@@ -259,13 +264,13 @@ FLASHMEM static bool scc_set(uint8_t i, uint8_t sub, int16_t v)
 
   switch (p.vt) {
   case SCC_VT_PRESET_AN:
-    *(uint8_t*)p.ptr = (uint8_t)v;
-    as_apply_analog_preset((uint8_t)v);
+    *(uint8_t*)scc_addr(p, sub) = (uint8_t)v;
+    as_apply_analog_preset(sub, (uint8_t)v);
     scc_full_redraw = true;
     return true;
   case SCC_VT_PRESET_TRIO:
-    *(uint8_t*)p.ptr = (uint8_t)v;
-    as_apply_trio_preset((uint8_t)v);
+    *(uint8_t*)scc_addr(p, sub) = (uint8_t)v;
+    as_apply_trio_preset(sub, (uint8_t)v);
     scc_full_redraw = true;
     return true;
   case SCC_VT_DXVOICE:
@@ -307,15 +312,15 @@ FLASHMEM static void scc_set_from_cc(uint8_t i, uint8_t sub, uint8_t ccval)
 }
 
 /* --- engine updates ------------------------------------------------------ */
-FLASHMEM static void scc_ap_analog(const scc_param_t&, uint8_t, int16_t)
+FLASHMEM static void scc_ap_analog(const scc_param_t&, uint8_t sub, int16_t)
 {
-  analog_update_all_settings();
+  analog_update_instance(sub);
   as_state |= AS_DIRTY_AN;
 }
 
-FLASHMEM static void scc_ap_trio(const scc_param_t&, uint8_t, int16_t)
+FLASHMEM static void scc_ap_trio(const scc_param_t&, uint8_t sub, int16_t)
 {
-  trio_update_all_settings();
+  trio_update_instance(sub);
   as_state |= AS_DIRTY_TRI;
 }
 
@@ -640,13 +645,13 @@ FLASHMEM static uint8_t scc_find_row(uint8_t inst, uint8_t row)
   return MM_NONE;
 }
 
-// the editor value pointer of an editor based page
-FLASHMEM static uint8_t scc_find_ptr(const void* ptr, uint8_t inst_a, uint8_t inst_b = MM_NONE)
+// the editor value pointer of an editor based page (of instance sub)
+FLASHMEM static uint8_t scc_find_ptr(const void* ptr, uint8_t inst_a, uint8_t inst_b = MM_NONE, uint8_t sub = 0)
 {
   if (ptr == NULL) return MM_NONE;
   for (uint8_t i = 0; i < SCC_NUM; i++) {
     const scc_param_t& p = SCC_PARAMS[i];
-    if (p.ptr == ptr && (p.inst == inst_a || p.inst == inst_b)) return i;
+    if (p.ptr && scc_addr(p, sub) == ptr && (p.inst == inst_a || p.inst == inst_b)) return i;
   }
   return MM_NONE;
 }
@@ -658,8 +663,9 @@ FLASHMEM static bool scc_page_selection(uint8_t pg, uint8_t& idx, uint8_t& sub)
   idx = MM_NONE;
   sub = 0;
   switch (pg) {
-  case PG_ANALOG:
-    idx = scc_find_ptr(ui.selectedValuePtr(), SCC_I_ANALOG, SCC_I_TRIO);
+  case PG_ANALOG:                     // the instance the page shows
+    sub = as_inst;
+    idx = scc_find_ptr(ui.selectedValuePtr(), SCC_I_ANALOG, SCC_I_TRIO, sub);
     break;
   case PG_GRANULAR:
     idx = scc_find_ptr(ui.selectedValuePtr(), SCC_I_GRANULAR);
@@ -741,7 +747,7 @@ FLASHMEM static void scc_page_redraw(uint8_t pg)
       const scc_param_t& p = SCC_PARAMS[i];
       switch (pg) {
       case PG_ANALOG:
-        if (p.inst == SCC_I_ANALOG || p.inst == SCC_I_TRIO) ui.redrawEditorByValue(p.ptr);
+        if ((p.inst == SCC_I_ANALOG || p.inst == SCC_I_TRIO) && p.ptr) ui.redrawEditorByValue(scc_addr(p, as_inst));
         break;
       case PG_GRANULAR:
         if (p.inst == SCC_I_GRANULAR) ui.redrawEditorByValue(p.ptr);
