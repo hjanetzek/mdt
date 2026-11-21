@@ -13,10 +13,6 @@
 <br>
 (SLA PRINTED ENCLOSURE, DISPLAY SIZE LEFT: 2.8", MIDDLE: 2,8" and RIGHT: 3.2")
 <br><p>
-<img src="https://codeberg.org/positionhigh/MicroDexed-touch/raw/branch/main/doc/Capacitive_Touch/pcb28-32.jpg" >
-<br>
-(RA8875 5", PCB BASED FRONT/BACK PANEL 3.2")
-<br><p>
 ## This is MicroDexed with TFT Touch Display, graphic UI and sequencer
 
 ### This build requires a Teensy 4.1,  PCM5102A Audio Board, 320x240 ILI9341 SPI Display with Capacitive Touchscreen and a PSRAM Chip for custom samples.
