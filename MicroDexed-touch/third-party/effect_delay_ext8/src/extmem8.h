@@ -77,7 +77,13 @@ private:
 	void linkOut(void); // unlink this AudioExtMem8 object from allocation chain
 	static uint32_t findSpace(AudioEffectDelayMemoryType8_t memory_type, uint32_t samples); // find a space for a delay buffer
 	static uint32_t findMaxSpace(AudioEffectDelayMemoryType8_t memory_type); // find max available space for a delay buffer
+
+#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
 	uint32_t memory_begin;    // the first address in the memory we're using
+#else
+uintptr_t memory_begin;   // the first address in the memory we're using (Circle port: may hold a 64 bit pointer)
+#endif
+
 	
 protected:
 	void read(uint32_t address, uint32_t count, int16_t *data);

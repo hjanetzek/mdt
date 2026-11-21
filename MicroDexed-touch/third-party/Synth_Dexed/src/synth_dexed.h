@@ -25,7 +25,7 @@
 
 #pragma once
 #include "dexed.h"
-#if defined(TEENSYDUINO)
+#if defined(TEENSYDUINO) || defined(TEENSY_AUDIO_CIRCLE)
 #include <AudioStream.h>
 #endif
 #include <stdint.h>
@@ -56,7 +56,7 @@
 #define PORTAMENTO_TIME_DEFAULT 0
 
 
-#if defined(TEENSYDUINO)
+#if defined(TEENSYDUINO) || defined(TEENSY_AUDIO_CIRCLE)
 class AudioSynthDexed : public AudioStream, public Dexed
 {
   public:

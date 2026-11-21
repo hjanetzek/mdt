@@ -25,7 +25,7 @@
 
 #include "synth_dexed.h"
 
-#if defined(TEENSYDUINO)
+#if defined(TEENSYDUINO) || defined(TEENSY_AUDIO_CIRCLE)
 void AudioSynthDexed::update(void)
 {
   if (in_update == true)

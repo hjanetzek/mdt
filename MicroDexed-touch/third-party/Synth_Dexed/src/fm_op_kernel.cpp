@@ -21,7 +21,7 @@
 #include "sin.h"
 #include "fm_op_kernel.h"
 
-#ifdef __ARM_NEON
+#if defined(__ARM_NEON) && !defined(SYNTH_DEXED_NO_NEON)
 #include <arm_neon.h>
 extern "C"
 void neon_fm_kernel(const int32_t *in, const int32_t *busin, int32_t *out, int32_t count,
@@ -155,7 +155,7 @@ void FmOpKernel::compute(int32_t *output, const int32_t *input,
                          int32_t gain1, int32_t gain2, bool add) {
   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
   int32_t gain = gain1;
-#ifdef __ARM_NEON
+#if defined(__ARM_NEON) && !defined(SYNTH_DEXED_NO_NEON)
     neon_fm_kernel(input, add ? output : zeros, output, _N_,
                    phase0, freq, gain, dgain);
 #else
@@ -184,7 +184,7 @@ void FmOpKernel::compute_pure(int32_t *output, int32_t phase0, int32_t freq,
                               int32_t gain1, int32_t gain2, bool add) {
   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
   int32_t gain = gain1;
-#ifdef __ARM_NEON
+#if defined(__ARM_NEON) && !defined(SYNTH_DEXED_NO_NEON)
     neon_fm_kernel(zeros, add ? output : zeros, output, _N_,
                    phase0, freq, gain, dgain);
 #else

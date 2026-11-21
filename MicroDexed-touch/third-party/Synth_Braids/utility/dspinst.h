@@ -24,6 +24,11 @@
  * THE SOFTWARE.
  */
 
+#if defined(TEENSY_AUDIO_GENERIC_DSP)
+// Circle port: this copy is ARMv7E-M only; use the Teensy Audio Library's,
+// which has C versions (found through the include path)
+#include <dspinst.h>
+#else
 #ifndef dspinst_h_
 #define dspinst_h_
 
@@ -368,3 +373,4 @@ static inline int32_t FRACMUL_SHL(int32_t x, int32_t y, int z)
 }
 
 #endif
+#endif // TEENSY_AUDIO_GENERIC_DSP

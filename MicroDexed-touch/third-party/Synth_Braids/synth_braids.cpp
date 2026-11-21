@@ -16,7 +16,7 @@ void AudioSynthBraids::update(void)
 			osc.Render(sync_buffer, buffer, AUDIO_BLOCK_SAMPLES);
 			for (i=0; i < AUDIO_BLOCK_SAMPLES; i++) {
         val1 = buffer[buffer_index];
-        if(buffer_index+1 > AUDIO_BLOCK_SAMPLES){
+        if(buffer_index+1 >= AUDIO_BLOCK_SAMPLES){ // was >: read buffer[128] (UB, GCC 15 drops the loop)
           val2 = 0;
         }else{
           val2 = buffer[buffer_index+1];

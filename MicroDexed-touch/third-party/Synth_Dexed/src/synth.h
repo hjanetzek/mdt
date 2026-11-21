@@ -50,7 +50,7 @@ inline static T max(const T& a, const T& b) {
 #define SQRT_FUNC sqrtf
 // #define ARM_SQRT_FUNC arm_sqrt_f32 // fast but not as accurate
 
-#if defined(__circle__)
+#if defined(__circle__) && !defined(TEENSY_AUDIO_CIRCLE)
 
 #include <circle/timer.h>
 

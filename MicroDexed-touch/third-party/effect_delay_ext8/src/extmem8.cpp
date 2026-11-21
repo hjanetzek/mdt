@@ -256,7 +256,12 @@ FLASHMEM void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint3
 		case AUDIO_MEMORY8_HEAP:
 			mem = malloc(samples * SIZEOF_SAMPLE);
 			if (nullptr != mem)
+#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
 				memory_begin = (uint32_t) mem;
+#else
+memory_begin = (uintptr_t) mem;
+#endif
+
 			else
 				memory_begin = NOT_ENOUGH_MEMORY;
 			break;
@@ -266,7 +271,11 @@ FLASHMEM void AudioExtMem8::initialize(AudioEffectDelayMemoryType8_t type, uint3
 		case AUDIO_MEMORY8_EXTMEM:
 			mem = extmem_malloc(samples * SIZEOF_SAMPLE);
 			if (nullptr != mem)
+#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
 				memory_begin = (uint32_t) mem;
+#else
+memory_begin = (uintptr_t) mem;
+#endif
 			else
 				memory_begin = NOT_ENOUGH_MEMORY;
 			break;
@@ -297,8 +306,11 @@ static int16_t testmem[8000]; // testing only
 
 void AudioExtMem8::read(uint32_t offset, uint32_t count, int16_t *data)
 {
-	uint32_t addr = memory_begin + offset;
-
+#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)	
+uint32_t addr = memory_begin + offset;
+#else
+uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
+#endif
 #ifdef INTERNAL_TEST
 	if (nullptr != data) while (count) { *data++ = testmem[addr++]; count--; } // testing only
 #else
@@ -323,8 +335,11 @@ void AudioExtMem8::read(uint32_t offset, uint32_t count, int16_t *data)
 
 void AudioExtMem8::write(uint32_t offset, uint32_t count, const int16_t *data)
 {
+#if defined(TEENSYDUINO) && !defined(TEENSY_AUDIO_CIRCLE)
 	uint32_t addr = memory_begin + offset;
-
+#else
+uintptr_t addr = memory_begin + offset;	// Circle port: 64 bit pointers
+#endif
 #ifdef INTERNAL_TEST
 	while (count) { testmem[addr++] = *data++; count--; } // testing only
 #else

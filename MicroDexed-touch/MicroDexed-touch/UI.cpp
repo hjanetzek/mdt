@@ -3845,7 +3845,10 @@ FLASHMEM void processIncomingSerial() {
     uint8_t data = Serial4.read();
 
     // ---- Handle handshake request (0x98) ----
-    if (data == 0x98) {
+    // Only between packets: inside a packet 0x98 is an ordinary byte (a
+    // payload value or a checksum - e.g. the jump to function 31, Load
+    // Perf., has the checksum 0xAA^44^1^31 = 0x98 and was lost before).
+    if (data == 0x98 && state == WAIT_SYNC) {
       sendVersion();
       sendMinEspVersion();
       lastESPHandshakeTime = millis();
@@ -17846,10 +17849,9 @@ FLASHMEM void update_braids_volume()
    Second row: info panel of the selected channel (with a horizontal fader)
    on the left, narrow REVERB return and MASTER strips (stereo meters) in
    the right column. Bottom row: BACK, MUTE, SOLO, LEVEL -, LEVEL +.
-   Too many sources for one row (strips narrower than 24 px, e.g. with 4
-   DEXED instances): the instrument strips use two rows, the second one
-   left of REVERB / MASTER; the selected channel's name and level are then
-   shown in the title line instead of the info panel.
+   The instrument strips use two rows with aligned columns: row 1 all but
+   DRUMS and SYNTH DRUMS across the full width, row 2 those two between the
+   info panel (bottom left, above the buttons) and REVERB / MASTER.
    Every strip has a level lane with fader cap and a live dB meter.
 
    Touch : tap a fader to select it, drag up/down on it to change the
@@ -17959,55 +17961,53 @@ static_assert(MX_EP <= NUM_DEXED, "more DEXED strips than DEXED instances");
 // ---- geometry (320x240) ----
 // per row: label, MUTE/SOLO status line, fader frame, value. Both rows use the same
 // lane height, so dragging feels the same everywhere.
-// two rows of instrument strips when one row would be too narrow
 static constexpr uint8_t MX_NUM_INSTR = MX_REV;
-static constexpr bool    MX_TWO_ROWS = DISPLAY_WIDTH / MX_NUM_INSTR < 24;
-static constexpr int16_t MX_ROW2_DY = MX_TWO_ROWS ? 96 : 115;  // row 2 = row 1 moved down
+static constexpr int16_t MX_ROW2_DY = 96;                     // row 2 = row 1 moved down
 static constexpr int16_t MX_LBL_Y = 13;                       // row 1 label
 static constexpr int16_t MX_LBL_H = 11;
 static constexpr int16_t MX_ST_Y = MX_LBL_Y + MX_LBL_H + 1;   // row 1 MUTE/SOLO status line
 static constexpr int16_t MX_ST_H = 3;
 static constexpr int16_t MX_BODY_Y = MX_ST_Y + MX_ST_H + 2;   // row 1 fader frame
-static constexpr int16_t MX_BODY_H = MX_TWO_ROWS ? 64 : 84;
+static constexpr int16_t MX_BODY_H = 64;
 static constexpr int16_t MX_LANE_OFS = 2;                     // lane top inside the frame
-static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 80 px (two rows: 60 px)
+static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 60 px
 static constexpr int16_t MX_VAL_DY = MX_BODY_H + 3;           // value text below the frame
 static constexpr int16_t MX_ROW_H = MX_VAL_DY + 10 + (MX_BODY_Y - MX_LBL_Y); // touchable height of a row
 static constexpr int16_t MX_LVL_W = 5;                        // level lane width
 
-// row 1: instrument strips across the full width (two rows: the first half)
-static constexpr uint8_t MX_ROW1_N = MX_TWO_ROWS ? (MX_NUM_INSTR + 1) / 2 : MX_NUM_INSTR;
-static constexpr uint8_t MX_ROW2_N = MX_NUM_INSTR - MX_ROW1_N;   // two rows: the rest, in row 2
-static constexpr int16_t MX_PITCH = DISPLAY_WIDTH / MX_ROW1_N;   // 29 px (11 strips), two rows ~35 px
-static constexpr int16_t MX_W = MX_PITCH - 2;
-static constexpr int16_t MX_ROW1_X = (DISPLAY_WIDTH - MX_ROW1_N * MX_PITCH) / 2 + 1; // centered
-// row 2: narrow REVERB + MASTER strips in the right column (above nothing but themselves)
-static constexpr int16_t MX_FX_X = 270;                       // GRID.X[5]
-static constexpr int16_t MX_FX_W = 23;
-static constexpr int16_t MX_FX_PITCH = MX_FX_W + 2;
-// row 2: info panel on the left
-static constexpr int16_t MX_INFO_X = 0;
-static constexpr int16_t MX_INFO_Y = MX_LBL_Y + MX_ROW2_DY;   // 128
-static constexpr int16_t MX_INFO_W = MX_FX_X - 6;
-static constexpr int16_t MX_INFO_H = 71;
+// All strips on one column grid:
+//   row 1: all instruments but DRUMS and SYNTH DRUMS, sharing the full
+//          width exactly (22-23 px per column with 4 DEXED instances, 26-27 px with 2)
+//   row 2: DRUMS, SYNTH DRUMS, REVERB, MASTER in the last four row 1
+//          columns; the info panel (bottom left, above the buttons) takes
+//          the columns before them, top and bottom as the row 2 strips
+static constexpr uint8_t MX_ROW2_N = 2;
+static constexpr uint8_t MX_ROW1_N = MX_NUM_INSTR - MX_ROW2_N;
+// row 1 columns share the full width exactly: column c spans
+// c * DISPLAY_WIDTH / MX_ROW1_N .. (c + 1) * ..., its strip leaves 1 px on each side
+static constexpr int16_t mx_col_x(int16_t c) { return (int16_t)((int32_t)c * DISPLAY_WIDTH / MX_ROW1_N); }
+static constexpr int16_t MX_W_MIN = DISPLAY_WIDTH / MX_ROW1_N - 2;   // the narrowest strip
+// row 2: DRUMS, SYNTH DRUMS, REVERB, MASTER in the last four columns
+static constexpr int16_t MX_ROW2_COL = MX_ROW1_N - (MX_ROW2_N + 2);
+static constexpr int16_t MX_ROW2_X = mx_col_x(MX_ROW2_COL) + 1;
+// row 2: info panel on the left, from the strips' left edge to the row 2
+// strips (the same 2 px gap as between strips), top and bottom as the row 2
+// strips (label top .. value text bottom)
+static constexpr int16_t MX_INFO_X = 1;
+static constexpr int16_t MX_INFO_Y = MX_LBL_Y + MX_ROW2_DY;   // 109
+static constexpr int16_t MX_INFO_W = MX_ROW2_X - 2 - MX_INFO_X;
+static constexpr int16_t MX_INFO_H = MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 8 - MX_INFO_Y;
 static constexpr int16_t MX_BTN_Y = 205;                      // GRID row 5: BACK, MUTE, SOLO, LEVEL -, LEVEL +
 
 static constexpr int16_t MX_ZONE_YEL = MX_LANE_H * 3 / 4;  // -12 dB
 static constexpr int16_t MX_ZONE_RED = MX_LANE_H * 9 / 10; // ~-5 dB
 
-// two rows: the instrument strips of row 2, left of REVERB / MASTER
-static constexpr int16_t MX_PITCH2 = MX_ROW2_N ? (MX_FX_X - 6) / MX_ROW2_N : 1;
-static constexpr int16_t MX_W2 = MX_PITCH2 - 2;
-static constexpr int16_t MX_ROW2_X = ((MX_FX_X - 6) - MX_ROW2_N * MX_PITCH2) / 2 + 1;
-
-static constexpr bool mx_fx(uint8_t i) { return i >= MX_REV; }                            // REVERB / MASTER
-static constexpr bool mx_row2(uint8_t i) { return mx_fx(i) || (MX_TWO_ROWS && i >= MX_ROW1_N); }
-static constexpr int16_t mx_x(uint8_t i)
-{
-  return mx_fx(i) ? MX_FX_X + (i - MX_REV) * MX_FX_PITCH
-    : (mx_row2(i) ? MX_ROW2_X + (i - MX_ROW1_N) * MX_PITCH2 : MX_ROW1_X + i * MX_PITCH);
-}
-static constexpr int16_t mx_w(uint8_t i) { return mx_fx(i) ? MX_FX_W : (mx_row2(i) ? MX_W2 : MX_W); }
+static constexpr bool mx_row2(uint8_t i) { return i >= MX_ROW1_N; }               // incl. REVERB / MASTER
+// the column of a strip: row 1 in order, row 2 (DRUMS, SYNTH DRUMS, REVERB,
+// MASTER, the last channels) in the last four columns
+static constexpr int16_t mx_col(uint8_t i) { return mx_row2(i) ? MX_ROW2_COL + (i - MX_ROW1_N) : i; }
+static constexpr int16_t mx_x(uint8_t i) { return mx_col_x(mx_col(i)) + 1; }
+static constexpr int16_t mx_w(uint8_t i) { return mx_col_x(mx_col(i) + 1) - mx_col_x(mx_col(i)) - 2; }
 static constexpr int16_t mx_dy(uint8_t i) { return mx_row2(i) ? MX_ROW2_DY : 0; }
 static constexpr int16_t mx_lane_top(uint8_t i) { return MX_BODY_Y + mx_dy(i) + MX_LANE_OFS; }
 static constexpr int16_t mx_lane_bot(uint8_t i) { return mx_lane_top(i) + MX_LANE_H; } // exclusive
@@ -18015,17 +18015,21 @@ static constexpr int16_t mx_met_x(uint8_t i) { return mx_x(i) + 2 + MX_LVL_W + 1
 static constexpr int16_t mx_met_w(uint8_t i) { return mx_w(i) - 4 - MX_LVL_W - 1; }
 
 static_assert(MX_LANE_H < 256, "meter heights are stored in uint8_t");
-static_assert(mx_x(MX_ROW1_N - 1) + MX_W <= DISPLAY_WIDTH, "instrument strips do not fit the display");
-static_assert(!MX_TWO_ROWS || mx_x(MX_NUM_INSTR - 1) + MX_W2 < MX_FX_X, "row 2 instrument strips run into REVERB / MASTER");
-static_assert(!MX_TWO_ROWS || MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 10 <= MX_BTN_Y, "row 2 instrument strips overlap the button row");
-static_assert(!MX_TWO_ROWS || MX_W2 >= 3 * CHAR_width_small, "row 2 strips too narrow for their labels");
-static_assert(mx_x(MX_NUM - 1) + MX_FX_W <= DISPLAY_WIDTH, "REVERB/MASTER strips do not fit the display");
+static_assert(MX_ROW1_N > 0 && MX_ROW2_COL >= 0, "instrument strips do not fit the display");
+static_assert(mx_x(MX_ROW1_N - 1) + mx_w(MX_ROW1_N - 1) < DISPLAY_WIDTH, "row 1 strips leave the display");
+static_assert(MX_REV == MX_NUM_INSTR && MX_MST == MX_REV + 1 && MX_NUM == MX_MST + 1, "row 2 expects DRUMS, SYNTH DRUMS, REVERB, MASTER last");
+static_assert(mx_col(MX_MST) == MX_ROW1_N - 1, "row 2 must end in the last row 1 column");
+static_assert(MX_W_MIN >= 3 * CHAR_width_small, "instrument strips too narrow for their 3 letter labels");
+static_assert(mx_met_w(0) >= 4, "instrument strips too narrow for a meter");
+static_assert(MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 10 <= MX_BTN_Y, "row 2 strips overlap the button row");
+// the info panel: the big name (at most 9 characters), the level (3 digits) beside it
+static_assert(9 + 9 * CHAR_width + 6 + 3 * CHAR_width + 6 <= MX_INFO_W, "info panel too narrow for name and level");
+
 static_assert(MX_BODY_Y + MX_VAL_DY + 10 <= MX_INFO_Y, "row 1 overlaps row 2");
 static_assert(MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 8 <= 240, "row 2 does not fit the display");
-static_assert(MX_TWO_ROWS || MX_INFO_Y + MX_INFO_H < MX_BTN_Y, "info panel overlaps the button row");
+static_assert(MX_INFO_Y + MX_INFO_H < MX_BTN_Y, "info panel overlaps the button row");
 static_assert(MX_BTN_Y == GRID.Y[5], "mixer button row must match the touch button grid");
-static_assert(MX_FX_X == GRID.X[5], "REVERB/MASTER column must match the touch button grid");
-static_assert(GRID.X[4] + TouchButton::BUTTON_SIZE_X < MX_FX_X, "bottom buttons must stay left of the REVERB/MASTER strips");
+
 static_assert(mx_met_w(MX_REV) >= 9, "REVERB/MASTER strips too narrow for a stereo meter");
 
 // ---- mute / solo ----
@@ -18383,36 +18387,10 @@ static constexpr int16_t MX_INFO_BAR_Y = MX_INFO_Y + 30;   // big horizontal lev
 static constexpr int16_t MX_INFO_BAR_H = 10;
 static constexpr int16_t MX_INFO_BAR_X = MX_INFO_X + 9;
 static constexpr int16_t MX_INFO_BAR_W = MX_INFO_W - 17;
-static constexpr int16_t MX_INFO_HINT_Y = MX_INFO_Y + 50;
-
-// two rows of strips: no room for the info panel. The selected channel's
-// name and level are shown in the title line (red while editing).
-FLASHMEM static void mx_draw_title_info()
-{
-  const mx_info_t& ci = mx_info[mx.sel];
-  const bool silent = mx_is_silenced(mx.sel);
-  const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
-  const int16_t x0 = 6 * CHAR_width_small + 4;                   // after "MIXER"
-  char buf[32];
-  checkWebRemote();
-  display.fillRect(x0, 1, DISPLAY_WIDTH - x0 - 2, 10, bg);
-  display.fillRect(x0 + 2, 3, 3, 6, ci.color);
-  display.setTextSize(1);
-  display.setTextColor(COLOR_SYSTEXT, bg);
-  snprintf_P(buf, sizeof(buf), PSTR("%-9s %3u"), ci.name, mx.shown[mx.sel]);
-  display.setCursor(x0 + 9, 3);
-  display.print(buf);
-  display.setTextColor(silent ? RED : (global_edit_state ? COLOR_SYSTEXT : GREY2), bg);
-  display.setCursor(DISPLAY_WIDTH - 19 * CHAR_width_small - 4, 3);
-  if (global_edit_state)
-    display.print(F("TURN:LEVEL PUSH:OK"));
-  else
-    display.print(F("PUSH:EDIT HOLD:M/S"));
-}
+static constexpr int16_t MX_INFO_HINT_Y = MX_INFO_Y + MX_INFO_H - 15;   // at the panel's bottom
 
 FLASHMEM static void mx_draw_info_value()
 {
-  if (MX_TWO_ROWS) { mx_draw_title_info(); return; }
   const uint8_t v = mx.shown[mx.sel];
   const bool silent = mx_is_silenced(mx.sel);
   char buf[4];
@@ -18433,7 +18411,6 @@ FLASHMEM static void mx_draw_info_value()
 
 FLASHMEM static void mx_draw_info_hint()
 {
-  if (MX_TWO_ROWS) { mx_draw_title_info(); return; }
   const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
   checkWebRemote();
   display.fillRect(MX_INFO_BAR_X - 1, MX_INFO_HINT_Y, MX_INFO_BAR_W + 2, 15, bg);
@@ -18448,7 +18425,6 @@ FLASHMEM static void mx_draw_info_hint()
 
 FLASHMEM static void mx_draw_info()
 {
-  if (MX_TWO_ROWS) { mx_draw_title_info(); return; }
   const mx_info_t& ci = mx_info[mx.sel];
   checkWebRemote();
   display.fillRect(MX_INFO_X + 3, MX_INFO_Y, MX_INFO_W - 3, MX_INFO_BAR_Y - 1 - MX_INFO_Y, COLOR_BACKGROUND);
@@ -18467,14 +18443,12 @@ FLASHMEM static void mx_draw_page()
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(2, 3);
   display.print(F("MIXER"));
-  if (!MX_TWO_ROWS) {              // (two rows: the title line shows the selected channel)
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.setCursor(DISPLAY_WIDTH - 17 * CHAR_width_small - 2, 3);
-    display.print(F("DRAG TO SET LEVEL"));
+  display.setTextColor(GREY2, COLOR_BACKGROUND);
+  display.setCursor(DISPLAY_WIDTH - 17 * CHAR_width_small - 2, 3);
+  display.print(F("DRAG TO SET LEVEL"));
 
-    checkWebRemote();
-    display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, MX_INFO_BAR_W + 2, MX_INFO_BAR_H + 2, GREY3);
-  }
+  checkWebRemote();
+  display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, MX_INFO_BAR_W + 2, MX_INFO_BAR_H + 2, GREY3);
 
   for (uint8_t i = 0; i < MX_NUM; i++)
     mx_draw_strip(i);
@@ -18492,7 +18466,8 @@ static constexpr int16_t MX_HF_Y = MX_INFO_BAR_Y - 8;
 static constexpr int16_t MX_HF_H = MX_INFO_BAR_H + 16;
 static_assert(MX_HF_Y >= MX_INFO_Y + 6 + 16, "horizontal fader touch area overlaps the channel name");
 static_assert(MX_HF_Y + MX_HF_H <= MX_INFO_HINT_Y, "horizontal fader touch area overlaps the hint bar");
-static_assert(MX_HF_X + MX_HF_W < MX_FX_X, "horizontal fader touch area overlaps REVERB");
+static_assert(MX_HF_X + MX_HF_W < MX_ROW2_X, "horizontal fader touch area overlaps the row 2 strips");
+static_assert(MX_INFO_BAR_X + 4 + 30 * CHAR_width_small <= MX_INFO_X + MX_INFO_W, "info hint text too long for the panel");
 static_assert(MX_HF_X >= 0, "horizontal fader touch area leaves the display");
 
 // ---- interaction ----
@@ -18727,7 +18702,7 @@ FLASHMEM void mixer_touch_update(void)
         mx.touch = MX_T_ARMED;
         mx.p0 = ty;
       }
-      else if (!MX_TWO_ROWS && tx >= MX_HF_X && tx < MX_HF_X + MX_HF_W && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
+      else if (tx >= MX_HF_X && tx < MX_HF_X + MX_HF_W && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
         TouchButton::isAreaPressed(0, 0, DISPLAY_WIDTH, MX_BTN_Y);
         mx.touch = MX_T_H_ARMED;
         mx.p0 = tx;
