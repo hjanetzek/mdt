@@ -137,24 +137,59 @@ functions) still works; the page names in `port/tools/*.py`.
 
 Tests: `mykontrol.sim` updated for the new pages.
 
-### Stage 3: APC and the Maschine Jam as APC
+### Stage 3: the Maschine Jam (own driver, reduced control) and My Kontrol
 
-Upstream's `apc.cpp` was reworked for the unified sequencer (its APC
-pattern editor uses `useq_*`).
+Changed by the user (2026-11-24): the Jam is no longer an APC.
 
-| commit | action |
-|---|---|
-| 62a26b45, 2310453a Jam as APC mini mk2 (circle_ni.cpp, midi_devices.cpp) | pick / adapt to upstream's midi_devices.cpp |
-| be3430b6 Maschine Jam as APC (MASCHINE_JAM, APC=2) | pick |
-| 27a1db97 Jam's own controls (Play, Rec, < >, Step / Song / Mute modes, encoder, Tempo) | adapt what maps to upstream's APC modes; flag the rest |
-| 96a2a2f0 APC song grid with apc() | drop (upstream fixed) |
-| 6b2357f0 APC song: playing step pulses, outside the loop dimmed | adapt if upstream's APC song mode still exists, else flag |
-| a116c609 APC song: loop range from the pads | same |
-| 98497c7b Solo | reimplement (no solo in the engine, mute matrix page gone) |
+Jam / APC:
+- **Dropped** (not replayed): 62a26b45, 2310453a (Jam as APC via
+  circle_ni.cpp), be3430b6 (Jam as MDT's APC, MASCHINE_JAM needs APC=2),
+  27a1db97 (the Jam's own controls on top of the APC emulation), 96a2a2f0,
+  6b2357f0, a116c609 (APC song mode tweaks; upstream reworked apc.cpp for
+  the unified sequencer). Upstream's APC support stays as upstream has it.
+- **Driver**: `maschine_jam.cpp/.h` and `jam_control.h` from the tip of
+  `rebase-upstream` (= circle-port) as ONE squashed commit, with the APC
+  bridge removed (`jam_apc*`, the APC layer, `maschine_jam_led()`,
+  `MIDI_BY_APC`, the APC=2 path), plus its hook in upstream's
+  `midi_devices.cpp` (`maschine_jam_loop()` next to `mykontrol_loop()`). If
+  removing the bridge turns out to be a large change: stop and report.
+- **Reduced control**: `jam_control.cpp` as ONE squashed commit, keeping
+  what does not need the removed sequencer, adapted where the unified
+  sequencer has a direct mapping: attach, LEDs, transport (PLAY, Shift +
+  PLAY, REC = record arm, TEMPO + encoder, Shift + TEMPO tap), the Pad view
+  (drum 4 x 4 / chromatic keyboard of the selected track's instrument,
+  notes through the unified sequencer's input), group buttons selecting the
+  unified sequencer's track, the mode buttons opening its tabs (SONG ->
+  SONG, Shift + SONG -> LIVE, STEP -> PATT), BROWSE as a modifier for sound
+  pages, mute / solo where the engine has it (`requestMute()`; solo:
+  flag). The LXR Synth view stays out until LXR is built (stage 4). The
+  rest (Arrange, Scene, Step, Live, Live song views, seq_ops, STEP as a
+  modifier, ...) goes to the reimplementation list with what each did
+  (stage 5).
+- Port side: MASCHINE_JAM in the `.mk` lists again, the stage 1 / 2 Jam
+  `__has_include` guards gone, the Jam HID bridges (`mdtjam.cpp`, the
+  desktop's hidraw / vhid) kept working. Tests: a reduced `jam_basic.sim`
+  for what exists now (must pass); the old `jam.sim` moves to
+  `tests/host/disabled/` as the reference for stage 5.
 
-The native Jam control (`jam_control.cpp`) is not part of this stage. With
-MASCHINE_JAM built but `jam_control.cpp` gone, the Jam must still work as an
-APC: keep `maschine_jam.cpp` (driver) building on its own.
+My Kontrol ("get most of it in; it will be revisited later"):
+- REC arms / disarms recording in the unified sequencer (as the page's REC)
+  instead of opening the TRACK tab.
+- Shift + M opens the LIVE tab in its mute matrix (MTX) mode: a small MDT
+  hook in the unified sequencer's UI (open LIVE in a given mode), its own
+  port-hook commit.
+- Keyboard follow on the sequencer page for the instruments not followed
+  yet (multisample, slices, granular, analog / trio, Synth Drums), with
+  preset steps where the instrument has presets; MIDI outputs stay
+  unfollowed.
+- Teensy RAM1: get back the 32 KB that MY_KONTROL cost on psram-capacitive
+  (FLASHMEM for My Kontrol / virtual input code that is not time-critical),
+  checked with the Teensy build's memory report.
+- `mykontrol.sim` updated, must pass.
+
+Tests: board, navigation, mykontrol and the new Jam test pass; drums.sim
+is expected to fail until stage 4. Builds: desktop, Circle, Teensy (default
+and `-f "-D MY_KONTROL -D MASCHINE_JAM"`).
 
 ### Stage 4: LXR drums next to upstream's Synth Drums
 
