@@ -888,7 +888,9 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
       if (json)
       {
         auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
+        const DeserializationError error = deserializeJson(data_json, json);
+        if (error)  // NoMemory (4): the arrays end early, the rest reads as 0
+          LOG.printf("E : %s: JSON error %d\n", filename, (int)error.code());  // (c_str() would be RAM1 code on the Teensy)
         json.close();
         AudioInterrupts();
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
@@ -1036,6 +1038,8 @@ FLASHMEM bool save_sd_drumsettings_json(uint8_t number)
           data_json["d2"][i] = get_sample_delay2(i);
 
         }
+        if (data_json.overflowed())  // the arrays would be cut off silently
+          LOG.printf("E : %s does not fit into JSON_BUFFER_SIZE (%u)\n", filename, (unsigned)JSON_BUFFER_SIZE);
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Write JSON data:"));
         serializeJsonPretty(data_json, Serial);

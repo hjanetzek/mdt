@@ -941,12 +941,11 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define STARTUP_NUM_MAX 255
 #define STARTUP_NUM_DEFAULT 0
 
-// Buffer-size define for load/save configuration as JSON
-#ifdef MDT_CIRCLE
+// Buffer-size define for load/save configuration as JSON. A value takes
+// twice the memory with 64-bit pointers (ArduinoJson's slots): drums.json
+// needs about 16 KB on the Teensy, 32 KB on 64-bit systems (35 KB with
+// LXR_DRUMS)
 #define JSON_BUFFER_SIZE ((sizeof(void*) > 4) ? 48000 : 19000)
-#else
-#define JSON_BUFFER_SIZE 19000
-#endif
 
 // LED Pin Assignments
 #ifdef MIDI_ACTIVITY_LIGHTS
