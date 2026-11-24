@@ -996,6 +996,15 @@ FLASHMEM void useq_open_page(uint8_t tab) {
     LCDML.OTHER_jumpToFunc(UI_func_unified_sequencer);
 }
 
+void useq_live_select_mode(uint8_t mode, bool shown);   // unified_seq_ui_live.cpp
+
+FLASHMEM void useq_open_live(uint8_t mode) {
+  useq_live_select_mode(mode, s_pageOpen && s_tab == USEQ_TAB_LIVE);
+  useq_open_page(USEQ_TAB_LIVE);
+}
+
+FLASHMEM uint8_t useq_page_tab(void) { return s_pageOpen ? s_tab : 0xFF; }
+
 FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
   (void)param;
 

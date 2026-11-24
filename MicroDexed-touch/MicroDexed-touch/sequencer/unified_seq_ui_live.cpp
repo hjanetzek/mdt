@@ -79,6 +79,21 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM const char* label() const override { return "LIVE"; }
     // MIDI of any channel to the selected track: TRK, MTX and KEYS (its keyboard)
     USEQ_FLASHMEM bool routesInput() const { return sub_ == SUB_TRK || sub_ == SUB_MTX || sub_ == SUB_KEYS; }
+    USEQ_FLASHMEM uint8_t sub() const { return sub_; }
+    // a view chosen from outside the page (useq_open_live()); shown: the
+    // LIVE tab is on the screen now (else enter() and draw(true) follow)
+    USEQ_FLASHMEM void selectSub(uint8_t i, bool shown) {
+      if (i >= SUB_COUNT || i == sub_) return;
+      keyOff();
+      if (sub_ == SUB_PART) global_edit_state = false;
+      sub_ = i;
+      if (!shown) return;
+      ug_fill(0, BODY_Y, W, H - BODY_Y, COLOR_BACKGROUND);
+      cache_.clear();
+      gDirty_ = true;
+      gBgValid_ = false;
+      dirty = true;
+    }
 
     USEQ_FLASHMEM void enter() override {
       useq_ui_enter_part(true);                         // a track of the LIVE part
@@ -1703,3 +1718,5 @@ namespace {   // local: all methods are plain functions in flash
 
 USEQ_FLASHMEM UseqView* useq_live_view() { return &s_live; }
 USEQ_FLASHMEM bool useq_live_routes_input() { return s_live.routesInput(); }
+USEQ_FLASHMEM uint8_t useq_live_mode() { return s_live.sub(); }
+USEQ_FLASHMEM void useq_live_select_mode(uint8_t mode, bool shown) { s_live.selectSub(mode, shown); }
