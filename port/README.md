@@ -87,21 +87,21 @@ tools/mdtctl.py bootmode | boottime          # 1 SD, 2 network; kernel/setup/loo
 - With no HDMI attached, `CScreenDevice::Initialize()` fails, so the log falls back to `CNullDevice`.
 - **Changing Circle headers** (e.g. `dmasoundbuffers.h`): `make clean` the addon and kernels too. Make does not track headers across libraries, and a stale class layout corrupts memory silently.
 
-## Synth kit banks (LXR_DRUMS)
-The synthesized drums' kits are in banks on the SD card: one folder per bank in `/SYNTHKITS`, laid out like an LXR project folder (`NN-NAME.snd`); `/SYNTHKITS` itself is the user bank. MDT finds the banks at boot and when Load/Save > Synth Kits opens. `tools/synthkits.py` makes banks from LXR project folders (`PROJxx`; the `.SND` files, placeholder "Initkit" kits and kits the bank has already are left out) and installs them:
+## LXR kit banks (LXR_DRUMS)
+The LXR Drums' kits are in banks on the SD card: one folder per bank in `/LXRKITS`, laid out like an LXR project folder (`NN-NAME.snd`); `/LXRKITS` itself is the user bank. MDT finds the banks at boot and when Load/Save > LXR Kits opens. `tools/lxrkits.py` makes banks from LXR project folders (`PROJxx`; the `.SND` files, placeholder "Initkit" kits and kits the bank has already are left out) and installs them:
 ```sh
 F="../tmp/lxr/LXR_factory_SD_image_06.07/LXR factory SD image 06.07"
 B="FACTORY=$F/PROJ00,$F/PROJ01,$F/PROJ02,$F/PROJ03,$F/PROJ04,$F/PROJ05"
 U="HRTLUNTZ=../tmp/lxr/HRTL_LXR_UNTZ_KITS/PROJ00"
 D="HRTLDLC=../tmp/lxr/Hrtl_LXR-02_DLC/Hrtl LXR-02 DLC/ProjectFiles/DLCkits (kits only)"
-tools/synthkits.py "$B" "$U" "$D" --image host/sd.img   # into the desktop card image (mtools)
-tools/synthkits.py "$B" "$U" "$D" --pi                  # onto the Pi's card (TFTP, sdupdate=1; ~10 s)
-tools/synthkits.py "$B" "$U" "$D" --out DIR             # only write DIR/SYNTHKITS/BANK
+tools/lxrkits.py "$B" "$U" "$D" --image host/sd.img   # into the desktop card image (mtools)
+tools/lxrkits.py "$B" "$U" "$D" --pi                  # onto the Pi's card (TFTP, sdupdate=1; ~10 s)
+tools/lxrkits.py "$B" "$U" "$D" --out DIR             # only write DIR/LXRKITS/BANK
 ```
 - The first folder of a bank keeps its slot numbers, the further folders' kits take the free slots. Bank names: up to 8 of `A-Z 0-9 _`.
-- The kit collections (`tmp/lxr`: the LXR factory SD image, HRTL's kits) are not in git, and not in `MicroDexed-touch/addon/SD`: their licences are unclear. So `tools/mksdimage.sh` (a fresh `host/sd.img`), the test images (`tests/host`) and the Android image (`tools/android-sdimage.sh`) have no banks; run `synthkits.py --image` again after `mksdimage.sh`.
-- Check: `tools/mdtctl.py drums banks` (`USER FACTORY HRTLDLC HRTLUNTZ`), `drums slotname 103` (bank 1, slot 3: `Metroid`).
-- LXR patterns and songs as performances: `tools/lxr2mdt.py PROJDIR --pattern N... | --song N --perf NUM --image IMG | --pi` (formats, mapping, what isn't converted: `LXR_PATTERN_CONVERTER.md`).
+- The kit collections (`tmp/lxr`: the LXR factory SD image, HRTL's kits) are not in git, and not in `MicroDexed-touch/addon/SD`: their licences are unclear. So `tools/mksdimage.sh` (a fresh `host/sd.img`), the test images (`tests/host`) and the Android image (`tools/android-sdimage.sh`) have no banks; run `lxrkits.py --image` again after `mksdimage.sh`.
+- Check: `tools/mdtctl.py lxr banks` (`USER FACTORY HRTLDLC HRTLUNTZ`), `lxr slotname 103` (bank 1, slot 3: `Metroid`).
+- LXR patterns and songs as performances: `tools/lxr2mdt.py PROJDIR --pattern N... | --song N --perf NUM --image IMG | --pi` (formats, mapping, what isn't converted: `LXR_PATTERN_CONVERTER.md`). Not yet for MDT 2.0.13: it writes the classic sequencer's files, the unified sequencer's `useq.txt` is to do (only the kit and tempo load).
 
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.
@@ -138,9 +138,11 @@ tools/synthkits.py "$B" "$U" "$D" --out DIR             # only write DIR/SYNTHKI
   page (contact sheet).
 - MIDI test input: `midiin` command, a USB MIDI event packet into the
   sketch's first unconnected USB MIDIDevice (`midiin 09 9C 24 64`: note-on channel 13,
-  note 36, the synthesized bass drum, `LXR_DRUMS_PLAN.md`).
-- Synthesized drums test aid: `drums` command (triggers per track; `get P`,
-  `set P V`, `cc C V`, `save N`, `load N`, `savesnd PATH`, `loadsnd PATH`).
+  note 36: the LXR bass drum once the LXR Drums' channel is 13 (`lxr channels 13 14`
+  or the MIDI channels page; off by default), `LXR_DRUMS_PLAN.md`).
+- LXR Drums test aid: `lxr` command (triggers per track; `get P`,
+  `set P V`, `cc C V`, `save N`, `load N`, `savesnd PATH`, `loadsnd PATH`,
+  `channels [D N]`, ...: `lxrdrums.h`).
 - GCC 15 vs Teensy's GCC: undefined behaviour gets deleted (Braids read
   past its buffer; ARM-only dspinst.h without returns). Check new code for
   `-Wreturn-type` and functions without a final branch.

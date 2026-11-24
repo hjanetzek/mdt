@@ -2,7 +2,7 @@
 # mdt-sources.mk - MicroDexed-touch sources of the port, shared by the Circle
 # build (app/mdt/Makefile) and the host builds (CMake, cmake/MakeVars.cmake).
 # Expects PORT; defines MDT, MDTSRC, TP, TEENSYAUDIO, MDT_OBJS,
-# MDT_VPATH, MDT_DEFINES and MDT_INCLUDE.
+# MDT_VPATH, MDT_DEFINES, MDT_INCLUDE and LXR_INCLUDE.
 #
 MDT ?= $(PORT)/../MicroDexed-touch
 MDTSRC = $(MDT)/MicroDexed-touch
@@ -34,6 +34,8 @@ MDT_OBJS += seq_shared.o unified_seq_engine.o unified_seq_input.o unified_seq_io
 	   unified_seq_ui_song.o unified_seq_ui_tape.o unified_seq_ui_views.o
 # Synth Drums (LOOM-8)
 MDT_OBJS += d909.o digisophie.o loom_drumline.o synth_drums.o synth_drums_glue.o
+# LXR Drums (LXR_DRUMS): MDT's glue, the engine (third-party/Synth_LXR)
+MDT_OBJS += lxrdrums.o lxr_engine.o synth_lxr.o
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -42,17 +44,21 @@ MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
 	   settings.o synth_braids.o
 
 MDT_VPATH = $(MDTSRC) $(MDTSRC)/ambient $(MDTSRC)/analog $(MDTSRC)/display $(MDTSRC)/effect \
-	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums \
+	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums $(MDTSRC)/lxr_drums \
 	  $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/src $(TP)/Regexp/src \
-	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids
+	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids $(TP)/Synth_LXR/src
 
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
 	      -DUSB_MIDI_AUDIO_SERIAL -DARDUINO_TEENSY41 -DMDT_CIRCLE -DMDT_ZYNTHIAN_V4 \
-	      -DAPC=2 -DMY_KONTROL -DMASCHINE_JAM
+	      -DAPC=2 -DMY_KONTROL -DMASCHINE_JAM -DLXR_DRUMS
 
 MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore \
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \
 	   -I $(MDTSRC) -I $(TP)/Synth_Dexed/src -I $(TP)/Synth_MDA_EPiano/src -I $(TP)/Synth_Braids \
 	   -I $(TP)/LCDMenuLib2/src -I $(TP)/ArduinoJson/src -I $(TP)/Regexp/src -I $(TP)/Bounce2/src \
-	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src
+	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(TP)/Synth_LXR/src
+
+# the LXR voice sources, only for lxr_engine.o (they bring their own config.h,
+# random.h, mixer.h, ...)
+LXR_INCLUDE = -I $(TP)/Synth_LXR/lxr -I $(TP)/Synth_LXR/lxr/shim

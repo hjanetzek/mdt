@@ -10,7 +10,13 @@ NN-*.SNG, GLO.CFG). The performance is a copy of the template performance
 (default: MicroDexed-touch/addon/SD/PERFORMANCE/0) with these files replaced:
   patterns.json, velocity.json, fx_inst/fx_cmd/fx_val.json (empty),
   chain.json, transp.json, song.json, sequencer.json (tempo, tracks, chance,
-  name), synthdrums.json (the kit).
+  name), lxrdrums.json (the kit).
+
+NOT YET FOR MDT 2.0.13 (the unified sequencer): the sequencer part writes
+the files of MDT's classic sequencer (2.0.1 .. 2.0.5), which 2.0.13 no
+longer reads (it keeps its project in useq.txt): a performance made with
+this tool loads the kit (lxrdrums.json) and the tempo, but no patterns.
+Rewriting it for useq.txt is open (port/USEQ_REBASE_PLAN.md).
   --pattern N ...  these LXR patterns (0-63) one after the other (default 0)
   --song N         the LXR song N (its pattern list)
   --kit N          the kit (default: the first pattern's kit)
@@ -22,7 +28,7 @@ NN-*.SNG, GLO.CFG). The performance is a copy of the template performance
                    patterns in order, as many per performance as fit
 
 Mapping: LXR track 1-7 = MDT track 1-7 (drum tracks playing the drum table's
-"Synth 1".."Synth 6 B", notes 108-114), MDT track 8 empty. An LXR pattern
+"LXR 1".."LXR 6 B", notes 108-114), MDT track 8 empty. An LXR pattern
 (up to 4 bars of 16 steps) is a song position: per track a chain of 16 step
 MDT patterns, one per bar (identical bars share a pattern). What MDT has no
 place for is reported (-v: per step); LXR_PATTERN_CONVERTER.md (port/) lists
@@ -39,7 +45,7 @@ MDT_PATTERNS = 32   # NUM_SEQ_PATTERN
 MDT_CHAINS = 32     # NUM_CHAINS
 SONG_LENGTH = 64
 EMPTY = 99          # song, chain: no entry
-SYNTH_NOTE = 108    # the drum table's "Synth 1" (MIDI_C8); track t: 108 + t
+SYNTH_NOTE = 108    # the drum table's "LXR 1" (MIDI_C8); track t: 108 + t
 LXR_DEFAULT_NOTE = 60   # SEQ_DEFAULT_NOTE: a voice at its tuned pitch
 NO_AUTOMATION = 255
 SONG_END, SONG_LOOP = 64, 65
@@ -288,10 +294,10 @@ def convert(proj, order, out, template, kit=None, title=None, loop=False, verbos
     write_json(os.path.join(out, "sequencer.json"), seq)
 
     synth = {"name": kit_name, "kit": kit_params, "note_voice": 0, "morph_kit": -1, "morph_bank": "",
-             "morph": 0, "reverb": 0, "delay1": 0, "delay2": 0}
+             "morph": 0, "reverb": 0, "delay1": 0, "delay2": 0, "volume": [100, 100], "level": 100}
     if kit_engines:
         synth["engines"] = kit_engines
-    write_json(os.path.join(out, "synthdrums.json"), synth)
+    write_json(os.path.join(out, "lxrdrums.json"), synth)
 
     summary = ("%s: %d song position%s, %d MDT patterns, %d chains, kit %d %s, %d BPM"
                % (name, len(order), "" if len(order) == 1 else "s", len(conv.patterns), len(conv.chains),
@@ -308,7 +314,7 @@ def install(out, perf, image=None, pi=False):
         subprocess.run(["mcopy", "-o", "-i", image] + [os.path.join(out, f) for f in files] + ["::/" + dest + "/"],
                        check=True)
     if pi:
-        from synthkits import control
+        from lxrkits import control
         host = devkit.pi_host()
         control("sdmkdir PERFORMANCE")
         control("sdmkdir " + dest)

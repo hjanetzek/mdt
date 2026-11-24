@@ -13,8 +13,9 @@
 #include "sequencer/unified_seq_ui.h"
 #include "sequencer/unified_seq_record.h"
 #include "sequencer/unified_seq_input.h"
+#include "sequencer/unified_seq_store.h"
 #ifdef LXR_DRUMS
-#include "synthdrums.h"
+#include "lxr_drums/lxrdrums.h"
 #endif
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
@@ -229,9 +230,9 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = Text;
 	}
 #ifdef LXR_DRUMS
-	else if (strncmp (pCommand, "drums", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	else if (strncmp (pCommand, "lxr", 3) == 0 && (pCommand[3] == '\0' || pCommand[3] == ' '))
 	{
-		synthdrums_command (pCommand + 5, Text, sizeof Text);	// racy test aid
+		lxrdrums_command (pCommand + 3, Text, sizeof Text);	// racy test aid
 		*pReply = Text;
 	}
 #endif
@@ -255,6 +256,22 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		else
 		{
 			*pReply = "usage: seq track 1..24";
+		}
+	}
+	else if (strncmp (pCommand, "seq dest ", 9) == 0)
+	{
+		// the selected track's internal instrument (UseqInstrument, racy test aid)
+		const int nDest = atoi (pCommand + 9);
+		if (useq_ins_valid (nDest))
+		{
+			UseqTrack &rTrack = useqStore.track (useqSel.track);
+			rTrack.device = USEQ_DEV_INTERNAL;
+			rTrack.instrument = nDest;
+			*pReply = "ok";
+		}
+		else
+		{
+			*pReply = "usage: seq dest INSTRUMENT (an internal UseqInstrument code)";
 		}
 	}
 	else if (strcmp (pCommand, "seq") == 0)

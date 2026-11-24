@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""LXR kit collections as banks of MDT's synthesized drums (LXR_DRUMS).
+"""LXR kit collections as banks of MDT's LXR Drums (LXR_DRUMS).
 
-A bank is a folder in /SYNTHKITS on the SD card holding kit slots like an
+A bank is a folder in /LXRKITS on the SD card holding kit slots like an
 LXR project folder: NN-NAME.snd (8 byte name, the 247 sound parameters,
-OpenElixir-02's engine block if any). /SYNTHKITS itself is the user bank.
+OpenElixir-02's engine block if any). /LXRKITS itself is the user bank.
 
-  synthkits.py BANK=DIR[,DIR...] ... [--out DIR] [--image IMG] [--pi]
+  lxrkits.py BANK=DIR[,DIR...] ... [--out DIR] [--image IMG] [--pi]
 
 Each BANK is made from LXR project folders (PROJxx: the .SND files; the
 patterns and songs are left out): the first folder's kits keep their slots,
 the further folders' kits go to the free slots (kits the bank has already
 are left out). Placeholder kits ("Initkit", EMPTY) are left out.
-  --out DIR     write the banks to DIR/SYNTHKITS/BANK (default: a temp dir)
+  --out DIR     write the banks to DIR/LXRKITS/BANK (default: a temp dir)
   --image IMG   copy them into an SD image (mtools), e.g. host/sd.img
   --pi          copy them to the Pi's card (TFTP: a kernel with sdupdate=1,
                 as tools/sd-install.sh)
 Example (the kits are not in git: their licences):
-  tools/synthkits.py FACTORY="../tmp/lxr/.../PROJ00,../tmp/lxr/.../PROJ01" --image host/sd.img
+  tools/lxrkits.py FACTORY="../tmp/lxr/.../PROJ00,../tmp/lxr/.../PROJ01" --image host/sd.img
 """
 import argparse, os, re, subprocess, sys, tempfile
 import devkit
@@ -43,7 +43,7 @@ def read_kits(folder):
 
 
 def file_name(slot, name):
-    # as MDT's save_sd_synthdrums_slot(): NN- and 5 characters of the name
+    # as MDT's save_sd_lxrdrums_slot(): NN- and 5 characters of the name
     short = "".join(c if c.isalnum() or c in "!#$%&()-@^_`{}~" else "_" for c in name[:5])
     return "%02u-%s.snd" % (slot, short)
 
@@ -79,8 +79,8 @@ def main():
     ap.add_argument("--pi", action="store_true")
     args = ap.parse_args()
 
-    out = args.out or tempfile.mkdtemp(prefix="synthkits-")
-    kitdir = os.path.join(out, "SYNTHKITS")
+    out = args.out or tempfile.mkdtemp(prefix="lxrkits-")
+    kitdir = os.path.join(out, "LXRKITS")
     banks = []
     for spec in args.banks:
         name, _, folders = spec.partition("=")
@@ -94,20 +94,20 @@ def main():
         banks.append(name)
 
     if args.image:
-        subprocess.run(["mmd", "-D", "s", "-i", args.image, "::/SYNTHKITS"], stderr=subprocess.DEVNULL)
+        subprocess.run(["mmd", "-D", "s", "-i", args.image, "::/LXRKITS"], stderr=subprocess.DEVNULL)
         for name in banks:
-            subprocess.run(["mmd", "-D", "s", "-i", args.image, "::/SYNTHKITS/" + name], stderr=subprocess.DEVNULL)
+            subprocess.run(["mmd", "-D", "s", "-i", args.image, "::/LXRKITS/" + name], stderr=subprocess.DEVNULL)
             files = [os.path.join(kitdir, name, f) for f in sorted(os.listdir(os.path.join(kitdir, name)))]
-            subprocess.run(["mcopy", "-o", "-i", args.image] + files + ["::/SYNTHKITS/" + name + "/"], check=True)
+            subprocess.run(["mcopy", "-o", "-i", args.image] + files + ["::/LXRKITS/" + name + "/"], check=True)
         print("copied to", args.image)
 
     if args.pi:
         host = devkit.pi_host()
-        control("sdmkdir SYNTHKITS")
+        control("sdmkdir LXRKITS")
         for name in banks:
-            control("sdmkdir SYNTHKITS/" + name)
+            control("sdmkdir LXRKITS/" + name)
             for f in sorted(os.listdir(os.path.join(kitdir, name))):
-                path = "SYNTHKITS/%s/%s" % (name, f)
+                path = "LXRKITS/%s/%s" % (name, f)
                 subprocess.run(["curl", "-sS", "--fail", "--max-time", "30", "-T",
                                 os.path.join(kitdir, name, f), "tftp://%s/%s.new" % (host, path)], check=True)
                 control("sdmv %s.new %s" % (path, path))

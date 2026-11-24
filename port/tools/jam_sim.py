@@ -24,7 +24,7 @@ Without -c: an interactive prompt. Commands:
                         strip N LEDS | mono NAME VALUE | lit pads N |
                         mdtpage NAME (control command "page") |
                         control COMMAND KEY VALUE (a KEY=VALUE of the reply
-                        to a control command, e.g. "control drums bd 1..99") |
+                        to a control command, e.g. "control lxr bd 1..99") |
                         jam KEY VALUE (control command "jam state": view,
                         pinned, mode, pattern, bpm, running, recording,
                         play_mode, song_step, loop_start, loop_end, first,

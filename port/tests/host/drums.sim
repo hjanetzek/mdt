@@ -1,213 +1,245 @@
 # simulator: jam_sim.py
-# Synthesized drums (LXR_DRUMS, LXR_DRUMS_PLAN.md): the drum engine's tracks
-# are drum_config entries after the samples (Synth 1 = sample 90), so the
-# drum sequencer plays them like samples. Programmed with the Maschine Jam's
-# step view; "drums" (control command) counts the engine's triggers.
+# LXR Drums (LXR_DRUMS, LXR_DRUMS_PLAN.md) on the unified sequencer: the drum
+# engine's tracks are drum table entries after the samples ("LXR 1" = sample
+# 90, note 108), so drum tracks and the drum MIDI channel play them like
+# samples; the instrument "LXR NOTE" (USEQ_INS_LXRDRUMS, 67) plays one voice
+# chromatically. "lxr" (control command) counts the engine's triggers.
 mdt jam
-expect control drums bd 0
-expect control drums snare 0
-# Step view on pattern 1 (drums); D-pad down: the sample pads (rows 5..8)
-# from sample 88
-button step
-expect jam view step
-button down
-button down
-button down
-button down
-button down
-button down
-button down
-button down
-button down
-button down
-button down
-expect jam samples 88
-# pad 34 (row 5, third): Synth 1 (slot 1: the bass drum), the active sample; step 2 gets it
-button pad34
-expect jam sample 90
-button pad1
-expect pad 1 on
-# Synth 4 (sample 93, slot 4: the snare) on step 4
-button pad37
-expect jam sample 93
-button pad3
-expect pad 3 on
-# selecting a sample and inserting it preview it (through the drum note
-# handler too): 2 triggers each so far
-expect control drums bd 2
-expect control drums snare 2
-# Play: the sequencer triggers the engine, not a sample voice (a bar is
-# 2 s at 120 BPM)
+expect control lxr bd 0
+expect control lxr snare 0
+# the drum MIDI channel (10): LXR 1 (note 108, slot 1: the bass drum) and
+# LXR 4 (note 111, slot 4: the snare) through the drum note handler
+mdt lxr midi 10 108 100
+mdt lxr midi 10 111 100
+expect control lxr bd 1
+expect control lxr snare 1
+# the Jam's Pad view on track 1 (drums): D-pad up 5 times (16 samples each),
+# Shift + up (4): the 4 x 4 from sample 90; pad 60 (bottom left of the 4 x 4)
+# LXR 1, pad 63 LXR 4, played into the unified sequencer's input
+expect jam view pad
+expect jam track 1
+button up
+button up
+button up
+button up
+button up
+hold shift
+button up
+release shift
+expect jam drum_first 90
+button pad60
+expect control lxr bd 2
+button pad63
+expect control lxr snare 2
+# recorded while playing (REC armed), then played back by the sequencer: the
+# engine, not a sample voice (a bar is about 2.4 s at 102 BPM)
+button rec
+expect jam recording 1
 button play
 expect jam running 1
-expect control drums bd 4..9999 within 6
-expect control drums snare 4..9999 within 6
-expect control drums tom1 0
+wait 0.5
+button pad60
+wait 0.4
+button pad63
+wait 0.4
+button pad60
+wait 0.4
+button pad63
+wait 0.3
 button play
 expect jam running 0
-# kits (the LXR's sound parameters): a parameter over MIDI (channel 13,
-# CC 9: parameter 8, voice 1's Coarse), an NRPN (21: parameter 149, voice
-# 1's velocity target: modTargets 3, voice 1's Fine)
-mdt drums cc 9 40
-expect control "drums get 8" Coarse -20
-mdt drums cc 99 0
-mdt drums cc 98 21
-mdt drums cc 6 3
-expect control "drums get 149" DstParam 1
-# the kit with performance 5 (synthdrums.json), changed, loaded again
-mdt drums save 5
-mdt drums set 8 10
-expect control "drums get 8" Coarse -50
-mdt drums load 5
-expect control "drums get 8" Coarse -20
-expect control "drums get 149" DstParam 1
+button rec
+expect jam recording 0
+expect control lxr bd 4
+expect control lxr snare 4
+button play
+expect jam running 1
+expect control lxr bd 6..9999 within 6
+expect control lxr snare 6..9999 within 6
+expect control lxr tom1 0
+button play
+expect jam running 0
+# the instrument LXR NOTE (67) on track 5: the Jam's keyboard plays the note
+# voice (slot 5: the cymbal) through the sequencer's output
+mdt seq track 5
+mdt seq dest 67
+mdt lxr notevoice 4
+expect jam track 5
+expect jam dest 67
+expect jam keyboard 1
+expect control lxr cymbal 0
+button pad56
+button pad57
+expect control lxr cymbal 2
+mdt lxr notevoice 0
+mdt seq track 1
+# the MIDI channels (off by default): General MIDI drum notes on the drums'
+# channel, the note voice on its own; their CCs set the sound parameters
+# (General MIDI 47: a high tom, LXR 3)
+expect control "lxr channels" drums 17
+mdt lxr midi 13 47 100
+expect control lxr tom2 0
+mdt lxr channels 13 14
+expect control "lxr channels" drums 13
+expect control "lxr channels" note 14
+mdt lxr midi 13 47 100
+expect control lxr tom2 1
+# kits (the LXR's sound parameters): a parameter by CC (CC 9: parameter 8,
+# voice 1's Coarse), an NRPN (21: parameter 149, voice 1's velocity target:
+# modTargets 3, voice 1's Fine)
+mdt lxr cc 9 40
+expect control "lxr get 8" Coarse -20
+mdt lxr cc 99 0
+mdt lxr cc 98 21
+mdt lxr cc 6 3
+expect control "lxr get 149" DstParam 1
+# the kit with performance 5 (lxrdrums.json), changed, loaded again
+mdt lxr save 5
+mdt lxr set 8 10
+expect control "lxr get 8" Coarse -50
+mdt lxr load 5
+expect control "lxr get 8" Coarse -20
+expect control "lxr get 149" DstParam 1
 # a performance without a kit: the init kit
-mdt drums load 6
-expect control "drums get 8" Coarse -29
+mdt lxr load 6
+expect control "lxr get 8" Coarse -29
 # an LXR kit file (.snd)
-mdt drums load 5
-mdt drums savesnd /test.snd
-mdt drums load 6
-mdt drums loadsnd /test.snd
-expect control "drums get 8" Coarse -20
-# the Synth Drums page: editors KIT, VOICE, ENGINE, PAGE, PLAY, SAVE KIT,
+mdt lxr load 5
+mdt lxr savesnd /test.snd
+mdt lxr load 6
+mdt lxr loadsnd /test.snd
+expect control "lxr get 8" Coarse -20
+# the LXR Drums page: editors KIT, VOICE, ENGINE, PAGE, PLAY, SAVE KIT,
 # then voice 1's oscillator (Coarse first); turning Coarse sets the engine's
 # parameter
-mdt drums load 6
-mdt go UI_func_synth_drums
-expect mdtpage UI_func_synth_drums
+mdt lxr load 6
+mdt go UI_func_lxr_drums
+expect mdtpage UI_func_lxr_drums
 mdt inject enc r 6
 wait 0.3
 mdt inject push r
 wait 0.3
 mdt inject enc r 1
-expect control "drums get 8" Coarse -28
+expect control "lxr get 8" Coarse -28
 mdt inject push r
-# the Jam's synth view, with the Synth Drums page: top row pads the voices
-# (pad 1: Tom 1, selected and played), scene buttons the sub pages, the
-# strips the selected sub page's parameters (strip 1: Tom 1's Coarse)
-mdt drums load 6
-mdt go UI_func_synth_drums
+# the Jam's Synth view while the LXR Drums page is shown: top row pads the
+# voices (pad 1: Tom 1, selected and played), scene buttons the sub pages,
+# the strips the selected sub page's parameters (strip 1: Tom 1's Coarse)
+mdt lxr load 6
 expect jam view synth
 button pad1
-expect control drums tom1 1
+expect control lxr tom1 1
 expect pad 1 on
 button scene1
 strip 1 127
-expect control "drums get 10" Coarse +67
+expect control "lxr get 10" Coarse +67
 expect strip 1 11
 strip 1 0
-expect control "drums get 10" Coarse -60
-# the APC's per-sample faders (pan, attack, decay) set the voice's own
-# parameters (synthdrums_edit_voice(): by the LXR's names)
-mdt drums voice 0 0 100
-expect control "drums get 94" Panning +37
-mdt drums voice 5 2 40
-expect control "drums get 60" Clsd 40
-mdt drums voice 6 2 33
-expect control "drums get 61" Open 33
+expect control "lxr get 10" Coarse -60
 # voice engines (OpenElixir-02): slot 1 runs the snare engine, its pages
 # follow (the snare's tone/noise mix), saved with the kit (performance and
 # .snd file, the engine block)
-mdt drums load 6
-expect control "drums engine 0" engine drum
-expect control "drums get 82" Amount 0
-mdt drums engine 0 1
-expect control "drums engine 0" engine snare
-expect control "drums get 82" Mix 61
-mdt drums saveslot 9
-mdt drums save 5
-mdt drums engine 0 0
-mdt drums loadslot 9
-expect control "drums engine 0" engine snare
-mdt drums engine 0 2
-mdt drums load 5
-expect control "drums engine 0" engine snare
+mdt lxr load 6
+expect control "lxr engine 0" engine drum
+expect control "lxr get 82" Amount 0
+mdt lxr engine 0 1
+expect control "lxr engine 0" engine snare
+expect control "lxr get 82" Mix 61
+mdt lxr saveslot 9
+mdt lxr save 5
+mdt lxr engine 0 0
+mdt lxr loadslot 9
+expect control "lxr engine 0" engine snare
+mdt lxr engine 0 2
+mdt lxr load 5
+expect control "lxr engine 0" engine snare
 # a performance without a kit: the init kit with the stock engines
-mdt drums load 6
-expect control "drums engine 0" engine drum
+mdt lxr load 6
+expect control "lxr engine 0" engine drum
 # global settings (not in kits): the DJ filter (parameter 266, 63 = off)
-expect control "drums get 266" Cutoff +0
-mdt drums set 266 10
-expect control "drums get 266" Cutoff -53
-mdt drums set 266 63
-# instrument 10 (synthesized drums): MIDI channel 14 plays the note voice
-# chromatically (its tuning follows the note)
-mdt drums notevoice 4
-expect control "drums notevoice" notevoice 4
-mdt drums midi 14 60 100
-mdt drums midi 14 72 100
-expect control drums cymbal 2
-expect control drums tom1 1
-mdt drums notevoice 0
+expect control "lxr get 266" Cutoff +0
+mdt lxr set 266 10
+expect control "lxr get 266" Cutoff -53
+mdt lxr set 266 63
+# the note voice by MIDI (its channel, 14): its tuning follows the note
+mdt lxr notevoice 4
+expect control "lxr notevoice" notevoice 4
+mdt lxr midi 14 60 100
+mdt lxr midi 14 72 100
+expect control lxr cymbal 4
+expect control lxr tom1 1
+mdt lxr notevoice 0
 # kit morph: the voices get values between the kit's and the morph kit's (a
 # kit slot); the kit's own values stay. Slot 8: the init kit with voice 1's
 # Coarse at 10 (init kit: 31)
-mdt drums load 6
-mdt drums set 8 10
-mdt drums saveslot 8
-mdt drums load 6
-expect control "drums morph 8" morph 8
-expect control "drums morphed 8" morphed 31
-mdt drums set 248 128
-expect control "drums morphed 8" morphed 21
-expect control "drums get 8" Coarse -29
-mdt drums set 248 255
-expect control "drums morphed 8" morphed 10
+mdt lxr load 6
+mdt lxr set 8 10
+mdt lxr saveslot 8
+mdt lxr load 6
+expect control "lxr morph 8" morph 8
+expect control "lxr morphed 8" morphed 31
+mdt lxr set 248 128
+expect control "lxr morphed 8" morphed 21
+expect control "lxr get 8" Coarse -29
+mdt lxr set 248 255
+expect control "lxr morphed 8" morphed 10
 # saved with the performance (morph kit and amount)
-mdt drums set 248 128
-mdt drums save 5
-mdt drums morph -1
-expect control "drums morphed 8" morphed 31
-mdt drums load 5
-expect control "drums morph" morph 8
-expect control "drums morphed 8" morphed 21
-mdt drums load 6
-expect control "drums morph" morph -1
-expect control "drums morphed 8" morphed 31
+mdt lxr set 248 128
+mdt lxr save 5
+mdt lxr morph -1
+expect control "lxr morphed 8" morphed 31
+mdt lxr load 5
+expect control "lxr morph" morph 8
+expect control "lxr morphed 8" morphed 21
+mdt lxr load 6
+expect control "lxr morph" morph -1
+expect control "lxr morphed 8" morphed 31
 # reverb and delay sends of all voices (to MDT's reverb and delays): the
 # reverb return's peak with a snare hit, without and with the send; saved
 # with the performance
-mdt drums load 6
-mdt drums midi 13 38 127
+mdt lxr load 6
+mdt lxr midi 13 38 127
 wait 0.3
-expect control "drums sends" revpeak 0
-mdt drums sends 100 50 0
-mdt drums midi 13 38 127
-expect control "drums sends" revpeak 1..100 within 2
-mdt drums save 5
-mdt drums load 6
-expect control "drums sends" reverb 0
-mdt drums load 5
-expect control "drums sends" reverb 100
-expect control "drums sends" delay1 50
-mdt drums load 6
+expect control "lxr sends" revpeak 0
+mdt lxr sends 100 50 0
+mdt lxr midi 13 38 127
+expect control "lxr sends" revpeak 1..100 within 2
+mdt lxr save 5
+mdt lxr load 6
+expect control "lxr sends" reverb 0
+mdt lxr load 5
+expect control "lxr sends" reverb 100
+expect control "lxr sends" delay1 50
+mdt lxr load 6
 # the FX bus (OpenElixir-02's: distortion, ring modulator, compressor,
 # delay): its parameters P1-P4 (238..241) are named after the FX type (234)
-mdt drums load 6
-expect control "drums get 238" Overdriv 0
-mdt drums set 234 4
-expect control "drums get 238" Time 0
-expect control "drums get 241" Feedback 0
-mdt drums load 6
-expect control "drums get 238" Overdriv 0
-# the mixer's two channels (DSYNTH LO, HI): SPLIT engine (default) plays the
-# drum engine's voices LO, snare, cymbal, hi-hat HI; kit: the kit's outputs
-# (the init kit: all "St1", LO)
-mdt drums load 6
-expect control "drums mix" split 0
-mdt drums midi 13 38 127
-expect control "drums mix" hi 1..100 within 2
-mdt drums mix 1 0
+expect control "lxr get 238" Overdriv 0
+mdt lxr set 234 4
+expect control "lxr get 238" Time 0
+expect control "lxr get 241" Feedback 0
+mdt lxr load 6
+expect control "lxr get 238" Overdriv 0
+# the two mixes (LO, HI; the mixer page's LXR strip takes both): SPLIT
+# engine (default) plays the drum engine's voices LO, snare, cymbal, hi-hat
+# HI; kit: the kit's outputs (the init kit: all "St1", LO)
+expect control "lxr mix" split 0
+mdt lxr midi 13 38 127
+expect control "lxr mix" hi 1..100 within 2
+mdt lxr mix 1 0
 wait 1.5
-expect control "drums mix" hi 0
-mdt drums midi 13 38 127
-expect control "drums mix" lo 1..100 within 2
-mdt drums mix 0 0
-mdt drums volume 80 70
-mdt drums save 5
-mdt drums volume 100 100
-mdt drums load 5
-expect control "drums mix" volume 80,70
-mdt drums load 6
-expect control "drums mix" volume 100,100
+expect control "lxr mix" hi 0
+mdt lxr midi 13 38 127
+expect control "lxr mix" lo 1..100 within 2
+mdt lxr mix 0 0
+# the mixes' volumes and the strip's level, saved with the performance
+mdt lxr volume 80 70
+mdt lxr level 90
+mdt lxr save 5
+mdt lxr volume 100 100
+mdt lxr level 100
+mdt lxr load 5
+expect control "lxr mix" volume 80,70
+expect control "lxr mix" level 90
+mdt lxr load 6
+expect control "lxr mix" volume 100,100
+expect control "lxr mix" level 100
