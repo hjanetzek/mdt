@@ -63,7 +63,7 @@ RNG_HandleTypeDef hrng;
 
 static uint8_t mutedTracks;		// bit per track
 static uint32_t triggers[LXR_ENGINE_TRACKS];
-static uint8_t paramName[END_OF_SOUND_PARAMETERS];	// NamesEnum per parameter (0: none)
+static uint8_t paramName[NUM_PARAMS];	// NamesEnum per parameter (0: none)
 
 uint32_t HAL_RNG_GetRandomNumber (RNG_HandleTypeDef *rng)
 {
@@ -191,6 +191,7 @@ void Compressor_setRatio (Compressor *c, uint8_t r)
 // ---- the engine ----
 
 static void initParamNames (void);
+static void setGlobal (uint16_t param, uint8_t value);
 
 void lxr_engine_init (void)
 {
@@ -207,6 +208,11 @@ void lxr_engine_init (void)
 
 	mutedTracks = 0;
 	memset (triggers, 0, sizeof triggers);
+
+	// as menu_init() (menu.c): the DJ filter off, the limiter on
+	setGlobal (PAR_DJ_FILTER, DJ_FILTER_OFF);
+	setGlobal (PAR_DJ_RESO, 0);
+	setGlobal (PAR_MIXER_LIMITER, 1);
 
 	lxr_engine_load_init_kit ();
 }
@@ -243,12 +249,36 @@ static int setModTarget (uint16_t param, uint8_t value)
 	return 1;
 }
 
+// the global parameters (not in kits) the engine has, as the LXR's
+// menu_parseGlobalParam() (menu.c)
+static int isGlobal (uint16_t param)
+{
+	return param == PAR_DJ_FILTER || param == PAR_DJ_RESO || param == PAR_MIXER_LIMITER;
+}
+
+static void setGlobal (uint16_t param, uint8_t value)
+{
+	activeParameters[param] = value;
+	switch (param)
+	{
+	case PAR_DJ_FILTER:	djFilter_value = value;		break;
+	case PAR_DJ_RESO:	djFilter_reso = value;		break;
+	case PAR_MIXER_LIMITER:	mixer_limiterOn = value;	break;
+	}
+}
+
 void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 {
 	uint8_t min, max;
 	lxr_engine_param_range (param, &min, &max);
-	if (param >= END_OF_SOUND_PARAMETERS || value < min || value > max)
+	if ((param >= END_OF_SOUND_PARAMETERS && !isGlobal (param)) || value < min || value > max)
 	{
+		return;
+	}
+
+	if (isGlobal (param))
+	{
+		setGlobal (param, value);
 		return;
 	}
 
@@ -263,7 +293,7 @@ void lxr_engine_set_parameter (uint16_t param, uint8_t value)
 
 uint8_t lxr_engine_get_parameter (uint16_t param)
 {
-	return param < END_OF_SOUND_PARAMETERS ? activeParameters[param] : 0;
+	return param < END_OF_SOUND_PARAMETERS || isGlobal (param) ? activeParameters[param] : 0;
 }
 
 static int isModTarget (uint16_t param)
@@ -314,6 +344,8 @@ uint16_t lxr_engine_kit_size (void)
 {
 	return END_OF_SOUND_PARAMETERS;
 }
+
+const uint16_t lxr_engine_globals[LXR_ENGINE_GLOBALS] = { PAR_DJ_FILTER, PAR_DJ_RESO, PAR_MIXER_LIMITER };
 
 void lxr_engine_load_init_kit (void)
 {
@@ -410,8 +442,11 @@ static void initParamNames (void)
 {
 	menu_updateVoicePages ();
 	memset (paramName, 0, sizeof paramName);
-	for (uint8_t page = 0; page < LXR_ENGINE_PAGES; page++)
+	static const uint8_t pages[] = { VOICE1_PAGE, VOICE2_PAGE, VOICE3_PAGE, VOICE4_PAGE, VOICE5_PAGE, VOICE6_PAGE, VOICE7_PAGE,
+					 PERF_PAGE, MENU_MIDI_PAGE };	// the voices, then the globals
+	for (uint8_t i = 0; i < sizeof pages; i++)
 	{
+		const uint8_t page = pages[i];
 		for (uint8_t sub = 0; sub < LXR_ENGINE_SUB_PAGES; sub++)
 		{
 			const Page *p = menu_getPage (page, sub);
@@ -419,7 +454,7 @@ static void initParamNames (void)
 			const uint16_t bot[8] = {p->bot1, p->bot2, p->bot3, p->bot4, p->bot5, p->bot6, p->bot7, p->bot8};
 			for (uint8_t slot = 0; slot < 8; slot++)
 			{
-				if (   bot[slot] != PAR_NONE && bot[slot] < END_OF_SOUND_PARAMETERS
+				if (   bot[slot] != PAR_NONE && bot[slot] < NUM_PARAMS
 				    && top[slot] != TEXT_EMPTY && top[slot] != TEXT_SKIP && !paramName[bot[slot]])
 				{
 					paramName[bot[slot]] = top[slot];
@@ -452,7 +487,7 @@ uint16_t lxr_engine_page_param (uint8_t page, uint8_t subPage, uint8_t slot)
 
 const char *lxr_engine_param_name (uint16_t param, uint8_t kind)
 {
-	if (param >= END_OF_SOUND_PARAMETERS || !paramName[param])
+	if (param >= NUM_PARAMS || !paramName[param])
 	{
 		return "";
 	}
@@ -469,7 +504,7 @@ void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max)
 {
 	*min = 0;
 	*max = 127;
-	if (param >= END_OF_SOUND_PARAMETERS)
+	if (param >= END_OF_SOUND_PARAMETERS && !isGlobal (param))
 	{
 		*max = 0;
 		return;
@@ -501,7 +536,7 @@ void lxr_engine_param_range (uint16_t param, uint8_t *min, uint8_t *max)
 
 uint8_t lxr_engine_param_kind (uint16_t param)
 {
-	if (param >= END_OF_SOUND_PARAMETERS)
+	if (param >= END_OF_SOUND_PARAMETERS && !isGlobal (param))
 	{
 		return LXR_KIND_NUMBER;
 	}
@@ -527,7 +562,7 @@ uint8_t lxr_engine_param_center (uint16_t param)
 
 void lxr_engine_param_text (uint16_t param, uint8_t value, char *text, unsigned size)
 {
-	if (param >= END_OF_SOUND_PARAMETERS || size < 2)
+	if ((param >= END_OF_SOUND_PARAMETERS && !isGlobal (param)) || size < 2)
 	{
 		if (size)
 		{

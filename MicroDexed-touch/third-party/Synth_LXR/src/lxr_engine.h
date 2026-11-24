@@ -58,9 +58,12 @@ uint8_t lxr_engine_encode_engines (const uint8_t *engines, uint8_t *block);	// L
 void lxr_engine_decode_engines (const uint8_t *block, uint16_t size, uint8_t *engines);
 
 // one sound parameter (PAR_*, below END_OF_SOUND_PARAMETERS), value in its range
-// (lxr_engine_param_range(), mostly 0..127)
+// (lxr_engine_param_range(), mostly 0..127), or a global one (not in kits):
+// lxr_engine_globals: the DJ filter (63 off), its resonance, the limiter (1 on)
 void lxr_engine_set_parameter (uint16_t param, uint8_t value);
 uint8_t lxr_engine_get_parameter (uint16_t param);
+#define LXR_ENGINE_GLOBALS	3
+extern const uint16_t lxr_engine_globals[LXR_ENGINE_GLOBALS];
 
 // the sound parameters as a kit (the LXR's .snd files without the 8 byte name)
 uint16_t lxr_engine_kit_size (void);			// END_OF_SOUND_PARAMETERS
