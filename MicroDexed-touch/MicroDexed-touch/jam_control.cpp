@@ -28,6 +28,10 @@
       instrument page, + a drum pad that sample's drum page; alone the
       selected track's instrument page, again back. On that page the
       encoder is MDT's right one (Shift: left), its push enter (back).
+    - Synth view (LXR_DRUMS; while the LXR Drums page is shown): pads 1..7
+      of row 1 the voices (a pad selects and plays it), scene buttons the
+      voice's 8 sub pages, the strips the sub page's parameters (LED bars:
+      the values)
 
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
@@ -51,6 +55,11 @@
 #include "sequencer/unified_seq_record.h"  // useqRecorder
 #include "sequencer/unified_seq_input.h"   // useq_input_note()
 #include "drums.h"
+#ifdef LXR_DRUMS
+#include <synth_lxr.h>
+#include "lxr_drums/lxrdrums.h"
+extern AudioSynthLXR lxr_drums;
+#endif
 #include "virtual_input.h"
 #include "jam_control.h"
 #include "maschine_jam.h"
@@ -61,8 +70,8 @@ extern void handleStop(void);
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
 extern uint8_t activeSample;
 
-enum { VIEW_PAD, VIEW_MUTE };
-static const char* const VIEW_NAME[] = { "pad", "mute" };
+enum { VIEW_PAD, VIEW_MUTE, VIEW_SYNTH };
+static const char* const VIEW_NAME[] = { "pad", "mute", "synth" };
 static const unsigned NONE = JAM_BUTTONS;
 static const uint8_t PART_TRACKS = USEQ_LIVE_TRACKS; // tracks of a part (SONG, LIVE)
 static const uint8_t VELOCITY = 120;
@@ -83,10 +92,17 @@ FLASHMEM static bool solo_mode(void)
   return jam_held(JAM_SOLO) || pinned == JAM_SOLO;
 }
 
-// the view on the pads: Mute while MUTE / SOLO is held or pinned
+// the view on the pads: Mute while MUTE / SOLO is held or pinned, Synth
+// while the LXR Drums page is shown
 FLASHMEM static uint8_t shown_view(void)
 {
-  return jam_held(JAM_MUTE) || jam_held(JAM_SOLO) || pinned != NONE ? VIEW_MUTE : VIEW_PAD;
+  if (jam_held(JAM_MUTE) || jam_held(JAM_SOLO) || pinned != NONE)
+    return VIEW_MUTE;
+#ifdef LXR_DRUMS
+  if (page_open(UI_func_lxr_drums))
+    return VIEW_SYNTH;
+#endif
+  return VIEW_PAD;
 }
 
 // ---- tracks ----
@@ -330,6 +346,61 @@ FLASHMEM static bool pad_release(uint8_t pad)
   return true;
 }
 
+// ---- Synth view (the LXR Drums page) ----
+
+#ifdef LXR_DRUMS
+static const uint8_t SYNTH_HUES[LXR_ENGINE_PAGES] = { JAM_RED, JAM_ORANGE, JAM_YELLOW, JAM_GREEN, JAM_CYAN, JAM_BLUE, JAM_PURPLE };
+
+// the parameter of the selected sub page on a strip (0: none)
+FLASHMEM static uint16_t synth_strip_param(unsigned strip)
+{
+  return lxr_engine_page_param(lxrdrums_page_voice(), lxrdrums_page_sub(), strip);
+}
+
+FLASHMEM static void synth_draw(void)
+{
+  const uint8_t voice = lxrdrums_page_voice(), sub = lxrdrums_page_sub();
+  for (uint8_t y = 0; y < 8; y++)
+    for (uint8_t x = 0; x < 8; x++)
+      jam_pad(x, y, y == 0 && x < LXR_ENGINE_PAGES ? jam_colour(SYNTH_HUES[x], x == voice ? 2 : 0) : 0);
+  for (uint8_t i = 0; i < 8; i++) {
+    bool used = false;
+    for (uint8_t slot = 0; slot < 8 && !used; slot++)
+      used = lxr_engine_page_param(voice, i, slot) != 0;
+    jam_scene(i, i == sub ? jam_colour(JAM_WHITE) : used ? jam_colour(JAM_WHITE, 0) : 0);
+
+    const uint16_t param = synth_strip_param(i);
+    uint8_t min, max;
+    lxr_engine_param_range(param, &min, &max);
+    const unsigned leds = param && max > min ? 1 + (lxr_drums.getParameter(param) - min) * 10 / (max - min) : 0;
+    jam_strip(i, leds, jam_colour(SYNTH_HUES[voice], 1));
+  }
+  draw_groups();
+}
+
+FLASHMEM static void synth_pad(uint8_t x, uint8_t y)
+{
+  if (y != 0 || x >= LXR_ENGINE_PAGES)
+    return;
+  lxrdrums_page_select(x, lxrdrums_page_sub());
+  lxr_drums.noteOn(lxrdrums_voice_track(x), VELOCITY);
+}
+
+FLASHMEM static void synth_strip(unsigned strip, int position)
+{
+  const uint16_t param = synth_strip_param(strip);
+  if (position < 0 || !param)
+    return;
+  uint8_t min, max;
+  lxr_engine_param_range(param, &min, &max);
+  const uint8_t value = min + (position * (max - min) + 511) / 1023;
+  if (value != lxr_drums.getParameter(param)) {
+    lxr_drums.setParameter(param, value);
+    lxrdrums_page_refresh();
+  }
+}
+#endif
+
 // ---- Browse: held, BROWSE + a button opens a sound's page; alone: the
 // selected track's sound; on that page the encoder is MDT's ----
 
@@ -451,6 +522,13 @@ FLASHMEM void jam_control_attached(void)
 FLASHMEM void jam_control_loop(void)
 {
   const uint8_t shown = shown_view();
+#ifdef LXR_DRUMS
+  if (shown == VIEW_SYNTH) {
+    synth_draw(); // the strips too
+    update_lights(shown);
+    return;
+  }
+#endif
   if (shown == VIEW_MUTE)
     mute_draw();
   else
@@ -474,10 +552,22 @@ FLASHMEM void jam_control_button(unsigned button, bool on)
       pad_release(button - JAM_PAD1);
     else if (shown == VIEW_MUTE)
       mute_toggle(mute_pad_track(x, y));
+#ifdef LXR_DRUMS
+    else if (shown == VIEW_SYNTH)
+      synth_pad(x, y);
+#endif
     else
       pad_press(x, y);
     return;
   }
+
+#ifdef LXR_DRUMS
+  if (shown == VIEW_SYNTH && button >= JAM_SCENE1 && button < JAM_SCENE1 + 8) { // the voice's sub pages
+    if (on)
+      lxrdrums_page_select(lxrdrums_page_voice(), button - JAM_SCENE1);
+    return;
+  }
+#endif
 
   if (button >= JAM_GROUP_A && button < JAM_GROUP_A + 8) {
     if (!on)
@@ -571,7 +661,11 @@ FLASHMEM void jam_control_encoder(int steps)
 
 FLASHMEM void jam_control_strip(unsigned strip, int position)
 {
-  // nothing yet: the strips were the Step view's velocities (stage 5)
+#ifdef LXR_DRUMS
+  if (shown_view() == VIEW_SYNTH)
+    synth_strip(strip, position);
+#endif
+  // else nothing yet: the strips were the Step view's velocities (stage 5)
 }
 
 FLASHMEM void jam_control_state(char* reply, size_t size)
