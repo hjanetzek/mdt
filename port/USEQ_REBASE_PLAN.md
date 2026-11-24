@@ -219,4 +219,100 @@ Built on the removed classic sequencer / LiveSequencer / their pages:
 
 ## Stage reports
 
-(appended by the stages)
+### Stage 1 (2026-11-24)
+
+MDT `useq` = upstream/main 259129e3 + 11 commits (739e725f..b89f90c1);
+parent `useq` 7938616 (port, submodule pointer) + this report. Worktree
+`.claude/worktrees/useq`.
+
+| commit | result |
+|---|---|
+| 3b39c358 Synth_Dexed Teensy audio wrapper | dropped: empty, upstream has it (TEENSY_AUDIO_CIRCLE) |
+| 53e6d9ac SYNTH_DEXED_NO_NEON | dropped: empty, upstream has it |
+| 90757ddb builds and runs headless | adapted -> 739e725f: upstream has most of it behind MDT_CIRCLE / TEENSY_AUDIO_CIRCLE, Braids parts too; left: granular, system_tests, extmem8 `memory_begin` unconditional, the commented-out PRIMASK code in `ambient/ambient_garden_impl.h` |
+| 4fee8c94 board shortcut buttons | adapted -> 265f8307: S3 / S4 = `useq_open_page(2)` / `useq_open_page(0)` (PATT / SONG tabs) |
+| 97debb11 hook outside RA_DISPLAY | picked (conflict fix) -> 0bea5e44 |
+| 45b0bd95 menu jumps by id | picked -> 767415ba |
+| d5459570 AudioExtMem8 64-bit | picked, upstream's TEENSYDUINO / TEENSY_AUDIO_CIRCLE branches replaced by ours -> b540bca6 |
+| bdc65d9d usb_midi_current | picked -> a63a92c7 (usb_midi_current is upstream already, the commit adds AfterTouchPoly on midi_usb_2/3) |
+| 20541c5c clang | picked -> 7a8bf9bd (upstream's MDT_CIRCLE branches made unconditional) |
+| ffd25bf3 snprintf size | picked (conflict fix) -> fc60b461 |
+| 6a65d23f ui_screensaver_running() | picked -> 98014dc4 (upstream had it only for MDT_CIRCLE) |
+| 8478ac31 _LCDML_DISP_cnt | dropped: upstream's count is right (65 / 60, the last id) |
+| 09021b4f PREVIEW toggle | picked (conflict: upstream's `perf_load_options` 0x7FF kept) -> 772cdbaf |
+| 2094cfac portable code (upstream-fixes) | dropped: everything in it is in 739e725f, 7a8bf9bd, 98014dc4 |
+| new: b89f90c1 | port hook: `unified_seq_config.h` / `unified_seq_store.cpp` use a port's `useq_platform.h` when found (`__has_include`), before the Linux fallback; Teensy, ESP32 and upstream's Linux build unchanged |
+
+Port side (7938616):
+- `mdt-sources.mk`: upstream's file list and subdirectories (VPATH), the
+  unified sequencer, Synth Drums (LOOM); removed: classic sequencer,
+  tracker, live sequencer, arranger, pattern editors, and (until their
+  stages) mykontrol*, virtual_input, maschine_jam, jam_control, seq_ops,
+  synthdrums, Synth_LXR. Defines: `MY_KONTROL`, `MASCHINE_JAM`, `LXR_DRUMS`
+  off, `APC=2` kept. `-I MicroDexed-touch/display`: upstream's `touch.h`,
+  `sequencer.h` and the sketch include `XPT2046_Touchscreen.h` without its
+  new directory (the Teensy finds Teensyduino's library of that name).
+- LXR include rules gone (`Makefile`, `HostCore.cmake`).
+- `addon/arduino/include/useq_platform.h`: UseqLock = `__disable_irq()`
+  (the cross-core audio lock; timer callbacks hold it, so the tick is kept
+  out as on the Teensy; nests like PRIMASK), `extmem_malloc`, `yield()`.
+  Used by Circle and the desktop (otherwise the desktop would take the
+  `std::recursive_mutex` branch next to the audio lock: two locks, a
+  deadlock risk; Circle's `std::recursive_mutex` does not compile).
+- Port code using MDT's virtual input, My Kontrol and Jam checks for the
+  headers (`__has_include`, `mdtinput.cpp`, `hostapp.cpp`,
+  `hostcontrol.cpp`, `hosthid.cpp`, `kernel.cpp`, `mdtjam.cpp`): without
+  virtual input, S1..S4 and `goto` use MDT's `circle_take_shortcut()` hook
+  again (`CMDTInput::TakeShortcut()` / `PostShortcut()`), `go NAME` posts a
+  jump by the page's menu id, Android's turn / push events are ignored;
+  without the Jam the HID transport stays unused. These guards switch
+  back by themselves in stages 2 / 3.
+- `tests/host/run.sh` takes `MDT_TEST_PORT` (it was documented, not
+  implemented); new `board.sim` (S1..S4, encoders, `go`, no controller);
+  navigation.sim's S1..S4 part moved there.
+- `port/tools/*.py`: no page names of removed pages. `go NAME` checked
+  with UI_func_mixer, UI_func_unified_sequencer.
+
+Builds: desktop (`port/host/build`, GCC) OK; Circle OK (`kernel8-rpi4.img`
+3035096 bytes, `BUILD=<worktree>/build/circle-useq`; addons in
+`build/circle-useq-{arduino,teensyaudio,synthdexed}`). The worktree's
+circle-stdlib is not configured, so the Circle builds use the main
+checkout's built circle-stdlib read-only (`STDLIBHOME=/home/jeff/bastel/cynthian/circle-stdlib`,
+same commits). Not deployed, no Teensy build.
+
+Tests (`MDT_TEST_PORT=5120`, desktop headless):
+- board.sim: PASS.
+- navigation.sim: FAIL as expected (My Kontrol, stage 2):
+  `FAILED: expect mdtpage menu` (the first `button undo`). Its page button
+  expectations (UI_func_mdtracker_pattern_editor, UI_func_song,
+  UI_func_livesequencer, UI_func_arpeggio, UI_func_seq_mute_matrix) are
+  stage 2's mapping and still name the old pages.
+- mykontrol.sim: FAIL as expected: `FAILED: expect page DX1 MIDI channel 6`.
+- jam.sim: FAIL as expected: `FAILED: expect jam view scene`.
+- drums.sim: FAIL, does not apply in stage 1 (the Jam's native Step view
+  and LXR drums, stages 4 / 5): `FAILED: expect control drums bd 0`.
+- Smoke test by hand: the unified sequencer page opens (S3, S4, `go`),
+  long push left starts / stops playback, no hang, no underruns.
+
+Upstream MDT_CIRCLE behaviour in our builds:
+- new: `config.h` GREY1..GREY4 brightened for MDT_CIRCLE ("RG353V panel
+  has steeper gamma"): dividers, outlines and shadow text are lighter on
+  the Zynthian display and the desktop too.
+- as in 2.0.5: mixer state and splash buffer not DMAMEM, the SD content
+  hint, `ui_dpad_edit_mode()` (for upstream's host window; ours doesn't
+  call it), XIAO / Bluetooth parts off, `JSON_BUFFER_SIZE` 48000 on 64 bit.
+- unified sequencer: no `__IMXRT1062__` / `__linux__` case for Circle ->
+  `useq_platform.h` (above); `USEQ_FLASHMEM` empty; note budget 256K notes
+  (2 MB) on Circle, 1M (8 MB) on the desktop (`__linux__`).
+
+Open problems / for review:
+- The GREY change: keep it on the Zynthian display, or ask upstream to
+  tie it to their RG353V build?
+- `XPT2046_Touchscreen.h` include: an unconditional MDT fix
+  (`display/XPT2046_Touchscreen.h` in touch.h, sequencer.h, the sketch)
+  would be cleaner than `-I display`, but needs a Teensy build check.
+- The port's fallbacks without virtual input become dead code once stage 2
+  (99338b81) removes the `circle_take_shortcut()` hook; remove them then.
+- Desktop boots into UI_func_midi_channels before the first input (seen in
+  the smoke test; not checked whether this is upstream's start page).
+- Not run on the Pi.
