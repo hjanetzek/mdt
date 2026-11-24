@@ -18,25 +18,33 @@ expect mdtpage menu
 button 4dpush
 expect mdtpage UI_func_microsynth
 expect page MS1
-# page buttons
+# page buttons: the unified sequencer's tabs (LOOP: PATT, QUANTIZE: SONG,
+# IDEAS and Shift + M: LIVE, REC: TRACK), the mixer
 button loop
-expect mdtpage UI_func_mdtracker_pattern_editor
-button quantize
-expect mdtpage UI_func_song
-button ideas
-expect mdtpage UI_func_livesequencer
+expect mdtpage UI_func_unified_sequencer
+# the sequencer's page follows the selected track's instrument
+expect page DRUMS
 button metro
 expect mdtpage UI_func_mixer
+button quantize
+expect mdtpage UI_func_unified_sequencer
+button metro
+button ideas
+expect mdtpage UI_func_unified_sequencer
+button metro
 button rec
-expect mdtpage UI_func_arpeggio
+expect mdtpage UI_func_unified_sequencer
+button metro
 button mute
-expect mdtpage UI_func_seq_mute_matrix
-# Browser: the page of the instrument on the routed channel (MicroSynth 1 was
-# followed last: the pages since, e.g. the tracker, edit no instrument)
+expect mdtpage UI_func_unified_sequencer
+# Browser: the page of the instrument on the routed channel (the drums of the
+# sequencer's selected track were followed last: the mixer and the main menu
+# edit no instrument)
 button undo
+expect page DRUMS
 button browser
-expect notify MS1
-expect mdtpage UI_func_microsynth
+expect notify DRUMS
+expect mdtpage UI_func_drums
 # MDT quits: BYE, the keyboard returns to its own behaviour at once
 mdt quit
 expect connected no

@@ -29,12 +29,7 @@ public:
 
 	// hands a pending S1..S4 press or "goto" to MDT's virtual input
 	// (virtual_input.h); from the sketch's loop context (core 0)
-	// (without virtual input in MDT: its circle_take_shortcut() hook takes it)
 	static void DeliverShortcut (void);
-	// a shortcut from elsewhere (1..4, or 1000 + LCDML menu id)
-	static void PostShortcut (int nShortcut);
-	// the pending shortcut, 0 if none
-	static int TakeShortcut (void);
 
 	// test automation (control port, core 0): simulated input on the MCP
 	// inputs, played back by the sampling loop

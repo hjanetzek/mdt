@@ -2,10 +2,7 @@
 // kernel.cpp
 //
 #include "kernel.h"
-#if __has_include("mykontrol.h")
 #include "mykontrol.h"
-#define MDT_MY_KONTROL
-#endif
 #include <tftpfileserver/tftpfatfsfileserver.h>
 #include <fatfs/ff.h>
 #include "crashlog.h"
@@ -250,9 +247,7 @@ void CKernel::IdleHandler (void)
 // before a requested reboot: a My Kontrol keyboard returns to its own behaviour
 void CKernel::ShutdownHandler (void *pParam)
 {
-#ifdef MDT_MY_KONTROL
 	mykontrol_bye ();
-#endif
 }
 
 boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pParam)
@@ -502,7 +497,6 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 
-#ifdef MDT_MY_KONTROL
 	if (strcmp (pCommand, "mykontrol") == 0)
 	{
 		char Status[128];
@@ -511,7 +505,6 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 
 		return TRUE;
 	}
-#endif
 
 	if (strcmp (pCommand, "mdtstats") == 0)
 	{
