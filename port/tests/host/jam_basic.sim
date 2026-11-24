@@ -1,0 +1,176 @@
+# simulator: jam_sim.py
+# Maschine Jam, the reduced control on the unified sequencer (maschine_jam.cpp
+# driver, jam_control.cpp; USEQ_REBASE_PLAN.md stage 3). The full workflows
+# of the classic sequencer are in disabled/jam.sim, the reference for stage 5.
+mdt jam
+# attached: the Pad view of the selected track (track 1: drums), 16 samples
+# on the bottom right 4 x 4, pad 1 (bottom left) the first sample played by a
+# note (6); the selected track's group button white
+expect jam view pad
+expect jam track 1
+expect jam keyboard 0
+expect jam drum_first 6
+expect pad 0 off
+expect pad 60 56
+expect pad 63 20
+expect group a 70
+# a drum pad plays its sample's note into the unified sequencer's input
+# (as from a keyboard); held: bright
+hold pad63
+expect control seq held 1
+expect control seq key 27
+expect pad 63 23
+release pad63
+expect control seq held 0
+# group C: track 3 (MS1), the chromatic keyboard, C1 bottom left (dim white)
+button groupc
+expect jam track 3
+expect jam keyboard 1
+expect pad 56 68
+hold pad56
+expect control seq key 36
+release pad56
+expect control seq held 0
+# D-pad up: an octave higher, Shift + down: a note lower
+button up
+expect jam key_low 48
+hold shift
+button down
+release shift
+expect jam key_low 47
+# Shift + PAD MODE: the keyboard on a drum track too, again: the samples
+button groupa
+expect jam keyboard 0
+hold shift
+button padmode
+release shift
+expect jam keyboard 1
+hold shift
+button padmode
+release shift
+expect jam keyboard 0
+# mode buttons: SONG the SONG tab, Shift + SONG the LIVE tab, STEP the PATT
+# tab (the pads keep the Pad view)
+button song
+expect mdtpage UI_func_unified_sequencer
+expect control seq tab 0
+expect mono song 127
+hold shift
+button song
+release shift
+expect control seq tab 3
+button step
+expect control seq tab 2
+expect mono step 127
+expect mono song 12
+expect jam view pad
+# group buttons select in the part the screen shows: LIVE tracks on LIVE
+# (Shift + A..D: 9..12), SONG tracks on SONG
+hold shift
+button song
+release shift
+expect control seq tab 3
+button groupb
+expect control seq track 14
+hold shift
+button groupb
+release shift
+expect control seq track 22
+button song
+expect control seq tab 0
+button groupb
+expect control seq track 2
+button groupa
+expect control seq track 1
+# MUTE held: the Mute view, a column per track; pads and group buttons mute
+# (requestMute(), now); released: the Pad view again
+hold mute
+expect jam view mute
+button pad1
+expect jam mutes 010000000000
+button groupb
+expect jam mutes 000000000000
+release mute
+expect jam view pad
+# MUTE + SONG pins the Mute view and opens the LIVE tab's mute matrix (MTX);
+# MUTE again: unpinned
+hold mute
+button song
+release mute
+expect jam pinned mute
+expect jam view mute
+expect control seq tab 3
+expect control seq live_mode 1
+button mute
+expect jam pinned none
+expect jam view pad
+# SOLO held + a track: solo (the engine's track solo flag), again: off
+hold solo
+button groupc
+expect jam solo 001000000000
+expect mono solo 127
+button groupc
+expect jam solo 000000000000
+release solo
+# Play starts and stops the sequencer, Shift + Play restarts it
+button play
+expect jam running 1
+expect mono play 127
+hold shift
+button play
+release shift
+expect jam running 1
+button play
+expect jam running 0
+expect mono play 12
+# REC arms recording in the unified sequencer (as its REC button)
+button rec
+expect jam recording 1
+expect mono rec 127
+button rec
+expect jam recording 0
+# Tempo held + encoder: the tempo (the default performance: 102 BPM);
+# Shift + Tempo tapped about every 0.3 s (plus the simulator's delays)
+hold tempo
+turn 3
+release tempo
+expect jam bpm 105
+hold shift
+button tempo
+wait 0.3
+button tempo
+wait 0.3
+button tempo
+wait 0.3
+button tempo
+release shift
+expect jam bpm 80..105
+# BROWSE alone: the selected track's sound (track 1 on the SONG tab: drums),
+# again: back; BROWSE + a group button: that track's sound (track 3: MS1)
+button song
+button groupa
+button browse
+expect mdtpage UI_func_drums
+expect jam browse 1
+expect mono browse 127
+button browse
+expect mdtpage UI_func_unified_sequencer
+expect jam browse 0
+hold browse
+button groupc
+release browse
+expect mdtpage UI_func_microsynth
+expect jam track 3
+button browse
+expect mdtpage UI_func_unified_sequencer
+# BROWSE + a drum pad: that sample on the drum page; + SONG: the performances
+button groupa
+hold browse
+button pad62
+release browse
+expect mdtpage UI_func_drums
+expect jam sample 8
+hold browse
+button song
+release browse
+expect mdtpage UI_func_load_performance

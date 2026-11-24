@@ -22,3 +22,26 @@ view channel
 expect page "Channel 1"
 view instrument
 expect page DX1 "MIDI channel 6"
+# the sequencer page: the keyboard follows the selected track's instrument
+# (track 8 of the default song: multisample 1, no presets of its own)
+button loop
+mdt seq track 8
+expect page MSP1
+# the instruments' own pages: Analog Synths (ANALOG 1, its MIDI channel off
+# by default) and its presets
+mdt go UI_func_analog_synths
+expect page "ANALOG1 (off)"
+button presetdown
+expect notify "SOFT PAD"
+# Synth Drums: the kit presets (00 = the performance's kit, 01..99 global)
+mdt go UI_func_synth_drums
+expect page "SYNTHDRUMS (off)"
+button presetdown
+expect notify 01:
+# REC arms recording in the unified sequencer (as its REC button), again: off
+button rec
+expect light rec on
+expect control seq recording 1
+button rec
+expect light rec dim
+expect control seq recording 0

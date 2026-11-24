@@ -23,7 +23,9 @@ Without -c: an interactive prompt. Commands:
                         page TITLE [SUBTITLE] | value KNOB TEXT | notify TEXT |
                         light BUTTON STATE | playing yes|no | connected yes|no |
                         mdtpage NAME (MDT's open page, control command "page":
-                        e.g. UI_func_voice_select, or menu)
+                        e.g. UI_func_voice_select, or menu) |
+                        control COMMAND KEY VALUE (a KEY=VALUE of the reply
+                        to a control command, e.g. "control seq tab 3")
   mdt COMMAND ...     a control port command to MDT (e.g. "mdt quit"), prints the reply
   log on|off          print each message from MDT
   buttons             list the button names
@@ -248,6 +250,9 @@ class Keyboard:
                 return self.connected == (a[1].lower() in ("yes", "1", "true"))
         if what == "mdtpage":
             return self.control("page") == a[1]
+        if what == "control":  # a KEY=VALUE of a control command's reply
+            state = dict(kv.split("=", 1) for kv in self.control(a[1]).split() if "=" in kv)
+            return state.get(a[2]) == a[3]
         raise SystemExit("expect: unknown " + what)
 
     def expect(self, a, timeout=2.0):

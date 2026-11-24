@@ -19,24 +19,34 @@ button 4dpush
 expect mdtpage UI_func_microsynth
 expect page MS1
 # page buttons: the unified sequencer's tabs (LOOP: PATT, QUANTIZE: SONG,
-# IDEAS and Shift + M: LIVE, REC: TRACK), the mixer
+# IDEAS: LIVE, Shift + M: LIVE in its mute matrix view MTX), the mixer
 button loop
 expect mdtpage UI_func_unified_sequencer
+expect control seq tab 2
 # the sequencer's page follows the selected track's instrument
 expect page DRUMS
 button metro
 expect mdtpage UI_func_mixer
 button quantize
 expect mdtpage UI_func_unified_sequencer
+expect control seq tab 0
 button metro
 button ideas
 expect mdtpage UI_func_unified_sequencer
-button metro
-button rec
-expect mdtpage UI_func_unified_sequencer
+expect control seq tab 3
+expect control seq live_mode 0
 button metro
 button mute
 expect mdtpage UI_func_unified_sequencer
+expect control seq tab 3
+expect control seq live_mode 1
+# REC arms recording (the page stays), again: off
+button metro
+button rec
+expect control seq recording 1
+expect mdtpage UI_func_mixer
+button rec
+expect control seq recording 0
 # Browser: the page of the instrument on the routed channel (the drums of the
 # sequencer's selected track were followed last: the mixer and the main menu
 # edit no instrument)

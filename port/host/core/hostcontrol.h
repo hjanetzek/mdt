@@ -14,6 +14,9 @@
 //   jam ...         Maschine Jam support (MDT maschine_jam_command())
 //   mykontrol       status of the My Kontrol support (MDT mykontrol.cpp)
 //   page            the open MDT page (its function, e.g. UI_func_voice_select) or "menu"
+//   seq             the unified sequencer: tab=, live_mode=, track=, running=, recording=, bpm=,
+//                   held=, key= (keys held in its input)
+//   seq track N     select the unified sequencer's track N (1..24)
 //
 #ifndef _hostcontrol_h
 #define _hostcontrol_h

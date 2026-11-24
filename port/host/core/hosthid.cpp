@@ -2,10 +2,7 @@
 // hosthid.cpp
 //
 #include "hosthid.h"
-#if __has_include("maschine_jam.h")
 #include "maschine_jam.h"
-#define MDT_MASCHINE_JAM
-#endif
 #include <circle/logger.h>
 #include <sys/socket.h>
 #include <deque>
@@ -189,7 +186,6 @@ void host_hid_process (void)
 		Reports.swap (s_Reports);
 	}
 
-#ifdef MDT_MASCHINE_JAM
 	if (bAttached != s_bDelivered)
 	{
 		s_bDelivered = bAttached;
@@ -203,5 +199,4 @@ void host_hid_process (void)
 			maschine_jam_report (Report.data (), Report.size ());
 		}
 	}
-#endif
 }

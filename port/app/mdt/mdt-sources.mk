@@ -18,8 +18,8 @@ MDT_OBJS += apc.o AudioOutputI2S_offline.o braids.o dexed_sd.o dsp_basics.o edit
 	   filemanager.o granular.o microsynth.o midi_devices.o noisemaker.o PitchSamplePlayer.o psramloader.o \
 	   scope.o screensaver.o system_tests.o touchbutton.o touch.o UI.o ui_ra_panel.o valuebutton.o \
 	   virtualkeyboard.o virtualtypewriter.o voice_categories.o xiao_midi.o mdtfont.o name.o
-# controllers: My Kontrol, the virtual input of external controllers
-MDT_OBJS += mykontrol.o mykontrol_protocol.o virtual_input.o
+# controllers: My Kontrol, the Maschine Jam, the virtual input of external controllers
+MDT_OBJS += mykontrol.o mykontrol_protocol.o maschine_jam.o jam_control.o virtual_input.o
 MDT_OBJS += amb.o
 MDT_OBJS += analog.o analog_engine.o synth_analog.o synth_trio.o trio.o trio_engine.o
 MDT_OBJS += Adafruit_FT6206.o ft5xx6_touch.o GSL1680.o ILI9341_t3n.o SparkFun_FT5xx6.o XPT2046_Touchscreen.o
@@ -49,7 +49,7 @@ MDT_VPATH = $(MDTSRC) $(MDTSRC)/ambient $(MDTSRC)/analog $(MDTSRC)/display $(MDT
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
 	      -DUSB_MIDI_AUDIO_SERIAL -DARDUINO_TEENSY41 -DMDT_CIRCLE -DMDT_ZYNTHIAN_V4 \
-	      -DAPC=2 -DMY_KONTROL
+	      -DAPC=2 -DMY_KONTROL -DMASCHINE_JAM
 
 MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore \
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \

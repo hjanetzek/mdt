@@ -2,10 +2,7 @@
 // mdtjam.cpp
 //
 #include "mdtjam.h"
-#if __has_include("maschine_jam.h")
 #include "maschine_jam.h"
-#define MDT_MASCHINE_JAM
-#endif
 #include <circle/usb/usbdevicefactory.h>
 #include <circle/usb/usbhid.h>
 #include <circle/usb/usbhostcontroller.h>
@@ -13,17 +10,6 @@
 #include <circle/synchronize.h>
 #include <circle/logger.h>
 #include <circle/util.h>
-
-#ifndef MDT_MASCHINE_JAM
-// MDT without Maschine Jam support: the Jam is not used
-static void maschine_jam_attach (bool (*) (const u8 *, unsigned)) {}
-static void maschine_jam_report (const u8 *, unsigned) {}
-static void maschine_jam_command (const char *, char *pReply, size_t nSize)
-{
-	strncpy (pReply, "error: no Maschine Jam support", nSize - 1);
-	pReply[nSize - 1] = '\0';
-}
-#endif
 
 static const char From[] = "jam";
 

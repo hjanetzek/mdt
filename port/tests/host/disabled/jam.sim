@@ -1,3 +1,8 @@
+# DISABLED (USEQ_REBASE_PLAN.md, stage 3): the native Jam control on the
+# classic sequencer and the LiveSequencer (Arrange, Scene, Step, Live, Live
+# song views, seq_ops), which upstream 2.0.13's unified sequencer replaced.
+# Not run by run.sh (it takes tests/host/*.sim only); kept as the reference
+# for stage 5's redesign. What the reduced control does now: ../jam_basic.sim.
 # simulator: jam_sim.py
 # Maschine Jam (maschine_jam.cpp driver, jam_control.cpp workflows,
 # MASCHINE_JAM_WORKFLOW_PLAN.md)

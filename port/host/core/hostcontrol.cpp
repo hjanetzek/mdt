@@ -6,11 +6,13 @@
 #include "hostmidi.h"
 #include "mykontrol.h"
 #include "hosthid.h"
-#if __has_include("maschine_jam.h")
 #include "maschine_jam.h"
-#define MDT_MASCHINE_JAM
-#endif
 #include "virtual_input.h"
+#include "sequencer.h"
+#include "sequencer/unified_sequencer.h"
+#include "sequencer/unified_seq_ui.h"
+#include "sequencer/unified_seq_record.h"
+#include "sequencer/unified_seq_input.h"
 #ifdef LXR_DRUMS
 #include "synthdrums.h"
 #endif
@@ -221,13 +223,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = circle_touch_read (&x, &y) ? (snprintf (Text, sizeof Text, "touched x=%d y=%d", x, y), Text)
 						      : "released";
 	}
-#ifdef MDT_MASCHINE_JAM
 	else if (strncmp (pCommand, "jam", 3) == 0 && (pCommand[3] == '\0' || pCommand[3] == ' '))
 	{
 		maschine_jam_command (pCommand + 3, Text, sizeof Text);	// racy test aid
 		*pReply = Text;
 	}
-#endif
 #ifdef LXR_DRUMS
 	else if (strncmp (pCommand, "drums", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
 	{
@@ -238,6 +238,45 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strcmp (pCommand, "page") == 0)
 	{
 		*pReply = PageName ();
+	}
+	else if (strncmp (pCommand, "seq track ", 10) == 0)
+	{
+		// select a track 1..24 (racy test aid), as the sequencer's own track selection
+		const int nTrack = atoi (pCommand + 10);
+		if (nTrack >= 1 && nTrack <= USEQ_NUM_TRACKS)
+		{
+			useqSel.track = nTrack - 1;
+			if (useq_page_tab () != 0xFF)
+			{
+				useq_ui_full_redraw ();
+			}
+			*pReply = "ok";
+		}
+		else
+		{
+			*pReply = "usage: seq track 1..24";
+		}
+	}
+	else if (strcmp (pCommand, "seq") == 0)
+	{
+		// the unified sequencer (racy test aid): the tab its page shows (-1:
+		// not open), the LIVE tab's view, the selected track (1..24), transport,
+		// and the keys held in its input (count, lowest, -1: none)
+		const uint8_t Tab = useq_page_tab ();
+		int nHeld = 0, nLowest = -1;
+		for (int i = 127; i >= 0; i--)
+		{
+			if (useq_input_key_down (i))
+			{
+				nHeld++;
+				nLowest = i;
+			}
+		}
+		snprintf (Text, sizeof Text, "tab=%d live_mode=%u track=%u running=%u recording=%u bpm=%u held=%d key=%d",
+			  Tab == 0xFF ? -1 : Tab, useq_live_mode (), useqSel.track + 1u,
+			  seq_any_running (), useqRecorder.armed (), (unsigned) (seq_current_bpm () + 0.5f),
+			  nHeld, nLowest);
+		*pReply = Text;
 	}
 	else if (strncmp (pCommand, "go ", 3) == 0)
 	{
