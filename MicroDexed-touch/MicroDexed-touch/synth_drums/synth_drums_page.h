@@ -867,6 +867,36 @@ FLASHMEM void do_action(uint8_t what) {
 
 }  // namespace synth_page
 
+// A controller's kit step (My Kontrol's preset buttons): from the kit that plays to the next used global preset
+// in direction dir (-1, 1), 00 (the performance's own kit) on the way; loaded as the KIT row loads it, the page
+// redrawn if it is open. "07:NAME" / "00:PERF" into name. False: no preset found.
+FLASHMEM bool synth_drums_kit_step(int8_t dir, char* name, size_t size)
+{
+  using namespace synth_page;
+  int slot = loaded_slot();
+  char kit[SYNTH_DRUMS_NAME_LEN + 1];
+  for (uint8_t i = 0; i < 100; i++) {
+    slot = (slot + dir + 100) % 100;
+    if (slot != 0 && !get_sd_synth_drums_preset_name((uint8_t)slot, kit)) continue;
+    const bool open = LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_synth_drums);
+    if (open) {
+      preset = (uint8_t)slot;
+      browse_load(preset);                        // loads and redraws the page
+    } else if (slot == 0) {
+      go_back_to_performance();
+    } else {                                      // as browse_load(), without the page
+      const bool stashed = !synth_drums_has_stash() && synth_drums_kit_source == SYNTH_DRUMS_FROM_PERFORMANCE;
+      if (stashed) synth_drums_stash_kit();
+      if (!load_sd_synth_drums_preset((uint8_t)slot) && stashed) synth_drums_drop_stash();
+      preset = (uint8_t)slot;
+    }
+    if (slot == 0) snprintf(name, size, PSTR("00:PERF"));
+    else snprintf(name, size, PSTR("%02d:%s"), slot, kit);
+    return true;
+  }
+  return false;
+}
+
 FLASHMEM void UI_func_synth_drums(uint8_t param)
 {
   using namespace synth_page;

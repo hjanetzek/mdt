@@ -64,6 +64,19 @@ extern bool load_sd_samples_json(uint8_t number);
 extern void update_selective_values_epiano();
 extern void UI_update_instance_icons();
 extern uint8_t activeSample;
+extern multisample_t msp[NUM_MULTISAMPLES];
+extern trio_t trio_osc[NUM_TRIO_INST];
+extern analog_t analog_osc[NUM_ANALOG_INST];
+extern uint8_t slices_midi_channel;
+extern uint8_t synth_drums_midi_channel;
+extern uint8_t as_inst;
+#ifdef GRANULAR
+#include "granular.h"
+extern granular_params_t granular_params;
+#endif
+extern void UI_func_synth_drums(uint8_t param);
+extern const char* as_preset_step(uint8_t inst, bool trio, int dir); // UI.cpp
+extern bool synth_drums_kit_step(int8_t dir, char* name, size_t size); // synth_drums_page.h
 
 typedef MyKontrolProtocol MK;
 
@@ -122,9 +135,10 @@ static int shown_tempo = -1;
 // ---- MDT: instruments, presets, pages ----
 
 // the kind of instrument follow_target() found last
-enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetOther };
+enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetMultisample,
+       TargetSlices, TargetGranular, TargetTrio, TargetAnalog, TargetSynthDrums, TargetOther };
 static int target_kind = TargetDexed;
-static uint8_t target_instance; // of a Dexed or microsynth target
+static uint8_t target_instance; // of a Dexed, microsynth, multisample, trio or analog target
 
 // 0xff: no page open (the menu), or a function that is not in this build's
 // menu; never a match
@@ -134,75 +148,106 @@ FLASHMEM static bool is_page(LCDML_FuncPtr_pu8 func)
   return id != 0xff && id == LCDML.OTHER_getIDFromFunction(func);
 }
 
-// The instrument the current page edits, like the on-screen keyboard's
-// preselection (virtual_keyboard_smart_preselect_mode): its MIDI channel
-// (0 = omni, 17 = off) and a short name; -1 if the page edits none.
+// an instrument the keyboard can follow, by its unified sequencer
+// destination (UseqInstrument): its kind, instance, short name and MIDI
+// channel (0 = omni, 17 = off); false: none (MIDI outputs, CV)
+struct target_t
+{
+  int kind;
+  uint8_t instance;
+  const char* name;
+  uint8_t channel;
+};
+
+FLASHMEM static bool dest_target(uint8_t dest, target_t* t)
+{
+  static const char* const dexed_names[] = { "DX1", "DX2", "DX3", "DX4" };
+  switch (dest) {
+  case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
+    if (dest - USEQ_INS_DX1 >= NUM_DEXED)
+      return false;
+    *t = { TargetDexed, (uint8_t)(dest - USEQ_INS_DX1), dexed_names[dest - USEQ_INS_DX1],
+           configuration.dexed[dest - USEQ_INS_DX1].midi_channel };
+    return true;
+  case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2:
+    *t = { TargetMicrosynth, (uint8_t)(dest - USEQ_INS_MSYNTH1), dest == USEQ_INS_MSYNTH2 ? "MS2" : "MS1",
+           microsynth[dest - USEQ_INS_MSYNTH1].midi_channel };
+    return true;
+  case USEQ_INS_BRAIDS: *t = { TargetBraids, 0, "BRAIDS", braids_osc.midi_channel }; return true;
+  case USEQ_INS_EPIANO: *t = { TargetEPiano, 0, "EPIANO", configuration.epiano.midi_channel }; return true;
+  case USEQ_INS_DRUM: *t = { TargetDrums, 0, "DRUMS", drum_midi_channel }; return true;
+  case USEQ_INS_MSP1: case USEQ_INS_MSP2:
+    *t = { TargetMultisample, (uint8_t)(dest - USEQ_INS_MSP1), dest == USEQ_INS_MSP2 ? "MSP2" : "MSP1",
+           msp[dest - USEQ_INS_MSP1].midi_channel };
+    return true;
+  case USEQ_INS_SLICES: *t = { TargetSlices, 0, "SLICES", slices_midi_channel }; return true;
+#ifdef GRANULAR
+  case USEQ_INS_GRANULAR: *t = { TargetGranular, 0, "GRANULAR", granular_params.midi_channel }; return true;
+#endif
+  case USEQ_INS_TRIO: case USEQ_INS_TRIO2: {
+    const uint8_t i = dest == USEQ_INS_TRIO2 ? 1 : 0;
+    *t = { TargetTrio, i, i ? "TRIO2" : "TRIO1", trio_osc[i].midi_channel };
+    return true;
+  }
+  case USEQ_INS_ANALOG: case USEQ_INS_ANALOG2: {
+    const uint8_t i = dest == USEQ_INS_ANALOG2 ? 1 : 0;
+    *t = { TargetAnalog, i, i ? "ANALOG2" : "ANALOG1", analog_osc[i].midi_channel };
+    return true;
+  }
+  case USEQ_INS_SYNTHDRUMS: *t = { TargetSynthDrums, 0, "SYNTHDRUMS", synth_drums_midi_channel }; return true;
+  default: return false;
+  }
+}
+
+// the destination the current page edits, like the on-screen keyboard's
+// preselection (virtual_keyboard_smart_preselect_mode); the sequencer page:
+// the selected track's; -1: none
+FLASHMEM static int page_dest(void)
+{
+  if (is_page(UI_func_voice_select))
+    return USEQ_INS_DX1 + selected_instance_id;
+  if (is_page(UI_func_microsynth))
+    return USEQ_INS_MSYNTH1 + microsynth_selected_instance;
+  if (is_page(UI_func_braids))
+    return USEQ_INS_BRAIDS;
+  if (is_page(UI_func_epiano))
+    return USEQ_INS_EPIANO;
+  if (is_page(UI_func_drums))
+    return USEQ_INS_DRUM;
+  if (is_page(UI_func_MultiSamplePlay))
+    return seq.active_multisample < NUM_MULTISAMPLES ? USEQ_INS_MSP1 + seq.active_multisample : USEQ_INS_MSP1;
+  if (is_page(UI_func_slice_editor))
+    return USEQ_INS_SLICES;
+#ifdef GRANULAR
+  if (is_page(UI_func_granular))
+    return USEQ_INS_GRANULAR;
+#endif
+  if (is_page(UI_func_analog_synths)) {
+    // the page shows ANALOG and TRIO of one instance: the one followed if it
+    // is on the page (e.g. a TRIO track's), else ANALOG
+    if (target_kind == TargetTrio && target_instance == as_inst)
+      return as_inst ? USEQ_INS_TRIO2 : USEQ_INS_TRIO;
+    return as_inst ? USEQ_INS_ANALOG2 : USEQ_INS_ANALOG;
+  }
+  if (is_page(UI_func_synth_drums))
+    return USEQ_INS_SYNTHDRUMS;
+  if (is_page(UI_func_unified_sequencer)) // all tabs: the selected track's instrument
+    return useq_track_dest(useqStore.track(useqSel.track));
+  return -1;
+}
+
+// The instrument the current page edits: its MIDI channel (0 = omni,
+// 17 = off) and a short name; -1 if the page edits none (or a MIDI output).
 FLASHMEM static int follow_target(const char** name)
 {
-  const int last_kind = target_kind;
-  target_kind = TargetOther;
-  if (is_page(UI_func_voice_select)) {
-    target_kind = TargetDexed;
-    target_instance = selected_instance_id;
-    static const char* const names[] = { "DX1", "DX2", "DX3", "DX4" };
-    *name = names[selected_instance_id & 3];
-    return configuration.dexed[selected_instance_id].midi_channel;
-  }
-  if (is_page(UI_func_microsynth)) {
-    target_kind = TargetMicrosynth;
-    target_instance = microsynth_selected_instance;
-    *name = microsynth_selected_instance ? "MS2" : "MS1";
-    return microsynth[microsynth_selected_instance].midi_channel;
-  }
-  if (is_page(UI_func_braids)) {
-    target_kind = TargetBraids;
-    *name = "BRAIDS";
-    return braids_osc.midi_channel;
-  }
-  if (is_page(UI_func_epiano)) {
-    target_kind = TargetEPiano;
-    *name = "EPIANO";
-    return configuration.epiano.midi_channel;
-  }
-  if (is_page(UI_func_drums)) {
-    target_kind = TargetDrums;
-    *name = "DRUMS";
-    return drum_midi_channel;
-  }
-  if (is_page(UI_func_unified_sequencer)) {
-    // the unified sequencer (all tabs): the instrument of the selected
-    // track; other instruments and MIDI outputs: none
-    static const char* const dexed_names[] = { "DX1", "DX2", "DX3", "DX4" };
-    const uint8_t dest = useq_track_dest(useqStore.track(useqSel.track));
-    switch (dest) {
-    case USEQ_INS_DRUM:
-      target_kind = TargetDrums;
-      *name = "DRUMS";
-      return drum_midi_channel;
-    case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
-      target_kind = TargetDexed;
-      target_instance = dest - USEQ_INS_DX1;
-      *name = dexed_names[dest - USEQ_INS_DX1];
-      return configuration.dexed[dest - USEQ_INS_DX1].midi_channel;
-    case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2:
-      target_kind = TargetMicrosynth;
-      target_instance = dest - USEQ_INS_MSYNTH1;
-      *name = dest == USEQ_INS_MSYNTH2 ? "MS2" : "MS1";
-      return microsynth[dest - USEQ_INS_MSYNTH1].midi_channel;
-    case USEQ_INS_BRAIDS:
-      target_kind = TargetBraids;
-      *name = "BRAIDS";
-      return braids_osc.midi_channel;
-    case USEQ_INS_EPIANO:
-      target_kind = TargetEPiano;
-      *name = "EPIANO";
-      return configuration.epiano.midi_channel;
-    default:
-      break;
-    }
-  }
-  target_kind = last_kind;
-  return -1;
+  const int dest = page_dest();
+  target_t t;
+  if (dest < 0 || !dest_target(dest, &t))
+    return -1;
+  target_kind = t.kind;
+  target_instance = t.instance;
+  *name = t.name;
+  return t.channel;
 }
 
 // the target before any instrument page was shown: Dexed instance 1, as
@@ -385,35 +430,38 @@ FLASHMEM static int preset_step(int dir, const char** name)
   case TargetBraids:     return braids_step(dir, name);
   case TargetEPiano:     return epiano_step(dir, name);
   case TargetDrums:      return drums_step(dir, name);
-  default:               return 0;
+  case TargetTrio:
+  case TargetAnalog:     return (*name = as_preset_step(target_instance, target_kind == TargetTrio, dir)) != nullptr;
+  case TargetSynthDrums: {
+    static char kit[24];
+    *name = kit;
+    return synth_drums_kit_step(dir, kit, sizeof kit);
+  }
+  default:               return 0; // multisample, slices, granular: no presets of their own
   }
 }
 
 // The page of an instrument on MIDI channel 1..16 (exact match, omni
 // instruments only if none matches); repeated calls for the same channel
-// cycle through all of them. Selects the instance (Dexed, microsynth) and
-// returns the page's LCDML id and the instrument's name; -2 if the page is
-// open already (it is redrawn), -1 if there is no instrument.
+// cycle through all of them. Selects the instance (Dexed, microsynth,
+// multisample, trio / analog) and returns the page's LCDML id and the
+// instrument's name; -2 if the page is open already (it is redrawn), -1 if
+// there is no instrument.
 FLASHMEM static int instrument_page(int channel, const char** name)
 {
-  struct Instrument { uint8_t channel; LCDML_FuncPtr_pu8 page; int instance; const char* name; };
-  static const char* const dexed_names[] = { "DX1", "DX2", "DX3", "DX4" };
-  Instrument list[NUM_DEXED + NUM_MICROSYNTH + 3];
-  int count = 0;
-  for (int i = 0; i < NUM_DEXED; i++)
-    list[count++] = { configuration.dexed[i].midi_channel, UI_func_voice_select, i, dexed_names[i & 3] };
-  for (int i = 0; i < NUM_MICROSYNTH; i++)
-    list[count++] = { microsynth[i].midi_channel, UI_func_microsynth, i, i ? "MS2" : "MS1" };
-  list[count++] = { braids_osc.midi_channel, UI_func_braids, 0, "BRAIDS" };
-  list[count++] = { configuration.epiano.midi_channel, UI_func_epiano, 0, "EPIANO" };
-  list[count++] = { drum_midi_channel, UI_func_drums, 0, "DRUMS" };
-
-  int matches[sizeof list / sizeof list[0]];
+  static const uint8_t DESTS[] = {
+    USEQ_INS_DX1, USEQ_INS_DX2, USEQ_INS_DX3, USEQ_INS_DX4, USEQ_INS_MSYNTH1, USEQ_INS_MSYNTH2,
+    USEQ_INS_BRAIDS, USEQ_INS_EPIANO, USEQ_INS_DRUM, USEQ_INS_MSP1, USEQ_INS_MSP2, USEQ_INS_SLICES,
+    USEQ_INS_GRANULAR, USEQ_INS_TRIO, USEQ_INS_TRIO2, USEQ_INS_ANALOG, USEQ_INS_ANALOG2, USEQ_INS_SYNTHDRUMS
+  };
+  const unsigned COUNT = sizeof DESTS / sizeof DESTS[0];
+  uint8_t matches[COUNT];
   int nmatches = 0;
+  target_t t;
   for (int pass = 0; pass < 2 && nmatches == 0; pass++)
-    for (int i = 0; i < count; i++)
-      if (list[i].channel == (pass == 0 ? channel : MIDI_CHANNEL_OMNI))
-        matches[nmatches++] = i;
+    for (unsigned i = 0; i < COUNT; i++)
+      if (dest_target(DESTS[i], &t) && t.channel == (pass == 0 ? channel : MIDI_CHANNEL_OMNI))
+        matches[nmatches++] = DESTS[i];
   if (nmatches == 0)
     return -1;
 
@@ -422,18 +470,20 @@ FLASHMEM static int instrument_page(int channel, const char** name)
   if (channel != last_channel)
     next = 0;
   last_channel = channel;
-  const Instrument& found = list[matches[next++ % nmatches]];
+  const uint8_t found = matches[next++ % nmatches];
 
-  if (found.page == UI_func_voice_select)
-    selected_instance_id = found.instance;
-  else if (found.page == UI_func_microsynth)
-    microsynth_selected_instance = found.instance;
-  *name = found.name;
-  if (is_page(found.page)) {
+  dest_target(found, &t);
+  if (t.kind == TargetTrio || t.kind == TargetAnalog) { // the page's instance: the one followed
+    target_kind = t.kind;
+    target_instance = t.instance;
+  }
+  const LCDML_FuncPtr_pu8 page = virtual_input_instrument_page(found); // selects the instance
+  *name = t.name;
+  if (is_page(page)) {
     redraw_page(); // already open: show the selected instance
     return -2;
   }
-  return LCDML.OTHER_getIDFromFunction(found.page);
+  return LCDML.OTHER_getIDFromFunction(page);
 }
 
 FLASHMEM static bool is_recording(void)
@@ -557,13 +607,16 @@ FLASHMEM static void handle_button(unsigned control)
 
   case MK::ControlUndo:     virtual_input_jump_root(); break;
   // the unified sequencer's tabs: PATT (pattern editor), SONG, LIVE (live
-  // sequencer; its MTX mode is the mute matrix), TRACK (arpeggiator)
+  // sequencer), Shift + M: LIVE in its mute matrix (MTX)
   case MK::ControlLoop:     virtual_input_jump_sequencer(2); break;
   case MK::ControlQuantize: virtual_input_jump_sequencer(0); break;
   case MK::ControlIdeas:    virtual_input_jump_sequencer(3); break;
   case MK::ControlMetro:    virtual_input_jump_func(UI_func_mixer); break;
-  case MK::ControlRec:      virtual_input_jump_sequencer(4); break;
-  case MK::ControlMute:     virtual_input_jump_sequencer(3); break; // Shift + M
+  case MK::ControlMute:     virtual_input_jump_live(1); break; // Shift + M
+  case MK::ControlRec: // arm / disarm recording, as the sequencer page's REC
+    useqRecorder.setArmed(!useqRecorder.armed());
+    useq_ui_message(useqRecorder.armed() ? "REC ARMED" : "REC OFF");
+    break;
 
   case MK::ControlBrowser: { // the page of the instrument on the routed channel
     const char* name = "no instrument";

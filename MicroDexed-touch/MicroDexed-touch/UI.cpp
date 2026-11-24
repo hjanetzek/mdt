@@ -25856,6 +25856,25 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 // The parameter list is midi_cc_params.h.
 #include "midi_cc_mapping.h"
 
+// A controller's preset step on the Analog Synths page's presets (My Kontrol's
+// preset buttons): the ANALOG (trio: TRIO) instance's preset index + dir,
+// applied, the page's editors redrawn if it is open (as a MIDI CC preset
+// change); the preset's name.
+FLASHMEM const char* as_preset_step(uint8_t inst, bool trio, int dir)
+{
+  if (inst >= (trio ? NUM_TRIO_INST : NUM_ANALOG_INST))
+    return nullptr;
+  const uint8_t count = trio ? TRIO_NPRESETS : ANALOG_NPRESETS;
+  uint8_t& idx = trio ? as_trio_preset_idx[inst] : as_analog_preset_idx[inst];
+  idx = (uint8_t)((idx + count + dir % count) % count);
+  if (trio)
+    as_apply_trio_preset(inst, idx);
+  else
+    as_apply_analog_preset(inst, idx);
+  scc_full_redraw = true;
+  return trio ? TRIO_PRESETS[idx].name : ANALOG_PRESETS[idx].name;
+}
+
 bool ui_screensaver_running(void)
 {
   const uint8_t id = LCDML.FUNC_getID(); // 0xff: the menu
