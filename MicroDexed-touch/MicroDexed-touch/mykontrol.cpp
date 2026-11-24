@@ -77,6 +77,9 @@ extern granular_params_t granular_params;
 extern void UI_func_synth_drums(uint8_t param);
 extern const char* as_preset_step(uint8_t inst, bool trio, int dir); // UI.cpp
 extern bool synth_drums_kit_step(int8_t dir, char* name, size_t size); // synth_drums_page.h
+#ifdef LXR_DRUMS
+#include "lxr_drums/lxrdrums.h"   // the LXR Drums' note voice: channel, page, kit steps
+#endif
 
 typedef MyKontrolProtocol MK;
 
@@ -136,7 +139,7 @@ static int shown_tempo = -1;
 
 // the kind of instrument follow_target() found last
 enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetMultisample,
-       TargetSlices, TargetGranular, TargetTrio, TargetAnalog, TargetSynthDrums, TargetOther };
+       TargetSlices, TargetGranular, TargetTrio, TargetAnalog, TargetSynthDrums, TargetLxrDrums, TargetOther };
 static int target_kind = TargetDexed;
 static uint8_t target_instance; // of a Dexed, microsynth, multisample, trio or analog target
 
@@ -195,6 +198,9 @@ FLASHMEM static bool dest_target(uint8_t dest, target_t* t)
     return true;
   }
   case USEQ_INS_SYNTHDRUMS: *t = { TargetSynthDrums, 0, "SYNTHDRUMS", synth_drums_midi_channel }; return true;
+#ifdef LXR_DRUMS
+  case USEQ_INS_LXRDRUMS: *t = { TargetLxrDrums, 0, "LXR", lxrdrums_note_midi_channel }; return true;
+#endif
   default: return false;
   }
 }
@@ -231,6 +237,10 @@ FLASHMEM static int page_dest(void)
   }
   if (is_page(UI_func_synth_drums))
     return USEQ_INS_SYNTHDRUMS;
+#ifdef LXR_DRUMS
+  if (is_page(UI_func_lxr_drums))
+    return USEQ_INS_LXRDRUMS;
+#endif
   if (is_page(UI_func_unified_sequencer)) // all tabs: the selected track's instrument
     return useq_track_dest(useqStore.track(useqSel.track));
   return -1;
@@ -437,6 +447,13 @@ FLASHMEM static int preset_step(int dir, const char** name)
     *name = kit;
     return synth_drums_kit_step(dir, kit, sizeof kit);
   }
+#ifdef LXR_DRUMS
+  case TargetLxrDrums: {
+    static char kit[24];
+    *name = kit;
+    return lxrdrums_kit_step(dir, kit, sizeof kit);
+  }
+#endif
   default:               return 0; // multisample, slices, granular: no presets of their own
   }
 }
@@ -452,7 +469,10 @@ FLASHMEM static int instrument_page(int channel, const char** name)
   static const uint8_t DESTS[] = {
     USEQ_INS_DX1, USEQ_INS_DX2, USEQ_INS_DX3, USEQ_INS_DX4, USEQ_INS_MSYNTH1, USEQ_INS_MSYNTH2,
     USEQ_INS_BRAIDS, USEQ_INS_EPIANO, USEQ_INS_DRUM, USEQ_INS_MSP1, USEQ_INS_MSP2, USEQ_INS_SLICES,
-    USEQ_INS_GRANULAR, USEQ_INS_TRIO, USEQ_INS_TRIO2, USEQ_INS_ANALOG, USEQ_INS_ANALOG2, USEQ_INS_SYNTHDRUMS
+    USEQ_INS_GRANULAR, USEQ_INS_TRIO, USEQ_INS_TRIO2, USEQ_INS_ANALOG, USEQ_INS_ANALOG2, USEQ_INS_SYNTHDRUMS,
+#ifdef LXR_DRUMS
+    USEQ_INS_LXRDRUMS,
+#endif
   };
   const unsigned COUNT = sizeof DESTS / sizeof DESTS[0];
   uint8_t matches[COUNT];
