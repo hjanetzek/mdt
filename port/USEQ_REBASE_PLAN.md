@@ -80,7 +80,9 @@ and the split by kind (bug fix / port hook / feature). Don't squash.
    under LFS: `git update-index --skip-worktree` them or delete them, never
    commit them.
 6. `git -C MicroDexed-touch config rerere.enabled true` (already set).
-7. No Teensy builds (standing instruction), no pushes.
+7. Teensy builds (`port/tools/teensy-build.sh`, from the worktree) are allowed
+   for this replay whenever they help catch breakage the port builds don't
+   compile (Teensy-only `#ifdef` branches, moved includes). No pushes.
 
 ## Stages
 
