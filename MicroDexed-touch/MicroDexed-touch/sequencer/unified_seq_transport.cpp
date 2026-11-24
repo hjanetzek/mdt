@@ -9,6 +9,7 @@
 #include "sequencer/unified_seq_output.h"
 #include "sequencer/unified_seq_record.h"
 #include "sequencer/unified_seq_input.h"      // useq_tape_rec_sync
+#include "lxr_drums/lxrdrums.h"             // lxrdrums_set_tempo()
 #include <TeensyTimerTool.h>
 using namespace TeensyTimerTool;
 
@@ -98,6 +99,9 @@ bool useq_running() {
 
 FLASHMEM void useq_set_bpm(float bpm) {
   useqEngine.setBpm(bpm);
+#ifdef LXR_DRUMS
+  lxrdrums_set_tempo(useqEngine.bpm());   // the LXR Drums' LFO sync
+#endif
   if (useq_timer_on && useqEngine.clockMode() != USEQ_CLOCK_SLAVE)
     useq_timer_begin(useqEngine.tickPeriodUs());
 }

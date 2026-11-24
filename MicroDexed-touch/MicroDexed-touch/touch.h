@@ -61,7 +61,7 @@ typedef struct ts_s
   uint32_t virtual_keyboard_state_white = 0;
   uint32_t virtual_keyboard_state_black = 0;
 
-  uint8_t displayed_peak[20]; // volmeter peak levels, currently displayed level
+  uint8_t displayed_peak[21]; // volmeter peak levels, currently displayed level (the mixer page: MX_PEAKS)
   uint8_t old_helptext_length[3];
   bool touch_ui_drawn_in_menu = false;
   bool keyb_in_menu_activated = false;
@@ -147,6 +147,7 @@ void handle_touchscreen_file_manager();
 void handle_touchscreen_custom_mappings();
 void handle_touchscreen_drums();
 void handle_load_performance();
+void draw_lxrdrums_load_button();   // the load page's LXR DRUMS (LXR_DRUMS; else the place cleared)
 void handle_touchscreen_granular();
 void handle_touchscreen_msp();
 void handle_touchscreen_sd_content_not_found();

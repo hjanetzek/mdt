@@ -27,9 +27,9 @@
 
 // highest menu id (UI.cpp, LCDML_add): every id 0.._LCDML_DISP_cnt is set up
 #if defined MUSIKANDMORE
-    #define _LCDML_DISP_cnt 65  // = the highest menu ID (SD_NOT_FOUND, last in menu order); the library registers entries up to it
+    #define _LCDML_DISP_cnt 68  // = the highest menu ID (Save LXR Kit, last in menu order); the library registers entries up to it
 #else
-    #define _LCDML_DISP_cnt 60
+    #define _LCDML_DISP_cnt 63
 #endif
 
 
@@ -223,6 +223,9 @@ extern volatile bool voice_select_needs_redraw;
 void UI_func_trio(uint8_t param);
 void UI_func_analog(uint8_t param);
 void UI_func_analog_synths(uint8_t param);
+void UI_func_lxr_drums(uint8_t param);      // LXR Drums (LXR_DRUMS; lxr_drums/lxrdrums_page.h)
+void UI_func_lxr_kits(uint8_t param);
+void UI_func_save_lxr_kit(uint8_t param);
 // Seed TRIO/ANALOG with a default preset when the oscillator struct is still
 // all-zero (e.g. before the user opens the Analog Synths page and before
 // any performance has been loaded). Defined in UI.cpp.

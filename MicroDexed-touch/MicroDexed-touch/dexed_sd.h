@@ -104,5 +104,35 @@ bool load_sd_trio_json(uint8_t number);
 bool save_sd_trio_json(uint8_t number);
 bool load_sd_analog_json(uint8_t number);
 bool save_sd_analog_json(uint8_t number);
+#ifdef LXR_DRUMS
+// LXR Drums: the kit with the performance (lxrdrums.json: the kit, its
+// engines, the morph kit, sends, mixer, the note voice), and as LXR kit
+// files (.snd: 8 byte name, the sound parameters, the engine block)
+extern char lxrdrums_kit_name[9];
+bool load_sd_lxrdrums_json(uint8_t number);
+bool save_sd_lxrdrums_json(uint8_t number);
+bool load_sd_lxrdrums_snd(const char* path);
+bool save_sd_lxrdrums_snd(const char* path);
+// kit slots 0..99 in banks: /LXRKITS (the user bank, 0) and its folders
+// (sorted by name), NN-NAME.snd, named as the LXR names its kits (NN, then up
+// to 5 characters of the kit name), so LXR kits and project folders can be
+// copied in. A kit is bank * LXRDRUMS_KIT_SLOTS + slot (-1: none).
+#define LXRDRUMS_KIT_SLOTS 100
+#define LXRDRUMS_KIT_BANKS 16
+void scan_sd_lxrdrums_banks(void);  // again: the banks and their kits
+uint8_t get_sd_lxrdrums_bank_count(void);
+const char* get_sd_lxrdrums_bank_name(uint8_t bank);  // the user bank: "USER"
+int16_t find_sd_lxrdrums_bank(const char* folder);    // "": the user bank; -1: none
+bool sd_lxrdrums_kit_exists(int16_t kit);
+int16_t next_sd_lxrdrums_kit(int16_t kit, int8_t dir);  // the next existing kit, -1: none
+bool find_sd_lxrdrums_slot(int16_t kit, char* path, size_t size);
+bool get_sd_lxrdrums_slot_name(int16_t kit, char* name);  // name: 9 bytes
+bool load_sd_lxrdrums_slot(int16_t kit);
+bool save_sd_lxrdrums_slot(int16_t kit);
+// the morph kit: a kit, -1 none (saved with the performance)
+extern int16_t lxrdrums_morph_slot;
+extern char lxrdrums_morph_name[9];
+bool load_sd_lxrdrums_morph_slot(int16_t kit);
+#endif
 
 #endif

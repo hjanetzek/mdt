@@ -317,6 +317,7 @@ extern uint8_t remote_MIDI_CC_value;
 extern uint8_t drum_midi_channel;
 extern uint8_t slices_midi_channel;
 extern uint8_t synth_drums_midi_channel;
+#include "lxr_drums/lxrdrums.h"   // LXR Drums (LXR_DRUMS): channels, mixer, page state
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
 #endif
 
@@ -457,6 +458,15 @@ elapsedMillis back_from_volume;
 PROGMEM const char accepted_chars[] = " _ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-abcdefghijklmnopqrstuvwxyz";
 
 int temp_int;
+
+FLASHMEM boolean COND_lxr_drums() // the LXR Drums' pages: with LXR_DRUMS (the same menu ids without)
+{
+#ifdef LXR_DRUMS
+  return true;
+#else
+  return false;
+#endif
+}
 
 boolean COND_hide() // hide a menu element
 {
@@ -599,6 +609,9 @@ LCDMenuLib2 LCDML(LCDML_0, _LCDML_DISP_rows, _LCDML_DISP_cols, lcdml_menu_displa
 // cat -n | sed -E 's/([0-9]+)([^0-9]+)([0-9]+)(.*+)/\2\1\4/'
 
 extern void UI_func_synth_drums(uint8_t param);
+extern void UI_func_lxr_drums(uint8_t param);    // LXR Drums (lxr_drums/lxrdrums_page.h)
+extern void UI_func_lxr_kits(uint8_t param);
+extern void UI_func_save_lxr_kit(uint8_t param);
 LCDML_add(0, LCDML_0, 1, "Dexed", NULL);
 LCDML_add(1, LCDML_0_1, 1, "Select Voice", UI_func_voice_select);
 LCDML_add(2, LCDML_0_1, 2, "Edit Voice", UI_func_voice_editor);
@@ -616,62 +629,66 @@ LCDML_add(13, LCDML_0, 6, "Analog Synths", UI_func_analog_synths);
 LCDML_add(14, LCDML_0, 7, "MultiSamplePlayer", UI_func_MultiSamplePlay);
 LCDML_add(15, LCDML_0, 8, "Drums", UI_func_drums);
 LCDML_add(16, LCDML_0, 9, "Synth Drums", UI_func_synth_drums);
-LCDML_add(17, LCDML_0, 10, "NoiseMaker", UI_func_noisemaker);
-LCDML_add(18, LCDML_0, 11, "Master Effects", NULL);
-LCDML_add(19, LCDML_0_11, 1, "Delay+Reverb", UI_func_master_effects);
-LCDML_add(20, LCDML_0_11, 2, "SideChain Comp.", UI_func_sidechain);
-LCDML_add(21, LCDML_0_11, 3, "Multiband Comp.", UI_func_multiband_dynamics);
-LCDML_add(22, LCDML_0, 12, "Sequencer", NULL);
-LCDML_add(23, LCDML_0_12, 1, "Sequencer", UI_func_unified_sequencer);
-LCDML_add(24, LCDML_0_12, 2, "Smart Filter", UI_func_smart_filter);
-LCDML_add(25, LCDML_0_12, 3, "Samp. Voice Alloc.", UI_func_voice_group_config);
-LCDML_add(26, LCDML_0, 13, "Mixer", UI_func_mixer);
-LCDML_add(27, LCDML_0, 14, "Slice Editor", UI_func_slice_editor);
-LCDML_add(28, LCDML_0, 15, "Audio/SMP Record", UI_func_recorder);
-LCDML_add(29, LCDML_0, 16, "SMF/MIDI Player", UI_func_midiplayer);
-LCDML_add(30, LCDML_0, 17, "Load/Save", NULL);
-LCDML_add(31, LCDML_0_17, 1, "Load Perf.", UI_func_load_performance);
-LCDML_add(32, LCDML_0_17, 2, "Save Perf.", UI_func_save_performance);
-LCDML_add(33, LCDML_0_17, 3, "Name Perf.", UI_func_set_performance_name);
-LCDML_add(34, LCDML_0_17, 4, "Name Voice", UI_func_set_voice_name);
-LCDML_add(35, LCDML_0_17, 5, "Name Multisample", UI_func_set_multisample_name);
-LCDML_add(36, LCDML_0_17, 6, "Name Braids", UI_func_set_braids_name);
-LCDML_add(37, LCDML_0_17, 7, "MIDI", NULL);
-LCDML_add(38, LCDML_0_17_7, 1, "MIDI Recv Bank", UI_func_sysex_receive_bank);
-LCDML_add(39, LCDML_0_17_7, 2, "MIDI Send Bank", UI_func_sysex_send_bank);
-LCDML_add(40, LCDML_0_17_7, 3, "MIDI Send Voice", UI_func_sysex_send_voice);
-LCDML_add(41, LCDML_0, 18, "File Manager", UI_func_file_manager);
-LCDML_add(42, LCDML_0, 19, "System", NULL);
-LCDML_add(43, LCDML_0_19, 1, "Stereo/Mono", UI_func_stereo_mono);
-LCDML_add(44, LCDML_0_19, 2, "MIDI channels", UI_func_midi_channels);
-LCDML_add(45, LCDML_0_19, 3, "MIDI Soft THRU", UI_func_midi_soft_thru);
-LCDML_add(46, LCDML_0_19, 4, "MIDI Mapping", UI_func_custom_mappings);
-LCDML_add(47, LCDML_0_19, 5, "Favorites", UI_func_favorites);
-LCDML_add(48, LCDML_0_19, 6, "Startup Perform.", UI_func_startup_performance);
-LCDML_add(49, LCDML_0_19, 7, "Startup Page", UI_func_startup_page);
-LCDML_add(50, LCDML_0_19, 8, "Bluetooth", UI_func_bluetooth_devices);
-LCDML_add(51, LCDML_0_19, 9, "System Settings", UI_func_system_settings);
-LCDML_add(52, LCDML_0, 20, "Extras/Test", NULL);
-LCDML_add(53, LCDML_0_20, 1, "Ambient Garden", UI_func_ambient_garden);
-LCDML_add(54, LCDML_0_20, 2, "Test Touchscreen", UI_func_test_touchscreen);
-LCDML_add(55, LCDML_0_20, 3, "Test Audio Mute", UI_func_test_mute);
-LCDML_add(56, LCDML_0_20, 4, "Test PSRAM", UI_func_test_psram);
+LCDML_addAdvanced(17, LCDML_0, 10, COND_lxr_drums, "LXR Drums", UI_func_lxr_drums, 0, _LCDML_TYPE_default);
+LCDML_add(18, LCDML_0, 11, "NoiseMaker", UI_func_noisemaker);
+LCDML_add(19, LCDML_0, 12, "Master Effects", NULL);
+LCDML_add(20, LCDML_0_12, 1, "Delay+Reverb", UI_func_master_effects);
+LCDML_add(21, LCDML_0_12, 2, "SideChain Comp.", UI_func_sidechain);
+LCDML_add(22, LCDML_0_12, 3, "Multiband Comp.", UI_func_multiband_dynamics);
+LCDML_add(23, LCDML_0, 13, "Sequencer", NULL);
+LCDML_add(24, LCDML_0_13, 1, "Sequencer", UI_func_unified_sequencer);
+LCDML_add(25, LCDML_0_13, 2, "Smart Filter", UI_func_smart_filter);
+LCDML_add(26, LCDML_0_13, 3, "Samp. Voice Alloc.", UI_func_voice_group_config);
+LCDML_add(27, LCDML_0, 14, "Mixer", UI_func_mixer);
+LCDML_add(28, LCDML_0, 15, "Slice Editor", UI_func_slice_editor);
+LCDML_add(29, LCDML_0, 16, "Audio/SMP Record", UI_func_recorder);
+LCDML_add(30, LCDML_0, 17, "SMF/MIDI Player", UI_func_midiplayer);
+LCDML_add(31, LCDML_0, 18, "Load/Save", NULL);
+LCDML_add(32, LCDML_0_18, 1, "Load Perf.", UI_func_load_performance);
+LCDML_add(33, LCDML_0_18, 2, "Save Perf.", UI_func_save_performance);
+LCDML_add(34, LCDML_0_18, 3, "Name Perf.", UI_func_set_performance_name);
+LCDML_add(35, LCDML_0_18, 4, "Name Voice", UI_func_set_voice_name);
+LCDML_add(36, LCDML_0_18, 5, "Name Multisample", UI_func_set_multisample_name);
+LCDML_add(37, LCDML_0_18, 6, "Name Braids", UI_func_set_braids_name);
+LCDML_addAdvanced(38, LCDML_0_18, 7, COND_lxr_drums, "LXR Kits", UI_func_lxr_kits, 0, _LCDML_TYPE_default);
+LCDML_add(39, LCDML_0_18, 8, "MIDI", NULL);
+LCDML_add(40, LCDML_0_18_8, 1, "MIDI Recv Bank", UI_func_sysex_receive_bank);
+LCDML_add(41, LCDML_0_18_8, 2, "MIDI Send Bank", UI_func_sysex_send_bank);
+LCDML_add(42, LCDML_0_18_8, 3, "MIDI Send Voice", UI_func_sysex_send_voice);
+LCDML_add(43, LCDML_0, 19, "File Manager", UI_func_file_manager);
+LCDML_add(44, LCDML_0, 20, "System", NULL);
+LCDML_add(45, LCDML_0_20, 1, "Stereo/Mono", UI_func_stereo_mono);
+LCDML_add(46, LCDML_0_20, 2, "MIDI channels", UI_func_midi_channels);
+LCDML_add(47, LCDML_0_20, 3, "MIDI Soft THRU", UI_func_midi_soft_thru);
+LCDML_add(48, LCDML_0_20, 4, "MIDI Mapping", UI_func_custom_mappings);
+LCDML_add(49, LCDML_0_20, 5, "Favorites", UI_func_favorites);
+LCDML_add(50, LCDML_0_20, 6, "Startup Perform.", UI_func_startup_performance);
+LCDML_add(51, LCDML_0_20, 7, "Startup Page", UI_func_startup_page);
+LCDML_add(52, LCDML_0_20, 8, "Bluetooth", UI_func_bluetooth_devices);
+LCDML_add(53, LCDML_0_20, 9, "System Settings", UI_func_system_settings);
+LCDML_add(54, LCDML_0, 21, "Extras/Test", NULL);
+LCDML_add(55, LCDML_0_21, 1, "Ambient Garden", UI_func_ambient_garden);
+LCDML_add(56, LCDML_0_21, 2, "Test Touchscreen", UI_func_test_touchscreen);
+LCDML_add(57, LCDML_0_21, 3, "Test Audio Mute", UI_func_test_mute);
+LCDML_add(58, LCDML_0_21, 4, "Test PSRAM", UI_func_test_psram);
 
 #if defined MUSIKANDMORE
-LCDML_add(57, LCDML_0, 21, "MAM Functions", NULL);
-LCDML_add(58, LCDML_0_21, 1, "MIDI/CV Translate", UI_func_cv_page);
-LCDML_add(59, LCDML_0_21, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
-LCDML_add(60, LCDML_0_21, 3, "I2C Scanner", UI_func_i2c_scanner);
-LCDML_add(61, LCDML_0_21, 4, "MAM Information", UI_func_mam_info);
-LCDML_add(62, LCDML_0, 22, "Info", UI_func_information);
-LCDML_addAdvanced(63, LCDML_0, 23, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(64, LCDML_0, 24, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(65, LCDML_0, 25, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_add(59, LCDML_0, 22, "MAM Functions", NULL);
+LCDML_add(60, LCDML_0_22, 1, "MIDI/CV Translate", UI_func_cv_page);
+LCDML_add(61, LCDML_0_22, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
+LCDML_add(62, LCDML_0_22, 3, "I2C Scanner", UI_func_i2c_scanner);
+LCDML_add(63, LCDML_0_22, 4, "MAM Information", UI_func_mam_info);
+LCDML_add(64, LCDML_0, 23, "Info", UI_func_information);
+LCDML_addAdvanced(65, LCDML_0, 24, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(66, LCDML_0, 25, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(67, LCDML_0, 26, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(68, LCDML_0, 27, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
 #else
-LCDML_add(57, LCDML_0, 21, "Info", UI_func_information);
-LCDML_addAdvanced(58, LCDML_0, 22, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(59, LCDML_0, 23, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(60, LCDML_0, 24, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_add(59, LCDML_0, 22, "Info", UI_func_information);
+LCDML_addAdvanced(60, LCDML_0, 23, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(61, LCDML_0, 24, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(62, LCDML_0, 25, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(63, LCDML_0, 26, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
 #endif
 
 FLASHMEM void registerScope(uint16_t x, uint16_t y, uint16_t w, uint16_t h = 65, bool onlyDrawWhenRunning = false) {
@@ -732,6 +749,9 @@ FLASHMEM void update_seq_speed() {
     sequencer_timer.begin(sequencer, seq.tempo_ms / (seq.ticks_max + 1));
 
   const float bpm = seq_current_bpm();
+#ifdef LXR_DRUMS
+  lxrdrums_set_tempo(bpm);  // the LXR Drums' LFO sync
+#endif
   for (uint8_t i = 0; i < 2; i++)
   {
     if (configuration.fx.delay_sync[i] > 0 && bpm > 0)
@@ -10909,6 +10929,12 @@ FLASHMEM uint8_t count_omni()
     count++;
   if (synth_drums_midi_channel == MIDI_CHANNEL_OMNI)
     count++;
+#ifdef LXR_DRUMS
+  if (lxrdrums_midi_channel == MIDI_CHANNEL_OMNI)
+    count++;
+  if (lxrdrums_note_midi_channel == MIDI_CHANNEL_OMNI)
+    count++;
+#endif
 
   if (count != 0)
     check_and_confirm_midi_channels = true;
@@ -10942,7 +10968,11 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
     msp[1].midi_channel,
     drum_midi_channel,
     slices_midi_channel,
-    synth_drums_midi_channel
+    synth_drums_midi_channel,
+#ifdef LXR_DRUMS
+    lxrdrums_midi_channel,
+    lxrdrums_note_midi_channel,
+#endif
   };
 
   for (uint8_t i = 1; i < 17; i++)
@@ -11066,7 +11096,7 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
 
     TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT", "SET.", bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
     TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ", "DATA", bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::clearButton(GRID.X[2], GRID.Y[3], COLOR_BACKGROUND);   // was LIVESEQ DATA: SEQ DATA loads all sequencer data
+    draw_lxrdrums_load_button();   // LXR DRUMS (with LXR_DRUMS; the old LIVESEQ DATA place)
     TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO", "", bitRead(perf_load_options, perf_trio) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG", "", bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
     TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
@@ -16777,7 +16807,7 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 // visual group spacers. (The rows 14/15/17/18 of TRIO / ANALOG are also used
 // by the activity display in MicroDexed-touch.ino.)
 
-#define MIDI_CH_ROWS 18
+#define MIDI_CH_ROWS 20   // 18, 19: LXR Drums (LXR_DRUMS; without: no rows)
 
 static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flash, not RAM1)
   // LEFT column (col 0)
@@ -16801,6 +16831,8 @@ static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flas
   /*15 DRUMS     */ {1, 13},   // spacer at row 12
   /*16 SLICES    */ {1, 15},   // spacer at row 14
   /*17 SYNTH DRUMS */ {1, 17},   // spacer at row 16
+  /*18 LXR DRUMS */ {1, 18},
+  /*19 LXR NOTE  */ {1, 19},
 };
 
 static const char midi_channel_labels[MIDI_CH_ROWS][16] PROGMEM = {     // (flash, not RAM1)
@@ -16808,7 +16840,8 @@ static const char midi_channel_labels[MIDI_CH_ROWS][16] PROGMEM = {     // (flas
   "GRANULAR SYNTH", "MDA EPIANO", "TRIO SYNTH #1", "TRIO SYNTH #2",
   "ANALOG SYNTH #1", "ANALOG SYNTH #2",
   "MICROSYNTH #1", "MICROSYNTH #2", "BRAIDS SYNTH",
-  "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES" , "SYNTH DRUMS"
+  "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES" , "SYNTH DRUMS",
+  "LXR DRUMS", "LXR NOTE"
 };
 
 static constexpr uint8_t MIDI_CH_LABEL_X(uint8_t col) { return (col == 0) ? 1 : 31; }
@@ -16838,6 +16871,10 @@ static FLASHMEM uint8_t* midi_channel_ptr(uint8_t idx)
   case 15: return &drum_midi_channel;
   case 16: return &slices_midi_channel;
   case 17: return &synth_drums_midi_channel;
+#ifdef LXR_DRUMS
+  case 18: return &lxrdrums_midi_channel;
+  case 19: return &lxrdrums_note_midi_channel;
+#endif
   default: return NULL;
   }
 }
@@ -16878,6 +16915,9 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #if !defined(GRANULAR)
       if (i == 4) continue;    // GRANULAR not compiled → no row at all
 #endif
+#if !defined(LXR_DRUMS)
+      if (i >= 18) continue;   // LXR Drums not compiled
+#endif
       const uint8_t col = midi_channel_layout[i][0];
       const uint8_t row = midi_channel_layout[i][1];
       const uint8_t lx = MIDI_CH_LABEL_X(col);
@@ -16914,6 +16954,9 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #if !defined(GRANULAR)
           & ~(1 << 4)   // eliminate Granular
 #endif
+#if !defined(LXR_DRUMS)
+          & ~(3u << 18) // eliminate LXR Drums
+#endif
           ;
 
         uint8_t new_menu = constrain(generic_temp_select_menu + e.dir, 0, MIDI_CH_ROWS - 1);
@@ -16947,6 +16990,9 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     {
 #if !defined(GRANULAR)
       if (i == 4) continue;
+#endif
+#if !defined(LXR_DRUMS)
+      if (i >= 18) continue;
 #endif
       const uint8_t col = midi_channel_layout[i][0];
       const uint8_t row = midi_channel_layout[i][1];
@@ -17894,8 +17940,9 @@ FLASHMEM void update_braids_volume()
    on the left, narrow REVERB return and MASTER strips (stereo meters) in
    the right column. Bottom row: BACK, MUTE, SOLO, LEVEL -, LEVEL +.
    The instrument strips use two rows with aligned columns: row 1 all but
-   DRUMS and SYNTH DRUMS across the full width, row 2 those two between the
-   info panel (bottom left, above the buttons) and REVERB / MASTER.
+   DRUMS and SYNTH DRUMS (and LXR DRUMS, with LXR_DRUMS and 4 DEXED) across
+   the full width, row 2 those between the info panel (bottom left, above
+   the buttons) and REVERB / MASTER.
    Every strip has a level lane with fader cap and a live dB meter.
 
    Touch : tap a fader to select it, drag up/down on it to change the
@@ -17925,6 +17972,9 @@ extern AudioAnalyzePeak synth_drums_peak_l;
 extern AudioAnalyzePeak synth_drums_peak_r;
 extern uint8_t synth_drums_level_get(void);
 extern void synth_drums_set_level(uint8_t level);
+#ifdef LXR_DRUMS
+#include "lxr_drums/lxrdrums.h"   // the LXR strip: lxrdrums_level, lxrdrums_peak()
+#endif
 
 // every mixer level is 0..100; the code below relies on that
 static_assert(SOUND_INTENSITY_MIN == 0 && SOUND_INTENSITY_MAX == 100 &&
@@ -17948,8 +17998,14 @@ enum : uint8_t {
   MX_AN2,
   MX_SP1,
   MX_SP2,
+#if defined(LXR_DRUMS) && NUM_DEXED <= 2
+  MX_LXR,   // LXR Drums: with 2 DEXED in row 1 (the info panel leaves no room for a third row 2 strip)
+#endif
   MX_DRM,
   MX_SDR,   // Synth Drums
+#if defined(LXR_DRUMS) && NUM_DEXED > 2
+  MX_LXR,   // LXR Drums (both mixes; their LO / HI volumes are on the LXR Drums page)
+#endif
   MX_REV,   // first FX/master strip (stereo meters from here on)
   MX_MST,
   MX_NUM
@@ -17994,8 +18050,14 @@ static const mx_info_t mx_info[] PROGMEM = {
   { "AN2", "ANALOG 2", MX_C_ANALOG },
   { "SP1", "MSAMPLE 1", MX_C_SAMPLE },
   { "SP2", "MSAMPLE 2", MX_C_SAMPLE },
+#if defined(LXR_DRUMS) && NUM_DEXED <= 2
+  { "LXR", "LXR DRUMS", MX_C_SAMPLE },
+#endif
   { "DRM", "DRUMS", MX_C_SAMPLE },
   { "SDR", "SYNTH DRM", MX_C_SAMPLE },
+#if defined(LXR_DRUMS) && NUM_DEXED > 2
+  { "LXR", "LXR DRUMS", MX_C_SAMPLE },
+#endif
   { "REV", "REVERB", MX_C_REVERB },
   { "MST", "MASTER", MX_C_MASTER },
 };
@@ -18025,7 +18087,7 @@ static constexpr int16_t MX_LVL_W = 5;                        // level lane widt
 //   row 2: DRUMS, SYNTH DRUMS, REVERB, MASTER in the last four row 1
 //          columns; the info panel (bottom left, above the buttons) takes
 //          the columns before them, top and bottom as the row 2 strips
-static constexpr uint8_t MX_ROW2_N = 2;
+static constexpr uint8_t MX_ROW2_N = MX_REV - MX_DRM;   // DRUMS, SYNTH DRUMS (, LXR DRUMS with 4 DEXED)
 static constexpr uint8_t MX_ROW1_N = MX_NUM_INSTR - MX_ROW2_N;
 // row 1 columns share the full width exactly: column c spans
 // c * DISPLAY_WIDTH / MX_ROW1_N .. (c + 1) * ..., its strip leaves 1 px on each side
@@ -18100,7 +18162,11 @@ enum : uint8_t {
   MX_T_H_DRAG     // dragging the horizontal fader
 };
 
+#ifdef LXR_DRUMS
+static constexpr uint32_t MX_MAGIC = 0x4D584D4C; // "MXML" (layout with TRIO / ANALOG 1+2 and LXR DRUMS)
+#else
 static constexpr uint32_t MX_MAGIC = 0x4D584D54; // "MXMT" (layout with TRIO / ANALOG 1+2)
+#endif
 
 typedef struct {
   uint32_t magic;          // MX_MAGIC once initialised (RAM2 holds garbage after power-up)
@@ -18159,6 +18225,9 @@ FLASHMEM static uint8_t mx_raw_get(uint8_t i)
     return (f <= 0.0f) ? 0 : (f >= 100.0f) ? 100 : (uint8_t)f;
   }
   case MX_SDR: return synth_drums_level_get();
+#ifdef LXR_DRUMS
+  case MX_LXR: return lxrdrums_level;
+#endif
   case MX_REV: return configuration.fx.reverb_level;
   case MX_MST: return configuration.sys.vol;
   default:     return 0;
@@ -18218,6 +18287,12 @@ FLASHMEM static bool mx_raw_set(uint8_t i, int16_t value)
   case MX_SDR:
     synth_drums_set_level(v);
     break;
+#ifdef LXR_DRUMS
+  case MX_LXR:
+    lxrdrums_level = v;
+    lxrdrums_update_volume();
+    break;
+#endif
   case MX_REV: {
     configuration.fx.reverb_level = v;
     const float g = volume_transform(mapfloat(v, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT));
@@ -18724,6 +18799,9 @@ FLASHMEM static void mx_update_meters()
   ts.msp_peak[1] = (uint8_t)((ts.msp_peak[1] * 15) >> 4);
   mx_meter_mono(MX_DRM, mx_pk2(drum_mixer_peak_l, drum_mixer_peak_r));
   mx_meter_mono(MX_SDR, mx_pk2(synth_drums_peak_l, synth_drums_peak_r));
+#ifdef LXR_DRUMS
+  mx_meter_mono(MX_LXR, lxrdrums_peak());
+#endif
   mx_meter_stereo(MX_REV, MX_PEAK_REV, mx_pk(reverb_return_peak_l), mx_pk(reverb_return_peak_r));
   mx_meter_stereo(MX_MST, MX_PEAK_MST, mx_pk(master_peak_l), mx_pk(master_peak_r));
 }
@@ -25860,6 +25938,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
 
 #include "ambient/ambient_garden_impl.h"
 #include "synth_drums/synth_drums_page.h"
+#include "lxr_drums/lxrdrums_page.h"
 
 // MIDI CC -> instrument parameters, auto-learn, the MIDI MAPPINGS page.
 // The parameter list is midi_cc_params.h.

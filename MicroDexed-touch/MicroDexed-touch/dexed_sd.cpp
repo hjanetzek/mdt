@@ -3105,6 +3105,398 @@ FLASHMEM bool save_sd_trio_json(uint8_t number)
   return ok;
 }
 
+#ifdef LXR_DRUMS
+#include <synth_lxr.h>
+extern AudioSynthLXR lxr_drums;
+#include "lxr_drums/lxrdrums.h"
+
+char lxrdrums_kit_name[9] = "Initkit";
+
+// the kit with the performance (lxrdrums.json); a performance without one
+// gets the init kit
+FLASHMEM bool load_sd_lxrdrums_json(uint8_t number)
+{
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, LXR_DRUMS_CONFIG_NAME);
+
+  const uint16_t size = lxr_engine_kit_size();
+  uint8_t params[size];
+  uint8_t engines[LXR_ENGINE_SLOTS];
+  bool found = false;
+  int16_t morph_slot = -1;
+  uint8_t morph = 0;
+
+  AudioNoInterrupts();
+  if (SD.exists(filename)) {
+    json = SD.open(filename);
+    if (json) {
+      auto& data_json = g_json_doc; data_json.clear();
+      if (!deserializeJson(data_json, json)) {
+        JsonArray kit = data_json["kit"];
+        for (uint16_t i = 0; i < size; i++)
+          params[i] = i < kit.size() ? (uint8_t)kit[i] : 0;
+        // the engine of each slot (without: the stock engines)
+        uint8_t block[LXR_ENGINE_BLOCK_SIZE];
+        lxr_engine_decode_engines(block, 0, engines);
+        JsonArray engine = data_json["engines"];
+        for (uint8_t i = 0; i < LXR_ENGINE_SLOTS && i < engine.size(); i++)
+          engines[i] = engine[i];
+        lxrdrums_note_track = min((uint8_t)(data_json["note_voice"] | 0), (uint8_t)(LXR_ENGINE_TRACKS - 1));
+        morph_slot = data_json["morph_kit"] | -1;
+        const int16_t morph_bank = find_sd_lxrdrums_bank(data_json["morph_bank"] | "");
+        morph_slot = morph_slot >= 0 && morph_bank >= 0 ? morph_bank * LXRDRUMS_KIT_SLOTS + morph_slot % LXRDRUMS_KIT_SLOTS : -1;
+        lxrdrums_reverb_send = min((uint8_t)(data_json["reverb"] | 0), (uint8_t)100);
+        lxrdrums_delay_send[0] = min((uint8_t)(data_json["delay1"] | 0), (uint8_t)100);
+        lxrdrums_delay_send[1] = min((uint8_t)(data_json["delay2"] | 0), (uint8_t)100);
+        lxrdrums_volume[0] = min((uint8_t)(data_json["volume"][0] | 100), (uint8_t)100);
+        lxrdrums_volume[1] = min((uint8_t)(data_json["volume"][1] | 100), (uint8_t)100);
+        lxrdrums_level = min((uint8_t)(data_json["level"] | 100), (uint8_t)100);
+        lxrdrums_split = min((uint8_t)(data_json["split"] | LXR_SPLIT_ENGINE), (uint8_t)(LXR_SPLIT_MODES - 1));
+        lxrdrums_fx_mix = (data_json["fx_mix"] | 0) ? 1 : 0;
+        morph = data_json["morph"] | 0;
+        strncpy(lxrdrums_kit_name, data_json["name"] | "", sizeof(lxrdrums_kit_name) - 1);
+        lxrdrums_kit_name[sizeof(lxrdrums_kit_name) - 1] = '\0';
+        found = true;
+      }
+      json.close();
+    }
+  }
+  AudioInterrupts();
+
+  if (found)
+    lxr_drums.loadKit(params, size, engines);
+  else {
+    lxr_drums.loadInitKit();
+    strcpy(lxrdrums_kit_name, "Initkit");
+    lxrdrums_note_track = LXR_TRACK_DRUM1;
+    lxrdrums_reverb_send = lxrdrums_delay_send[0] = lxrdrums_delay_send[1] = 0;
+    lxrdrums_volume[0] = lxrdrums_volume[1] = 100;
+    lxrdrums_level = 100;
+    lxrdrums_split = LXR_SPLIT_ENGINE;
+    lxrdrums_fx_mix = 0;
+  }
+  lxrdrums_update_sends();
+  lxrdrums_update_volume();
+  lxrdrums_update_split();
+  load_sd_lxrdrums_morph_slot(morph_slot);
+  lxr_drums.setParameter(LXR_ENGINE_PAR_MORPH, morph);
+  return found;
+}
+
+FLASHMEM bool save_sd_lxrdrums_json(uint8_t number)
+{
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, LXR_DRUMS_CONFIG_NAME);
+
+  const uint16_t size = lxr_engine_kit_size();
+  uint8_t params[size];
+  lxr_engine_get_kit(params, size);
+  uint8_t engines[LXR_ENGINE_SLOTS];
+  lxr_engine_get_engines(engines);
+
+  if (!check_performance_directory(number)) return false;
+  AudioNoInterrupts();
+  SD.remove(filename);
+  json = SD.open(filename, FILE_WRITE);
+  if (!json) { AudioInterrupts(); return false; }
+
+  auto& data_json = g_json_doc; data_json.clear();
+  data_json["name"] = lxrdrums_kit_name;
+  JsonArray kit = data_json.createNestedArray("kit");  // the LXR's sound parameters (PAR_*)
+  for (uint16_t i = 0; i < size; i++)
+    kit.add(params[i]);
+  data_json["note_voice"] = lxrdrums_note_track;  // the note voice (USEQ_INS_LXRDRUMS) plays (0..6)
+  // the morph kit: its slot (-1: none) and bank (the folder in /LXRKITS, "": the user bank)
+  data_json["morph_kit"] = lxrdrums_morph_slot < 0 ? -1 : lxrdrums_morph_slot % LXRDRUMS_KIT_SLOTS;
+  data_json["morph_bank"] = lxrdrums_morph_slot < LXRDRUMS_KIT_SLOTS ? "" : get_sd_lxrdrums_bank_name(lxrdrums_morph_slot / LXRDRUMS_KIT_SLOTS);
+  data_json["morph"] = lxr_drums.getParameter(LXR_ENGINE_PAR_MORPH);  // the morph amount, 0..255
+  data_json["reverb"] = lxrdrums_reverb_send;  // the sends, 0..100
+  data_json["delay1"] = lxrdrums_delay_send[0];
+  data_json["delay2"] = lxrdrums_delay_send[1];
+  // the mixer: LO, HI volume (0..100), the voices' split (0 engine, 1 kit, 2 all LO), the FX bus' mix
+  data_json["volume"][0] = lxrdrums_volume[0];
+  data_json["volume"][1] = lxrdrums_volume[1];
+  data_json["level"] = lxrdrums_level;  // the mixer page's LXR strip (0..100)
+  data_json["split"] = lxrdrums_split;
+  data_json["fx_mix"] = lxrdrums_fx_mix;
+  JsonArray engine = data_json.createNestedArray("engines");  // 0 drum, 1 snare, 2 cymbal, 3 hi-hat
+  for (uint8_t i = 0; i < LXR_ENGINE_SLOTS; i++)
+    engine.add(engines[i]);
+  serializeJson(data_json, json);
+  json.close();
+  AudioInterrupts();
+  return true;
+}
+
+// an LXR kit file: 8 byte name, the sound parameters (shorter files: the
+// rest 0, as the LXR reads them), then OpenElixir-02's engine block (without
+// one: the stock engines)
+static FLASHMEM bool read_sd_lxrdrums_snd(const char* path, uint8_t* params, uint8_t* engines, char* name)
+{
+  if (sd_card_internal <= 0) return false;
+
+  const uint16_t size = lxr_engine_kit_size();
+  uint8_t block[LXR_ENGINE_BLOCK_SIZE];
+  memset(name, 0, 9);
+
+  AudioNoInterrupts();
+  File file = SD.open(path);
+  if (!file) { AudioInterrupts(); return false; }
+  const bool ok = file.read(name, 8) == 8;
+  int n = ok ? file.read(params, size) : 0;
+  int blockSize = n == size ? file.read(block, sizeof(block)) : 0;
+  file.close();
+  AudioInterrupts();
+  if (!ok || n < 0) return false;
+
+  memset(params + n, 0, size - n);
+  lxr_engine_decode_engines(block, blockSize > 0 ? blockSize : 0, engines);
+  for (int i = 7; i >= 0 && (name[i] == ' ' || name[i] == '\0'); i--)
+    name[i] = '\0';  // the LXR pads names with spaces
+  return true;
+}
+
+FLASHMEM bool load_sd_lxrdrums_snd(const char* path)
+{
+  const uint16_t size = lxr_engine_kit_size();
+  uint8_t params[size], engines[LXR_ENGINE_SLOTS];
+  char name[9];
+  if (!read_sd_lxrdrums_snd(path, params, engines, name)) return false;
+  lxr_drums.loadKit(params, size, engines);
+  strcpy(lxrdrums_kit_name, name);
+  return true;
+}
+
+FLASHMEM bool save_sd_lxrdrums_snd(const char* path)
+{
+  if (sd_card_internal <= 0) return false;
+
+  const uint16_t size = lxr_engine_kit_size();
+  uint8_t params[size];
+  lxr_engine_get_kit(params, size);
+  uint8_t engines[LXR_ENGINE_SLOTS], block[LXR_ENGINE_BLOCK_SIZE];
+  lxr_engine_get_engines(engines);
+  const uint8_t blockSize = lxr_engine_encode_engines(engines, block);
+  char name[8] = { 0 };  // not terminated if 8 characters long
+  memcpy(name, lxrdrums_kit_name, strnlen(lxrdrums_kit_name, sizeof(name)));
+
+  AudioNoInterrupts();
+  SD.remove(path);
+  File file = SD.open(path, FILE_WRITE);
+  if (!file) { AudioInterrupts(); return false; }
+  const bool ok = file.write((const uint8_t*)name, 8) == 8 && file.write(params, size) == size
+                  && file.write(block, blockSize) == blockSize;
+  file.close();
+  AudioInterrupts();
+  return ok;
+}
+
+// the banks: /LXRKITS (the user bank) and its folders (sorted by name),
+// each with the kit slots NN-*.snd; the occupied slots of each bank cached
+static char lxrdrums_bank_names[LXRDRUMS_KIT_BANKS][13];  // "" for the user bank
+static uint8_t lxrdrums_bank_slots[LXRDRUMS_KIT_BANKS][(LXRDRUMS_KIT_SLOTS + 7) / 8];
+static uint8_t lxrdrums_bank_count = 0;  // 0: not scanned
+
+static FLASHMEM void lxrdrums_bank_dir(uint8_t bank, char* path, size_t size)
+{
+  if (bank == 0)
+    snprintf(path, size, "%s", LXR_DRUMS_KIT_PATH);
+  else
+    snprintf(path, size, "%s/%s", LXR_DRUMS_KIT_PATH, lxrdrums_bank_names[bank]);
+}
+
+// the slot of a kit file name NN-*.snd, -1 if it is none
+static int8_t lxrdrums_slot_of_file(const char* name)
+{
+  const size_t len = strlen(name);
+  if (len < 7 || !isdigit((unsigned char)name[0]) || !isdigit((unsigned char)name[1]) || name[2] != '-'
+      || strcasecmp(name + len - 4, ".snd") != 0)
+    return -1;
+  return (name[0] - '0') * 10 + (name[1] - '0');
+}
+
+FLASHMEM void scan_sd_lxrdrums_banks(void)
+{
+  memset(lxrdrums_bank_slots, 0, sizeof(lxrdrums_bank_slots));
+  lxrdrums_bank_names[0][0] = '\0';
+  lxrdrums_bank_count = 0;  // without a card: again next time
+  if (sd_card_internal <= 0) return;
+  lxrdrums_bank_count = 1;
+
+  char path[32];
+  for (uint8_t bank = 0; bank < lxrdrums_bank_count; bank++) {
+    lxrdrums_bank_dir(bank, path, sizeof(path));
+    AudioNoInterrupts();
+    File dir = SD.open(path);
+    while (dir) {
+      File entry = dir.openNextFile();
+      if (!entry) break;
+      const char* name = entry.name();
+      if (!entry.isDirectory()) {
+        const int8_t slot = lxrdrums_slot_of_file(name);
+        if (slot >= 0)
+          lxrdrums_bank_slots[bank][slot / 8] |= 1 << (slot % 8);
+      }
+      else if (bank == 0 && lxrdrums_bank_count < LXRDRUMS_KIT_BANKS && name[0] != '.'
+               && strlen(name) < sizeof(lxrdrums_bank_names[0])) {
+        // a bank, in order of the names
+        uint8_t i = lxrdrums_bank_count++;
+        while (i > 1 && strcasecmp(lxrdrums_bank_names[i - 1], name) > 0) {
+          strcpy(lxrdrums_bank_names[i], lxrdrums_bank_names[i - 1]);
+          i--;
+        }
+        strcpy(lxrdrums_bank_names[i], name);
+      }
+      entry.close();
+    }
+    if (dir) dir.close();
+    AudioInterrupts();
+  }
+}
+
+FLASHMEM uint8_t get_sd_lxrdrums_bank_count(void)
+{
+  if (lxrdrums_bank_count == 0)
+    scan_sd_lxrdrums_banks();
+  return lxrdrums_bank_count ? lxrdrums_bank_count : 1;
+}
+
+FLASHMEM const char* get_sd_lxrdrums_bank_name(uint8_t bank)
+{
+  if (bank >= get_sd_lxrdrums_bank_count()) return "";
+  return bank == 0 ? "USER" : lxrdrums_bank_names[bank];
+}
+
+FLASHMEM int16_t find_sd_lxrdrums_bank(const char* name)
+{
+  for (uint8_t bank = 0; bank < get_sd_lxrdrums_bank_count(); bank++)
+    if (strcasecmp(name, bank == 0 ? "" : lxrdrums_bank_names[bank]) == 0)
+      return bank;
+  return -1;
+}
+
+FLASHMEM bool sd_lxrdrums_kit_exists(int16_t kit)
+{
+  if (kit < 0 || kit >= get_sd_lxrdrums_bank_count() * LXRDRUMS_KIT_SLOTS) return false;
+  const uint8_t slot = kit % LXRDRUMS_KIT_SLOTS;
+  return lxrdrums_bank_slots[kit / LXRDRUMS_KIT_SLOTS][slot / 8] & (1 << (slot % 8));
+}
+
+FLASHMEM int16_t next_sd_lxrdrums_kit(int16_t kit, int8_t dir)
+{
+  const int16_t kits = get_sd_lxrdrums_bank_count() * LXRDRUMS_KIT_SLOTS;
+  for (kit += dir; kit >= 0 && kit < kits; kit += dir)
+    if (sd_lxrdrums_kit_exists(kit))
+      return kit;
+  return -1;
+}
+
+// the file of a kit: NN-*.snd in its bank (as the LXR finds its kits)
+FLASHMEM bool find_sd_lxrdrums_slot(int16_t kit, char* path, size_t size)
+{
+  if (!sd_lxrdrums_kit_exists(kit)) return false;
+
+  char dirpath[32];
+  lxrdrums_bank_dir(kit / LXRDRUMS_KIT_SLOTS, dirpath, sizeof(dirpath));
+  const int8_t slot = kit % LXRDRUMS_KIT_SLOTS;
+  bool found = false;
+  AudioNoInterrupts();
+  File dir = SD.open(dirpath);
+  if (dir) {
+    while (!found) {
+      File entry = dir.openNextFile();
+      if (!entry) break;
+      if (!entry.isDirectory() && lxrdrums_slot_of_file(entry.name()) == slot) {
+        snprintf(path, size, "%s/%s", dirpath, entry.name());
+        found = true;
+      }
+      entry.close();
+    }
+    dir.close();
+  }
+  AudioInterrupts();
+  return found;
+}
+
+FLASHMEM bool get_sd_lxrdrums_slot_name(int16_t kit, char* name)
+{
+  char path[64];
+  if (!find_sd_lxrdrums_slot(kit, path, sizeof(path))) return false;
+
+  memset(name, 0, 9);
+  AudioNoInterrupts();
+  File file = SD.open(path);
+  const bool ok = file && file.read(name, 8) == 8;
+  if (file) file.close();
+  AudioInterrupts();
+  for (int i = 7; i >= 0 && (name[i] == ' ' || name[i] == '\0'); i--)
+    name[i] = '\0';  // the LXR pads names with spaces
+  return ok;
+}
+
+FLASHMEM bool load_sd_lxrdrums_slot(int16_t kit)
+{
+  char path[64];
+  return find_sd_lxrdrums_slot(kit, path, sizeof(path)) && load_sd_lxrdrums_snd(path);
+}
+
+int16_t lxrdrums_morph_slot = -1;
+char lxrdrums_morph_name[9] = "";
+
+// the morph kit from a kit slot; -1 or an empty slot: none
+FLASHMEM bool load_sd_lxrdrums_morph_slot(int16_t kit)
+{
+  const uint16_t size = lxr_engine_kit_size();
+  uint8_t params[size], engines[LXR_ENGINE_SLOTS];
+  char path[64];
+  const bool ok = find_sd_lxrdrums_slot(kit, path, sizeof(path))
+                  && read_sd_lxrdrums_snd(path, params, engines, lxrdrums_morph_name);
+  lxrdrums_morph_slot = ok ? kit : -1;
+  if (!ok)
+    lxrdrums_morph_name[0] = '\0';
+  lxr_drums.loadMorphKit(ok ? params : NULL, size, engines);
+  return ok;
+}
+
+// replaces the slot's file: NN-NAME.snd (the LXR's characters for the name)
+FLASHMEM bool save_sd_lxrdrums_slot(int16_t kit)
+{
+  if (sd_card_internal <= 0 || kit < 0 || kit >= get_sd_lxrdrums_bank_count() * LXRDRUMS_KIT_SLOTS) return false;
+
+  char path[64];
+  while (find_sd_lxrdrums_slot(kit, path, sizeof(path))) {
+    AudioNoInterrupts();
+    const bool removed = SD.remove(path);
+    AudioInterrupts();
+    if (!removed) return false;
+    const uint8_t slot = kit % LXRDRUMS_KIT_SLOTS;
+    lxrdrums_bank_slots[kit / LXRDRUMS_KIT_SLOTS][slot / 8] &= ~(1 << (slot % 8));
+    scan_sd_lxrdrums_banks();  // another file of the slot?
+  }
+
+  char name[6] = { 0 };
+  for (uint8_t i = 0; i < 5 && lxrdrums_kit_name[i]; i++) {
+    const char c = lxrdrums_kit_name[i];
+    name[i] = isalnum((unsigned char)c) || strchr("!#$%&()-@^_`{}~", c) ? c : '_';
+  }
+  AudioNoInterrupts();
+  if (!SD.exists(LXR_DRUMS_KIT_PATH))
+    SD.mkdir(LXR_DRUMS_KIT_PATH);
+  AudioInterrupts();
+  char dirpath[32];
+  const uint8_t slot = kit % LXRDRUMS_KIT_SLOTS;
+  lxrdrums_bank_dir(kit / LXRDRUMS_KIT_SLOTS, dirpath, sizeof(dirpath));
+  snprintf(path, sizeof(path), "%s/%02u-%s.snd", dirpath, slot, name);
+  if (!save_sd_lxrdrums_snd(path)) return false;
+  lxrdrums_bank_slots[kit / LXRDRUMS_KIT_SLOTS][slot / 8] |= 1 << (slot % 8);
+  return true;
+}
+#endif
+
 FLASHMEM bool load_sd_analog_json(uint8_t number)
 {
   bool ok = load_sd_analog_inst(number, 0);
@@ -3877,6 +4269,9 @@ save_sd_analog_json(number);
 
   save_sd_braids_json(number, 0);
   save_sd_synth_drums_json(number);     // the Synth Drums are always built in (was #ifdef SYNTH_DRUMS: never saved)
+#ifdef LXR_DRUMS
+  save_sd_lxrdrums_json(number);
+#endif
   save_sd_multiband_json(number);
   save_sd_sidechain_json(number);
   save_sd_envelopes_json(number);
@@ -3926,6 +4321,10 @@ save_sd_analog_json(number);
       data_json["drum_midi_channel"] = drum_midi_channel;
       data_json["slices_midi_channel"] = slices_midi_channel;
       data_json["synth_drums_midi_channel"] = synth_drums_midi_channel;
+#ifdef LXR_DRUMS
+      data_json["lxr_drums_midi_channel"] = lxrdrums_midi_channel;
+      data_json["lxr_note_midi_channel"] = lxrdrums_note_midi_channel;
+#endif
 
       // Save voice group configuration
       for (uint8_t i = 0; i < NUM_VOICE_GROUPS; i++)
@@ -4103,6 +4502,10 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 
   if (bitRead(perf_load_options, perf_synthdrums))
     load_sd_synth_drums_json(number); // no file in older performances: the default kit
+#ifdef LXR_DRUMS
+  if (bitRead(perf_load_options, perf_lxrdrums))
+    load_sd_lxrdrums_json(number);    // none: the init kit
+#endif
 
 
   if (bitRead(perf_load_options, perf_effects))
@@ -4177,6 +4580,12 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
           synth_drums_midi_channel = data_json["synth_drums_midi_channel"];
         else if (data_json.containsKey("loom_drums_midi_channel")) // the name test builds used before the rename
           synth_drums_midi_channel = data_json["loom_drums_midi_channel"];
+#ifdef LXR_DRUMS
+        if (data_json.containsKey("lxr_drums_midi_channel"))
+          lxrdrums_midi_channel = data_json["lxr_drums_midi_channel"];
+        if (data_json.containsKey("lxr_note_midi_channel"))
+          lxrdrums_note_midi_channel = data_json["lxr_note_midi_channel"];
+#endif
 
         // Load voice group configuration with validation
         if (data_json.containsKey("sample_group_config"))

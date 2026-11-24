@@ -59,6 +59,8 @@ enum MidiInstrument : uint8_t {
   MIDI_INST_SYNTH_DRUMS = 16,
   MIDI_INST_TRIO2 = 17,       // second TRIO / ANALOG instance (appended)
   MIDI_INST_ANALOG2 = 18,
+  MIDI_INST_LXR_DRUMS = 19,   // LXR Drums (LXR_DRUMS): General MIDI drum notes, the LXR's CC / NRPN
+  MIDI_INST_LXR_NOTE = 20,    // LXR Drums: a voice played chromatically
   MIDI_INST_COUNT,
   MIDI_INST_NONE = 0xFF       // by MIDI channel
 };
@@ -237,8 +239,22 @@ extern bool esp_draw;
 #define NUM_CUSTOM_SAMPLES 20
 #define NUM_STATIC_PITCHED_SAMPLES 6
 
+// LXR DRUMS (LXR_DRUMS): the 7 tracks of the LXR drum engine as entries of
+// drum_config, after the samples (before the empty last entry)
+#ifdef LXR_DRUMS
+#define NUM_LXR_DRUMS 7
+#else
+#define NUM_LXR_DRUMS 0
+#endif
+// their MIDI channels (the MIDI channels page) are off by default, as the
+// Synth Drums': the sequencer plays them without (the drum table, its
+// instrument USEQ_INS_LXRDRUMS)
+#define DEFAULT_LXR_DRUMS_MIDI_CHANNEL MIDI_CHANNEL_OFF  // LXR Drums: General MIDI drum notes, the LXR's CC / NRPN
+#define DEFAULT_LXR_NOTE_MIDI_CHANNEL MIDI_CHANNEL_OFF   // LXR Drums: a voice played chromatically
+
 // NUMBER OF SAMPLES IN DRUMSET
-#define NUM_DRUMSET_CONFIG 71 + NUM_CUSTOM_SAMPLES
+#define NUM_DRUMSET_CONFIG 71 + NUM_CUSTOM_SAMPLES + NUM_LXR_DRUMS
+#define LXR_DRUMS_FIRST (71 + NUM_CUSTOM_SAMPLES - 1)  // drum_config index of the first LXR drum
 
 // SEQUENCER
 #define NUM_SEQ_PATTERN 32
@@ -505,6 +521,8 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define BRAIDS_CONFIG_NAME "braids"
 #define SYNTH_DRUMS_CONFIG_NAME "synthdrm"
 #define SYNTH_DRUMS_PRESET_PATH "/SYNTHDRUMS" // global kits: pb00.json .. pb99.json
+#define LXR_DRUMS_CONFIG_NAME "lxrdrums"       // LXR Drums (LXR_DRUMS): the performance's kit
+#define LXR_DRUMS_KIT_PATH "/LXRKITS"          // LXR Drums: kit banks (LXR kit files NN-NAME.snd)
 #define MULTIBAND_CONFIG_NAME "mb_comp"
 #define SIDECHAIN_CONFIG_NAME "sc"
 #define LIVESEQUENCER_CONFIG_NAME "liveseq"
@@ -1341,6 +1359,10 @@ enum master_mixer_ports
   MASTER_MIX_CH_SYNTH_DRUMS,
   MASTER_MIX_CH_TRIO2,          // second TRIO / ANALOG instance (appended)
   MASTER_MIX_CH_ANALOG2,
+#ifdef LXR_DRUMS
+  MASTER_MIX_CH_LXR,            // LXR Drums: the LO mix
+  MASTER_MIX_CH_LXR2,           // their HI mix
+#endif
   MASTER_MIX_CH_MAX,
 };
 
@@ -1365,6 +1387,9 @@ enum reverb_mixer_ports
  REVERB_MIX_CH_SYNTH_DRUMS,
  REVERB_MIX_CH_TRIO2,        // second TRIO / ANALOG instance (appended)
  REVERB_MIX_CH_ANALOG2,
+#ifdef LXR_DRUMS
+ REVERB_MIX_CH_LXR,          // LXR Drums
+#endif
  REVERB_MIX_CH_MAX,
 };
 
@@ -1440,6 +1465,7 @@ enum perf_load_opt
   perf_trio,     
   perf_analog,     
   perf_synthdrums, // the synth drums' kit (with SYNTH_DRUMS; the bit exists in every build)
+  perf_lxrdrums,   // the LXR Drums' kit (with LXR_DRUMS; the bit exists in every build)
 };
 
 typedef struct {
@@ -1480,6 +1506,7 @@ extern uint8_t selected_category_count;
 #define SYNTH_DRUMS_DELAY_SLOT   32   // the drums' delay send (delay 1 input)
 #define TRIO2_DELAY_SLOT   33          // second TRIO / ANALOG instance
 #define ANALOG2_DELAY_SLOT 34
+#define LXR_DELAY_SLOT     35          // and 36: the LXR Drums' left and right (LXR_DRUMS)
 
 #define NUM_TRIO   8                   // voices per TRIO instance
 #define NUM_ANALOG 8                   // voices per ANALOG instance

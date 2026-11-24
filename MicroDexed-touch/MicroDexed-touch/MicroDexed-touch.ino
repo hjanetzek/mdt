@@ -152,6 +152,7 @@ using namespace TeensyTimerTool;
 #include "effect/MultiBandCompressor.h" 
 #include "PitchSamplePlayer.h"
 #include "synth_drums/synth_drums_glue.h"
+#include "lxr_drums/lxrdrums.h"
 #include <vector>
 
 #ifdef RA_DISPLAY
@@ -2216,6 +2217,9 @@ FLASHMEM void setup()
   master_mixer_l.gain(MASTER_MIX_CH_BRAIDS, VOL_MAX_FLOAT);
 
   synth_drums_setup(); // synthesized drums: audio connections (the instance renders itself from update())
+#ifdef LXR_DRUMS
+  lxrdrums_setup();    // LXR Drums: audio connections, levels, sends
+#endif
 
 
   master_mixer_r.gain(MASTER_MIX_CH_DELAY1, VOL_MAX_FLOAT);
@@ -2329,6 +2333,8 @@ FLASHMEM void setup()
 
   // load drums
   for (int i = NUM_STATIC_PITCHED_SAMPLES + NUM_CUSTOM_SAMPLES; i < NUM_DRUMSET_CONFIG; i++) {
+    if (isLxrDrum(i))
+      continue;    // LXR Drums: played by the engine, no sample
     char temp_name[36];
     strcpy(temp_name, "/DRUMS/");
     strcat(temp_name, drum_config[i].filename);
@@ -4317,6 +4323,14 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
 
     if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))   // MIDI input by channel (the glue checks it), or a track aimed at the Synth Drums
       synth_drums_note_on(inChannel, inNumber, inVelocity, midi_targeted());
+#ifdef LXR_DRUMS
+    // LXR Drums: General MIDI drum notes on their channel; the note voice
+    // (MIDI input by channel, or a track aimed at USEQ_INS_LXRDRUMS)
+    if (midi_for(MIDI_INST_LXR_DRUMS, device == 0 && (lxrdrums_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_midi_channel == inChannel)))
+      lxrdrums_gm_note_on(inNumber, inVelocity);
+    if (midi_for(MIDI_INST_LXR_NOTE, device == 0 && (lxrdrums_note_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_note_midi_channel == inChannel)))
+      lxrdrums_note_on(inNumber, inVelocity);
+#endif
 
     if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
     {
@@ -4489,7 +4503,12 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           char temp_name[26];
 #endif
           const uint8_t sample_voice_group = drum_config[d].voice_group;
-          uint8_t slot = drum_get_slot(drum_config[d].drum_class, sample_voice_group);
+#ifdef LXR_DRUMS
+          // LXR Drums: the drum engine, with the entry's volume; no sample voice
+          if (isLxrDrum(d))
+            lxrdrums_table_note_on(d, inVelocity);
+#endif
+          uint8_t slot = isLxrDrum(d) ? 99 : drum_get_slot(drum_config[d].drum_class, sample_voice_group);
 
           if (slot != 99)
           {
@@ -5338,6 +5357,16 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
   }
   else
   {
+#ifdef LXR_DRUMS
+    // LXR Drums' channel: their sound parameters, as the LXR's MIDI
+    // implementation (CC n: parameter n-1, NRPN n: parameter 128+n)
+    if (midi_for(MIDI_INST_LXR_DRUMS, inChannel == lxrdrums_midi_channel))
+    {
+      lxrdrums_midi_cc(inCtrl, inValue);
+      return;
+    }
+#endif
+
     // CC -> ANALOG / TRIO parameter: auto-learn on the Analog Synths page,
     // realtime control everywhere (MIDI input only)
     if (!midi_targeted() && scc_handle_midi_cc(inChannel, inCtrl, inValue))
