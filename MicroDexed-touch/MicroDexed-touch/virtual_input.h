@@ -37,6 +37,15 @@ void virtual_input_jump_id(uint8_t id);               // a page by its LCDML id
 // the unified sequencer's page on a tab: 0 SONG, 1 CHAIN, 2 PATT, 3 LIVE,
 // 4 TRACK, 5 MORE (useq_open_page())
 void virtual_input_jump_sequencer(uint8_t tab);
+// the sequencer's LIVE tab in one of its views: 0 TRK, 1 MTX (the mute
+// matrix), 2 PART, 3 KEYS, 4 CHORD, 5 SONG (useq_open_live())
+void virtual_input_jump_live(uint8_t mode);
+
+// the page of an instrument the unified sequencer plays (a track's
+// destination, useq_track_dest()), its instance selected on the page
+// (Dexed, microsynth, multisample, analog / trio); external MIDI: the MIDI
+// channels page. Open it with virtual_input_jump_func().
+LCDML_FuncPtr_pu8 virtual_input_instrument_page(uint8_t dest);
 
 // shortcut button 1..4 (e.g. a board's extra buttons, the Zynthian V4's
 // S1..S4): main menu, voice select, the sequencer's PATT and SONG tabs
