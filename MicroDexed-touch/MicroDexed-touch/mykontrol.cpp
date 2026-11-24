@@ -124,6 +124,7 @@ static int shown_tempo = -1;
 // the kind of instrument follow_target() found last
 enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetOther };
 static int target_kind = TargetDexed;
+static uint8_t target_instance; // of a Dexed or microsynth target
 
 // 0xff: no page open (the menu), or a function that is not in this build's
 // menu; never a match
@@ -142,12 +143,14 @@ FLASHMEM static int follow_target(const char** name)
   target_kind = TargetOther;
   if (is_page(UI_func_voice_select)) {
     target_kind = TargetDexed;
+    target_instance = selected_instance_id;
     static const char* const names[] = { "DX1", "DX2", "DX3", "DX4" };
     *name = names[selected_instance_id & 3];
     return configuration.dexed[selected_instance_id].midi_channel;
   }
   if (is_page(UI_func_microsynth)) {
     target_kind = TargetMicrosynth;
+    target_instance = microsynth_selected_instance;
     *name = microsynth_selected_instance ? "MS2" : "MS1";
     return microsynth[microsynth_selected_instance].midi_channel;
   }
@@ -178,10 +181,12 @@ FLASHMEM static int follow_target(const char** name)
       return drum_midi_channel;
     case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
       target_kind = TargetDexed;
+      target_instance = dest - USEQ_INS_DX1;
       *name = dexed_names[dest - USEQ_INS_DX1];
       return configuration.dexed[dest - USEQ_INS_DX1].midi_channel;
     case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2:
       target_kind = TargetMicrosynth;
+      target_instance = dest - USEQ_INS_MSYNTH1;
       *name = dest == USEQ_INS_MSYNTH2 ? "MS2" : "MS1";
       return microsynth[dest - USEQ_INS_MSYNTH1].midi_channel;
     case USEQ_INS_BRAIDS:
@@ -205,6 +210,7 @@ FLASHMEM static int follow_target(const char** name)
 FLASHMEM static int default_target(const char** name)
 {
   target_kind = TargetDexed;
+  target_instance = 0;
   *name = "DX1";
   return configuration.dexed[0].midi_channel;
 }
@@ -267,11 +273,12 @@ static const char* performance_label(int n)
   return label;
 }
 
-// next (dir 1) or previous (-1) voice of the selected Dexed instance, across
+// next (dir 1) or previous (-1) voice of the Dexed instance followed, across
 // banks like the voice select page
 FLASHMEM static int dexed_step(int dir, const char** name)
 {
-  auto& dexed = configuration.dexed[selected_instance_id];
+  const uint8_t instance = target_instance < NUM_DEXED ? target_instance : 0;
+  auto& dexed = configuration.dexed[instance];
   int voice = dexed.voice + dir;
   int bank = dexed.bank;
   if (voice < 0) {
@@ -287,10 +294,10 @@ FLASHMEM static int dexed_step(int dir, const char** name)
   }
   dexed.bank = bank;
   dexed.voice = voice;
-  load_sd_voice(dexed.pool, dexed.bank, dexed.voice, selected_instance_id);
+  load_sd_voice(dexed.pool, dexed.bank, dexed.voice, instance);
   reset_live_modifiers();
   redraw_page();
-  *name = g_voice_name[selected_instance_id];
+  *name = g_voice_name[instance];
   return 1;
 }
 
@@ -318,7 +325,7 @@ FLASHMEM static int braids_step(int dir, const char** name)
 FLASHMEM static int microsynth_step(int dir, const char** name)
 {
   static int slot[NUM_MICROSYNTH] = { -1, -1 };
-  const uint8_t instance = microsynth_selected_instance;
+  const uint8_t instance = target_instance < NUM_MICROSYNTH ? target_instance : 0;
   char file[16];
   snprintf(file, sizeof(file), "%s%d", MICROSYNTH_CONFIG_NAME, instance + 1);
   const int n = next_performance_with(&slot[instance], dir, file);
