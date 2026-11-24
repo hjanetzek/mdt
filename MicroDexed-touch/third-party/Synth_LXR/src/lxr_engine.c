@@ -75,9 +75,11 @@ uint32_t HAL_RNG_GetRandomNumber (RNG_HandleTypeDef *rng)
 	return state;
 }
 
+static uint16_t tempo = 120;		// lxr_engine_set_tempo()
+
 uint16_t seq_getBpm (void)
 {
-	return 120;		// TODO: MDT's tempo, for the LFO sync
+	return tempo;		// the LFO sync
 }
 
 void seq_setMute (uint8_t trackNr, uint8_t isMuted)
@@ -351,6 +353,15 @@ uint8_t lxr_engine_encode_engines (const uint8_t *engines, uint8_t *block)
 void lxr_engine_decode_engines (const uint8_t *block, uint16_t size, uint8_t *engines)
 {
 	kitEngines_decode (block, size, engines);
+}
+
+void lxr_engine_set_tempo (uint16_t bpm)
+{
+	if (bpm != tempo && bpm > 0)
+	{
+		tempo = bpm;
+		lfo_recalcSync ();
+	}
 }
 
 void lxr_engine_midi_cc (uint8_t cc, uint8_t value)

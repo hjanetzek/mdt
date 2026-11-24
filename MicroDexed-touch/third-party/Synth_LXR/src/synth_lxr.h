@@ -33,6 +33,9 @@ public:
 	void setEngine (uint8_t slot, uint8_t engine);
 	uint8_t getEngine (uint8_t slot);
 
+	// the tempo the LFOs synchronize to
+	void setTempo (uint16_t bpm);
+
 	// a MIDI control change for the sound parameters (lxr_engine_midi_cc())
 	void midiCC (uint8_t cc, uint8_t value);
 

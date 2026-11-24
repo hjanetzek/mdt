@@ -60,6 +60,13 @@ void AudioSynthLXR::loadInitKit (void)
 	AudioInterrupts ();
 }
 
+void AudioSynthLXR::setTempo (uint16_t bpm)
+{
+	AudioNoInterrupts ();
+	lxr_engine_set_tempo (bpm);
+	AudioInterrupts ();
+}
+
 void AudioSynthLXR::midiCC (uint8_t cc, uint8_t value)
 {
 	AudioNoInterrupts ();

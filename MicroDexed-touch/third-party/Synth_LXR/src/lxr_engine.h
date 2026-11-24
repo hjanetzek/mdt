@@ -67,6 +67,9 @@ uint16_t lxr_engine_kit_size (void);			// END_OF_SOUND_PARAMETERS
 void lxr_engine_get_kit (uint8_t *params, uint16_t count);
 void lxr_engine_load_init_kit (void);
 
+// the tempo the LFOs synchronize to (default 120)
+void lxr_engine_set_tempo (uint16_t bpm);
+
 // a MIDI control change, as the LXR's MIDI implementation: CC n sets
 // parameter n-1, NRPN n (CC 99, 98, then data entry CC 6) parameter 128+n;
 // NRPN 98: an engine (value = slot * 4 + engine)
