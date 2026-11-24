@@ -174,6 +174,21 @@ native Jam control on the unified sequencer). Not for the replay subagent.
 
 ## Decisions (for the user, before stage 4 at the latest)
 
+Decided 2026-11-24:
+- **D1:** rename ours to "LXR Drums" everywhere as proposed. No backward
+  compatibility for old performances: the demo performances get
+  regenerated (`tools/lxr2mdt.py`).
+- **D2:** whatever instrument code fits upstream's scheme best; no backward
+  compatibility needed. Default: the next free code after TRIO2 / ANALOG2
+  (67), unless stage 4 finds a better fit.
+- **D3:** follow upstream's pattern: stage 4 first documents how their Synth
+  Drums are integrated (instrument code, drum table, sequencer output,
+  mixer, page, kits, MIDI CC, performance JSON) and integrates LXR the same
+  way.
+- **D4:** plugin slots later, not part of this replay.
+
+Original questions:
+
 - **D1 LXR names:** upstream took "Synth Drums" / `UI_func_synth_drums` /
   `synthdrums_*`. Proposal: ours becomes "LXR Drums" everywhere (menu,
   page `UI_func_lxr_drums`, `lxrdrums_*`, kit files and JSON keys `lxr_*`),
