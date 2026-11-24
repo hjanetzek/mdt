@@ -5,7 +5,10 @@
 #include "hosthid.h"
 #include "mdtusbmidi.h"
 #include "zynmcp.h"
+#if __has_include("virtual_input.h")
 #include "virtual_input.h"
+#define MDT_VIRTUAL_INPUT
+#endif
 #include "Arduino.h"
 #include "TeensyTimerTool.h"
 #include <circle/logger.h>
@@ -69,6 +72,7 @@ static void DeliverInput (void)
 
 	for (const TInputEvent &Event : Events)
 	{
+#ifdef MDT_VIRTUAL_INPUT
 		switch (Event.Type)
 		{
 		case TInputEvent::Turn:		virtual_input_turn (Event.nValue, Event.nSteps);	break;
@@ -76,6 +80,14 @@ static void DeliverInput (void)
 		case TInputEvent::LongPush:	virtual_input_push (Event.nValue, true);		break;
 		case TInputEvent::Shortcut:	virtual_input_shortcut (Event.nValue);			break;
 		}
+#else
+		// MDT without virtual input: shortcuts through its Circle hook, no
+		// turns and pushes (only the Android front end posts them)
+		if (Event.Type == TInputEvent::Shortcut)
+		{
+			CMDTInput::PostShortcut (Event.nValue);
+		}
+#endif
 	}
 }
 

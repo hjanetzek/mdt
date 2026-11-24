@@ -4,10 +4,20 @@
 #include "hostcontrol.h"
 #include "hostdisplay.h"
 #include "hostmidi.h"
-#include "mykontrol.h"
 #include "hosthid.h"
+// MDT's controller support, as far as this MDT has it
+#if __has_include("mykontrol.h")
+#include "mykontrol.h"
+#define MDT_MY_KONTROL
+#endif
+#if __has_include("maschine_jam.h")
 #include "maschine_jam.h"
+#define MDT_MASCHINE_JAM
+#endif
+#if __has_include("virtual_input.h")
 #include "virtual_input.h"
+#define MDT_VIRTUAL_INPUT
+#endif
 #ifdef LXR_DRUMS
 #include "synthdrums.h"
 #endif
@@ -117,7 +127,9 @@ void CHostControl::Poll (void)
 		if (strcmp (Buffer, "quit") == 0)
 		{
 			LOGNOTE ("quit");
+#ifdef MDT_MY_KONTROL
 			mykontrol_bye ();	// sent by the sketch thread
+#endif
 			usleep (100000);
 			_exit (0);
 		}
@@ -218,11 +230,13 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = circle_touch_read (&x, &y) ? (snprintf (Text, sizeof Text, "touched x=%d y=%d", x, y), Text)
 						      : "released";
 	}
+#ifdef MDT_MASCHINE_JAM
 	else if (strncmp (pCommand, "jam", 3) == 0 && (pCommand[3] == '\0' || pCommand[3] == ' '))
 	{
 		maschine_jam_command (pCommand + 3, Text, sizeof Text);	// racy test aid
 		*pReply = Text;
 	}
+#endif
 #ifdef LXR_DRUMS
 	else if (strncmp (pCommand, "drums", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
 	{
@@ -243,8 +257,22 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		void *pFunc = dlsym (RTLD_DEFAULT, Symbol.c_str ());
 		if (pFunc != nullptr)
 		{
+#ifdef MDT_VIRTUAL_INPUT
 			virtual_input_jump_func ((LCDML_FuncPtr_pu8) pFunc);	// from the loop
 			*pReply = "ok";
+#else
+			// MDT without virtual input: a "goto" by the page's menu id
+			uint8_t nID = LCDML.OTHER_getIDFromFunction ((LCDML_FuncPtr_pu8) pFunc);
+			if (nID != _LCDML_NO_FUNC)
+			{
+				CMDTInput::PostShortcut (1000 + nID);
+				*pReply = "ok";
+			}
+			else
+			{
+				*pReply = "no menu entry for " + Name;
+			}
+#endif
 		}
 		else
 		{
@@ -255,11 +283,13 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	{
 		host_midi_status (pReply);
 	}
+#ifdef MDT_MY_KONTROL
 	else if (strcmp (pCommand, "mykontrol") == 0)
 	{
 		mykontrol_status (Text, sizeof Text);
 		*pReply = Text;
 	}
+#endif
 	else if (strcmp (pCommand, "mdtstats") == 0)
 	{
 		snprintf (Text, sizeof Text, "blocks=%u underruns=%u cpu=%.1f cpumax=%.1f mem=%u memmax=%u",

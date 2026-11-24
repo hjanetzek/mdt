@@ -2,7 +2,10 @@
 // mdtinput.cpp
 //
 #include "mdtinput.h"
+#if __has_include("virtual_input.h")
 #include "virtual_input.h"
+#define MDT_VIRTUAL_INPUT
+#endif
 #include <TeensyTimerTool.h>
 #include <circle/logger.h>
 #include <circle/util.h>
@@ -158,10 +161,30 @@ void CMDTInput::Update (void)
 	}
 }
 
+void CMDTInput::PostShortcut (int nShortcut)
+{
+	__atomic_store_n (&s_nShortcut, nShortcut, __ATOMIC_RELEASE);
+}
+
+int CMDTInput::TakeShortcut (void)
+{
+	return __atomic_exchange_n (&s_nShortcut, 0, __ATOMIC_ACQUIRE);
+}
+
+#ifndef MDT_VIRTUAL_INPUT
+// MDT without virtual input (virtual_input.h): its Circle hook in
+// lcdml_menu_control() takes the shortcut (UI.cpp, circle_take_shortcut())
+extern "C" int circle_take_shortcut (void)
+{
+	return CMDTInput::TakeShortcut ();
+}
+#endif
+
 // s_nShortcut: 1..4 = S1..S4 (input polling), 1000 + LCDML menu id ("goto")
 void CMDTInput::DeliverShortcut (void)
 {
-	int nShortcut = __atomic_exchange_n (&s_nShortcut, 0, __ATOMIC_ACQUIRE);
+#ifdef MDT_VIRTUAL_INPUT
+	int nShortcut = TakeShortcut ();
 	if (nShortcut >= 1000)
 	{
 		virtual_input_jump_id (nShortcut - 1000);
@@ -170,6 +193,7 @@ void CMDTInput::DeliverShortcut (void)
 	{
 		virtual_input_shortcut (nShortcut);
 	}
+#endif
 }
 
 int CMDTInput::FindPin (uint8_t ucPin) const

@@ -1,0 +1,32 @@
+# The board's controls without a controller (Zynthian V4: the encoders and
+# S1..S4 on the MCP23017, simulated by "inject"), and the page jumps of the
+# control port. No simulator commands besides "mdt" and "expect mdtpage".
+# S1..S4: main menu, voice select, the sequencer's PATT and SONG tabs
+mdt inject s 1
+expect mdtpage menu
+mdt inject s 2
+expect mdtpage UI_func_voice_select
+mdt inject s 3
+expect mdtpage UI_func_unified_sequencer
+mdt inject s 1
+expect mdtpage menu
+mdt inject s 4
+expect mdtpage UI_func_unified_sequencer
+# the encoders: into the first submenu and back, one entry down and in, back
+mdt inject s 1
+expect mdtpage menu
+mdt inject push r
+expect mdtpage menu
+mdt inject push l
+mdt inject enc r 1
+mdt inject push r
+expect mdtpage UI_func_epiano
+mdt inject push l
+expect mdtpage menu
+# page jumps by function name ("go"; without MDT's virtual input a menu id jump)
+mdt go UI_func_mixer
+expect mdtpage UI_func_mixer
+mdt go UI_func_unified_sequencer
+expect mdtpage UI_func_unified_sequencer
+mdt inject s 1
+expect mdtpage menu

@@ -39,8 +39,6 @@ $(BUILD)/sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py | $
 	@echo "  INO   $(notdir $<)"
 	@python3 $(PORT)/tools/ino2cpp.py $(INO2CPP_FLAGS) $< $@ -- $(CPP) $(CPPFLAGS) -E
 
-$(BUILD)/lxr_engine.o: INCLUDE += $(LXR_INCLUDE)
-
 $(BUILD)/sketch.o: $(BUILD)/sketch.cpp
 	@echo "  CPP   sketch.o"
 	@$(CPP) $(CPPFLAGS) -MMD -MP -c -o $@ $<

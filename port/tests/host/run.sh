@@ -10,7 +10,7 @@
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
-CONTROL=5100
+CONTROL=${MDT_TEST_PORT:-5100}	# another port for a second checkout (worktree)
 # every test starts with the pristine card (host/sd.img may hold settings
 # saved while using the desktop build)
 IMAGES="$HERE/build"
