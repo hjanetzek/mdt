@@ -234,6 +234,21 @@ Built on the removed classic sequencer / LiveSequencer / their pages:
 - Tests: `jam.sim` (mostly the native control) is disabled until then;
   the APC parts that still apply move to a new `jam_apc.sim`.
 
+- **My Kontrol on the unified sequencer** (stage 2, flagged):
+  - Shift + M (was the mute matrix page) opens the LIVE tab; its MTX mode
+    (the mute matrix) cannot be chosen from outside the page: needs a hook
+    in `unified_seq_ui_live.cpp` (e.g. a sub-mode for `useq_open_page()`).
+  - REC (was the arpeggio page, gone) opens the TRACK tab, where a track's
+    arpeggiator is set. Alternative: REC arms recording
+    (`useqRecorder`) - a UX decision.
+  - The sequencer page follows the selected track's instrument only for
+    DRUM, DX1..4, MS1 / MS2, BRAIDS, EPIANO (the five kinds the mapping
+    had); MSP, slices, granular, analog / trio, Synth Drums and MIDI
+    outputs are not followed (the keyboard keeps the last target) and have
+    no preset steps.
+  - Tests see only the page (`mdtpage`), not the unified sequencer's tab:
+    a test aid for the tab would make navigation.sim check it.
+
 ## Stage reports
 
 ### Stage 1 (2026-11-24)
@@ -333,3 +348,75 @@ Open problems / for review:
 - Desktop boots into UI_func_midi_channels before the first input (seen in
   the smoke test; not checked whether this is upstream's start page).
 - Not run on the Pi.
+
+### Stage 2 (2026-11-24)
+
+MDT `useq`: 87782c66 (include fix) and 735f4529..a796e424 (12 commits) on
+b89f90c1; parent `useq`: 95411a3 (include path), 16b6d14 (port, submodule
+pointer) + this report.
+
+Carried over from stage 1:
+- 87782c66 (bug fix): `display/XPT2046_Touchscreen.h` in touch.h,
+  sequencer.h and the sketch (the Teensy found Teensyduino's library of
+  that name instead of MDT's copy). 95411a3: the port's `-I display` gone.
+  Checked: desktop, Circle, Teensy psram-capacitive, progmem_capacitive and
+  progmem-resistive_touch (GENERIC_DISPLAY, the XPT2046 build).
+
+| commit | result |
+|---|---|
+| 97564884 controller hooks | adapted -> 735f4529: the pattern editor pages are the unified sequencer's page, which follows the selected track's instrument (`useq_track_dest(useqStore.track(useqSel.track))`: DRUM, DX1..4, MS1/2, BRAIDS, EPIANO); transport `seq_any_running()` + `handleStart()` / `handleStop()` (upstream's, they drive the unified sequencer or the Ambient Garden); page ids: no arpeggio page, live sequencer / mute matrix = the sequencer's page |
+| 25961261 tempo, record, pattern editor | adapted -> 4703ba4a: tempo `seq_current_bpm()` (`useqEngine` via `useq_get_bpm()`, or the garden's), recording `useqRecorder.armed()`, pattern editor = the sequencer's page |
+| 0d497aa1, 6d51f504 | picked (with the adapted context) -> 58169cd7, b245718f |
+| 3f5319e2 instrument page | picked -> 42392952, plus `#include "MIDI.h"` (MIDI_CHANNEL_OMNI came through livesequencer.h) |
+| 01bc0b3f, c3f7d1ef | picked -> 282fe44c, 60bb1fc8 |
+| 221d5baf My Kontrol + virtual input | adapted -> 9d6074e8: as above in mykontrol.cpp; circle_ni.cpp deleted (only the Jam bridge was left in it, stage 3 brings it back); new `virtual_input_jump_sequencer(tab)` (`useq_open_page()` from the menu control); page buttons LOOP -> PATT, QUANTIZE -> SONG, IDEAS -> LIVE, METRO -> mixer, REC -> TRACK (flagged), Shift + M -> LIVE (flagged) |
+| 99338b81 virtual_input_shortcut() | adapted -> aecc5c09: S3 / S4 -> PATT / SONG (`virtual_input_jump_sequencer(2 / 0)`); the UI.cpp hook (stage 1's 265f8307) and its `unified_sequencer.h` include are gone |
+| 6b975636 long pushes | picked -> d761f08a |
+| 7c939765 2.0's pattern editors | adapted -> 951cd57b: only `is_page()` never matching id 0xff is left (the editors are gone; ui_screensaver_running() has the check already) |
+| new: a796e424 (bug fix) | My Kontrol preset steps go to the Dexed / microsynth instance the keyboard follows (`target_instance`), not the one selected on its page: with the sequencer page following DX2..4 / MS2 (and the DX1 default) they stepped another instance than shown |
+
+The intermediate circle_ni.cpp commits (735f4529..60bb1fc8) are in no
+build (MDT_CIRCLE only, not in the source lists); each was syntax-checked
+with the desktop build's flags. Adapted commits say what changed in their
+message; picked ones keep the original message.
+
+Port side (16b6d14):
+- `mdt-sources.mk`: `-DMY_KONTROL`, mykontrol.o, mykontrol_protocol.o,
+  virtual_input.o.
+- Stage 1 fallbacks removed: `mdtinput.{h,cpp}`, `hostapp.cpp`,
+  `kernel.cpp` as on master (no `PostShortcut()` / `TakeShortcut()` /
+  `circle_take_shortcut()`), `hostcontrol.cpp` without the My Kontrol /
+  virtual input guards (`go NAME` = `virtual_input_jump_func()` again).
+  The Maschine Jam guards (`hostcontrol.cpp`, `hosthid.cpp`, `mdtjam.cpp`)
+  stay until stage 3.
+- `navigation.sim`: page buttons -> `UI_func_unified_sequencer` (METRO in
+  between to leave the page), the sequencer page follows DRUMS (track 1's
+  instrument), Browser then opens `UI_func_drums` (was MS1: the old
+  pattern editor pages followed nothing). mykontrol.sim unchanged.
+
+Builds: desktop OK; Circle OK (`kernel8-rpi4.img` 3046056 bytes,
+`BUILD=<worktree>/build/circle-useq`, STDLIBHOME as in stage 1); Teensy
+(`port/tools/teensy-build.sh`) OK for psram-capacitive and
+progmem_capacitive, default and `-f "-D MY_KONTROL"`:
+- default: psram-capacitive RAM1 free for local variables 114016,
+  progmem_capacitive 102560
+- MY_KONTROL: psram-capacitive 80608 (RAM1 padding 56 -> 32088: the
+  ITCM grew past a 32 KB boundary), progmem_capacitive 97824.
+
+Tests (`MDT_TEST_PORT=5120`, desktop headless):
+- board.sim, navigation.sim, mykontrol.sim: PASS.
+- jam.sim: FAIL as expected (stages 3 / 5): `FAILED: expect jam view scene`.
+- drums.sim: FAIL as expected (stages 4 / 5): `FAILED: expect control drums bd 0`.
+
+Flagged (also in the reimplementation list): Shift + M opens LIVE, not
+its MTX mode; REC opens TRACK (the arpeggio page is gone); the sequencer
+page follows only the five instrument kinds the mapping knows; tests can't
+see the sequencer's tab.
+
+Open problems / for review:
+- The RAM1 cost of MY_KONTROL on psram-capacitive (32 KB of padding):
+  more of mykontrol.cpp / mykontrol_protocol.cpp / virtual_input.cpp as
+  FLASHMEM would likely bring it back under the boundary; not changed in
+  the replay.
+- REC / Shift + M mapping (UX decision, see the list).
+- Not run on the Pi or with a real keyboard.
