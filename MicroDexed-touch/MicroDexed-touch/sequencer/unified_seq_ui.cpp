@@ -256,6 +256,7 @@ USEQ_FLASHMEM const char* useq_instrument_name(uint8_t ins) {
   };
   if (ins == USEQ_INS_TRIO2) return "TRIO 2";
   if (ins == USEQ_INS_ANALOG2) return "ANALOG 2";
+  if (ins == USEQ_INS_LXRDRUMS) return "LXR NOTE";
   return ins < USEQ_INS_COUNT ? n[ins] : "?";
 }
 

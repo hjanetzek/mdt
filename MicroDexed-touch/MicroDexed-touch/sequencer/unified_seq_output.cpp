@@ -18,6 +18,7 @@
 #include "braids.h"
 #include "drums.h"
 #include "synth_drums/synth_drums_glue.h"
+#include "lxr_drums/lxrdrums.h"
 #include "dexed_sd.h"
 #include "template_mixer.hpp"
 #include "effect/effect_mono_stereo.h"
@@ -126,6 +127,9 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
   case USEQ_INS_ANALOG:  ch = analog_osc[0].midi_channel; return true;
   case USEQ_INS_ANALOG2: ch = analog_osc[1].midi_channel; return true;
   case USEQ_INS_SYNTHDRUMS: ch = synth_drums_midi_channel; return true;
+#ifdef LXR_DRUMS
+  case USEQ_INS_LXRDRUMS: ch = lxrdrums_note_midi_channel; return true;
+#endif
   default:               return false;
   }
 }
@@ -160,6 +164,9 @@ static uint8_t useq_instrument(uint8_t dest) {
   case USEQ_INS_ANALOG:  return MIDI_INST_ANALOG;
   case USEQ_INS_ANALOG2: return MIDI_INST_ANALOG2;
   case USEQ_INS_SYNTHDRUMS: return MIDI_INST_SYNTH_DRUMS;
+#ifdef LXR_DRUMS
+  case USEQ_INS_LXRDRUMS: return MIDI_INST_LXR_NOTE;
+#endif
   case USEQ_DEST_CV:     return MIDI_INST_CV;
   default:               return MIDI_INST_NONE;
   }

@@ -313,7 +313,9 @@ enum UseqInstrument : uint8_t {
   // added later: after the CV output, because 16..64 are destinations that
   // saved patterns use (FX INS values, FX targets) and must not move
   USEQ_INS_TRIO2 = 65,
-  USEQ_INS_ANALOG2 = 66
+  USEQ_INS_ANALOG2 = 66,
+  USEQ_INS_LXRDRUMS = 67   // LXR Drums (LXR_DRUMS): a voice played chromatically
+                           // (their drums are drum table entries: USEQ_INS_DRUM)
 };
 
 // every internal instrument, in the order the lists show them (and cycle
@@ -322,11 +324,21 @@ static constexpr uint8_t useq_ins_list[] = {
   USEQ_INS_DX1, USEQ_INS_DX2, USEQ_INS_DX3, USEQ_INS_DX4, USEQ_INS_EPIANO,
   USEQ_INS_MSYNTH1, USEQ_INS_MSYNTH2, USEQ_INS_BRAIDS,
   USEQ_INS_TRIO, USEQ_INS_TRIO2, USEQ_INS_ANALOG, USEQ_INS_ANALOG2, USEQ_INS_GRANULAR,
-  USEQ_INS_DRUM, USEQ_INS_SYNTHDRUMS, USEQ_INS_SLICES, USEQ_INS_MSP1, USEQ_INS_MSP2
+  USEQ_INS_DRUM, USEQ_INS_SYNTHDRUMS,
+#ifdef LXR_DRUMS
+  USEQ_INS_LXRDRUMS,
+#endif
+  USEQ_INS_SLICES, USEQ_INS_MSP1, USEQ_INS_MSP2
 };
 static constexpr uint8_t USEQ_INS_NUM = sizeof(useq_ins_list);
 // an internal instrument code
-inline bool useq_ins_valid(uint8_t c) { return c < USEQ_INS_COUNT || c == USEQ_INS_TRIO2 || c == USEQ_INS_ANALOG2; }
+inline bool useq_ins_valid(uint8_t c) {
+  return c < USEQ_INS_COUNT || c == USEQ_INS_TRIO2 || c == USEQ_INS_ANALOG2
+#ifdef LXR_DRUMS
+         || c == USEQ_INS_LXRDRUMS
+#endif
+    ;
+}
 // position in useq_ins_list, -1 if none
 inline int8_t useq_ins_pos(uint8_t c) {
   for (uint8_t i = 0; i < USEQ_INS_NUM; i++) if (useq_ins_list[i] == c) return (int8_t)i;

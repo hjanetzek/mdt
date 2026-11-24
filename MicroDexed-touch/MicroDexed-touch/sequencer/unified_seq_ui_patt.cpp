@@ -176,6 +176,7 @@ namespace {
     if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
     else if (dest == USEQ_INS_TRIO2) strcpy(out, "TR2");
     else if (dest == USEQ_INS_ANALOG2) strcpy(out, "AN2");
+    else if (dest == USEQ_INS_LXRDRUMS) strcpy(out, "LXR");
     else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, "U%u", dest - USEQ_DEST_USB_BASE + 1);
     else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, "D%u", dest - USEQ_DEST_DIN_BASE + 1);
     else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, "I%u", dest - USEQ_DEST_INT_BASE + 1);
