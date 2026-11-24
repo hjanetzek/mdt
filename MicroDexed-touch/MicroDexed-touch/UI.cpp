@@ -2749,6 +2749,13 @@ public:
 //
 // on LCDML.func_setup():
 // -Remove the old UI by calling ui.reset(). This also clears the screen.
+// (UI_FLASHMEM_INLINE: in flash on the Teensy 4, for members defined in the
+// class: the linker script takes every .flashmem* section to flash)
+#if defined(__IMXRT1062__)
+#define UI_FLASHMEM_INLINE __attribute__((section(".flashmem.inline")))
+#else
+#define UI_FLASHMEM_INLINE
+#endif
 // -Add one or more editors by addEditor and addCustom editor. Create sections by setCursor() and printLn().
 // -all coding work goes here, especially by providing custom getter, setter or renderer code to handle
 //  the different parameter types and how engine parameters are modified.
@@ -2962,8 +2969,10 @@ public:
   // Handle all input, updating editors and engine parameters, if changed.
   //
   // This need to be repeatedly called in the menu loop, usually by LCDML.func_loop() sections
+  // (in flash: Teensy RAM1; a member defined in the class is inline, which
+  // GCC does not put into the section of the plain FLASHMEM functions)
   //
-  void handle_input()
+  UI_FLASHMEM_INLINE void handle_input()
   {
     // toggle between navigate and value editing
     if (LCDML.BT_checkEnter() && encoderDir[ENC_R].ButtonShort())
