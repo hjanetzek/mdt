@@ -305,9 +305,9 @@ Built on the removed classic sequencer / LiveSequencer / their pages:
     alone in the Step view the active sample.
   - **REC as the Jam's own recording** (pad notes into the nearest step of
     the pattern shown): replaced by the unified sequencer's record arm.
-  - **Synth view** (LXR_DRUMS; the Synth Drums page): pads 1-7 the voices,
-    scene buttons the sub pages, the strips the parameters; with stage 4
-    (LXR), adapted to its new page.
+  - **Synth view** (LXR_DRUMS): done in stage 4 on the reduced control
+    (while the LXR Drums page is shown). Left: BROWSE alone in the Synth
+    view (the LXR kits), the Jam leading to the page (it only follows it).
   - Mute view: the old one showed 8 tracks with the playing step on row 1;
     the new one shows a part's 12 tracks (no pending-mute timing choice:
     mutes are NOW).
@@ -332,6 +332,20 @@ Built on the removed classic sequencer / LiveSequencer / their pages:
   `jam_basic.sim` covers the reduced control. The APC emulation tests are
   gone with the emulation.
 
+- **LXR Drums on 2.0.13** (stage 4), left out:
+  - `tools/lxr2mdt.py` writes the classic sequencer's files: rewrite its
+    sequencer part for the unified sequencer's `useq.txt` (drum tracks
+    with "LXR 1".."LXR 6 B", notes 108..114), then regenerate the demo
+    performances.
+  - upstream's MIDI CC mapping (`midi_cc_params.h`, auto-learn): no LXR
+    entries (the LXR channel keeps the LXR's own CC / NRPN map); would
+    need an SCC value type for LXR parameters.
+  - no on-screen keyboard instrument (VK_*) for LXR NOTE (the PATT tab's
+    keyboard previews with DEXED 1 on an LXR NOTE track, the LIVE tab's
+    KEYS shows its own name); no RA display panel entry.
+  - the MIDI clock slave's tempo (`useqEngine.setBpm()` in the transport)
+    does not reach the LXR's LFO sync (only `useq_set_bpm()` /
+    `update_seq_speed()` do).
 - **My Kontrol on the unified sequencer** (stages 2 / 3):
   - done in stage 3: REC arms recording, Shift + M opens LIVE in MTX
     (`useq_open_live()`), the keyboard follows every internal instrument,
@@ -621,3 +635,166 @@ Open problems / for review:
   mute matrix has no SOLO); whether the unified sequencer's UI should get
   it is a stage 5 / upstream question.
 - Not run on the Pi, with a real Jam or a real keyboard.
+
+### Stage 4 (2026-11-24)
+
+MDT `useq`: f140d60a..5d7e9a37 (22 commits) on f8b155b3; parent `useq`:
+5c81b28 (port, submodule pointer) + this report.
+
+#### How upstream integrates its Synth Drums (D3 study)
+
+Upstream's Synth Drums (LOOM-8) are built in unconditionally (the early
+`SYNTH_DRUMS` flag is gone):
+
+| what | upstream's Synth Drums | LXR Drums now |
+|---|---|---|
+| sources | `synth_drums/`: the engine (`synth_drums.cpp/.h`, LOOM-8's C files), the glue (`synth_drums_glue.cpp/.h`: audio connections, level, MIDI channel, notes, the kit stash), the page (`synth_drums_page.h`, included at the end of `UI.cpp`) | `lxr_drums/`: the glue (`lxrdrums.cpp/.h`) and the page (`lxrdrums_page.h`, included next to upstream's); the engine stays `third-party/Synth_LXR` |
+| audio | `synth_drums_setup()` from `setup()` creates the connections: outputs 0/1 into the master mixers (the left output into the `_r` mixer: MDT's `_l` mixers feed the right output), 2 the reverb send, 3 / 4 the delay sends (slot 32) | `lxrdrums_setup()` the same way: the LO / HI mixes into `MASTER_MIX_CH_LXR` / `_LXR2` (left into `_r` as upstream; our old patch cords had it the other way round), the reverb send `REVERB_MIX_CH_LXR`, delay slots 35 / 36 (32..34 are taken now) |
+| instrument | `USEQ_INS_SYNTHDRUMS` = 15 (the last code before the MIDI / CV destinations 16..64), in `useq_ins_list` after DRUM; view hint `USEQ_VIEW_SDRUM` (hits: notes are kit keys, `useq_sdrum_*()`, `useq_dest_is_kit()`) | `USEQ_INS_LXRDRUMS` = 67, appended after TRIO 2 / ANALOG 2 (65 / 66) as upstream appends, in `useq_ins_list` after SYNTHDRUMS; view INST (it is the chromatic note voice); the drums stay drum table entries, so no kit view of their own |
+| sequencer output | `unified_seq_output.cpp`: `useq_resolve()` -> `synth_drums_midi_channel`, `useq_instrument()` -> `MIDI_INST_SYNTH_DRUMS`; the note reaches `handleNoteOn()` with `MIDI_DEVICE_INSTRUMENT(ins)`, the instrument takes it with `midi_for()` | the same: `lxrdrums_note_midi_channel`, `MIDI_INST_LXR_NOTE`; the General MIDI drums by channel through `MIDI_INST_LXR_DRUMS` |
+| drum table | none: LOOM's "sample" model and the 909 cymbals read samples from the drum table (a knob is a drum table slot); the kit's keys are not in the table | our 7 tracks stay drum table entries ("LXR 1".."LXR 6 B", 90..96, notes 108..114): drum tracks, the drum MIDI channel and every drum UI play them like samples (our design: one drum pattern mixes samples and LXR voices; the original D3 question) |
+| MIDI channel | `synth_drums_midi_channel`, default OFF, a row on the MIDI channels page, in its omni / duplicate checks, saved in the performance's `sequencer.json` | two rows "LXR DRUMS" / "LXR NOTE", default OFF, `lxr_drums_midi_channel` / `lxr_note_midi_channel` in `sequencer.json` (our old TODO: they were `#define`s 13 / 14; 13 collides with the stock performance's MSP 2) |
+| mixer | one strip "SDR" / "SYNTH DRM" in row 2 (DRM, SDR, REV, MST), level 0..100 saved with the kit (`"level"`), meters | one strip "LXR" / "LXR DRUMS" (row 2 with 4 DEXED; row 1 with 2: there the info panel is too narrow for a third row 2 strip), the level of both mixes, saved with the kit; the LO / HI volumes moved to the page's GLOBAL view |
+| page / menu | "Synth Drums" in the main menu after Drums; `virtual_input_instrument_page()`, the LIVE tab's jump, `ui_ra_panel.cpp`, the on-screen keyboard (`VK_SYNTHDRUMS`) know it | "LXR Drums" after Synth Drums, Load/Save > "LXR Kits", hidden "Save LXR Kit" (conditions `COND_lxr_drums` / `COND_hide`: the same menu ids without LXR_DRUMS); the two page jumps; not in the RA panel, no VK instrument |
+| kits | `/PERFORMANCE/N/synthdrm.json` under the load option `perf_synthdrums` (Load Perf.'s SYNTH DRUMS), global presets `/SYNTHDRUMS/pbNN.json` with a stash of the performance's kit; code in `dexed_sd.cpp` | `/PERFORMANCE/N/lxrdrums.json` under a new option `perf_lxrdrums` (LXR DRUMS in the free LIVESEQ DATA place; default options 0xFFF), kit banks `/LXRKITS/BANK/NN-NAME.snd` (LXR kit files); code in `dexed_sd.cpp` |
+| MIDI CC | `midi_cc_mapping.h` / `midi_cc_params.h`: CC ids 187..210 (knobs, key settings) of the selected key, auto-learn on the page | not mapped: the LXR Drums' channel keeps the LXR's own CC / NRPN map (about 250 parameters, as the hardware); an SCC entry needs a new value type (reimplementation list) |
+| controllers | My Kontrol: follow and kit steps (`synth_drums_kit_step()`) | My Kontrol: follows LXR NOTE tracks and the page, kit steps over all banks (`lxrdrums_kit_step()`); the Jam's Synth view |
+| Teensy memory | everything in flash (`SD_CODE`, `update()` too), state in PSRAM (`SD_EXT`), tables `SD_DATA` | MDT side all FLASHMEM (the page's editors are named functions: lambdas would be ITCM code); the engine as before (code in ITCM, state and audio tables in DTCM, wavetables / menu tables in flash, the FX buffer in RAM2): see the memory numbers |
+
+#### Picked / adapted / squashed / dropped
+
+| commits | result |
+|---|---|
+| Synth_LXR 41890418, dcf1d78e, 29d1a796, 4c8eedf7, ac2695ba, c994c556, 9450fe97, 2460b46e, e4fd3867 | picked -> f140d60a..f83697f0 |
+| 79dac2c2, 3ded4e90 (their `third-party/Synth_LXR` part) | split off as Synth_LXR commits 71f2c012, 23c2464b: b698e626 (kit morph) builds on them and did not apply without; their MDT part went into the squash below |
+| Synth_LXR b698e626, 7277c8d9, 6227299c, 656bd604, a2c97476 | picked -> 24289744..8c6b88ab; `third-party/Synth_LXR` is identical to rebase-upstream's |
+| 65c1f7b4 JSON buffer | picked as a bug fix -> d406bdc4 (upstream had 48000 for MDT_CIRCLE only; the error code instead of `c_str()`, which is ITCM code on the Teensy) |
+| a7ccce1c, d5832e9e, bd040453, 64ccbd93, d86f8a76, 79dac2c2, 3ded4e90, d06ef826, 52388584, 7cbcae93, e1c70007, 61f623de | squashed and adapted -> 57eea542 "LXR Drums (LXR_DRUMS)": each needed adapting to 2.0.13 (menu, mixer, drum note path, `dexed_sd.cpp`), and the later ones rewrote the earlier ones' code (kits -> banks, one mix -> LO / HI, ...); D1 renames and the D3 pattern applied (above) |
+| fc495842 instrument 10 | adapted -> e19e8b85: `USEQ_INS_LXRDRUMS` (67) on the unified sequencer's output; `MDT_INST_SYNTHDRUMS` and the classic sequencer hooks gone |
+| 6bc8b265 Jam / APC | Jam part adapted -> 9ebbf6fa (the Synth view on the reduced control, while the LXR Drums page is shown); APC part dropped (our APC work is gone), with it `synthdrums_edit_voice()` and its test |
+| new | 99b7975c (Teensy RAM1): `UI::handle_input()` in flash (`.flashmem.inline`): the three LXR menu entries exist in every build (128 bytes ITCM: LCDMenuLib2's generated functions and constructors), which pushed the default psram-capacitive build over a 32 KB ITCM boundary |
+| new | 5d7e9a37: My Kontrol follows LXR NOTE / the page, kit steps |
+
+Instrument code: 67 (`USEQ_INS_LXRDRUMS`, "LXR NOTE" / "LXR"), the default of
+D2: the codes 0..15 are full (15 is the Synth Drums), 16..64 are MIDI / CV
+destinations that saved patterns use, and upstream appended TRIO 2 /
+ANALOG 2 as 65 / 66 after them; 67 is the next. It is the note voice only:
+the drums play as drum table entries on drum tracks, so a kit view (as
+`USEQ_VIEW_SDRUM`) was not needed.
+
+Renames (D1, no compatibility): "Synth Drums" -> "LXR Drums" (menu, page
+title, mixer "LXR" / "LXR DRUMS", MIDI channels rows "LXR DRUMS" / "LXR
+NOTE", Load Perf. "LXR DRUMS"); `UI_func_synth_drums` / `_save_synth_kit` /
+`_synth_kits` -> `UI_func_lxr_drums` / `_save_lxr_kit` / `_lxr_kits`;
+`synthdrums_*` -> `lxrdrums_*` (`*_sd_synthdrums_*` -> `*_sd_lxrdrums_*`);
+`synthdrums.h/.cpp`, `ui_synthdrums_impl.h` -> `lxr_drums/lxrdrums.h/.cpp`,
+`lxr_drums/lxrdrums_page.h`; `isSynthDrum()` / `NUM_SYNTH_DRUMS` /
+`SYNTH_DRUMS_FIRST` -> `isLxrDrum()` / `NUM_LXR_DRUMS` / `LXR_DRUMS_FIRST`;
+drum table "Synth 1".."Synth 6 B" -> "LXR 1".."LXR 6 B"; files
+`synthdrums.json` -> `lxrdrums.json`, `/SYNTHKITS` -> `/LXRKITS`; JSON keys
+`lxr_drums_midi_channel`, `lxr_note_midi_channel` (new); control command
+`drums` -> `lxr`; `tools/synthkits.py` -> `tools/lxrkits.py`. Kept:
+`LXR_DRUMS`, the `lxr_drums` audio object, Synth_LXR's own names.
+
+Port side: `mdt-sources.mk` (lxrdrums.o, lxr_engine.o, synth_lxr.o, VPATH
+`lxr_drums` and `Synth_LXR/src`, `-DLXR_DRUMS`, `LXR_INCLUDE`), the
+`lxr_engine.o` rules in `Makefile` and `HostCore.cmake` (as on master);
+`kernel.cpp` / `hostcontrol.cpp`: control command `lxr`; host control `seq
+dest N` (test aid: the selected track's internal instrument); `drums.sim`
+rewritten; `lxr2mdt.py` (kit file / keys; its sequencer part is not for
+2.0.13, see below), `lxrkits.py`, `README.md`, `LXR_DRUMS_PLAN.md`,
+`LXR_PATTERN_CONVERTER.md`.
+
+#### Teensy memory
+
+RAM1 free for local variables (`port/tools/teensy-build.sh`):
+
+| build | psram-capacitive | progmem_capacitive |
+|---|---|---|
+| before (stage 3), default | 114016 (code 196552, padding 56) | 102560 |
+| before, `-D LXR_DRUMS` (no LXR code yet) | 114016 | 102560 |
+| before, `-D LXR_DRUMS -D MY_KONTROL -D MASCHINE_JAM` | 112800 (code 196584, padding 24) | 97248 |
+| after, default | 113952 (code 196360, padding 248) | 102496 |
+| after, `-D LXR_DRUMS` | 58176 (code 224728, padding 4648, variables 236736) | 42624 (code 218600, variables 252288) |
+| after, `-D LXR_DRUMS -D MY_KONTROL -D MASCHINE_JAM` | 52864 (code 224760, padding 4616) | 41408 |
+| after, `-D MY_KONTROL -D MASCHINE_JAM` | 112736 (code 196408, padding 200) | - |
+
+RAM2 with LXR_DRUMS: +64 KB (the FX bus buffer): psram-capacitive 212000
+free for malloc (was 277536), progmem_capacitive 166560 (was 232096).
+
+What LXR_DRUMS costs in RAM1 (psram-capacitive, from the ELF):
+- ITCM +28.4 KB, all of it the engine (MDT's side is flash): about 18 KB
+  the audio path (voices, oscillators, filters, envelopes, the mixer, the
+  FX bus and plain delay), about 10 KB setters, init and parameter info
+  (`midiParser_ccHandler` 4.5 KB, `parameterArray_init` 2.6 KB,
+  `lxr_engine_param_text` 0.9 KB, `slot_setRoleParameter`, `kitEngines_*`,
+  `menu_*`, the `*_init` functions). It crosses into a 7th 32 KB ITCM block
+  (6 blocks end at 196608): moving only the non-audio code to flash would
+  not give the block back (code about 215 KB is still above it). Getting
+  under the boundary again needs the engine's audio path in flash too, as
+  upstream runs its whole Synth Drums from flash - not done: it needs a CPU
+  measurement on Teensy hardware first (the LXR's own firmware runs its
+  hot code from ITCM). For the user to decide.
+- DTCM +23 KB variables: the engine's state (about 10.5 KB: `voiceSlots`
+  4.3 KB, `parameterArray` 2 KB, `menu_voicePages` 1.3 KB, ...) and const
+  tables read in the audio path (about 11 KB: `sine_table` 8 KB, the
+  distortion tables 2 KB, note frequencies), the drum table +0.5 KB.
+- For comparison: on circle-port (2.0.1 with APC) LXR left 26 KB
+  (psram-capacitive) / 18 KB (progmem_capacitive) free.
+
+#### Tests
+
+`MDT_TEST_PORT=5120 port/tests/host/run.sh`, desktop headless: board.sim,
+drums.sim, jam_basic.sim, mykontrol.sim, navigation.sim: PASS.
+
+`drums.sim` on the unified sequencer: the drum MIDI channel plays LXR 1 /
+LXR 4; the Jam's Pad view scrolled to sample 90 plays them into the
+sequencer's input; recorded with REC while playing and played back by the
+sequencer (the old test programmed the classic Step view instead); a track
+set to instrument 67 (`seq dest 67`) plays the note voice from the Jam's
+keyboard; the MIDI channels (off, then 13 / 14); CC / NRPN, kits with the
+performance, `.snd`, the page and its editors, the Jam's Synth view, engines,
+DJ filter, note voice by MIDI, morph, sends, FX bus, mixes, volumes and
+the level with the performance. No longer tested: the APC fader lookup
+(`drums voice`, the code is gone). Not tested: the mixer page's LXR strip
+by touch (screenshot checked), the Load Perf. button.
+
+Builds: desktop OK; Circle OK (`kernel8-rpi4.img` 3263992 bytes, BUILD /
+STDLIBHOME as in stage 1); Teensy psram-capacitive and progmem_capacitive
+OK with all flag sets above (no warnings in the new code). Not run on the
+Pi, the Teensy or with real controllers.
+
+#### What the user has to regenerate
+
+- Kit banks: `/SYNTHKITS` is not read any more: `tools/lxrkits.py ...
+  --image host/sd.img` and `--pi` (writes `/LXRKITS`; README "LXR kit
+  banks"). The format is unchanged, so renaming the folder on a card works
+  too.
+- Performances with LXR kits: `synthdrums.json` is not read
+  (`lxrdrums.json` now, same format plus `"level"`); MIDI channels for the
+  LXR Drums are off until set (they were 13 / 14).
+- Demo performances (`tools/lxr2mdt.py`): not possible yet: the tool
+  writes the classic sequencer's files, which 2.0.13 does not read (only
+  kit and tempo load). Its sequencer part needs rewriting for `useq.txt`
+  (reimplementation list).
+
+#### Open problems / for review
+
+- RAM1: LXR_DRUMS costs a 7th ITCM block on psram-capacitive (free 58 KB
+  instead of 114 KB; 53 KB with both controllers). Engine in flash (as the
+  Synth Drums) or keep it in ITCM: a decision after measuring the CPU on
+  a Teensy.
+- Naming and the licence: `LXR_DRUMS_PLAN.md` noted that the LXR
+  firmware's section 7 trademark term asks not to use "LXR" as a product
+  name in the UI; D1 puts "LXR" into menu, page and mixer labels. To check
+  against `third-party/Synth_LXR/NOTICE.md` before upstreaming.
+- UI changes beyond the rename: the mixer page has one LXR strip (the LO /
+  HI volumes moved to the page's GLOBAL view), the GLOBAL view is two
+  columns, Load Perf. has an LXR DRUMS button, the MIDI channels page two
+  rows. The menu ids from 17 on moved (+1, +2 after "LXR Kits"); the startup
+  page setting has its own codes, the port's tools open pages by name.
+- Without a kit view, an LXR NOTE track records chromatic notes; the
+  drums are recorded on drum tracks (by note 108..114).
+- Left out (reimplementation list): `lxr2mdt.py` on `useq.txt`, MIDI CC
+  mapping entries, a VK instrument, the RA panel, the MIDI clock slave's
+  tempo for the LFO sync.

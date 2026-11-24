@@ -1,8 +1,23 @@
 # LXR drum synth in MDT: plan
 
-Status (2026-11-03): steps 1 to 5 done, tempo sync, DJ filter, instrument 10, kit morph, reverb/delay sends, the FX bus; the engine is OpenElixir-02 since 2026-11-03. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
+Status (2026-11-24): replayed onto upstream 2.0.13 (the unified sequencer, next to upstream's own Synth Drums), renamed "LXR Drums" (see "On MDT 2.0.13" below; the sections after it describe the 2.0.1 / 2.0.5 integration, with its old names). Steps 1 to 5 done, tempo sync, DJ filter, the note voice, kit morph, reverb/delay sends, the FX bus; the engine is OpenElixir-02 since 2026-11-03. Goal: the LXR V2's synthesized drum voices as a drum engine in MDT, beside the sample drums, on the Teensy, the Pi and the desktop.
 
 Source: the open-sourced LXR V2 desktop firmware (Erica Synths, GPL-3.0-only with section 7 terms), checked out in `~/bastel/github/erica-synths-lxr-desktop`. Paths below are relative to its `Core/`.
+
+## On MDT 2.0.13 (2026-11-24, USEQ_REBASE_PLAN.md stage 4)
+
+Upstream 2.0.13 has its own "Synth Drums" (LOOM-8, `synth_drums/`), so ours is "LXR Drums" everywhere (decision D1), integrated the way upstream integrates its Synth Drums (D3; the comparison is in the stage 4 report of `USEQ_REBASE_PLAN.md`):
+- MDT: `lxr_drums/lxrdrums.h/.cpp` (the glue: audio connections, mixer level / volumes / sends, MIDI channels and notes, tempo, the test aid), `lxr_drums/lxrdrums_page.h` (the page, included at the end of `UI.cpp` as `synth_drums_page.h`), kits in `dexed_sd.cpp` (`*_sd_lxrdrums_*`). Flag `LXR_DRUMS` as before (on in the port's builds).
+- Drum table: "LXR 1" .. "LXR 6", "LXR 6 B" (indices `LXR_DRUMS_FIRST` 90..96, notes 108..114, `isLxrDrum()`): drum tracks of the unified sequencer and the drum MIDI channel play them like samples (recorded and played back: `drums.sim`).
+- Instrument `USEQ_INS_LXRDRUMS` = 67 ("LXR NOTE", "LXR" in the track lists; decision D2): the note voice played chromatically, through the unified sequencer's output (`MIDI_INST_LXR_NOTE`), as TRIO 2 / ANALOG 2 (65 / 66) appended after the CV output. Old instrument 10 is gone.
+- MIDI channels as settings (the old TODO): "LXR DRUMS" (General MIDI drum notes, the LXR's CC / NRPN) and "LXR NOTE" on the MIDI channels page, off by default (as the Synth Drums; the sequencer needs none), in the performance's `sequencer.json` (`lxr_drums_midi_channel`, `lxr_note_midi_channel`), in the duplicate / omni checks. `MIDI_INST_LXR_DRUMS` / `MIDI_INST_LXR_NOTE` route them (`midi_for()`).
+- Mixer page: one strip "LXR" ("LXR DRUMS", row 2 next to SDR with 4 DEXED, row 1 with 2): the level of both mixes; their LO / HI volumes moved to the page's GLOBAL view (Mixer, with SPLIT and FX MIX). The level is saved with the kit (`"level"`).
+- Performance: `/PERFORMANCE/N/lxrdrums.json` (as before, plus `"level"`), loaded under its own load option (`perf_lxrdrums`, Load Perf.'s "LXR DRUMS" button in the old LIVESEQ DATA place). Kit banks in `/LXRKITS` (was `/SYNTHKITS`); menu "LXR Drums" (after Synth Drums), Load/Save > "LXR Kits", hidden "Save LXR Kit".
+- Sends: reverb (`REVERB_MIX_CH_LXR`), delays in slots 35 / 36 (`LXR_DELAY_SLOT`; 32..34 are upstream's Synth Drums and TRIO 2 / ANALOG 2 now).
+- Controllers: the Maschine Jam's Synth view (reduced control: while the LXR Drums page is shown; pads 1..7 the voices, scene buttons the sub pages, strips the parameters); My Kontrol follows LXR NOTE tracks and the page (preset steps: the kits of all banks). The APC per-sample faders (pan / attack / decay of a voice) are gone with our APC work (stage 3).
+- Test aid: control command `lxr` (was `drums`), `tests/host/drums.sim` on the unified sequencer and the reduced Jam.
+- Not (yet) like the Synth Drums: no entry in upstream's MIDI CC mapping (`midi_cc_params.h`: the LXR channel keeps the LXR's own CC / NRPN map), no on-screen keyboard instrument (VK_*), no RA display panel entry; `tools/lxr2mdt.py` still writes the classic sequencer's files (only kit and tempo load on 2.0.13).
+- Licence note: the section 7 trademark term (below) asked to avoid "LXR" as a product name in the UI; the rename puts "LXR" into menu, page and mixer labels (the user's decision D1): to be checked against the NOTICE before upstreaming.
 
 ## What the LXR has
 

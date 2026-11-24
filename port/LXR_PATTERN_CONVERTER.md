@@ -1,5 +1,7 @@
 # LXR patterns as MDT performances
 
+**MDT 2.0.13 (unified sequencer, 2026-11-24):** the converter still writes the classic sequencer's files (`patterns.json`, `chain.json`, `song.json`, ...), which 2.0.13 does not read: its performances load the kit (`lxrdrums.json`, the LXR Drums' file since the rename) and the tempo, no patterns. The sequencer part needs rewriting for the unified sequencer's project (`useq.txt`: drum tracks with the drum table's "LXR 1".."LXR 6 B", notes 108..114); the demo performances are regenerated after that.
+
 `tools/lxr2mdt.py` converts an LXR project folder (OpenElixir-02 or the stock firmware: its patterns, songs and kits) into an MDT performance that plays the patterns on the synthesized drums (`LXR_DRUMS`). This file describes both formats, the mapping, and what MDT has no place for yet, with a way to add each.
 
 ```sh
