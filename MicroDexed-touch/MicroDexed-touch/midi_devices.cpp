@@ -25,6 +25,9 @@
 #ifdef MY_KONTROL
 #include "mykontrol.h"
 #endif
+#ifdef MASCHINE_JAM
+#include "maschine_jam.h"
+#endif
 
 #ifdef MIDI_DEVICE_USB_HOST
 #include <USBHost_t36.h>
@@ -1608,6 +1611,9 @@ FLASHMEM void check_midi_devices(void)
   checkAllUSBMIDI();  // Check all USB MIDI devices
 #ifdef MY_KONTROL
   mykontrol_loop();
+#endif
+#ifdef MASCHINE_JAM
+  maschine_jam_loop();
 #endif
 #endif
 
