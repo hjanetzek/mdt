@@ -33,7 +33,7 @@
 #elif defined ESP_DISPLAY
 #include "esp_touch.h"
 #elif defined GENERIC_DISPLAY
-#include "XPT2046_Touchscreen.h"
+#include "display/XPT2046_Touchscreen.h"
 #elif defined CAPACITIVE_TOUCH_DISPLAY
 #include "display/Adafruit_FT6206.h"
 #endif

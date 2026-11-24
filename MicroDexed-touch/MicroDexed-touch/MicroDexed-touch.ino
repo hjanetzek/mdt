@@ -161,7 +161,7 @@ using namespace TeensyTimerTool;
 #elif defined ESP_DISPLAY
 #include "esp_touch.h"
 #elif defined GENERIC_DISPLAY
-#include "XPT2046_Touchscreen.h"
+#include "display/XPT2046_Touchscreen.h"
 #endif
 
 #ifdef COMPILE_FOR_SDCARD

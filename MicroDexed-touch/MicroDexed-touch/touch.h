@@ -26,7 +26,7 @@ extern Adafruit_FT6206 touch;
 #include "esp_touch.h"
 extern esp_touchscreen touch;
 #elif defined GENERIC_DISPLAY
-#include "XPT2046_Touchscreen.h"
+#include "display/XPT2046_Touchscreen.h"
 extern XPT2046_Touchscreen touch;
 #endif
 
