@@ -53,5 +53,6 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - `port/PLUGIN_PLAN.md`: synth plugins compiled into MDT, selected into slots at runtime (instance state, code in flash, shared DSP kernels in RAM1).
   - Plugin sources, one evaluation each: `port/PLUGIN_PLAN_<SOURCE>.md` (`_OWL`: Rebel Technology OWL patches).
 - `lv2/lxrdrums/PLAN.md`: MDT's LXR drum engine as an LV2 plugin for Zynthian on nura (postmarketOS armv7); `lv2/` is its own git repository (nested, ignored here via `.git/info/exclude`; commit there with `git -C lv2`): LV2 plugins of MDT engines, self-contained (engine sources copied in, nothing built from `MicroDexed-touch/`).
+- `port/USEQ_REBASE_PLAN.md`: MDT onto upstream 2.0.13 (unified sequencer) in stages; what is replayed, what must be reimplemented.
 - `port/LXR_PATTERN_CONVERTER.md`: LXR patterns, songs and kits as MDT performances (`tools/lxr2mdt.py`); what isn't converted yet.
 - Target hardware: `port/hal/zynthian_v4/HARDWARE.md`.
