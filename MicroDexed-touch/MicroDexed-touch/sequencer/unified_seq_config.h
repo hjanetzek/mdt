@@ -118,6 +118,9 @@ inline void* useq_malloc(size_t n) {
 inline void  useq_free(void* p) { if (p) free(p); }
 inline void  useq_wait(void) { vTaskDelay(1); }
 
+#elif __has_include("useq_platform.h")           // a port's own platform: UseqLock,
+#include "useq_platform.h"                        // useq_malloc / useq_free, useq_wait
+
 #else                                             // Linux builds and host tests
 #include <mutex>
 #include <thread>

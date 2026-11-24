@@ -15,6 +15,7 @@
 #if defined(__IMXRT1062__)
 #elif defined(ESP32)
 portMUX_TYPE useq_mux = portMUX_INITIALIZER_UNLOCKED;
+#elif __has_include("useq_platform.h")
 #else
 std::recursive_mutex useq_mutex;
 #endif
