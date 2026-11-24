@@ -246,16 +246,79 @@ Original questions:
 
 Built on the removed classic sequencer / LiveSequencer / their pages:
 - **Native Maschine Jam control** (`jam_control.cpp`; 7a9404e4, bcc768e2,
-  1a1aa6dc, 2040197a, 2a5368be, 27e2709a, 2de78424, 3e3a4c29): Arrange,
-  Scene, Step, Pad, Live, Live song views, BROWSE / STEP modifiers, the Jam
-  leading the screen. Redesign on the unified sequencer (24 tracks, chains,
-  song rows and parts, live tracks with layers, the grid, tape). Plan:
-  `MASCHINE_JAM_WORKFLOW_PLAN.md`, needs a new mapping section.
+  1a1aa6dc, 2040197a, 2a5368be, 27e2709a, 2de78424, 3e3a4c29, 6bc8b265's
+  Jam part). Stage 3 brought in a reduced control (Pad view, Mute view,
+  transport, tempo, track selection, the tabs, BROWSE; see its report).
+  Left out, to redesign on the unified sequencer (24 tracks, chains, song
+  rows and parts, live tracks with layers, the grid, tape). Plan:
+  `MASCHINE_JAM_WORKFLOW_PLAN.md`, needs a new mapping section; the
+  reference test is `tests/host/disabled/jam.sim`:
+  - **Scene view** (SONG; Maschine's project view): scene buttons = 8 song
+    steps (focus; while playing a jump at the end of the playing step; two
+    held: the loop), columns = tracks, rows = 8 chains (bright: played at
+    the focused step, dim: the chain has patterns); a pad sets the track's
+    chain at the focused step (again: none), an empty chain first gets the
+    pattern shown; DUPLICATE + scene / chain pad: copy (seq_ops), CLEAR +
+    scene / chain: clear; Shift + scene 1 / 2: undo / redo; D-pad: chains
+    by 8, song steps by 8; encoder: the focused step.
+  - **Arrange view** (SONG again, the song page): 8 song steps (rows) x 8
+    tracks in chain colours, the playing step pulsing, the loop dimmed
+    outside; two pads: the loop, one held long: that step, Shift + pad: loop
+    off; SELECT + pad + encoder: the cell's chain, CLEAR + pad: empty; scene
+    buttons: the song arranger's parts (song_arranger_request_part());
+    D-pad / encoder: scroll, Shift + A: follow the playing step.
+  - **Step view** (STEP, the pattern editor page) on the pattern shown:
+    drum patterns rows 1-2 the 16 steps (sample colours, playhead), rows
+    3-4 the velocities (pads cycle 127 / 96 / 64 / 32), rows 5-8 the kit's
+    samples (a pad: active sample, heard; SELECT + step: its sample active);
+    instrument / chord patterns: a piano roll 8 notes x 8 steps (D-pad
+    notes / steps 1-8 / 9-16); scene buttons: the selected track's chain's
+    patterns (Shift + A: follow the playing one); < >: the pattern before /
+    after (DUPLICATE: copied there first); Shift + scene 5-8: transpose
+    -1 / +1 / -12 / +12; CLEAR + step / CLEAR + STEP: step / pattern
+    cleared, Shift + CLEAR: the FX columns; Shift + DUPLICATE: copy to the
+    next empty pattern; Shift + SELECT: accent velocity; Shift + E:
+    generate (mdtracker_generate_next()); the strips: velocities of steps
+    1-8 (Shift: 9-16); Shift + STEP: MDT's APC pattern editor (dropped with
+    the APC emulation).
+  - **Live view** (STEP while the LiveSequencer had the input): the layers
+    of tracks 1-8 (rows 1-4) and 9-12 (rows 5-8 left), the song layers
+    (rows 5-8 right); a pad mutes (recorded to the song while
+    song-recording), CLEAR deletes, Shift + CLEAR clears CC / pitch bend,
+    DUPLICATE merges into the layer above; groups: the active track (Shift
+    + A-D: 9-12); REC: the LiveSequencer's recording, Shift + REC / PLAY
+    with REC: count-in; GRID + scene: the track's quantize (1/4 .. off);
+    Shift + <: a metronome track, Shift + >: the grid song's loop.
+  - **Live song view** (SONG there): the grid song; scene buttons = grid
+    steps (focus; two: the playback range; CLEAR / DUPLICATE + scene), pads
+    = the layers playing at the focused step (toggle); D-pad: steps by 8.
+  - **STEP as a modifier**: + a chain's pad (Scene / Arrange) the Step view
+    on that chain, + a pad in Mute the track's pattern, + a layer pad (Live
+    views) the live drum / melodic pattern editor on that layer, + a group
+    button the track's pattern; alone on the release the Step view.
+  - **The Jam leading the screen both ways**: a page opened on the screen
+    switched the Jam's view (song page -> Scene / Arrange, pattern editor
+    -> Step, mute matrix -> Mute, live sequencer -> Live / Live song). Now
+    only the Jam opens tabs; the SONG / STEP LEDs follow the tab.
+  - **BROWSE** parts that needed the old views: + a Step view step its
+    sample, + a live track's pad its instrument (LiveSequencer screens),
+    alone in the Step view the active sample.
+  - **REC as the Jam's own recording** (pad notes into the nearest step of
+    the pattern shown): replaced by the unified sequencer's record arm.
+  - **Synth view** (LXR_DRUMS; the Synth Drums page): pads 1-7 the voices,
+    scene buttons the sub pages, the strips the parameters; with stage 4
+    (LXR), adapted to its new page.
+  - Mute view: the old one showed 8 tracks with the playing step on row 1;
+    the new one shows a part's 12 tracks (no pending-mute timing choice:
+    mutes are NOW).
 - **seq_ops.cpp** (3b5fdc74): pattern / chain / song operations and undo for
   editors and controllers. Check what `unified_seq_tools` offers first.
-- **Solo** (98497c7b): `seq.solo_track`, the mute matrix's SOLO mode.
-- **seq_track_output()** (ed80c3d1): probably `useq_track_dest()` now; drop
-  if so.
+- **Solo** (98497c7b): the engine has a per-track solo flag
+  (`USEQ_TRK_SOLO`, honoured by `trackAudible()`, saved in songs) but no UI
+  sets it; the Jam's SOLO sets it (one track at a time). The LIVE tab's
+  MTX has no SOLO mode.
+- **seq_track_output()** (ed80c3d1): replaced by `useq_track_dest()` and
+  `useq_input_note()` in the Jam's Pad view; drop.
 - **song_arranger_request_part()** (eeaf1be5): `useqEngine.requestPart()`
   exists; drop if the keyboard song zone uses it already.
 - **LiveSequencer::notifyControllerChanged() / setSongMode()** (51c70992,
@@ -265,24 +328,19 @@ Built on the removed classic sequencer / LiveSequencer / their pages:
 - **Song loop cases** (53c192f6), **msp[] bound** (upstream-fixes d293b848):
   the code is gone; check the unified sequencer's loop and instrument
   output for the same bugs.
-- Jam parts of 6bc8b265 (synth drums on the Jam).
-- Tests: `jam.sim` (mostly the native control) is disabled until then;
-  the APC parts that still apply move to a new `jam_apc.sim`.
+- Tests: the old `jam.sim` is `tests/host/disabled/jam.sim` (not run);
+  `jam_basic.sim` covers the reduced control. The APC emulation tests are
+  gone with the emulation.
 
-- **My Kontrol on the unified sequencer** (stage 2, flagged):
-  - Shift + M (was the mute matrix page) opens the LIVE tab; its MTX mode
-    (the mute matrix) cannot be chosen from outside the page: needs a hook
-    in `unified_seq_ui_live.cpp` (e.g. a sub-mode for `useq_open_page()`).
-  - REC (was the arpeggio page, gone) opens the TRACK tab, where a track's
-    arpeggiator is set. Alternative: REC arms recording
-    (`useqRecorder`) - a UX decision.
-  - The sequencer page follows the selected track's instrument only for
-    DRUM, DX1..4, MS1 / MS2, BRAIDS, EPIANO (the five kinds the mapping
-    had); MSP, slices, granular, analog / trio, Synth Drums and MIDI
-    outputs are not followed (the keyboard keeps the last target) and have
-    no preset steps.
-  - Tests see only the page (`mdtpage`), not the unified sequencer's tab:
-    a test aid for the tab would make navigation.sim check it.
+- **My Kontrol on the unified sequencer** (stages 2 / 3):
+  - done in stage 3: REC arms recording, Shift + M opens LIVE in MTX
+    (`useq_open_live()`), the keyboard follows every internal instrument,
+    tests see the tab (`seq` control command).
+  - left: preset steps for multisample, slices and granular (no presets of
+    their own; the multisample presets file holds both instances); MIDI
+    outputs and CV are not followed; the Analog Synths page edits ANALOG
+    and TRIO of one instance: the keyboard follows the TRIO only when it
+    came from a TRIO track / the Browser, else the ANALOG.
 
 ## Stage reports
 
@@ -455,3 +513,111 @@ Open problems / for review:
   the replay.
 - REC / Shift + M mapping (UX decision, see the list).
 - Not run on the Pi or with a real keyboard.
+
+### Stage 3 (2026-11-24)
+
+MDT `useq`: 801f6218..f8b155b3 (6 commits) on a796e424; parent `useq`:
+b9824e1 (this stage's plan as changed by the user), a43a163 (port,
+submodule pointer) + this report.
+
+Jam / APC:
+
+| commit | result |
+|---|---|
+| 62a26b45, 2310453a, be3430b6, 27a1db97, 96a2a2f0, 6b2357f0, a116c609 | dropped (user's decision): no APC emulation; upstream's apc.cpp as upstream has it |
+| driver, squashed -> 7512c70a | `maschine_jam.cpp/.h`, `jam_control.h` from rebase-upstream's tip without the APC bridge (`jam_apc()`, `jam_apc_pattern()`, the APC layer and fader strips, `maschine_jam_led()`, `MIDI_BY_APC` / `MIDI_BY_JAM`, the APC=2 dependency): a small change (one section and its call sites); `jam_control_button()` returns nothing now. `midi_devices.cpp`: `maschine_jam_loop()` next to `mykontrol_loop()`. |
+| control, squashed and reduced -> 107e8ff7 | `jam_control.cpp` rewritten from the final version, keeping what maps directly (below) |
+| 98497c7b Solo | adapted into 107e8ff7: the engine's `USEQ_TRK_SOLO` flag |
+| new: 801f6218 (port hook) | unified sequencer UI: `useq_open_live(mode)` (the LIVE tab in TRK / MTX / ...), `useq_page_tab()`, `useq_live_mode()` |
+| new: 884dc05b (feature) | `virtual_input_jump_live()`, `virtual_input_instrument_page(dest)` (the page of a sequencer destination, its instance selected; used by the Jam's BROWSE and My Kontrol's Browser) |
+
+The reduced Jam control (107e8ff7, `tests/host/jam_basic.sim`):
+- Pad view (the pads show it under every tab): the selected track's
+  instrument, a drum track's 16 samples bottom right 4 x 4 (D-pad: by 16,
+  Shift: by 4), else a chromatic keyboard 8 notes a row (D-pad: octave,
+  Shift: note; Shift + PAD MODE: the keyboard on drum tracks too). Notes go
+  through `useq_input_note()`: played on `useq_track_dest()` of the selected
+  track (transpose, arp while running, the arranger keyboard zones), recorded
+  while REC is armed, step entry while stopped - as from a keyboard.
+- group buttons: the track in the part the screen shows (LIVE tab: tracks
+  13-24, SONG / CHAIN: 1-12, else the selected track's part; Shift + A-D:
+  9-12 of the part); the sequencer's view is invalidated.
+- SONG -> SONG tab, Shift + SONG -> LIVE tab, STEP -> PATT tab (the LEDs
+  follow the tab shown).
+- MUTE / SOLO held (or pinned with + SONG, which opens LIVE in MTX): the
+  Mute view, a column per track of the part (1-8 top half, 9-12 bottom
+  left; activity on the first row, pending mutes blink); pads / group
+  buttons mute (`requestMute(t, ..., USEQ_MUTE_NOW)`) or solo (one track,
+  the engine's flag).
+- PLAY (handleStart / handleStop), Shift + PLAY restart, REC = record arm
+  (as the page's REC: `useqRecorder.setArmed()`, status message), TEMPO +
+  encoder, Shift + TEMPO tap (`seq_set_bpm()`, 50-240).
+- BROWSE: + SONG load performance (Shift: save), + group button / a Mute
+  view column the track's instrument page, + drum pad that sample's drum
+  page, alone the selected track's page, again back; MDT's encoder and push
+  there (Shift: left encoder).
+- level meters, blinking / pulsing as before (driver).
+- Left out (reimplementation list, each view described): Arrange, Scene,
+  Step, Live, Live song views, STEP as a modifier, the strips, the page ->
+  view following, seq_ops undo, the Jam's own REC, the LXR Synth view
+  (stage 4).
+
+My Kontrol (b1222d65, f8b155b3):
+- REC arms / disarms recording (the TRACK tab no more); Shift + M opens
+  LIVE in MTX (`virtual_input_jump_live(1)`).
+- follow and Browser by destination codes: also MSP1 / MSP2, slices,
+  granular, TRIO 1 / 2, ANALOG 1 / 2, Synth Drums, on their own pages and
+  as the sequencer page's selected track; MIDI outputs / CV unfollowed.
+- preset steps: TRIO / ANALOG built-in presets (`as_preset_step()` in
+  UI.cpp, redrawn as a MIDI CC preset change), Synth Drums kits
+  (`synth_drums_kit_step()` in synth_drums_page.h: the used global slots
+  and 00 = the performance's kit, page redrawn if open); none for
+  multisample, slices, granular.
+- RAM1 (f8b155b3): all functions of mykontrol*, virtual_input,
+  maschine_jam, jam_control FLASHMEM; My Kontrol's SysEx sent unframed
+  through `send_sysex_add_term_bytes()` (linked anyway) instead of
+  `send_sysex_buffer_has_term()` (136 bytes ITCM); the Jam's test command
+  without `sscanf()` (FLASHMEM keeps a file's whole `.flashmem` section,
+  so the unused test aid stayed linked and pulled newlib's scanf into ITCM).
+
+Port side (a43a163): `MASCHINE_JAM` / `maschine_jam.o` / `jam_control.o` in
+`mdt-sources.mk`; the Jam `__has_include` guards gone (`hostcontrol.cpp`,
+`hosthid.cpp`, `mdtjam.cpp` as on master; the HID bridges unchanged);
+host control `seq` (tab, LIVE view, track, transport, keys held) and
+`seq track N` test aids; `mykontrol_sim.py` `expect control ...`; tests
+as below.
+
+Builds: desktop OK (no warnings in the changed files); Circle OK
+(`kernel8-rpi4.img` 3059032 bytes, BUILD / STDLIBHOME as in stage 1; a
+first attempt failed only because it ran next to a Teensy build, whose
+temporary `MicroDexed-touch.ino.cpp` in the source directory make took for
+a prerequisite: don't run the two at once); Android not built. Teensy
+(`port/tools/teensy-build.sh`), RAM1 free for local variables:
+
+| build | psram-capacitive | progmem_capacitive |
+|---|---|---|
+| default | 114016 (code 196552, padding 56) | 102560 |
+| `-D MY_KONTROL -D MASCHINE_JAM`, before f8b155b3 | 80064 (code 198456, padding 30920) | 97280 |
+| `-D MY_KONTROL -D MASCHINE_JAM`, final | 112800 (code 196584, padding 24) | 97248 |
+| `-D MY_KONTROL`, final | 113344 | - |
+
+Tests (`MDT_TEST_PORT=5120`, desktop headless):
+- board.sim, navigation.sim, mykontrol.sim, jam_basic.sim: PASS.
+- drums.sim: FAIL as expected (stages 4 / 5): `FAILED: expect control drums bd 0`.
+- the old jam.sim: `tests/host/disabled/jam.sim`, not run.
+
+Open problems / for review:
+- ITCM on psram-capacitive with both controllers is 24 bytes under the
+  32 KB boundary (default: 56): any ITCM code added later (stage 4's LXR
+  engine) crosses it again; LXR's code should be FLASHMEM where it is not
+  in the audio path.
+- progmem_capacitive: MY_KONTROL / MASCHINE_JAM cost about 5.3 KB of RAM1
+  variables there (psram: 1.2 KB); stage 2 saw the same for MY_KONTROL
+  (4.7 KB). Not looked into (DTCM data, not ITCM).
+- The Jam's group buttons change `useqSel.track` from outside the views:
+  the LIVE tab keeps its 8-of-12 page (`page_`) until it is entered again,
+  so a selected LIVE track 9-12 may be off its screen page.
+- Solo: the Jam sets the engine's solo flag, which no screen shows (the
+  mute matrix has no SOLO); whether the unified sequencer's UI should get
+  it is a stage 5 / upstream question.
+- Not run on the Pi, with a real Jam or a real keyboard.
