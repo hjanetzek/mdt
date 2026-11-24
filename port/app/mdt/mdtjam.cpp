@@ -164,7 +164,7 @@ void CMDTJam::Process (void)
 		maschine_jam_attach (pJam != 0 ? SendHandler : nullptr);
 
 		CLogger::Get ()->Write (From, LogNotice, "Maschine Jam %s",
-					pJam != 0 ? "attached (as APC mini mk2)" : "detached");
+					pJam != 0 ? "attached" : "detached");
 	}
 
 	if (pJam == 0)
