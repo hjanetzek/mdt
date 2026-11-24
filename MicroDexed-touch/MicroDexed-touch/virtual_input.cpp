@@ -43,13 +43,13 @@ static LCDML_FuncPtr_pu8 jump_func;
 static uint8_t jump_id;
 static uint8_t jump_tab;  // JUMP_SEQUENCER: the tab, JUMP_LIVE: the LIVE view
 
-void virtual_input_turn(uint8_t encoder, int steps)
+FLASHMEM void virtual_input_turn(uint8_t encoder, int steps)
 {
   if (encoder < NUM_ENCODER)
     virtual_turns[encoder] += steps;
 }
 
-void virtual_input_push(uint8_t encoder, bool long_press)
+FLASHMEM void virtual_input_push(uint8_t encoder, bool long_press)
 {
   if (encoder >= NUM_ENCODER)
     return;
@@ -60,30 +60,30 @@ void virtual_input_push(uint8_t encoder, bool long_press)
   virtual_push_in[encoder] = next;
 }
 
-void virtual_input_jump_root(void)
+FLASHMEM void virtual_input_jump_root(void)
 {
   jump_kind = JUMP_ROOT;
 }
 
-void virtual_input_jump_func(LCDML_FuncPtr_pu8 func)
+FLASHMEM void virtual_input_jump_func(LCDML_FuncPtr_pu8 func)
 {
   jump_func = func;
   jump_kind = JUMP_FUNC;
 }
 
-void virtual_input_jump_id(uint8_t id)
+FLASHMEM void virtual_input_jump_id(uint8_t id)
 {
   jump_id = id;
   jump_kind = JUMP_ID;
 }
 
-void virtual_input_jump_sequencer(uint8_t tab)
+FLASHMEM void virtual_input_jump_sequencer(uint8_t tab)
 {
   jump_tab = tab;
   jump_kind = JUMP_SEQUENCER;
 }
 
-void virtual_input_jump_live(uint8_t mode)
+FLASHMEM void virtual_input_jump_live(uint8_t mode)
 {
   jump_tab = mode;
   jump_kind = JUMP_LIVE;
@@ -116,7 +116,7 @@ FLASHMEM LCDML_FuncPtr_pu8 virtual_input_instrument_page(uint8_t dest)
   }
 }
 
-void virtual_input_shortcut(uint8_t button)
+FLASHMEM void virtual_input_shortcut(uint8_t button)
 {
   switch (button)
   {

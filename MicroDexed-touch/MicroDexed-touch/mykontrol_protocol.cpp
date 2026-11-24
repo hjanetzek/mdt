@@ -150,7 +150,7 @@ FLASHMEM void MyKontrolProtocol::on_sysex(const uint8_t* data, unsigned length)
   }
 }
 
-void MyKontrolProtocol::on_channel_message(uint8_t status, uint8_t data1, uint8_t data2)
+FLASHMEM void MyKontrolProtocol::on_channel_message(uint8_t status, uint8_t data1, uint8_t data2)
 {
   if ((status & 0x0F) != CONTROL_CHANNEL)
     return;
@@ -184,7 +184,7 @@ void MyKontrolProtocol::on_channel_message(uint8_t status, uint8_t data1, uint8_
   }
 }
 
-void MyKontrolProtocol::post_event(EventType type, unsigned control, int value)
+FLASHMEM void MyKontrolProtocol::post_event(EventType type, unsigned control, int value)
 {
   const unsigned next = (event_in + 1) & (EVENT_QUEUE_SIZE - 1);
   if (next == event_out)

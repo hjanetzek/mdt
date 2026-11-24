@@ -72,19 +72,19 @@ static unsigned pinned = NONE;  // JAM_MUTE or JAM_SOLO pinned (+ SONG)
 // colours of tracks
 static const uint8_t HUES[8] = { JAM_RED, JAM_ORANGE, JAM_YELLOW, JAM_GREEN, JAM_CYAN, JAM_BLUE, JAM_PURPLE, JAM_WHITE };
 
-static bool page_open(LCDML_FuncPtr_pu8 func)
+FLASHMEM static bool page_open(LCDML_FuncPtr_pu8 func)
 {
   const uint8_t id = LCDML.FUNC_getID();
   return id != 0xff && id == LCDML.OTHER_getIDFromFunction(func);
 }
 
-static bool solo_mode(void)
+FLASHMEM static bool solo_mode(void)
 {
   return jam_held(JAM_SOLO) || pinned == JAM_SOLO;
 }
 
 // the view on the pads: Mute while MUTE / SOLO is held or pinned
-static uint8_t shown_view(void)
+FLASHMEM static uint8_t shown_view(void)
 {
   return jam_held(JAM_MUTE) || jam_held(JAM_SOLO) || pinned != NONE ? VIEW_MUTE : VIEW_PAD;
 }
@@ -93,7 +93,7 @@ static uint8_t shown_view(void)
 
 // the part the group buttons select in: the LIVE tab shows the LIVE tracks,
 // SONG and CHAIN the SONG tracks, else the selected track's part
-static uint8_t part_first(void)
+FLASHMEM static uint8_t part_first(void)
 {
   const uint8_t tab = useq_page_tab();
   if (tab == USEQ_TAB_LIVE)
@@ -104,18 +104,18 @@ static uint8_t part_first(void)
 }
 
 // group button n: the track of the part (Shift + A..D: 9..12), -1: none
-static int group_track(uint8_t n)
+FLASHMEM static int group_track(uint8_t n)
 {
   const uint8_t i = jam_held(JAM_SHIFT) && n < 4 ? 8 + n : n;
   return i < PART_TRACKS ? part_first() + i : -1;
 }
 
-static const UseqTrack& track(uint8_t t)
+FLASHMEM static const UseqTrack& track(uint8_t t)
 {
   return useqStore.track(t);
 }
 
-static uint8_t track_dest(uint8_t t)
+FLASHMEM static uint8_t track_dest(uint8_t t)
 {
   return useq_track_dest(track(t));
 }
@@ -189,13 +189,13 @@ FLASHMEM static void toggle_record(void)
 
 // a pad's track in the Mute view: tracks 1..8 of the part a column each on
 // the top half, 9..12 on the bottom half left; -1: none
-static int mute_pad_track(uint8_t x, uint8_t y)
+FLASHMEM static int mute_pad_track(uint8_t x, uint8_t y)
 {
   const uint8_t i = y < 4 ? x : x < 4 ? 8 + x : PART_TRACKS;
   return i < PART_TRACKS ? part_first() + i : -1;
 }
 
-static uint8_t mute_colour(uint8_t t)
+FLASHMEM static uint8_t mute_colour(uint8_t t)
 {
   const uint8_t flags = track(t).flags;
   const uint8_t level = flags & USEQ_TRK_SOLO ? 3 : flags & USEQ_TRK_MUTE ? 0 : 2;
@@ -251,18 +251,18 @@ static uint8_t drum_first;          // drum pads: the sample on pad 1 (bottom le
 static uint8_t key_low = 36;        // keyboard: the note on the bottom left pad (C1)
 static uint8_t pad_note[64];        // the note a pad held plays, 0xFF: none
 
-static bool keyboard_layout(void)
+FLASHMEM static bool keyboard_layout(void)
 {
   return force_keyboard || track_dest(useqSel.track) != USEQ_INS_DRUM;
 }
 
-static uint8_t sample_colour(int n, unsigned level = 2)
+FLASHMEM static uint8_t sample_colour(int n, unsigned level = 2)
 {
   return n < 0 ? jam_colour(JAM_WHITE, 0) : jam_colour(HUES[n % 7], level == 2 && n / 7 % 2 ? 3 : level);
 }
 
 // a drum pad's sample (x, y >= 4), -1: none
-static int drum_pad_sample(uint8_t x, uint8_t y)
+FLASHMEM static int drum_pad_sample(uint8_t x, uint8_t y)
 {
   if (x < 4 || y < 4)
     return -1;
@@ -337,7 +337,7 @@ static LCDML_FuncPtr_pu8 browse_page; // the page BROWSE opened
 static uint8_t browse_return;         // the page shown before (BROWSE again: back)
 static bool browse_used;              // BROWSE held: a button pressed with it
 
-static bool browse_shown(void)
+FLASHMEM static bool browse_shown(void)
 {
   return browse_page != nullptr && page_open(browse_page);
 }
@@ -569,7 +569,7 @@ FLASHMEM void jam_control_encoder(int steps)
     virtual_input_turn(jam_held(JAM_SHIFT) ? ENC_L : ENC_R, steps);
 }
 
-void jam_control_strip(unsigned strip, int position)
+FLASHMEM void jam_control_strip(unsigned strip, int position)
 {
   // nothing yet: the strips were the Step view's velocities (stage 5)
 }

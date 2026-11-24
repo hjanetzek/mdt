@@ -68,7 +68,7 @@ static uint8_t level_leds[2]; // the level meters, 0..8 LEDs lit
 
 static uint32_t next_update_ms, next_blink_ms, next_strips_ms;
 
-static void set_mono(unsigned led, uint8_t brightness)
+FLASHMEM static void set_mono(unsigned led, uint8_t brightness)
 {
   if (led < JAM_MONO_LEDS && mono[led] != brightness) {
     mono[led] = brightness;
@@ -76,7 +76,7 @@ static void set_mono(unsigned led, uint8_t brightness)
   }
 }
 
-static void set_rgb(unsigned index, uint8_t value)
+FLASHMEM static void set_rgb(unsigned index, uint8_t value)
 {
   if (index < RGB_LEDS && rgb[index] != value) {
     rgb[index] = value;
@@ -85,7 +85,7 @@ static void set_rgb(unsigned index, uint8_t value)
 }
 
 // what a layer's LED shows now: pulsing full / dim, blinking on / off
-static uint8_t shown(const layer_t& layer, unsigned index)
+FLASHMEM static uint8_t shown(const layer_t& layer, unsigned index)
 {
   const uint8_t c = layer.colour[index];
   if (blink_on || layer.mode[index] == JAM_SOLID)
@@ -93,7 +93,7 @@ static uint8_t shown(const layer_t& layer, unsigned index)
   return layer.mode[index] == JAM_PULSE && c >= 4 ? c & ~3 : 0;
 }
 
-static void set_layer(layer_t& layer, unsigned index, uint8_t colour, uint8_t mode)
+FLASHMEM static void set_layer(layer_t& layer, unsigned index, uint8_t colour, uint8_t mode)
 {
   if (index >= RGB_LEDS)
     return;
@@ -103,7 +103,7 @@ static void set_layer(layer_t& layer, unsigned index, uint8_t colour, uint8_t mo
 }
 
 // strip as a bar of leds (0..11) from the bottom
-static void set_strip_bar(unsigned strip, unsigned leds, uint8_t value)
+FLASHMEM static void set_strip_bar(unsigned strip, unsigned leds, uint8_t value)
 {
   for (unsigned i = 0; i < STRIP_LEDS; i++) {
     uint8_t& led = strip_led[strip * STRIP_LEDS + i];
@@ -126,7 +126,7 @@ FLASHMEM static void clear(void)
   memset(level_leds, 0, sizeof level_leds);
 }
 
-static void send_report(uint8_t id, const uint8_t* data, unsigned length, bool* changed)
+FLASHMEM static void send_report(uint8_t id, const uint8_t* data, unsigned length, bool* changed)
 {
   uint8_t report[1 + STRIPS * STRIP_LEDS];
   report[0] = id;
@@ -134,7 +134,7 @@ static void send_report(uint8_t id, const uint8_t* data, unsigned length, bool* 
   *changed = !(*jam_send)(report, 1 + length);
 }
 
-static void update(void)
+FLASHMEM static void update(void)
 {
   if (mono_changed)
     send_report(0x80, mono, sizeof mono, &mono_changed);
@@ -146,36 +146,36 @@ static void update(void)
 
 // ---- for the control (jam_control.h) ----
 
-bool jam_held(unsigned button)
+FLASHMEM bool jam_held(unsigned button)
 {
   return button < JAM_BUTTONS && ((buttons[button / 8] >> (button % 8)) & 1);
 }
 
-void jam_pad(unsigned x, unsigned y, uint8_t colour, uint8_t mode)
+FLASHMEM void jam_pad(unsigned x, unsigned y, uint8_t colour, uint8_t mode)
 {
   if (x < 8 && y < 8)
     set_layer(control_layer, RGB_PAD1 + y * 8 + x, colour, mode);
 }
 
-void jam_scene(unsigned n, uint8_t colour, uint8_t mode)
+FLASHMEM void jam_scene(unsigned n, uint8_t colour, uint8_t mode)
 {
   if (n < 8)
     set_layer(control_layer, n, colour, mode);
 }
 
-void jam_group(unsigned n, uint8_t colour, uint8_t mode)
+FLASHMEM void jam_group(unsigned n, uint8_t colour, uint8_t mode)
 {
   if (n < 8)
     set_layer(control_layer, RGB_GROUP1 + n, colour, mode);
 }
 
-void jam_light(unsigned led, uint8_t brightness)
+FLASHMEM void jam_light(unsigned led, uint8_t brightness)
 {
   if (led < JAM_LED_LEVEL_LEFT1) // the level meters are the driver's
     set_mono(led, brightness);
 }
 
-void jam_strip(unsigned strip, unsigned leds, uint8_t colour)
+FLASHMEM void jam_strip(unsigned strip, unsigned leds, uint8_t colour)
 {
   if (strip < STRIPS)
     set_strip_bar(strip, leds < STRIP_LEDS ? leds : STRIP_LEDS, colour);
@@ -189,20 +189,20 @@ FLASHMEM void jam_clear_grid(void)
 
 // ---- input ----
 
-static void handle_button(unsigned button, bool on)
+FLASHMEM static void handle_button(unsigned button, bool on)
 {
   events++;
   jam_control_button(button, on);
 }
 
-static void handle_strip(unsigned strip, int position)
+FLASHMEM static void handle_strip(unsigned strip, int position)
 {
   events++;
   jam_control_strip(strip, position);
 }
 
 // report 1: [0] ID, [1] encoder (low nibble), [2..16] button bits (LSB first)
-static void decode_buttons(const uint8_t* report, unsigned length)
+FLASHMEM static void decode_buttons(const uint8_t* report, unsigned length)
 {
   if (length < 2 + BUTTON_BYTES)
     return;
@@ -228,7 +228,7 @@ static void decode_buttons(const uint8_t* report, unsigned length)
 }
 
 // report 2: [0] ID, then per strip: time, finger 1, finger 2 (u16 LE)
-static void decode_strips(const uint8_t* report, unsigned length)
+FLASHMEM static void decode_strips(const uint8_t* report, unsigned length)
 {
   if (length < 1 + STRIPS * 6)
     return;
@@ -243,7 +243,7 @@ static void decode_strips(const uint8_t* report, unsigned length)
   }
 }
 
-void maschine_jam_report(const uint8_t* report, unsigned length)
+FLASHMEM void maschine_jam_report(const uint8_t* report, unsigned length)
 {
   if (jam_send == nullptr || length == 0)
     return;
@@ -270,14 +270,14 @@ FLASHMEM void maschine_jam_attach(maschine_jam_send_t* send)
 #endif
 }
 
-bool maschine_jam_attached(void)
+FLASHMEM bool maschine_jam_attached(void)
 {
   return jam_send != nullptr;
 }
 
 // ---- output ----
 
-static void blink(void)
+FLASHMEM static void blink(void)
 {
   const layer_t& layer = control_layer;
   for (unsigned i = 0; i < RGB_LEDS; i++)
@@ -286,7 +286,7 @@ static void blink(void)
 }
 
 // a level meter from a peak 0..1: 8 LEDs, -42 .. -0.5 dB, falling one LED per update
-static void update_level(unsigned meter, float peak)
+FLASHMEM static void update_level(unsigned meter, float peak)
 {
   static const float THRESHOLD[8] = { 0.008f, 0.032f, 0.063f, 0.126f, 0.251f, 0.5f, 0.708f, 0.944f };
   uint8_t leds = 0;
@@ -301,7 +301,7 @@ static void update_level(unsigned meter, float peak)
     set_mono(first + i, i < leds ? JAM_ON : 0);
 }
 
-void maschine_jam_loop(void)
+FLASHMEM void maschine_jam_loop(void)
 {
   if (jam_send == nullptr)
     return;
@@ -328,11 +328,24 @@ void maschine_jam_loop(void)
   }
 }
 
+// a decimal number and the blanks after it; false: none
+FLASHMEM static bool parse_number(const char** p, unsigned* value)
+{
+  if (**p < '0' || **p > '9')
+    return false;
+  for (*value = 0; **p >= '0' && **p <= '9'; (*p)++)
+    *value = *value * 10 + (**p - '0');
+  while (**p == ' ')
+    (*p)++;
+  return true;
+}
+
 FLASHMEM void maschine_jam_command(const char* args, char* reply, size_t size)
 {
   unsigned pad, value;
   while (*args == ' ')
     args++;
+  const char* p = args;
 
   if (*args == '\0')
     snprintf(reply, size, "jam=%s events=%u", jam_send ? "connected" : "none", events);
@@ -347,7 +360,7 @@ FLASHMEM void maschine_jam_command(const char* args, char* reply, size_t size)
   } else if (strcmp(args, "clear") == 0) {
     clear();
     snprintf(reply, size, "ok");
-  } else if (sscanf(args, "pad %u %u", &pad, &value) == 2 && pad < PADS) {
+  } else if (strncmp(args, "pad ", 4) == 0 && (p = args + 4, parse_number(&p, &pad)) && parse_number(&p, &value) && *p == '\0' && pad < PADS) {
     set_rgb(RGB_PAD1 + pad, value);
     snprintf(reply, size, "ok");
   } else

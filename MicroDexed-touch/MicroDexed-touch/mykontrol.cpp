@@ -310,7 +310,7 @@ FLASHMEM static int next_performance_with(int* slot, int dir, const char* name)
   return -1;
 }
 
-static const char* performance_label(int n)
+FLASHMEM static const char* performance_label(int n)
 {
   static char label[48];
   get_sd_performance_name_json(n);
@@ -500,8 +500,11 @@ FLASHMEM static bool is_follow(void)
 
 FLASHMEM static void send_handler(const uint8_t* data, unsigned length, void* param)
 {
-  if (keyboard >= 0 && *midi_usb_devices[keyboard])
-    midi_usb_devices[keyboard]->sendSysEx(length, data, true, DAW_CABLE);
+  // the protocol's messages are framed (F0 .. F7): sent without the frame,
+  // the driver adds it (send_sysex_add_term_bytes(), which MDT links anyway;
+  // its has_term variant would cost the Teensy RAM1)
+  if (keyboard >= 0 && *midi_usb_devices[keyboard] && length >= 2)
+    midi_usb_devices[keyboard]->sendSysEx(length - 2, data + 1, false, DAW_CABLE);
 }
 
 FLASHMEM static void update_target(void)
@@ -670,12 +673,12 @@ FLASHMEM static void handle_knob(unsigned knob, int steps)
   send_knob_value(knob);
 }
 
-static bool from_keyboard(void)
+FLASHMEM static bool from_keyboard(void)
 {
   return keyboard >= 0 && usb_midi_current == keyboard;
 }
 
-bool mykontrol_filter(uint8_t type, uint8_t* channel, uint8_t data1, uint8_t data2)
+FLASHMEM bool mykontrol_filter(uint8_t type, uint8_t* channel, uint8_t data1, uint8_t data2)
 {
   if (!from_keyboard())
     return true;
@@ -702,7 +705,7 @@ bool mykontrol_filter(uint8_t type, uint8_t* channel, uint8_t data1, uint8_t dat
   return true;
 }
 
-bool mykontrol_sysex(const uint8_t* data, unsigned length)
+FLASHMEM bool mykontrol_sysex(const uint8_t* data, unsigned length)
 {
   if (!from_keyboard() || midi_usb_devices[keyboard]->getCable() != DAW_CABLE)
     return false;
