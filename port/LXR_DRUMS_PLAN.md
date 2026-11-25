@@ -16,7 +16,7 @@ Upstream 2.0.13 has its own "Synth Drums" (LOOM-8, `synth_drums/`), so ours is "
 - Sends: reverb (`REVERB_MIX_CH_LXR`), delays in slots 35 / 36 (`LXR_DELAY_SLOT`; 32..34 are upstream's Synth Drums and TRIO 2 / ANALOG 2 now).
 - Controllers: the Maschine Jam's Synth view (reduced control: while the LXR Drums page is shown; pads 1..7 the voices, scene buttons the sub pages, strips the parameters); My Kontrol follows LXR NOTE tracks and the page (preset steps: the kits of all banks). The APC per-sample faders (pan / attack / decay of a voice) are gone with our APC work (stage 3).
 - Test aid: control command `lxr` (was `drums`), `tests/host/drums.sim` on the unified sequencer and the reduced Jam.
-- Not (yet) like the Synth Drums: no entry in upstream's MIDI CC mapping (`midi_cc_params.h`: the LXR channel keeps the LXR's own CC / NRPN map), no on-screen keyboard instrument (VK_*), no RA display panel entry; `tools/lxr2mdt.py` still writes the classic sequencer's files (only kit and tempo load on 2.0.13).
+- Not (yet) like the Synth Drums: no entry in upstream's MIDI CC mapping (`midi_cc_params.h`: the LXR channel keeps the LXR's own CC / NRPN map), no on-screen keyboard instrument (VK_*), no RA display panel entry. `tools/lxr2mdt.py` writes the unified sequencer's `useq.txt` (since 2026-11-25); performances saved before the rename keep their kit (`synthdrums.json` is read when there is no `lxrdrums.json`, MDT `a2f17702`).
 - Licence note: the section 7 trademark term (below) asked to avoid "LXR" as a product name in the UI; the rename puts "LXR" into menu, page and mixer labels (the user's decision D1): to be checked against the NOTICE before upstreaming.
 
 ## What the LXR has

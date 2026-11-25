@@ -333,10 +333,10 @@ Built on the removed classic sequencer / LiveSequencer / their pages:
   gone with the emulation.
 
 - **LXR Drums on 2.0.13** (stage 4), left out:
-  - `tools/lxr2mdt.py` writes the classic sequencer's files: rewrite its
-    sequencer part for the unified sequencer's `useq.txt` (drum tracks
-    with "LXR 1".."LXR 6 B", notes 108..114), then regenerate the demo
-    performances.
+  - ~~`tools/lxr2mdt.py` writes the classic sequencer's files: rewrite its
+    sequencer part for the unified sequencer's `useq.txt`~~ done
+    2026-11-25 (stage 4 follow-up below); demo performances 90..96
+    regenerated.
   - upstream's MIDI CC mapping (`midi_cc_params.h`, auto-learn): no LXR
     entries (the LXR channel keeps the LXR's own CC / NRPN map); would
     need an SCC value type for LXR parameters.
@@ -798,3 +798,38 @@ Pi, the Teensy or with real controllers.
 - Left out (reimplementation list): `lxr2mdt.py` on `useq.txt`, MIDI CC
   mapping entries, a VK instrument, the RA panel, the MIDI clock slave's
   tempo for the LFO sync.
+
+### Stage 4 follow-up (2026-11-25): LXR kits with old performances, lxr2mdt.py on useq.txt
+
+- Bug (user, Pi): switching performances did not change the LXR kit. Cause:
+  the Pi's performances (the 2026-11-03 demo fill 0..96 and user saves) all
+  have the kit as `synthdrums.json`, the name before the D1 rename; the
+  load path itself works (checked on the desktop and the Pi with
+  `lxrdrums.json`: Load Perf., PREVIEW and the startup performance all go
+  through `load_sd_performance_json()` -> `load_sd_lxrdrums_json()`), so
+  every old performance loaded the init kit. 2.0.13 imports the old
+  sequencer data of such performances itself (`useq_performance_load()` ->
+  `useq_import_old()`: the stage 4 report's "2.0.13 does not read them" was
+  wrong, they play their patterns), so the kit was the only part lost. Fix
+  MDT a2f17702: `synthdrums.json` is read when there is no
+  `lxrdrums.json` (this relaxes D1's "no backward compatibility" for the
+  kit file only). Test: `drums.sim` loads two performances with different
+  kits through the Load Perf. page and an old `synthdrums.json` (host
+  control `sdmv`); without the fix it fails at the old file.
+- `tools/lxr2mdt.py` writes `useq.txt` (LXR_PATTERN_CONVERTER.md): an LXR
+  pattern is a song row, per track a chain of one pattern (unrolled to the
+  pattern's bars), per-step probability as the notes' chance, drum hits
+  108..114 on SONG tracks 1-7 (instrument DRUM; LXR NOTE 67 not used: the
+  old converter never used instrument 10 either), `sequencer.json` as 2.0.13
+  saves it (LXR channels written as off), the old sequencers' files neither
+  copied nor left on the card; `--name`, `--fill ... --only A B`.
+- Regenerated on the Pi: 90..96 (the converter's slots; same patterns,
+  kits and names as before). 97..99 left as they are: user saves (MDT
+  files of Hrtlev 07-10 with kit Stomp), not converter output; they keep
+  their kit with the fix. A whole new `--fill 0 99` would number the
+  collection differently (100 patterns per performance: e.g. "DLCprj
+  00-15" in one, 84 performances in all).
+- Builds / tests: desktop; `MDT_TEST_PORT=5120 port/tests/host/run.sh`
+  board, drums, jam_basic, mykontrol, navigation PASS; Circle
+  `kernel8-rpi4.img` 3264056 bytes (not deployed). No Teensy build (no
+  Teensy-only code touched).
