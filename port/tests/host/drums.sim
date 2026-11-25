@@ -258,10 +258,11 @@ mdt lxr load 6
 expect control "lxr get 8" Coarse -29
 mdt go UI_func_load_performance
 expect mdtpage UI_func_load_performance
+# (an injected detent takes a while: wait until all are turned)
 mdt inject enc r 99
-wait 0.5
+wait 2.5
 mdt inject enc r -94
-wait 0.5
+wait 2.5
 mdt inject push r
 expect control "lxr get 8" Coarse -50 within 5
 expect control "lxr morphed 8" morphed 10
@@ -269,7 +270,7 @@ wait 3
 mdt go UI_func_load_performance
 expect mdtpage UI_func_load_performance
 mdt inject enc r 2
-wait 0.5
+wait 1
 mdt inject push r
 expect control "lxr get 8" Coarse -10 within 5
 expect control "lxr morphed 8" morphed 50
@@ -280,14 +281,14 @@ wait 3
 mdt go UI_func_load_performance
 expect mdtpage UI_func_load_performance
 mdt inject enc r -2
-wait 0.5
+wait 1
 mdt inject push r
 expect control "lxr get 8" Coarse -50 within 5
 wait 3
 mdt go UI_func_load_performance
 expect mdtpage UI_func_load_performance
 mdt inject enc r 2
-wait 0.5
+wait 1
 mdt inject push r
 expect control "lxr get 8" Coarse -10 within 5
 expect control "lxr morphed 8" morphed 50
