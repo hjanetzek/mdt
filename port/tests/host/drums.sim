@@ -243,3 +243,51 @@ expect control "lxr mix" level 90
 mdt lxr load 6
 expect control "lxr mix" volume 100,100
 expect control "lxr mix" level 100
+# performances with different kits, loaded as a whole (Load Perf.: turn to
+# the number, push): the kit changes with the performance and reaches the
+# voices ("morphed": the value the voice plays). Performance 5 with Coarse
+# 10 (shown -50), 7 with 50 (-10)
+mdt lxr load 6
+mdt lxr set 8 10
+mdt lxr name KITFIVE
+mdt lxr save 5
+mdt lxr set 8 50
+mdt lxr name KITSEVEN
+mdt lxr save 7
+mdt lxr load 6
+expect control "lxr get 8" Coarse -29
+mdt go UI_func_load_performance
+expect mdtpage UI_func_load_performance
+mdt inject enc r 99
+wait 0.5
+mdt inject enc r -94
+wait 0.5
+mdt inject push r
+expect control "lxr get 8" Coarse -50 within 5
+expect control "lxr morphed 8" morphed 10
+wait 3
+mdt go UI_func_load_performance
+expect mdtpage UI_func_load_performance
+mdt inject enc r 2
+wait 0.5
+mdt inject push r
+expect control "lxr get 8" Coarse -10 within 5
+expect control "lxr morphed 8" morphed 50
+# a performance saved before 2.0.13: its kit is synthdrums.json (the old
+# name), loaded as lxrdrums.json
+mdt sdmv PERFORMANCE/7/lxrdrums.json PERFORMANCE/7/synthdrums.json
+wait 3
+mdt go UI_func_load_performance
+expect mdtpage UI_func_load_performance
+mdt inject enc r -2
+wait 0.5
+mdt inject push r
+expect control "lxr get 8" Coarse -50 within 5
+wait 3
+mdt go UI_func_load_performance
+expect mdtpage UI_func_load_performance
+mdt inject enc r 2
+wait 0.5
+mdt inject push r
+expect control "lxr get 8" Coarse -10 within 5
+expect control "lxr morphed 8" morphed 50

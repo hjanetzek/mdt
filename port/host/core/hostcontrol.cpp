@@ -21,6 +21,7 @@
 #include <dlfcn.h>
 #include "ili9341emu.h"
 #include <Audio.h>
+#include <SD.h>
 #include <circle/logger.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -310,6 +311,22 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		else
 		{
 			*pReply = "no page " + Name;
+		}
+	}
+	else if (strncmp (pCommand, "sdmv ", 5) == 0)
+	{
+		// a file on the SD card renamed, as the Pi's control port does
+		// (kernel.cpp; paths from the card's root, TO is replaced)
+		char From[128], To[128];
+		if (sscanf (pCommand + 5, "%126s %126s", From + 1, To + 1) == 2)
+		{
+			From[0] = To[0] = '/';
+			SD.remove (To);
+			*pReply = SD.rename (From, To) ? "ok" : "error";
+		}
+		else
+		{
+			*pReply = "usage: sdmv FROM TO";
 		}
 	}
 	else if (strcmp (pCommand, "midi") == 0)
