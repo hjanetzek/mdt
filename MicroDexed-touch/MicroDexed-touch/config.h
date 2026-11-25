@@ -522,6 +522,7 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define SYNTH_DRUMS_CONFIG_NAME "synthdrm"
 #define SYNTH_DRUMS_PRESET_PATH "/SYNTHDRUMS" // global kits: pb00.json .. pb99.json
 #define LXR_DRUMS_CONFIG_NAME "lxrdrums"       // LXR Drums (LXR_DRUMS): the performance's kit
+#define LXR_DRUMS_OLD_CONFIG_NAME "synthdrums" // its name before 2.0.13 (read when there is no lxrdrums.json)
 #define LXR_DRUMS_KIT_PATH "/LXRKITS"          // LXR Drums: kit banks (LXR kit files NN-NAME.snd)
 #define MULTIBAND_CONFIG_NAME "mb_comp"
 #define SIDECHAIN_CONFIG_NAME "sc"

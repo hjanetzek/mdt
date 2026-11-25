@@ -3112,8 +3112,10 @@ extern AudioSynthLXR lxr_drums;
 
 char lxrdrums_kit_name[9] = "Initkit";
 
-// the kit with the performance (lxrdrums.json); a performance without one
-// gets the init kit
+// the kit with the performance (lxrdrums.json; performances saved before
+// 2.0.13 have it as synthdrums.json, same format: as their old sequencer
+// data, which useq_performance_load() imports, they keep their kit); a
+// performance without one gets the init kit
 FLASHMEM bool load_sd_lxrdrums_json(uint8_t number)
 {
   if (sd_card_internal <= 0) return false;
@@ -3129,6 +3131,8 @@ FLASHMEM bool load_sd_lxrdrums_json(uint8_t number)
   uint8_t morph = 0;
 
   AudioNoInterrupts();
+  if (!SD.exists(filename))
+    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, LXR_DRUMS_OLD_CONFIG_NAME);
   if (SD.exists(filename)) {
     json = SD.open(filename);
     if (json) {
