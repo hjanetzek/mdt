@@ -2389,6 +2389,7 @@ FLASHMEM void save_sd_noisemaker_json(void)
 extern uint8_t braids_presetno;
 
 bool save_sd_braids_json(uint8_t number, uint8_t braidsmode);
+static void save_sd_braids_slot0_from_perf();
 
 FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
 {
@@ -2488,7 +2489,7 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
         {
           strcpy(braids_osc.name, "---FROM PERF---");
           braids_presetno = 0;
-          save_sd_braids_json(0, 1);
+          save_sd_braids_slot0_from_perf();
         }
         else if (braidsmode == 1)
         {
@@ -2520,9 +2521,47 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
   return (false);
 }
 
+// preset slot 0 ("FROM PERF") as save_sd_braids_json(0, 1) wrote it last: braids_preset_hash()
+static uint32_t braids_slot0_hash;
+static bool braids_slot0_known = false;  // false: not written since boot, or written by someone else
+
+// what save_sd_braids_json(n, 1) writes, hashed (FNV-1a)
+FLASHMEM static uint32_t braids_preset_hash()
+{
+  const int32_t v[] = { braids_osc.sound_intensity, braids_osc.algo, braids_osc.color, braids_osc.timbre, braids_osc.coarse,
+                        braids_osc.env_attack, braids_osc.env_decay, braids_osc.env_sustain, braids_osc.env_release,
+                        braids_osc.filter_mode, braids_osc.filter_freq_from, braids_osc.filter_freq_to, braids_osc.filter_resonance,
+                        braids_osc.filter_speed, braids_osc.rev_send, braids_osc.flanger, braids_osc.flanger_spread,
+                        braids_osc.delay_send_1, braids_osc.delay_send_2, braids_osc.midi_channel, braids_osc.pan,
+                        braids_osc.sidechain_send };
+  uint32_t hash = 2166136261u;
+  const uint8_t* p = (const uint8_t*)v;
+  for (size_t i = 0; i < sizeof(v); i++)
+    hash = (hash ^ p[i]) * 16777619u;
+  for (const char* c = braids_osc.name; *c; c++)
+    hash = (hash ^ (uint8_t)*c) * 16777619u;
+  return hash;
+}
+
+// slot 0 gets the braids settings of each performance loaded: written only when they differ from what the
+// card has (a write on every performance load, e.g. with PREVIEW, wore the card and took milliseconds)
+FLASHMEM static void save_sd_braids_slot0_from_perf()
+{
+  const uint32_t hash = braids_preset_hash();
+  if (braids_slot0_known && braids_slot0_hash == hash && check_sd_braids_patch_exists(0))
+    return;
+  if (save_sd_braids_json(0, 1))
+  {
+    braids_slot0_hash = hash;
+    braids_slot0_known = true;
+  }
+}
+
 FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
 {
   // mode 0 = default/performance , mode 1 = individual braids patch/preset system in /BRAIDS/ folder
+  if (braidsmode == 1 && number == 0)
+    braids_slot0_known = false;  // save_sd_braids_slot0_from_perf() sets it after a write of its own
   if (sd_card_internal > 0)
   {
     if (braidsmode == 0)
