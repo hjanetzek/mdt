@@ -1,0 +1,180 @@
+//
+// jackaudio.cpp
+//
+#include "jackaudio.h"
+#include <circle/logger.h>
+#include <jack/jack.h>
+#include <atomic>
+#include <string>
+#include <thread>
+#include <errno.h>
+#include <pthread.h>
+#include <string.h>
+#include <unistd.h>
+
+LOGMODULE ("jack");
+
+static CHostAudio *s_pAudio;
+static jack_client_t *s_pClient;
+static jack_port_t *s_pPort[2];
+static std::atomic<unsigned> s_nRate;
+static std::atomic<bool> s_bShutdown;
+static std::atomic<unsigned> s_nXRuns;
+
+static int Process (jack_nframes_t nFrames, void *pParam)
+{
+	if (s_bShutdown.load (std::memory_order_relaxed))
+	{
+		return 0;
+	}
+
+	float *pLeft = static_cast<float *> (jack_port_get_buffer (s_pPort[0], nFrames));
+	float *pRight = static_cast<float *> (jack_port_get_buffer (s_pPort[1], nFrames));
+	s_pAudio->RenderResampled (pLeft, pRight, 1, nFrames, s_nRate.load (std::memory_order_relaxed));
+
+	return 0;
+}
+
+static int SampleRate (jack_nframes_t nRate, void *pParam)
+{
+	s_nRate = nRate;
+
+	return 0;
+}
+
+static int XRun (void *pParam)
+{
+	s_nXRuns++;
+
+	return 0;
+}
+
+// on a JACK thread, which must not call JACK: the null output takes over
+static void Shutdown (jack_status_t Status, const char *pReason, void *pParam)
+{
+	if (s_bShutdown.exchange (true))
+	{
+		return;
+	}
+
+	std::string Reason (pReason ? pReason : "");
+	std::thread ([Reason]
+	{
+		LOGWARN ("Server gone (%s), no audio output", Reason.c_str ());
+		usleep (20000);		// a running process callback has returned
+		s_pAudio->RunNull ();
+	}).detach ();
+}
+
+static void Connect (const char *pFrom, const char *pTo)
+{
+	int nResult = jack_connect (s_pClient, pFrom, pTo);
+	if (nResult != 0 && nResult != EEXIST)
+	{
+		LOGWARN ("Cannot connect %s to %s", pFrom, pTo);
+
+		return;
+	}
+
+	LOGNOTE ("%s -> %s", pFrom, pTo);
+}
+
+static void ConnectPorts (const char *pConnect)
+{
+	if (strcmp (pConnect, "none") == 0)
+	{
+		return;
+	}
+
+	const char *pOut[2] = {jack_port_name (s_pPort[0]), jack_port_name (s_pPort[1])};
+
+	if (strcmp (pConnect, "auto") != 0)
+	{
+		std::string Ports (pConnect);
+		size_t nComma = Ports.find (',');
+		std::string Left = Ports.substr (0, nComma);
+		std::string Right = nComma == std::string::npos ? Left : Ports.substr (nComma + 1);
+		Connect (pOut[0], Left.c_str ());
+		Connect (pOut[1], Right.c_str ());
+
+		return;
+	}
+
+	const char **ppPorts = jack_get_ports (s_pClient, nullptr, JACK_DEFAULT_AUDIO_TYPE,
+					       JackPortIsPhysical | JackPortIsInput);
+	if (!ppPorts || !ppPorts[0])
+	{
+		LOGWARN ("No physical playback ports, not connected");
+	}
+	else
+	{
+		Connect (pOut[0], ppPorts[0]);
+		Connect (pOut[1], ppPorts[1] ? ppPorts[1] : ppPorts[0]);	// mono: both
+	}
+
+	jack_free (ppPorts);
+}
+
+bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
+{
+	s_pAudio = pAudio;
+
+	jack_status_t Status;
+	s_pClient = jack_client_open ("microdexed-touch", JackNoStartServer, &Status);
+	if (!s_pClient)
+	{
+		LOGNOTE ("No JACK server (status 0x%x)", (unsigned) Status);
+
+		return false;
+	}
+
+	s_pPort[0] = jack_port_register (s_pClient, "out_l", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
+	s_pPort[1] = jack_port_register (s_pClient, "out_r", JACK_DEFAULT_AUDIO_TYPE, JackPortIsOutput, 0);
+	if (!s_pPort[0] || !s_pPort[1])
+	{
+		LOGWARN ("Cannot register the ports");
+		jack_client_close (s_pClient);
+
+		return false;
+	}
+
+	s_nRate = jack_get_sample_rate (s_pClient);
+	jack_set_process_callback (s_pClient, Process, nullptr);
+	jack_set_sample_rate_callback (s_pClient, SampleRate, nullptr);
+	jack_set_xrun_callback (s_pClient, XRun, nullptr);
+	jack_on_info_shutdown (s_pClient, Shutdown, nullptr);
+
+	// active first: a server does not connect ports of inactive clients
+	if (jack_activate (s_pClient) != 0)
+	{
+		LOGWARN ("Cannot activate the client");
+		jack_client_close (s_pClient);
+
+		return false;
+	}
+
+	LOGNOTE ("Client %s: %u Hz, %u frames per period", jack_get_client_name (s_pClient),
+		 s_nRate.load (), (unsigned) jack_get_buffer_size (s_pClient));
+
+	ConnectPorts (pConnect);
+
+	// xruns, logged at most every 10 s
+	std::thread ([]
+	{
+		pthread_setname_np (pthread_self (), "mdt-jack-xruns");
+
+		unsigned nLogged = 0;
+		while (!s_bShutdown)
+		{
+			sleep (10);
+			unsigned nXRuns = s_nXRuns;
+			if (nXRuns != nLogged)
+			{
+				LOGWARN ("%u xruns", nXRuns - nLogged);
+				nLogged = nXRuns;
+			}
+		}
+	}).detach ();
+
+	return true;
+}

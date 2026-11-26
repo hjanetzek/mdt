@@ -7,9 +7,14 @@
 
 LOGMODULE ("audio");
 
+static CHostAudio *s_pAudio;
+static unsigned s_nRate;
+
+// at the device's rate: our resampling (CHostAudio) is much cheaper than SDL's
 static void Callback (void *pParam, Uint8 *pStream, int nLength)
 {
-	static_cast<CHostAudio *> (pParam)->Render ((int16_t *) pStream, nLength / 4);
+	float *pFrames = reinterpret_cast<float *> (pStream);
+	s_pAudio->RenderResampled (pFrames, pFrames + 1, 2, nLength / (2 * sizeof (float)), s_nRate);
 }
 
 bool sdl_audio_start (CHostAudio *pAudio, unsigned nBufferFrames)
@@ -22,23 +27,27 @@ bool sdl_audio_start (CHostAudio *pAudio, unsigned nBufferFrames)
 	}
 
 	SDL_AudioSpec Wanted = {}, Obtained;
-	Wanted.freq = 44100;
-	Wanted.format = AUDIO_S16SYS;
+	Wanted.freq = CHostAudio::SampleRate;
+	Wanted.format = AUDIO_F32SYS;
 	Wanted.channels = 2;
 	Wanted.samples = nBufferFrames;
 	Wanted.callback = Callback;
 	Wanted.userdata = pAudio;
 
-	// SDL converts if the device differs
-	SDL_AudioDeviceID Device = SDL_OpenAudioDevice (nullptr, 0, &Wanted, &Obtained, 0);
+	// SDL converts the format and channels if the device differs, the rate is ours
+	s_pAudio = pAudio;
+	SDL_AudioDeviceID Device = SDL_OpenAudioDevice (nullptr, 0, &Wanted, &Obtained,
+							SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
 	if (!Device)
 	{
 		LOGWARN ("SDL audio: %s", SDL_GetError ());
 
 		return false;
 	}
+	s_nRate = Obtained.freq;
 
-	LOGNOTE ("SDL audio: %s, %u frames per buffer", SDL_GetCurrentAudioDriver (), Obtained.samples);
+	LOGNOTE ("SDL audio: %s, %u Hz, %u frames per buffer", SDL_GetCurrentAudioDriver (),
+		 s_nRate, Obtained.samples);
 
 	SDL_PauseAudioDevice (Device, 0);
 

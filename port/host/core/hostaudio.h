@@ -5,7 +5,10 @@
 // (AudioStream::update_all()) every 128 frames at 44.1 kHz, like
 // CTeensyAudioDevice::AudioCoreRun() on the Pi:
 //  - the platform's audio output (e.g. linux/sdlaudio.h) calls Render() from
-//    its callback, for as many frames as the device asks for
+//    its callback, for as many frames as the device asks for, or
+//    RenderResampled() at the device's rate (e.g. JACK, linux/jackaudio.h):
+//    cubic (Catmull-Rom) interpolation between the engine's frames, cheap
+//    and good enough for 44.1 -> 48 kHz
 //  - null output (no audio device, e.g. --headless): rendered in real time
 //    on a thread of its own and dropped
 // Either way, the rendering thread is "core" 1. Optionally the output is
@@ -27,7 +30,16 @@ public:
 	// nFrames of interleaved stereo, 16 bit, from the output's callback
 	void Render (int16_t *pOutput, unsigned nFrames);
 
-	void RunNull (void);		// null output, on a thread, does not return
+	// nFrames at nRate Hz, float, to pLeft[i * nStride] and pRight[i * nStride]
+	// (planar: nStride 1, interleaved: pRight = pLeft + 1, nStride 2)
+	void RenderResampled (float *pLeft, float *pRight, unsigned nStride, unsigned nFrames,
+			      unsigned nRate);
+
+	// null output, on a thread, does not return: renders in real time, paced
+	// by the clock at the engine's block rate (344.5 blocks/s)
+	void RunNull (void);
+
+	static const unsigned SampleRate = 44100;	// the engine's (AUDIO_SAMPLE_RATE_EXACT)
 
 	unsigned GetBlocks (void) const		{ return m_nBlocks; }
 	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
@@ -43,6 +55,13 @@ private:
 	unsigned m_nBlockFrames;		// valid frames in m_Block
 	unsigned m_nBlockPos;			// next frame of m_Block to output
 	int16_t m_Block[128 * 2];		// AUDIO_BLOCK_SAMPLES frames
+
+	// RenderResampled(): the engine's frames from m_fSrcPos - 1 on, as float
+	static const unsigned SrcHistory = 3;	// frames before a new block
+	float m_SrcLeft[SrcHistory + 128];
+	float m_SrcRight[SrcHistory + 128];
+	unsigned m_nSrcFrames;			// valid frames
+	double m_fSrcPos;			// position of the next output frame
 
 	FILE *m_pRecordFile;
 	uint32_t m_nRecordedFrames;

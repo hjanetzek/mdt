@@ -3,7 +3,7 @@
 //
 // MicroDexed-touch on the Linux desktop (see LINUX_BUILD_PLAN.md): the
 // platform part, around the shared core (core/hostapp.h): the options, the
-// SDL window and audio, ALSA MIDI and hidraw. The main thread is "core" 2.
+// SDL window, the audio output (JACK, SDL or none), ALSA MIDI and hidraw. The main thread is "core" 2.
 //
 //   mdt [options], see Usage()
 //
@@ -13,8 +13,12 @@
 #include "alsamidi.h"
 #include "hidraw.h"
 #include "sdlaudio.h"
+#ifdef MDT_JACK
+#include "jackaudio.h"
+#endif
 #include "hostwindow.h"
 #include <circle/logger.h>
+#include <SDL.h>
 #include <string.h>
 #include <stdlib.h>
 #include <thread>
@@ -32,7 +36,11 @@ static void Usage (const char *pProgram)
 		 "  --headless      no window (and no audio output unless --audio)\n"
 		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
 		 "                  (default: on with a touch screen, also when first touched)\n"
-		 "  --audio, --no-audio  SDL audio output (default: on with a window)\n"
+		 "  --audio, --no-audio  audio output (default: on with a window)\n"
+		 "  --audio-driver auto|jack|sdl|none  the audio output (default auto: JACK if a\n"
+		 "                  server is running, else SDL; none: as --no-audio)%s\n"
+		 "  --jack-connect auto|none|L[,R]  JACK: connect out_l/out_r to the physical\n"
+		 "                  playback ports (auto, default), to these ports, or not at all\n"
 		 "  --audio-buffer N     frames per SDL audio buffer (default 256)\n"
 		 "  --record FILE   test aid: write the audio output to a WAV file\n"
 		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
@@ -43,7 +51,13 @@ static void Usage (const char *pProgram)
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels, with --controls also beside the canvas: touch:-40:250),\n"
 		 "                  e.g. F1,Down,Return,touch:240:200\n"
-		 "keys:\n%s", pProgram, CHostWindow::Help);
+		 "keys:\n%s", pProgram,
+#ifdef MDT_JACK
+		 "",
+#else
+		 "\n                  (built without JACK)",
+#endif
+		 CHostWindow::Help);
 }
 
 int main (int argc, char **argv)
@@ -56,6 +70,8 @@ int main (int argc, char **argv)
 	unsigned nPort = 5000;
 	int nAudio = -1;		// -1: default
 	unsigned nAudioBuffer = 256;
+	const char *pAudioDriver = "auto";
+	const char *pJACKConnect = "auto";
 	const char *pRecord = nullptr;
 	const char *pMIDIConnect = nullptr;
 	bool bALSA = true;
@@ -80,6 +96,29 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--audio") == 0 || strcmp (argv[i], "--no-audio") == 0)
 		{
 			nAudio = strcmp (argv[i], "--audio") == 0;
+		}
+		else if (strcmp (argv[i], "--audio-driver") == 0 && i + 1 < argc)
+		{
+			pAudioDriver = argv[++i];
+			if (strcmp (pAudioDriver, "none") == 0)
+			{
+				nAudio = 0;
+			}
+			else if (   strcmp (pAudioDriver, "auto") != 0 && strcmp (pAudioDriver, "jack") != 0
+				 && strcmp (pAudioDriver, "sdl") != 0)
+			{
+				Usage (argv[0]);
+
+				return 1;
+			}
+			else if (nAudio < 0)
+			{
+				nAudio = 1;		// also headless
+			}
+		}
+		else if (strcmp (argv[i], "--jack-connect") == 0 && i + 1 < argc)
+		{
+			pJACKConnect = argv[++i];
 		}
 		else if (strcmp (argv[i], "--audio-buffer") == 0 && i + 1 < argc)
 		{
@@ -121,6 +160,13 @@ int main (int argc, char **argv)
 		}
 	}
 
+	if (bHeadless)
+	{
+		// SDL's handlers would turn SIGINT and SIGTERM into SDL_QUIT events,
+		// which only the window reads
+		SDL_SetHint (SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	}
+
 	host_app_initialize ();
 	if (bALSA)
 	{
@@ -149,7 +195,28 @@ int main (int argc, char **argv)
 	{
 		nAudio = !bHeadless;
 	}
-	if (!nAudio || !sdl_audio_start (pAudio, nAudioBuffer))
+	bool bAudio = false;
+	if (nAudio)
+	{
+		bool bAuto = strcmp (pAudioDriver, "auto") == 0;
+#ifdef MDT_JACK
+		if (bAuto || strcmp (pAudioDriver, "jack") == 0)
+		{
+			bAudio = jack_audio_start (pAudio, pJACKConnect);
+		}
+#else
+		if (strcmp (pAudioDriver, "jack") == 0)
+		{
+			LOGWARN ("Built without JACK");
+		}
+		(void) pJACKConnect;
+#endif
+		if (!bAudio && (bAuto || strcmp (pAudioDriver, "sdl") == 0))
+		{
+			bAudio = sdl_audio_start (pAudio, nAudioBuffer);
+		}
+	}
+	if (!bAudio)
 	{
 		LOGNOTE ("No audio output");
 		std::thread ([pAudio] { pAudio->RunNull (); }).detach ();

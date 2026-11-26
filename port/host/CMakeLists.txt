@@ -2,7 +2,7 @@
 #
 #   cmake -S host -B host/build -G Ninja && cmake --build host/build   -> host/build/mdt
 #   options: -DSANITIZE=ON, -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
-#   needs SDL2, zlib, ALSA
+#   needs SDL2, zlib, ALSA; JACK output when libjack is found (-DJACK=OFF: without)
 #
 cmake_minimum_required(VERSION 3.20)
 project(mdt C CXX)
@@ -28,5 +28,19 @@ target_compile_definitions(mdtcore PRIVATE _FORTIFY_SOURCE=2)
 target_compile_definitions(mdt PRIVATE _FORTIFY_SOURCE=2)
 target_include_directories(mdt PRIVATE linux)
 target_link_libraries(mdt PRIVATE mdtcore_link PkgConfig::SDL2 PkgConfig::ALSA)
+
+# the JACK output (linux/jackaudio.h), optional
+option(JACK "JACK audio output, if libjack is found" ON)
+if(JACK)
+	pkg_check_modules(JACK IMPORTED_TARGET jack)
+endif()
+if(JACK_FOUND)
+	target_sources(mdt PRIVATE linux/jackaudio.cpp)
+	target_compile_definitions(mdt PRIVATE MDT_JACK)
+	target_link_libraries(mdt PRIVATE PkgConfig::JACK)
+	message(STATUS "JACK output: yes (${JACK_VERSION})")
+else()
+	message(STATUS "JACK output: no")
+endif()
 # the control command "page" names the open page by its function (dladdr())
 target_link_options(mdt PRIVATE "LINKER:--export-dynamic-symbol=_Z*UI_func_*")

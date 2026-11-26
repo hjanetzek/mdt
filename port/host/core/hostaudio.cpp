@@ -5,11 +5,11 @@
 #include "Audio.h"
 #include <circle/logger.h>
 #include <circle/multicore.h>
+#include <string.h>
+#include <pthread.h>
 #include <time.h>
 
 LOGMODULE ("audio");
-
-static const unsigned SampleRate = 44100;
 
 static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");
 
@@ -18,9 +18,15 @@ CHostAudio::CHostAudio (void)
 	m_nUnderruns (0),
 	m_nBlockFrames (0),
 	m_nBlockPos (0),
+	m_nSrcFrames (SrcHistory),
+	m_fSrcPos (1.0),
 	m_pRecordFile (nullptr),
 	m_nRecordedFrames (0)
 {
+	for (unsigned i = 0; i < SrcHistory; i++)
+	{
+		m_SrcLeft[i] = m_SrcRight[i] = 0.0f;
+	}
 }
 
 static void PutWAVHeader (FILE *pFile, uint32_t nFrames)
@@ -35,8 +41,8 @@ static void PutWAVHeader (FILE *pFile, uint32_t nFrames)
 	memcpy (Header, "RIFF", 4);	Put32 (4, 36 + nDataBytes);
 	memcpy (Header + 8, "WAVEfmt ", 8);
 	Put32 (16, 16);			Put16 (20, 1);		// PCM
-	Put16 (22, 2);			Put32 (24, SampleRate);
-	Put32 (28, SampleRate * 4);	Put16 (32, 4);		Put16 (34, 16);
+	Put16 (22, 2);			Put32 (24, CHostAudio::SampleRate);
+	Put32 (28, CHostAudio::SampleRate * 4);	Put16 (32, 4);		Put16 (34, 16);
 	memcpy (Header + 36, "data", 4);	Put32 (40, nDataBytes);
 
 	fseek (pFile, 0, SEEK_SET);
@@ -106,8 +112,57 @@ void CHostAudio::Render (int16_t *pOutput, unsigned nFrames)
 	Record (pStart, nTotal);
 }
 
+void CHostAudio::RenderResampled (float *pLeft, float *pRight, unsigned nStride, unsigned nFrames,
+				  unsigned nRate)
+{
+	CMultiCoreSupport::SetThisCore (1);	// the output's audio thread renders
+
+	const double fStep = (double) SampleRate / (nRate ? nRate : SampleRate);
+	const float fScale = 1.0f / 32768.0f;
+
+	for (unsigned n = 0; n < nFrames; n++)
+	{
+		// the frames i - 1 .. i + 2 around the position
+		unsigned i = (unsigned) m_fSrcPos;
+		if (i + 2 >= m_nSrcFrames)
+		{
+			// keep from i - 1 on, append a block
+			unsigned nKeep = m_nSrcFrames - (i - 1);
+			memmove (m_SrcLeft, m_SrcLeft + i - 1, nKeep * sizeof (float));
+			memmove (m_SrcRight, m_SrcRight + i - 1, nKeep * sizeof (float));
+			m_fSrcPos -= i - 1;
+			i = 1;
+
+			RenderBlock (m_Block);
+			Record (m_Block, AUDIO_BLOCK_SAMPLES);
+			m_nBlocks++;
+			for (unsigned j = 0; j < AUDIO_BLOCK_SAMPLES; j++)
+			{
+				m_SrcLeft[nKeep + j]  = m_Block[2*j]   * fScale;
+				m_SrcRight[nKeep + j] = m_Block[2*j+1] * fScale;
+			}
+			m_nSrcFrames = nKeep + AUDIO_BLOCK_SAMPLES;
+		}
+
+		float t = (float) (m_fSrcPos - i);
+		auto Cubic = [t] (const float *p)	// Catmull-Rom from p[-1] .. p[2]
+		{
+			float a = p[1] - p[-1];
+			float b = 2.0f * p[-1] - 5.0f * p[0] + 4.0f * p[1] - p[2];
+			float c = 3.0f * (p[0] - p[1]) + p[2] - p[-1];
+
+			return p[0] + 0.5f * t * (a + t * (b + t * c));
+		};
+		pLeft[n * nStride]  = Cubic (m_SrcLeft + i);
+		pRight[n * nStride] = Cubic (m_SrcRight + i);
+
+		m_fSrcPos += fStep;
+	}
+}
+
 void CHostAudio::RunNull (void)
 {
+	pthread_setname_np (pthread_self (), "mdt-audio-null");
 	CMultiCoreSupport::SetThisCore (1);
 
 	const long nBlockNs = 1000000000L * AUDIO_BLOCK_SAMPLES / SampleRate;
