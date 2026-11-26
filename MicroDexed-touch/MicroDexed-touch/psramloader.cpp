@@ -34,8 +34,10 @@ FLASHMEM uint8_t* PsramLoader::loadSample(const String filename, uint32_t &bytes
   
   if (f) {
     if (f.size() < freeBytesPSRAM) {
-      AudioNoInterrupts();
-      
+      // no AudioNoInterrupts(): no player references the new memory before
+      // this returns, and no audio object reads the SD card (it held the
+      // audio for the whole read: a gap on the Teensy, a blocked audio
+      // thread on the ports)
       WavHeader header = { 0 };
       WavHeaderParser wavHeaderParser;
       bool success = wavHeaderParser.readWaveHeader(header, f);
@@ -63,7 +65,6 @@ FLASHMEM uint8_t* PsramLoader::loadSample(const String filename, uint32_t &bytes
         bytesRead = total_read;
         channels = header.num_channels;
       }
-      AudioInterrupts();
     }
     f.close();
   }
