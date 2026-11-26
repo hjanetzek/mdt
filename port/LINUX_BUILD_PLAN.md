@@ -161,6 +161,25 @@ Would rendering the graph on 2-4 threads (instruments in parallel, then the shar
 - **Teensy:** the same latencies exist there (its core's `AudioStream` keeps the creation order), but that code is PJRC's core, not MDT; MDT could only create the run-time chains before the mixers they feed. Not done.
 - **Test aids:** `audioprof trace | first | sort` (`core/hostaudioprof.cpp`, `core/hostcontrol.cpp`); the dump's header has `sort n= last_ns= max_ns= feedback=`.
 
+### Rendering on several threads (first version, 2026-11-26)
+
+The scheduler of the design sketch, in the port's `addon/teensyaudio/AudioStream.cpp` (`parallel_*`), on the data flow order above. Off by default: `--audio-threads N` / `$MDT_AUDIO_THREADS` (host builds), control command `audiothreads [N]` (threads, tasks, work items, objects in the tail, blocks, items the helpers rendered, mean ns per block of the parallel phase and of the tail).
+
+- **Partition** (after each sort): an object without inputs starts a task, an object whose inputs all come from one task joins it; fed by several tasks or by the tail, an end of a feedback connection (both ends, so the cycle keeps its serial timing), or not `parallel_allowed()`: the serial tail, and everything it feeds. So no task needs another's output and the tail never feeds a task. MDT's graph: 90 tasks, 234 objects in the tail.
+- **A block:** the tasks, bundled into work items of about total / (4 x threads) by their last per object times (longest first, every 64 blocks: 6..11 items), are claimed by tickets (one counter, the block's range in one word: a helper waking late gets nothing, never another block's work) by the audio thread and the helpers; the audio thread waits only for items a helper claimed. Then the tail in update order.
+- **Locks:** during the parallel phase the render threads' `__disable_irq()` (the block pool) is a spin lock among them (`audio_parallel_begin()` / `_end()`, `teensyaudio_platform.h`); the audio lock stays with the audio thread, so the UI and the sequencer's timers wait as before. A block's `ref_count` needs none: a task's blocks are read in that task or by the tail. Other lock flags in a parallel `update()` are taken as the render lock (with a warning).
+- **Helpers** (host, `platform_host.cpp`): threads started by the audio thread (they inherit its scheduling, SCHED_FIFO under JACK), spin 200 us after a wake (the next block of a period follows at once), then sleep on a futex. Circle: none yet (`platform_circle.cpp` returns 0).
+- **Not in parallel yet** (`CHostAudio::SetThreads()`'s predicate, from the audit in `PLUGIN_PLAN.md`): PitchSamplePlayer (writable globals shared by the 21 players), AudioSynthBraids (one random state of all voices), AudioSynthAmbientGarden (writes a Braids mixer's gain); MDT fixes remove them from the list.
+- **ThreadSanitizer** (a `-fsanitize=thread` host build, 4 threads, the playing load): between render threads only `memory_used_max` (fixed: under the lock). The other reports are the UI and MIDI threads writing parameters (`AudioMixer::gain()`, Dexed's and the ePiano's note-on, envelopes) while a render thread reads them: the same races as with the audio thread alone (the port renders on its own core; on the Teensy an interrupt), not new.
+- **Measured** (desktop Threadripper 3960X, without the silence skipping, mean us per block, the load of the measurements above):
+
+| | 1 thread | 2 | 3 | 4 |
+|---|---|---|---|---|
+| idle | 144 | 118 | 134 | 140 |
+| playing | 213 | 167 (phase 47, tail 106) | 175 | 166 (phase 41, tail 112) |
+
+  1.2x-1.3x: the tail is the limit (the shared mixers, delays, reverb, compressor, and the samples and Braids held there), and the threads on this CPU may sit on different core complexes (a cache line between them costs more than on the S3's shared L2). Next: the MDT fixes for the three types; the tail's independent branches (the two delays, the reverb) as a second parallel phase; the S3 numbers (`audioprof` gives the block time with threads; the per object times only with 1 thread).
+
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.
 - **Hardware-only features** (I2C encoders, the MCP23017, the ADC) become stubs.
