@@ -140,6 +140,34 @@ Would rendering the graph on 2-4 threads (instruments in parallel, then the shar
 - **Cheaper first:** at idle 42 % of the graph runs for silence (LXR 27 µs, Trio + Analog 14 µs on channel OFF, Braids 7 µs, the Dexed choruses 8 µs): skipping silent instruments and effects (MDT) would give up to 1.7x at idle (57 of 137 µs), more than 3 or 4 threads (1.53x), without handoffs.
 - **Design sketch (port side, `addon/teensyaudio/AudioStream.cpp` is the port's):** (1) when connections change, sort the update list by data flow and partition it: each instrument's subgraph up to the first shared mixer is a task (derived from the graph, or later named by MDT), the rest is the serial tail; (2) make the block pool (`allocate()` / `release()`, the free mask) and `ref_count` thread safe (atomics or per-thread caches); `inputQueue` stays per object, a task's objects run on one thread in list order; (3) per block the audio thread wakes N-1 RT workers, all take tasks longest first, a barrier, then the audio thread runs the serial tail (mixers, delays, reverb, compressor, output) under the audio lock as now; (4) fewer handoffs: render all blocks of a period per task before the barrier (needs queues of 4 blocks per input and more `AudioMemory`). The audio lock serializes the UI and parameter changes against rendering, but not tasks against each other: two tasks running at the same time must not write shared state (writable globals, static scratch buffers, shared delay lines). So before an engine's chain goes on a worker it needs an audit, or only whitelisted tasks run in parallel (multicore-plugins' remark, 2026-11-27; the plugin rule "state only in the instance", checked on the map file, is the same condition): Dexed runs 4 instances (synth_dexed's static tables must be read-only, no shared scratch), Synth_LXR has global state (`voiceSlots`, `activeParameters`, the FX bus: one task, or made per instance), Teensy Audio objects with static buffers. MDT-side gains: skip silent objects, split LXR (voices vs FX) and Dexed voices across threads to shrink the largest task. The Teensy keeps the single list.
 
+### Silent engines skip rendering (2026-11-26, MDT branch `silence-skip`)
+Engines and stateless effects transmit no block while they are silent (the Teensy Audio convention: downstream mixers take a missing block as silence), on the Teensy as on the ports. Same setup and states as above (`audioprof`, idle = main menu; playing = Dexed 1 + 2, Trio 1, Analog 1, MicroSynth, ePiano, drum samples, granular, LXR kick / snare / hat, re-struck every 250 ms).
+- **LXR drums** (Synth_LXR, `LXR_SKIP_SILENCE` in its `config.h`, on): a voice whose amp EG has ended renders nothing, only its parameter smoothers run on; after 1 s of silent output, with all voices silent, nothing held by the decimators, the FX bus without a tail (`FxBus_isSilent()`: off, ring modulator, compressor recovered, the delay line all zero; never with the distortion, it turns silence into DC), the limiter recovered and the DJ filter off, a block runs only the control part (EGs, LFOs, modulation, the ring modulator's carrier) and transmits nothing. Offline comparison of the engine (skip 0 / 1): bit-exact for the drum voices and every FX type, also across idle and resume; snare, cymbal and hi-hat only differ in their random numbers (the shared RNG is not called for silent voices).
+- **Trio, Analog:** an idle voice sends no block (it sent zeros).
+- **Dexed:** after 0.5 s of silent output without a live voice, no block; the LFO and a pending voice refresh run on (`Dexed::skipSamples()`).
+- **ePiano:** `mdaEPiano::process()` without voices and with the treble filter at rest only advances the LFO (bit-exact); after 0.5 s of that, no block.
+- **Braids** (`BRAIDS_SKIP_SILENCE` in MDT's `config.h`, on): a voice renders nothing while its envelope is idle; its oscillator keeps its state until the next note (free running shapes: another phase; resonating ones start from the state their release ended with).
+- **Chorus** (`AudioEffectModulatedDelay(Stereo)`, Dexed and ePiano): a missing input block is processed as silence (before, it processed the static zero block in place: a write into read-only memory, which did not happen only because the inputs always sent blocks); once the delay line holds only zeros it transmits nothing; resume is sample-exact.
+- **Panorama, mono to stereo:** without input they send silent blocks for `SILENCE_HOLD_BLOCKS` (0.5 s), then none, so that the Teensy filters and the Braids flanger after them (they keep their state while they get no block) are flushed first.
+- **Checks:** recordings (`--record`) of 4 notes with 4 s gaps per engine, base against new, aligned per note: LXR, Analog, Trio (first notes) identical; ePiano identical with its chorus bypassed; Dexed, Braids and MicroSynth differ only as much as two runs of the old build do (free running chorus, flanger and oscillator phases). No new clicks at the onsets. `tests/host`, the Teensy build (both environments) and the Circle build pass.
+- **µs per block** (desktop, 128 frames = 2902 µs):
+
+| group | idle before | idle after | playing before | playing after |
+|---|---:|---:|---:|---:|
+| LXR drums | 27.6 | 1.0 | 26.4 | 8.3 |
+| Trio + Analog (2 x 8 each) | 14.0 | 1.6 | 26.0 | 18.2 |
+| Dexed chorus (4) | 8.3 | 0.5 | 8.1 | 4.3 |
+| Dexed 1-4 | 4.8 | 0.6 | 34.7 | 31.2 |
+| Braids (voices, bus, flanger) | 7.3 | 1.6 | 6.9 | 1.4 |
+| ePiano + its chorus | 4.7 | 0.8 | 5.9 | 5.9 |
+| MicroSynth 1 + 2 + bus | 5.2 | 2.0 | 9.1 | 8.3 |
+| master, sidechain, final mixers | 17.6 | 5.6 | 17.3 | 12.5 |
+| reverb + delay send mixers, Trio/Analog sum | 16.2 | 2.7 | 16.4 | 11.5 |
+| **all objects** | **138.6** | **48.4** | **193.6** | **144.6** |
+| period (480 frames) | 514 µs (5.1 %) | 205 µs (2.0 %) | 702 µs (7.0 %) | 534 µs (5.3 %) |
+
+- **Left alone:** the plate reverb (7.9 µs), the multiband compressor (10.4 µs) and the master delays (6.8 µs) always run (they would need a tail check of their own); the Teensy Audio objects of MicroSynth, the sample players and granular (their envelopes already send no blocks when idle; the oscillators and noise of MicroSynth run on).
+
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.
 - **Hardware-only features** (I2C encoders, the MCP23017, the ADC) become stubs.
