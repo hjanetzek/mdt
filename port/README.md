@@ -53,13 +53,14 @@ cmake -S host -B host/build -G Ninja && cmake --build host/build   # -> host/bui
 cmake -S host -B host/build-clang -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
 tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD
 host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
+host/build/mdt --sd host/sd.img --controls      # on-screen encoders and S1-S4 beside the canvas
 cmake -S host -B host/build-asan -G Ninja -DSANITIZE=ON && cmake --build host/build-asan   # ASan + UBSan
 tests/host/run.sh                               # controller tests (MDT=host/build-clang/mdt: another binary)
 host/build/mdt --headless --sd host/sd.img &    # no window; control port 127.0.0.1:5000
 .venv/bin/python tools/uiwalk.py OUTDIR --host 127.0.0.1   # every page, as on the Pi
 tools/mdtctl.py --host 127.0.0.1 quit
 ```
-Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot. Audio goes to the default SDL2 device (`--no-audio`, `--audio-buffer N`, `--record FILE.wav`).
+Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot (Shift+F12: the window with the controls). On-screen controls (`--controls`, default with a touch screen, `--no-controls`): the Android build's encoder strips and S1–S4 in the margins (left: L, S1, S2; right: R, S3, S4; drag = turn, tap = push, hold = long push), for the mouse and fingers; the window keeps its aspect ratio, the canvas centred. Audio goes to the default SDL2 device (`--no-audio`, `--audio-buffer N`, `--record FILE.wav`).
 
 MIDI: ALSA hardware clients are connected automatically (others: `--midi-connect NAME`, or `aconnect X MicroDexed-touch:in`); each client is a USB MIDI device for the sketch, its ports are the cables. Controllers without the hardware:
 ```sh
