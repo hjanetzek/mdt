@@ -2,6 +2,8 @@
 // hostaudio.cpp
 //
 #include "hostaudio.h"
+
+bool audio_lock_wait_free (unsigned nMaxUs);	// platform_host.cpp
 #include "Audio.h"
 #include <circle/logger.h>
 #include <circle/multicore.h>
@@ -33,6 +35,7 @@ void CHostAudio::EnterThread (void)
 CHostAudio::CHostAudio (void)
 :	m_nBlocks (0),
 	m_nUnderruns (0),
+	m_nSkipped (0),
 	m_nBlockFrames (0),
 	m_nBlockPos (0),
 	m_nSrcFrames (SrcHistory),
@@ -238,6 +241,15 @@ void CHostAudio::RunNull (void)
 
 void CHostAudio::RenderBlock (int16_t *pOutput)
 {
+	// MDT's loop thread in a long AudioNoInterrupts() section: a silent block
+	if (!audio_lock_wait_free (LockWaitUs))
+	{
+		m_nSkipped++;
+		memset (pOutput, 0, AUDIO_BLOCK_SAMPLES * 2 * sizeof *pOutput);
+
+		return;
+	}
+
 	const bool bProfile = s_bProfile;
 	uint64_t nProfileStart = 0;
 	if (bProfile)

@@ -55,6 +55,8 @@ public:
 
 	unsigned GetBlocks (void) const		{ return m_nBlocks; }
 	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
+	// blocks rendered silent: the audio lock was held too long (RenderBlock())
+	unsigned GetSkipped (void) const	{ return m_nSkipped; }
 
 	// audioprof (hostaudioprof.cpp): nPeriod frames at nRate Hz: the null
 	// output renders by RenderResampled() in such periods (0: in blocks)
@@ -74,6 +76,8 @@ private:
 private:
 	volatile unsigned m_nBlocks;
 	volatile unsigned m_nUnderruns;
+	volatile unsigned m_nSkipped;
+	static const unsigned LockWaitUs = 500;	// at most, then the block is silent
 
 	unsigned m_nBlockFrames;		// valid frames in m_Block
 	unsigned m_nBlockPos;			// next frame of m_Block to output

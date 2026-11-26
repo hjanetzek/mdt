@@ -171,12 +171,13 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 
 	ConnectPorts (pConnect);
 
-	// xruns, logged at most every 10 s
+	// xruns and blocks rendered silent (the audio lock held too long by MDT's
+	// loop thread, e.g. while loading), logged at most every 10 s
 	std::thread ([]
 	{
 		pthread_setname_np (pthread_self (), "mdt-jack-xruns");
 
-		unsigned nLogged = 0;
+		unsigned nLogged = 0, nSkippedLogged = 0;
 		while (!s_bShutdown)
 		{
 			sleep (10);
@@ -185,6 +186,12 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 			{
 				LOGWARN ("%u xruns", nXRuns - nLogged);
 				nLogged = nXRuns;
+			}
+			unsigned nSkipped = s_pAudio->GetSkipped ();
+			if (nSkipped != nSkippedLogged)
+			{
+				LOGNOTE ("%u blocks silent (audio lock held, e.g. loading)", nSkipped - nSkippedLogged);
+				nSkippedLogged = nSkipped;
 			}
 		}
 	}).detach ();
