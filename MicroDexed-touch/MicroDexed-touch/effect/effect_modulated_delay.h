@@ -53,6 +53,7 @@ private:
   uint16_t _delay_length; // calculated number of samples of the delay
   int16_t cb_mod_index;   // current read pointer with modulation for the circular buffer
   uint16_t _delay_offset;
+  uint16_t _silent_samples; // zeros written in a row (>= _delay_length: the delay line is silent)
   bool bypass;
 };
 
@@ -77,6 +78,7 @@ private:
   uint16_t _delay_length;  // calculated number of samples of the delay
   int16_t cb_mod_index[2]; // current read pointer with modulation for the circular buffer
   uint16_t _delay_offset;
+  uint16_t _silent_samples; // frames of zeros written in a row (>= _delay_length: both delay lines are silent)
   bool stereo;
   bool bypass;
 };
