@@ -939,9 +939,13 @@ void AudioStream::parallel_update(bool per_object)
 
 	unsigned helpers = 0;
 	if (par_requested > 1 && par_valid && par_ntasks > 1) {
-		if (par_workers < par_requested - 1) {
-			// started from the audio core: the helpers inherit its scheduling (real-time)
+		static unsigned retry;
+		if (par_workers < par_requested - 1 && retry-- == 0) {
+			// started from the audio core: the helpers inherit its scheduling
+			// (real-time); fewer than asked for (Circle: the cores that poll):
+			// again every 256 blocks
 			par_workers = audio_workers_start(par_requested - 1);
+			retry = 255;
 		}
 		helpers = par_requested - 1 < par_workers ? par_requested - 1 : par_workers;
 	}

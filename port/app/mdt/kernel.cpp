@@ -10,6 +10,7 @@
 #include <TeensyTimerTool.h>
 #include <Wire.h>
 #include <USBHost_t36.h>
+#include <Audio.h>		// AudioStream::parallel_* (control command "audiothreads")
 #ifdef LXR_DRUMS
 #include "lxr_drums/lxrdrums.h"
 #endif
@@ -273,6 +274,31 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		return TRUE;
 	}
 #endif
+
+	// multi-core rendering: [N] threads (1: off; the helpers: the cores that
+	// poll, the timer service on core 3), the partition and its use
+	if (strncmp (pCommand, "audiothreads", 12) == 0 && (pCommand[12] == '\0' || pCommand[12] == ' '))
+	{
+		unsigned nThreads;
+		if (sscanf (pCommand + 12, " %u", &nThreads) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_set (nThreads);
+			AudioInterrupts ();
+		}
+		const u64 nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
+		const u64 nHz = audio_cycle_counter_hz ();
+		CString Text;
+		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u",
+			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
+			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
+			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
+			     (unsigned) (AudioStream::parallel_phase_ticks / nBlocks * 1000000000ULL / nHz),
+			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz));
+		*pReply = Text;
+
+		return TRUE;
+	}
 
 #ifdef SYNTH_PLUGINS
 	// test aid: the synth plugin slots (select, parameters, notes, output)

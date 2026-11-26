@@ -308,6 +308,10 @@ void arduino_timer_run (void)
 			pSlot->bRunning = false;
 		}
 
+#ifndef MDT_HOST
+		audio_worker_poll ();	// multi-core rendering: this core helps the audio core
+#endif
+
 #ifdef MDT_HOST
 		// no core of its own: sleep until the next event, at most 1 ms
 		nNow = audio_cycle_counter ();
