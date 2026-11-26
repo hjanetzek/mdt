@@ -24,6 +24,7 @@
 #include <Audio.h>
 #include "limits.h"
 #include "effect/effect_mono_stereo.h"
+#include "config.h"
 
 /*************************************************************************/
 //                A u d i o E f f e c t M o n o S t e r e o
@@ -195,8 +196,17 @@ void AudioEffectMonoStereo::update(void)
   audio_block_t *out[2];
 
   in = receiveReadOnly(0);
+
+  // no input: silent blocks for a while (SILENCE_HOLD_BLOCKS), then none
   if (!in)
+  {
+    if (silent_blocks >= SILENCE_HOLD_BLOCKS)
+      return;
+    silent_blocks++;
     in = (audio_block_t *)&zeroblock;
+  }
+  else
+    silent_blocks = 0;
 
   out[0] = allocate();
   out[1] = allocate();

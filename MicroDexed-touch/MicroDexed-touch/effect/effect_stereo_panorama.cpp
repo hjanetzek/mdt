@@ -24,6 +24,7 @@
 #include <Audio.h>
 #include "limits.h"
 #include "effect/effect_stereo_panorama.h"
+#include "config.h"
 
 // Written by Holger Wirtz
 // 20211124 - initial version
@@ -196,10 +197,20 @@ void AudioEffectStereoPanorama::update(void)
   audio_block_t *out[2];
 
   in[0] = receiveReadOnly(0);
+  in[1] = receiveReadOnly(1);
+
+  // no input: silent blocks for a while (SILENCE_HOLD_BLOCKS), then none
+  if (!in[0] && !in[1])
+  {
+    if (silent_blocks >= SILENCE_HOLD_BLOCKS)
+      return;
+    silent_blocks++;
+  }
+  else
+    silent_blocks = 0;
+
   if (!in[0])
     in[0] = (audio_block_t *)&zeroblock;
-
-  in[1] = receiveReadOnly(1);
   if (!in[1])
     in[1] = (audio_block_t *)&zeroblock;
 

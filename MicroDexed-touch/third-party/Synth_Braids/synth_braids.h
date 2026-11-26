@@ -4,6 +4,8 @@
 #include "AudioStream.h"
 #include "macro_oscillator.h"
 
+class AudioEffectEnvelope;
+
 
 using namespace braids;
 
@@ -52,6 +54,10 @@ public:
 
             pitch = 32 << 7;
         }
+        // the envelope this voice plays through (NULL: none): while it is
+        // idle, the voice is not heard, update() renders nothing then
+        void set_envelope(AudioEffectEnvelope *e) { envelope = e; }
+
         virtual void update(void);
 
 private:
@@ -67,6 +73,8 @@ private:
       	int16_t buffer[AUDIO_BLOCK_SAMPLES] = { 0 };
 
         volatile int32_t magnitude;
+
+        AudioEffectEnvelope *envelope = NULL;
 };
 
 #endif

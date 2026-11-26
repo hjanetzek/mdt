@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "synth_braids.h"
+#include <Audio.h>  // AudioEffectEnvelope
 #include "utility/dspinst.h"
 
 
@@ -10,6 +11,11 @@ void AudioSynthBraids::update(void)
 	int32_t val1, val2;
 	const uint8_t sync_buffer[AUDIO_BLOCK_SAMPLES] = { 0 };
 	uint8_t buffer_index = 0;
+
+	// not heard (the Teensy Audio convention: no block); the oscillator
+	// stays where it is, a note strikes it again
+	if (envelope && !envelope->isActive())
+		return;
 
 		block = allocate();
 		if (block) {

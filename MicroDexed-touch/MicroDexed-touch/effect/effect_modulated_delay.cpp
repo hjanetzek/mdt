@@ -202,6 +202,7 @@ boolean AudioEffectModulatedDelay::begin(short *delayline, uint16_t d_length)
   _delay_length = d_length;
   memset(_delayline, 0, _delay_length * sizeof(int16_t));
   _delay_offset = _delay_length >> 1;
+  _silent_samples = _delay_length;
 
   return (true);
 }
@@ -214,25 +215,20 @@ uint16_t AudioEffectModulatedDelay::get_delay_length(void)
 void AudioEffectModulatedDelay::update(void)
 {
   audio_block_t *block;
-  audio_block_t *modulation;
+  const audio_block_t *modulation;
 
   if (_delayline == NULL)
     return;
 
   block = receiveWritable(0);
-  if (!block)
-    block = (audio_block_t *)&zeroblock;
-
   modulation = receiveReadOnly(1);
-  if (!modulation)
-    modulation = (audio_block_t *)&zeroblock;
 
   if (bypass == true)
   {
-    if (modulation != (audio_block_t *)&zeroblock)
-      release(modulation);
+    if (modulation)
+      release((audio_block_t *)modulation);
 
-    if (block != (audio_block_t *)&zeroblock)
+    if (block)
     {
       transmit(block, 0);
       release(block);
@@ -240,58 +236,68 @@ void AudioEffectModulatedDelay::update(void)
     return;
   }
 
-  if (block && modulation)
+  // no input: the tail of the delay line, until it holds only zeros
+  if (!block)
   {
-    int16_t *bp;
-    int16_t cb_mod_index_neighbor;
-    float *mp;
-    float mod_index;
-    float mod_number;
-    float mod_fraction;
-    float modulation_f32[AUDIO_BLOCK_SAMPLES];
-
-    bp = block->data;
-    arm_q15_to_float(modulation->data, modulation_f32, AUDIO_BLOCK_SAMPLES);
-    mp = modulation_f32;
-
-    for (uint16_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+    if (_silent_samples >= _delay_length || (block = allocate()) == NULL)
     {
-      // write data into circular buffer (delayline)
-      if (_cb_index >= _delay_length)
-        _cb_index = 0;
-      _delayline[_cb_index] = *bp;
-
-      // calculate the modulation-index as a floating point number for interpolation
-      mod_index = *mp * _delay_offset;
-      mod_fraction = modff(mod_index, &mod_number); // split float of mod_index into integer (= mod_number) and fraction part
-
-      // calculate modulation index into circular buffer
-      cb_mod_index = _cb_index - (_delay_offset + mod_number);
-      if (cb_mod_index < 0) // check for negative offsets and correct them
-        cb_mod_index += _delay_length;
-
-      if (cb_mod_index == _delay_length - 1)
-        cb_mod_index_neighbor = 0;
-      else
-        cb_mod_index_neighbor = cb_mod_index + 1;
-
-      *bp = round(float(_delayline[cb_mod_index]) * mod_fraction + float(_delayline[cb_mod_index_neighbor]) * (1.0 - mod_fraction));
-
-      // push the pointers forward
-      bp++;        // next audio data
-      mp++;        // next modulation data
-      _cb_index++; // next circular buffer index
+      if (modulation)
+        release((audio_block_t *)modulation);
+      return;
     }
+    memset(block->data, 0, sizeof(block->data));
   }
+  const audio_block_t *mod = modulation ? modulation : &zeroblock;
 
-  if (modulation != (audio_block_t *)&zeroblock)
-    release(modulation);
+  int16_t *bp;
+  int16_t cb_mod_index_neighbor;
+  float *mp;
+  float mod_index;
+  float mod_number;
+  float mod_fraction;
+  float modulation_f32[AUDIO_BLOCK_SAMPLES];
 
-  if (block != (audio_block_t *)&zeroblock)
+  bp = block->data;
+  arm_q15_to_float((q15_t *)mod->data, modulation_f32, AUDIO_BLOCK_SAMPLES);
+  mp = modulation_f32;
+
+  for (uint16_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
   {
-    transmit(block, 0);
-    release(block);
+    // write data into circular buffer (delayline), count the zeros written
+    if (_cb_index >= _delay_length)
+      _cb_index = 0;
+    _delayline[_cb_index] = *bp;
+    if (*bp != 0)
+      _silent_samples = 0;
+    else if (_silent_samples < _delay_length)
+      _silent_samples++;
+
+    // calculate the modulation-index as a floating point number for interpolation
+    mod_index = *mp * _delay_offset;
+    mod_fraction = modff(mod_index, &mod_number); // split float of mod_index into integer (= mod_number) and fraction part
+
+    // calculate modulation index into circular buffer
+    cb_mod_index = _cb_index - (_delay_offset + mod_number);
+    if (cb_mod_index < 0) // check for negative offsets and correct them
+      cb_mod_index += _delay_length;
+
+    if (cb_mod_index == _delay_length - 1)
+      cb_mod_index_neighbor = 0;
+    else
+      cb_mod_index_neighbor = cb_mod_index + 1;
+
+    *bp = round(float(_delayline[cb_mod_index]) * mod_fraction + float(_delayline[cb_mod_index_neighbor]) * (1.0 - mod_fraction));
+
+    bp++;        // next audio data
+    mp++;        // next modulation data
+    _cb_index++; // next circular buffer index
   }
+
+  if (modulation)
+    release((audio_block_t *)modulation);
+
+  transmit(block, 0);
+  release(block);
 }
 
 void AudioEffectModulatedDelay::set_bypass(bool b)
@@ -330,6 +336,7 @@ boolean AudioEffectModulatedDelayStereo::begin(short *delayline_l, short *delayl
 
   _delayline[1] = delayline_r;
   memset(_delayline[1], 0, _delay_length * sizeof(int16_t));
+  _silent_samples = _delay_length;
 
   stereo = true;
 
@@ -344,130 +351,142 @@ uint16_t AudioEffectModulatedDelayStereo::get_delay_length(void)
 void AudioEffectModulatedDelayStereo::update(void)
 {
   audio_block_t *block[2];
-  audio_block_t *modulation;
+  const audio_block_t *modulation;
 
   if (_delayline[0] == NULL || _delayline[1] == NULL)
     return;
 
   block[0] = receiveWritable(0);
-  if (!block[0])
-    block[0] = (audio_block_t *)&zeroblock;
-
   block[1] = receiveWritable(1);
-  if (!block[1])
-    block[1] = (audio_block_t *)&zeroblock;
-
   modulation = receiveReadOnly(2);
-  if (!modulation)
-    modulation = (audio_block_t *)&zeroblock;
 
   if (bypass == true)
   {
-    if (modulation != (audio_block_t *)&zeroblock)
-      release(modulation);
+    if (modulation)
+      release((audio_block_t *)modulation);
 
-    if (block[0] != (audio_block_t *)&zeroblock)
+    for (uint8_t c = 0; c < 2; c++)
     {
-      transmit(block[0], 0);
-      release(block[0]);
-    }
-
-    if (block[1] != (audio_block_t *)&zeroblock)
-    {
-      transmit(block[1], 1);
-      release(block[1]);
+      if (block[c])
+      {
+        transmit(block[c], c);
+        release(block[c]);
+      }
     }
     return;
   }
 
-  if (block[0] && block[1] && modulation)
+  // no input: the tail of the delay lines, until they hold only zeros
+  if (!block[0] && !block[1] && _silent_samples >= _delay_length)
   {
-    int16_t *bp[2];
-    int16_t cb_mod_index_neighbor[2];
-    float *mp;
-    float mod_index;
-    float mod_number;
-    float mod_fraction;
-    float modulation_f32[AUDIO_BLOCK_SAMPLES];
-
-    bp[0] = block[0]->data;
-    bp[1] = block[1]->data;
-
-    arm_q15_to_float(modulation->data, modulation_f32, AUDIO_BLOCK_SAMPLES);
-    mp = modulation_f32;
-
-    for (uint16_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+    if (modulation)
+      release((audio_block_t *)modulation);
+    return;
+  }
+  for (uint8_t c = 0; c < 2; c++)
+  {
+    if (!block[c])
     {
-      // LEFT
-      // calculate the modulation-index as a floating point number for interpolation
-      mod_index = *mp * _delay_offset;
-      mod_fraction = modff(mod_index, &mod_number); // split float of mod_index into integer (= mod_number) and fraction part
-
-      // write data into circular buffer (delayline)
-      if (_cb_index[0] >= _delay_length)
-        _cb_index[0] = 0;
-      _delayline[0][_cb_index[0]] = *bp[0];
-
-      // calculate modulation index into circular buffer
-      cb_mod_index[0] = _cb_index[0] - (_delay_offset + mod_number);
-      if (cb_mod_index[0] < 0) // check for negative offsets and correct them
-        cb_mod_index[0] += _delay_length;
-
-      if (cb_mod_index[0] == _delay_length - 1)
-        cb_mod_index_neighbor[0] = 0;
-      else
-        cb_mod_index_neighbor[0] = cb_mod_index[0] + 1;
-
-      *bp[0] = round(float(_delayline[0][cb_mod_index[0]]) * mod_fraction + float(_delayline[0][cb_mod_index_neighbor[0]]) * (1.0 - mod_fraction));
-
-      // push the pointers forward
-      bp[0]++;        // next audio data
-      _cb_index[0]++; // next circular buffer index
-
-      // RIGHT
-      // calculate the modulation-index as a floating point number for interpolation
-      if (stereo == true)
-        mod_index *= -1.0;
-
-      mod_fraction = modff(mod_index, &mod_number); // split float of mod_index into integer (= mod_number) and fraction part
-
-      // write data into circular buffer (delayline)
-      if (_cb_index[1] >= _delay_length)
-        _cb_index[1] = 0;
-      _delayline[1][_cb_index[1]] = *bp[1];
-
-      // calculate modulation index into circular buffer
-      cb_mod_index[1] = _cb_index[1] - (_delay_offset + mod_number);
-      if (cb_mod_index[1] < 0) // check for negative offsets and correct them
-        cb_mod_index[1] += _delay_length;
-
-      if (cb_mod_index[1] == _delay_length - 1)
-        cb_mod_index_neighbor[1] = 0;
-      else
-        cb_mod_index_neighbor[1] = cb_mod_index[1] + 1;
-
-      *bp[1] = round(float(_delayline[1][cb_mod_index[1]]) * mod_fraction + float(_delayline[1][cb_mod_index_neighbor[1]]) * (1.0 - mod_fraction));
-
-      // push the pointers forward
-      bp[1]++;        // next audio data
-      _cb_index[1]++; // next circular buffer index
-
-      mp++; // next modulation data
+      block[c] = allocate();
+      if (!block[c])
+      {
+        if (block[1 - c])
+          release(block[1 - c]);
+        if (modulation)
+          release((audio_block_t *)modulation);
+        return;
+      }
+      memset(block[c]->data, 0, sizeof(block[c]->data));
     }
   }
+  const audio_block_t *mod = modulation ? modulation : &zeroblock;
 
-  if (modulation != (audio_block_t *)&zeroblock)
-    release(modulation);
+  int16_t *bp[2];
+  int16_t cb_mod_index_neighbor[2];
+  float *mp;
+  float mod_index;
+  float mod_number;
+  float mod_fraction;
+  float modulation_f32[AUDIO_BLOCK_SAMPLES];
 
-  if (block[0] != (audio_block_t *)&zeroblock)
+  bp[0] = block[0]->data;
+  bp[1] = block[1]->data;
+
+  arm_q15_to_float((q15_t *)mod->data, modulation_f32, AUDIO_BLOCK_SAMPLES);
+  mp = modulation_f32;
+
+  for (uint16_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
   {
-    transmit(block[0], 0);
-    release(block[0]);
+    // count the frames of zeros written to the delay lines
+    if (*bp[0] != 0 || *bp[1] != 0)
+      _silent_samples = 0;
+    else if (_silent_samples < _delay_length)
+      _silent_samples++;
+
+    // LEFT
+    // calculate the modulation-index as a floating point number for interpolation
+    mod_index = *mp * _delay_offset;
+    mod_fraction = modff(mod_index, &mod_number); // split float of mod_index into integer (= mod_number) and fraction part
+
+    // write data into circular buffer (delayline)
+    if (_cb_index[0] >= _delay_length)
+      _cb_index[0] = 0;
+    _delayline[0][_cb_index[0]] = *bp[0];
+
+    // calculate modulation index into circular buffer
+    cb_mod_index[0] = _cb_index[0] - (_delay_offset + mod_number);
+    if (cb_mod_index[0] < 0) // check for negative offsets and correct them
+      cb_mod_index[0] += _delay_length;
+
+    if (cb_mod_index[0] == _delay_length - 1)
+      cb_mod_index_neighbor[0] = 0;
+    else
+      cb_mod_index_neighbor[0] = cb_mod_index[0] + 1;
+
+    *bp[0] = round(float(_delayline[0][cb_mod_index[0]]) * mod_fraction + float(_delayline[0][cb_mod_index_neighbor[0]]) * (1.0 - mod_fraction));
+
+    // push the pointers forward
+    bp[0]++;        // next audio data
+    _cb_index[0]++; // next circular buffer index
+
+    // RIGHT
+    // calculate the modulation-index as a floating point number for interpolation
+    if (stereo == true)
+      mod_index *= -1.0;
+
+    mod_fraction = modff(mod_index, &mod_number); // split float of mod_index into integer (= mod_number) and fraction part
+
+    // write data into circular buffer (delayline)
+    if (_cb_index[1] >= _delay_length)
+      _cb_index[1] = 0;
+    _delayline[1][_cb_index[1]] = *bp[1];
+
+    // calculate modulation index into circular buffer
+    cb_mod_index[1] = _cb_index[1] - (_delay_offset + mod_number);
+    if (cb_mod_index[1] < 0) // check for negative offsets and correct them
+      cb_mod_index[1] += _delay_length;
+
+    if (cb_mod_index[1] == _delay_length - 1)
+      cb_mod_index_neighbor[1] = 0;
+    else
+      cb_mod_index_neighbor[1] = cb_mod_index[1] + 1;
+
+    *bp[1] = round(float(_delayline[1][cb_mod_index[1]]) * mod_fraction + float(_delayline[1][cb_mod_index_neighbor[1]]) * (1.0 - mod_fraction));
+
+    // push the pointers forward
+    bp[1]++;        // next audio data
+    _cb_index[1]++; // next circular buffer index
+
+    mp++; // next modulation data
   }
-  if (block[1] != (audio_block_t *)&zeroblock)
+
+  if (modulation)
+    release((audio_block_t *)modulation);
+
+  for (uint8_t c = 0; c < 2; c++)
   {
-    transmit(block[1], 1);
-    release(block[1]);
+    transmit(block[c], c);
+    release(block[c]);
   }
 }
 

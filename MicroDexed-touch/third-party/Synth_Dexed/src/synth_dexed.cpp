@@ -36,6 +36,17 @@ void AudioSynthDexed::update(void)
   else
     in_update = true;
 
+  // silent for half a second without a live voice: no block (the Teensy
+  // Audio convention for silence; the effects after it have decayed by then)
+  const uint16_t silent_hold = AUDIO_SAMPLE_RATE_EXACT / AUDIO_BLOCK_SAMPLES / 2;
+  const bool live = hasLiveVoice();
+  if (!live && silent_blocks >= silent_hold)
+  {
+    skipSamples(AUDIO_BLOCK_SAMPLES);
+    in_update = false;
+    return;
+  }
+
   elapsedMicros render_time;
   audio_block_t *block;
 
@@ -48,6 +59,14 @@ void AudioSynthDexed::update(void)
   }
 
   getSamples(block->data, AUDIO_BLOCK_SAMPLES);
+
+  bool silent = !live;
+  for (uint16_t i = 0; silent && i < AUDIO_BLOCK_SAMPLES; i++)
+    silent = block->data[i] == 0;
+  if (!silent)
+    silent_blocks = 0;
+  else if (silent_blocks < silent_hold)
+    silent_blocks++;
 
   if (render_time > audio_block_time_us) // everything greater audio_block_time_us (2.9ms for buffer size of 128) is a buffer underrun!
     xrun++;

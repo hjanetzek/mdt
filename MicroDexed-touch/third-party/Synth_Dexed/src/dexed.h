@@ -361,6 +361,11 @@ protected:
   EngineOpl* engineOpl;
   void getSamples(float* buffer, uint16_t n_samples);
   void getSamples(int16_t* buffer, uint16_t n_samples);
+  // no voice is live: getSamples() would only render the decaying tail of fx
+  bool hasLiveVoice(void);
+  // instead of getSamples() while !hasLiveVoice() and the output is silent:
+  // what keeps running without voices (the LFO, a pending voice refresh)
+  void skipSamples(uint16_t n_samples);
   uint8_t velocity_offset;
   uint8_t velocity_max;
   float velocity_diff;

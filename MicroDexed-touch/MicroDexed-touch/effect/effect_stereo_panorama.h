@@ -47,6 +47,7 @@ private:
   float in_f[2][AUDIO_BLOCK_SAMPLES];
   float out_f[2][AUDIO_BLOCK_SAMPLES];
   float pan;
+  uint16_t silent_blocks = 0xFFFF;  // blocks in a row without input
 };
 
 #endif

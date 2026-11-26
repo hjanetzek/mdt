@@ -899,6 +899,9 @@ FLASHMEM void create_audio_braids_chain(uint8_t instance_id)
   braids_envelope[instance_id] = new AudioEffectEnvelope();
   braids_filter[instance_id] = new AudioFilterBiquad();
   braids_mixer_filter[instance_id] = new AudioMixer<4>();
+#ifdef BRAIDS_SKIP_SILENCE
+  synthBraids[instance_id]->set_envelope(braids_envelope[instance_id]);  // no rendering while it is idle
+#endif
 
   dynamicConnections.emplace_back(new AudioConnection(*synthBraids[instance_id], 0, *braids_envelope[instance_id], 0));
   dynamicConnections.emplace_back(new AudioConnection(*braids_envelope[instance_id], 0, *braids_filter[instance_id], 0));

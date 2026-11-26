@@ -66,6 +66,7 @@ class AudioSynthDexed : public AudioStream, public Dexed
   protected:
     const uint16_t audio_block_time_us = 1000000 / (SAMPLE_RATE / AUDIO_BLOCK_SAMPLES);
     volatile bool in_update = false;
+    uint16_t silent_blocks = 0;  // output blocks in a row that were silent without a live voice
     void update(void);
 };
 #endif

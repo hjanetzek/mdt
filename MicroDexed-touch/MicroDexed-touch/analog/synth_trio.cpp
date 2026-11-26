@@ -165,9 +165,6 @@ FLASHMEM void AudioSynthTrio::noteOff() {
 
 void AudioSynthTrio::update()
 {
-    audio_block_t *block = allocate();
-    if (!block) return;
-
     const bool was_busy = isBusy();
 
     if (!track.v[0].active && !was_busy) {
@@ -177,11 +174,12 @@ void AudioSynthTrio::update()
         track.v[0].s[5] = 0;
         env_level = 0;
 
-        memset(block->data, 0, sizeof block->data);
-        transmit(block, 0);
-        release(block);
+        /* silent: no block (downstream objects take that as silence) */
         return;
     }
+
+    audio_block_t *block = allocate();
+    if (!block) return;
 
     /* env_level is Q16.16; the DSP wants Q15 (0..32767). */
     const int32_t env_start = env_level >> 16;
