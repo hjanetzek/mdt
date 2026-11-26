@@ -1,6 +1,6 @@
 # Synth plugins in MDT: plan
 
-Status (2026-11-04): planned. Goal: synths as plugins compiled into MDT, selected at runtime into a few slots, each slot a full MDT instrument (sequencer, MIDI channel, mixer, sends, performance). Only the plugins in a slot use RAM; their code stays in flash, apart from a small shared DSP library in RAM1 for the hot inner loops.
+Status (2026-11-04): planned; multi-core rendering on the ports added 2026-11-26. Goal: synths as plugins compiled into MDT, selected at runtime into a few slots, each slot a full MDT instrument (sequencer, MIDI channel, mixer, sends, performance). Only the plugins in a slot use RAM; their code stays in flash, apart from a small shared DSP library in RAM1 for the hot inner loops.
 
 Like all features, this goes in MDT (`MicroDexed-touch/`), Teensy-compatible, behind a `config.h` flag (`SYNTH_PLUGINS`); the ports need nothing new.
 
@@ -51,11 +51,12 @@ typedef struct mdt_host {      // what MDT offers a plugin
 } mdt_host;
 ```
 
-Rules for plugins (checked in review and by the size check, step 6):
+Rules for plugins (checked in review and by the size check, step 7):
 - All state in the instance (no static buffers, no writable globals): a plugin costs RAM only while a slot holds it, and two slots can run the same plugin.
 - The host allocates the instance (`instance_size()`): PSRAM if there is any, else the RAM2 heap; a plugin that needs more than is free is refused with a message instead of running out of memory.
 - `render()` runs in the audio interrupt (Teensy) or audio thread: no allocation, no SD, no blocking; it renders the whole block.
 - Code `FLASHMEM` (macro `PLUGIN_CODE`), tables `PROGMEM` (`PLUGIN_TABLE`); hot loops call the shared DSP library (below) instead of carrying their own.
+- Threading: `render()` may run on any core, at the same time as other slots' `render()` (see Multi-core rendering), but never at the same time as calls to its own instance (`note_on`, `control`, `set_param`, ...): the host guarantees that.
 
 ## Code placement: shared hot functions in RAM1
 
@@ -77,6 +78,16 @@ Budget: about 8 KB of RAM1 for the library (to measure: step 3), inside one ITCM
 
 Exceptions, when a plugin's own loop is hot and doesn't fit the kernels: a plugin may mark one function `PLUGIN_HOT` (RAM1 only when the plugin's flag is on in the build), with its size recorded in the plan so the RAM1 budget stays visible.
 
+## Multi-core rendering (ports)
+
+The rules above (state only in the instance, `render()` without allocation or blocking, a slot is a pure source without audio inputs) make slots safe to render in parallel. The Teensy has one core and calls `render()` inline; the Pi (4 cores) and the desktop can render the slots on other cores. The plugins and MDT's feature code stay the same: only the scheduling differs.
+
+- **Fork-join inside `update_all()`, not pipelining.** At the start of an update, core 1 hands the filled slots to the workers, renders the rest of the graph (other engines, mixers, reverb, delay, output), and waits for a slot's done flag when it reaches that slot's `AudioPluginSlot::update()`. Workers render only inside the update window. Core 1 holds the audio lock for the whole of it, so notes and parameters from core 0 (UI, MIDI) and from the sequencer timers on core 3 (which hold the lock too, `AUDIO_LOCK_ISR`) stay serialized against all rendering, as now: no event queue, no extra latency. Rendering a block ahead would break that (lock-free event FIFOs per slot, one more block of latency).
+- **No block pool on the workers.** On the port `__disable_irq()` is the cross-core audio lock (`addon/arduino/include/Arduino.h`), held by core 1 during the update: a worker calling `allocate()`/`release()` would spin until the update ends. Workers render into buffers the slot owns; `AudioPluginSlot::update()` on core 1 allocates, copies and transmits. This also settles the format question for the parallel case: the slot's buffer is int16 or float, whatever `render()` writes.
+- **Which cores.** Core 2 runs display, touch and the hang monitor, core 3 the timer service (MCP poll at 1 kHz, sequencer timers); both are mostly polling. Either their loops gain a step "render a pending slot", or display and timers share one core and a whole core renders. To measure: a slot render on core 2 must not wait behind a display transfer (the deadline is the block, 2.9 ms).
+- **Where the code goes.** MDT: `AudioPluginSlot` splits rendering into its own buffer from transmitting, and offers `plugin_slot_count()` / `plugin_slot_render(i)` as a platform hook, called inline by default (Teensy). The port: a pre-phase in its own `addon/teensyaudio/AudioStream.cpp` `update_all()` that dispatches the slots to the worker cores; the desktop build gets it through its thread "cores". No `MDT_CIRCLE` in feature code.
+- **When it pays off.** The full MDT graph is about 10 % of core 1, 16 Dexed voices about 16 % (port/README.md, M2/M3): one plugin slot doesn't need a second core. It matters with several heavy slots (Faust/OWL patches, a second LXR) and above all after step 8: the Dexed instances, Braids and MicroSynth are today's CPU users and qualify only with their state in an instance (Dexed: check that its globals are read-only tables).
+
 ## MDT side
 
 - **Slots:** `NUM_PLUGIN_SLOTS` (start: 1, then 2). Each slot: the instance pointer and its plugin, an `AudioPluginSlot` object (AudioStream, 2 outputs) that calls `render()` (silence while empty), a MIDI channel, a master mixer channel and reverb/delay sends (as the synthesized drums), a volume on the mixer page.
@@ -94,8 +105,9 @@ Exceptions, when a plugin's own loop is hot and doesn't fit the kernels: a plugi
 3. **Teensy placement:** plugins `FLASHMEM`, the library `FASTRUN`; teensy-build.sh for both environments; record RAM1, RAM2 and flash per plugin and for the library. CPU on the Teensy hardware (`AudioProcessorUsage()`): the example plugin with the library in RAM1 against all in flash (the measurement that decides how much goes in RAM1).
 4. **Pi** with the real hardware: CPU, switching while the sequencer runs.
 5. **Second slot.** Two instances of the same plugin and two different ones at once; RAM check on the Teensy.
-6. **Size check:** a script over the Teensy map file that lists each plugin's `.data`/`.bss` (must be 0: state in the instance) and its RAM1 code (only `PLUGIN_HOT`).
-7. **Existing synths as plugins (optional):** Braids, MicroSynth, TRIO and ANALOG are allocated statically today; as plugins they would use RAM only when selected. Each needs its state in an instance. Synth_LXR would need its global state (`voiceSlots`, `activeParameters`, `fxBus`, the 64 KB FX buffer) moved into a context across the imported OpenElixir-02 sources: large, and only worth it if two LXR instances or the RAM back are wanted.
+6. **Parallel slots on the Pi** (see Multi-core rendering): fork-join in the port's `update_all()`, worker steps on cores 2 and 3 (or one freed core). Test: a `.sim` on the desktop comparing the output with and without workers (must be identical), then CPU per core on the Pi (`stats`) with two heavy slots.
+7. **Size check:** a script over the Teensy map file that lists each plugin's `.data`/`.bss` (must be 0: state in the instance) and its RAM1 code (only `PLUGIN_HOT`).
+8. **Existing synths as plugins (optional):** Braids, MicroSynth, TRIO and ANALOG are allocated statically today; as plugins they would use RAM only when selected, and on the ports they could render on other cores (step 6). Each needs its state in an instance. Synth_LXR would need its global state (`voiceSlots`, `activeParameters`, `fxBus`, the 64 KB FX buffer) moved into a context across the imported OpenElixir-02 sources: large, and only worth it if two LXR instances or the RAM back are wanted.
 
 ## Open questions
 
