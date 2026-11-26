@@ -5103,14 +5103,13 @@ FLASHMEM void strip_extension(const char* s, char* target, uint8_t len)
   char tmp[CONFIG_FILENAME_LEN];
   char* token;
 
-  strcpy(tmp, s);
+  strncpy(tmp, s, sizeof(tmp) - 1);
+  tmp[sizeof(tmp) - 1] = '\0';
   token = strtok(tmp, ".");
-  if (token == NULL)
-    strcpy(target, sError);
-  else
-    strcpy(target, token);
-
-  target[len] = '\0';
+  // at most len - 1 characters: target has len bytes (it wrote target[len]
+  // and copied names of any length)
+  strncpy(target, token == NULL ? sError : token, len - 1);
+  target[len - 1] = '\0';
 }
 
 FLASHMEM void string_toupper(char* s)
