@@ -40,5 +40,5 @@ package() {
 
 # from mktarball.sh (or abuild checksum)
 sha512sums="
-SKIP  microdexed-touch-2.0.13_git20261126.tar.gz
+f0c865af24caff990d8c15295b2db9e0e6540e25d4e72b8ad05aefe83ca8391165004f82189bf07d6612da31adb17cafad0c5808a394e29eb650682c56f3a5d5  microdexed-touch-2.0.13_git20261126.tar.gz
 "
