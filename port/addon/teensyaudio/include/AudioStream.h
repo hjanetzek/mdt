@@ -193,7 +193,7 @@ public:
 	// audio_workers_*()), longest first, then the tail in update order.
 	// The caller of parallel_set() holds the audio lock (or the graph is
 	// not running yet).
-	static void parallel_set(unsigned threads);	// 1: off (the default)
+	static void parallel_set(unsigned threads);	// 1: off (the default); resets the statistics
 	static unsigned parallel_threads(void);		// set: the audio core + helpers running
 	static bool (*parallel_allowed)(AudioStream *object);	// NULL: every object
 	static uint16_t parallel_tasks;			// the last partition: tasks

@@ -805,6 +805,8 @@ uint64_t AudioStream::parallel_tail_ticks = 0;
 void AudioStream::parallel_set(unsigned threads)
 {
 	par_requested = threads < 1 ? 1 : threads;
+	parallel_blocks = 0;		// the statistics from here
+	parallel_phase_ticks = parallel_tail_ticks = 0;
 }
 
 unsigned AudioStream::parallel_threads(void)
