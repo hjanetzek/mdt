@@ -5,13 +5,26 @@
 #include "hostboard.h"
 #include "hostdisplay.h"
 #include "ili9341emu.h"
+#include "hostcontrols.h"
 #include "zynmcp.h"
 #include <Arduino.h>
 #include <circle/logger.h>
 #include <signal.h>
 #include <stdio.h>
+#include <string.h>
 
 LOGMODULE ("window");
+
+static const int CanvasWidth = CILI9341Emulator::NativeWidth;
+static const int CanvasHeight = CILI9341Emulator::NativeHeight;
+
+// with the controls: the margins of the window's initial size (buffer pixels)
+static const int InitialMargin = 80;
+
+// pointer numbers (CHostControls): the mouse, the replay, fingers from FingerBase
+static const int MousePointer = 0;
+static const int ReplayPointer = 1;
+static const int FingerBase = 2;
 
 const char CHostWindow::Help[] =
 	"  mouse                touch\n"
@@ -21,13 +34,26 @@ const char CHostWindow::Help[] =
 	"  PageUp/PageDown      left encoder (volume)\n"
 	"  Escape, Backspace    left encoder push (back)\n"
 	"  F1..F4               S1..S4: main menu, voice select, pattern editor, song\n"
-	"  F12                  screenshot (mdt-N.png, also on SIGUSR1)\n";
+	"  F12                  screenshot (mdt-N.png, also on SIGUSR1)\n"
+	"  Shift+F12            the window with the controls (mdt-window-N.png, also on SIGUSR2)\n"
+	"on-screen controls (--controls; mouse or fingers, in the margins beside the canvas):\n"
+	"  left: L encoder, S1, S2; right: R encoder, S3, S4\n"
+	"  encoder strip: drag = turn (L: up = clockwise, R: down = clockwise), tap = push,\n"
+	"                 held still 500 ms = long push\n";
 
 static volatile sig_atomic_t s_bScreenshotRequest = 0;
+static volatile sig_atomic_t s_bWindowShotRequest = 0;
 
 static void ScreenshotSignal (int nSignal)
 {
-	s_bScreenshotRequest = 1;
+	if (nSignal == SIGUSR2)
+	{
+		s_bWindowShotRequest = 1;
+	}
+	else
+	{
+		s_bScreenshotRequest = 1;
+	}
 }
 
 void CHostWindow::SetPollHandler (void (*pHandler) (void *pParam), void *pParam)
@@ -44,6 +70,17 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 	m_pTexture (nullptr),
 	m_nGeneration (~0U),
 	m_nScreenshots (0),
+	m_bControls (false),
+	m_bAutoControls (false),
+	m_nWindowWidth (0),
+	m_nWindowHeight (0),
+	m_nBufferWidth (CanvasWidth),
+	m_nBufferHeight (CanvasHeight),
+	m_nOffsetX (0),
+	m_nOffsetY (0),
+	m_bDisplayOn (true),
+	m_bRedraw (true),
+	m_nCanvasPointer (-1),
 	m_nReplayPos (0),
 	m_nReplayNext (0),
 	m_pPollHandler (nullptr),
@@ -53,11 +90,12 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 {
 }
 
-bool CHostWindow::Initialize (unsigned nScale)
+bool CHostWindow::Initialize (unsigned nScale, int nControls)
 {
 	m_nScale = nScale;
 
 	signal (SIGUSR1, ScreenshotSignal);
+	signal (SIGUSR2, ScreenshotSignal);
 
 	if (SDL_Init (SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0)
 	{
@@ -66,9 +104,14 @@ bool CHostWindow::Initialize (unsigned nScale)
 		return false;
 	}
 
+	m_bControls = nControls > 0 || (nControls < 0 && SDL_GetNumTouchDevices () > 0);
+	m_bAutoControls = nControls < 0;		// also on with the first finger
+	LOGNOTE ("On-screen controls %s (%d touch devices)", m_bControls ? "on" : "off", SDL_GetNumTouchDevices ());
+
+	// with the controls a wider window: the canvas at the scale and the margins
+	int nWidth = (CanvasWidth + (m_bControls ? 2 * InitialMargin : 0)) * nScale;
 	m_pWindow = SDL_CreateWindow ("MicroDexed-touch", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-				      CILI9341Emulator::NativeWidth * nScale,
-				      CILI9341Emulator::NativeHeight * nScale, SDL_WINDOW_RESIZABLE);
+				      nWidth, CanvasHeight * nScale, SDL_WINDOW_RESIZABLE);
 	if (!m_pWindow)
 	{
 		LOGERR ("SDL: %s", SDL_GetError ());
@@ -101,7 +144,46 @@ bool CHostWindow::Initialize (unsigned nScale)
 		return false;
 	}
 
+	if (m_bControls)
+	{
+		Layout ();
+	}
+
 	return true;
+}
+
+void CHostWindow::Layout (void)
+{
+	SDL_GetWindowSize (m_pWindow, &m_nWindowWidth, &m_nWindowHeight);
+
+	int nBufferWidth, nBufferHeight;
+	CHostControls::GetBufferSize (m_nWindowWidth, m_nWindowHeight, CanvasWidth, CanvasHeight,
+				      &nBufferWidth, &nBufferHeight);
+	if (nBufferWidth != m_nBufferWidth || nBufferHeight != m_nBufferHeight || m_Buffer.empty ())
+	{
+		SDL_Texture *pTexture = SDL_CreateTexture (m_pRenderer, SDL_PIXELFORMAT_RGB565,
+							   SDL_TEXTUREACCESS_STREAMING, nBufferWidth, nBufferHeight);
+		if (!pTexture)
+		{
+			LOGERR ("SDL: %s", SDL_GetError ());
+
+			return;
+		}
+		SDL_DestroyTexture (m_pTexture);
+		m_pTexture = pTexture;
+
+		m_nBufferWidth = nBufferWidth;
+		m_nBufferHeight = nBufferHeight;
+		m_Buffer.assign (nBufferWidth * nBufferHeight, 0);
+	}
+
+	m_nOffsetX = (m_nBufferWidth - CanvasWidth) / 2;
+	m_nOffsetY = (m_nBufferHeight - CanvasHeight) / 2;
+	m_Controls.Layout (m_nBufferWidth, m_nBufferHeight, m_nOffsetX, CanvasWidth);
+	SDL_RenderSetLogicalSize (m_pRenderer, m_nBufferWidth, m_nBufferHeight);
+	m_bRedraw = true;
+
+	LOGNOTE ("Window %dx%d, buffer %dx%d", m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight);
 }
 
 void CHostWindow::SetReplay (const char *pKeys, unsigned nDelayMs)
@@ -113,8 +195,6 @@ void CHostWindow::SetReplay (const char *pKeys, unsigned nDelayMs)
 
 void CHostWindow::Run (void)
 {
-	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
-
 	while (true)
 	{
 		SDL_Event Event;
@@ -134,17 +214,60 @@ void CHostWindow::Run (void)
 
 				case SDL_MOUSEBUTTONDOWN:
 				case SDL_MOUSEBUTTONUP:
-					if (Event.button.button == SDL_BUTTON_LEFT)
+					if (Event.button.button != SDL_BUTTON_LEFT)
+					{
+						break;
+					}
+					if (!m_bControls)
 					{
 						HandleMouse (Event.button.x, Event.button.y,
 							     Event.type == SDL_MOUSEBUTTONDOWN);
 					}
+					else if (Event.button.which != SDL_TOUCH_MOUSEID)	// fingers: below
+					{
+						HandlePointer (MousePointer,
+							       Event.type == SDL_MOUSEBUTTONDOWN ? PointerDown : PointerUp,
+							       Event.button.x, Event.button.y);
+					}
 					break;
 
 				case SDL_MOUSEMOTION:
-					if (Event.motion.state & SDL_BUTTON_LMASK)
+					if (!(Event.motion.state & SDL_BUTTON_LMASK))
+					{
+						break;
+					}
+					if (!m_bControls)
 					{
 						HandleMouse (Event.motion.x, Event.motion.y, true);
+					}
+					else if (Event.motion.which != SDL_TOUCH_MOUSEID)
+					{
+						HandlePointer (MousePointer, PointerMove, Event.motion.x, Event.motion.y);
+					}
+					break;
+
+				case SDL_FINGERDOWN:
+				case SDL_FINGERMOTION:
+				case SDL_FINGERUP:
+					// without the controls the touch-synthesized mouse
+					// events are the touch, as before
+					if (   !m_bControls && m_bAutoControls
+					    && Event.type == SDL_FINGERDOWN)
+					{
+						EnableControls ();	// not known at the start
+					}
+					if (m_bControls)
+					{
+						HandleFinger (Event.tfinger,   Event.type == SDL_FINGERDOWN ? PointerDown
+									     : Event.type == SDL_FINGERUP ? PointerUp
+									     : PointerMove);
+					}
+					break;
+
+				case SDL_WINDOWEVENT:
+					if (m_bControls && Event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
+					{
+						Layout ();
 					}
 					break;
 
@@ -171,9 +294,49 @@ void CHostWindow::Run (void)
 		if (s_bScreenshotRequest)
 		{
 			s_bScreenshotRequest = 0;
-			HandleKey (SDLK_F12, true, false);
+			Screenshot (false);
 		}
 
+		if (m_bControls)
+		{
+			m_Controls.Tick ();		// long pushes
+		}
+
+		Render ();
+
+		if (s_bWindowShotRequest)		// after Render(): the buffer is current
+		{
+			s_bWindowShotRequest = 0;
+			Screenshot (true);
+		}
+	}
+}
+
+void CHostWindow::Screenshot (bool bWindow)
+{
+	char FileName[32];
+	snprintf (FileName, sizeof FileName, bWindow ? "mdt-window-%u.png" : "mdt-%u.png", ++m_nScreenshots);
+	if (bWindow ? WindowShot (FileName) : host_screenshot_png (FileName))
+	{
+		LOGNOTE ("Screenshot %s", FileName);
+	}
+}
+
+void CHostWindow::EnableControls (void)
+{
+	LOGNOTE ("A touch screen: on-screen controls on");
+
+	host_touch_set (false, 0, 0);		// a touch-synthesized mouse press
+	m_bControls = true;
+	Layout ();
+}
+
+void CHostWindow::Render (void)
+{
+	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
+
+	if (!m_bControls)
+	{
 		unsigned nGeneration = pEmulator->GetGeneration ();
 		if (nGeneration != m_nGeneration)
 		{
@@ -189,7 +352,166 @@ void CHostWindow::Run (void)
 			SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
 		}
 		SDL_RenderPresent (m_pRenderer);
+
+		return;
 	}
+
+	// the canvas and the controls in the buffer, as on Android (androidwindow.cpp)
+	unsigned nGeneration = pEmulator->GetGeneration ();
+	bool bDisplayOn = pEmulator->IsDisplayOn ();
+	if (   m_bRedraw || nGeneration != m_nGeneration || bDisplayOn != m_bDisplayOn
+	    || m_Controls.IsDirty ())
+	{
+		m_bRedraw = false;
+		m_nGeneration = nGeneration;
+		m_bDisplayOn = bDisplayOn;
+
+		uint16_t *pPixels = m_Buffer.data ();
+		for (int y = 0; y < m_nBufferHeight; y++)
+		{
+			uint16_t *pRow = pPixels + y * m_nBufferWidth + m_nOffsetX;
+			int nCanvasY = y - m_nOffsetY;
+			if (!bDisplayOn || nCanvasY < 0 || nCanvasY >= CanvasHeight)
+			{
+				memset (pRow, 0, CanvasWidth * sizeof (uint16_t));
+			}
+			else
+			{
+				memcpy (pRow, pEmulator->GetNativeRow (nCanvasY), CanvasWidth * sizeof (uint16_t));
+			}
+		}
+		m_Controls.Draw (pPixels, m_nBufferWidth, m_nBufferHeight);
+
+		SDL_UpdateTexture (m_pTexture, nullptr, pPixels, m_nBufferWidth * sizeof (uint16_t));
+	}
+
+	SDL_RenderClear (m_pRenderer);
+	SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
+	SDL_RenderPresent (m_pRenderer);
+}
+
+bool CHostWindow::WindowShot (const char *pFileName)
+{
+	if (!m_bControls)
+	{
+		return host_screenshot_png (pFileName);		// the window is the canvas
+	}
+
+	return host_png_write_rgb565 (pFileName, m_Buffer.data (), m_nBufferWidth, m_nBufferWidth, m_nBufferHeight);
+}
+
+void CHostWindow::HandlePointer (int nPointer, TPointerAction Action, int x, int y)
+{
+	switch (Action)
+	{
+	case PointerDown:
+		if (!m_Controls.Down (nPointer, x, y) && m_nCanvasPointer < 0)
+		{
+			m_nCanvasPointer = nPointer;
+			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+		}
+		break;
+
+	case PointerMove:
+		if (nPointer == m_nCanvasPointer)
+		{
+			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+		}
+		else
+		{
+			m_Controls.Move (nPointer, x, y);
+		}
+		break;
+
+	case PointerUp:
+		if (nPointer == m_nCanvasPointer)
+		{
+			m_nCanvasPointer = -1;
+			host_touch_set (false, 0, 0);
+		}
+		else
+		{
+			m_Controls.Up (nPointer);
+		}
+		break;
+	}
+}
+
+void CHostWindow::HandleFinger (const SDL_TouchFingerEvent &Event, TPointerAction Action)
+{
+	// normalized window coordinates -> the renderer's logical ones: buffer pixels
+	int nWidth, nHeight;
+	SDL_GetWindowSize (m_pWindow, &nWidth, &nHeight);
+	float x, y;
+	SDL_RenderWindowToLogical (m_pRenderer, (int) (Event.x * nWidth), (int) (Event.y * nHeight), &x, &y);
+
+	HandlePointer (FingerBase + (int) (Event.fingerId & 0x3FFFFFFF), Action, (int) x, (int) y);
+}
+
+bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
+{
+	char Text[256];
+
+	int nWidth, nHeight;
+	if (sscanf (pCommand, "window %dx%d", &nWidth, &nHeight) == 2)
+	{
+		SDL_SetWindowSize (m_pWindow, nWidth, nHeight);	// SDL_WINDOWEVENT_SIZE_CHANGED: Layout()
+		*pReply = "ok";
+
+		return true;
+	}
+
+	if (strcmp (pCommand, "window") == 0)
+	{
+		char Controls[192];
+		m_Controls.Describe (Controls, sizeof Controls);
+		SDL_GetWindowSize (m_pWindow, &m_nWindowWidth, &m_nWindowHeight);
+		snprintf (Text, sizeof Text, "window %dx%d buffer %dx%d canvas %d,%d controls %s",
+			  m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight,
+			  m_nOffsetX, m_nOffsetY, m_bControls ? Controls : "off");
+		*pReply = Text;
+
+		return true;
+	}
+
+	char Action[8];
+	int nPointer, x = 0, y = 0;
+	if (sscanf (pCommand, "pointer %7s %d %d %d", Action, &nPointer, &x, &y) >= 2)
+	{
+		TPointerAction PA;
+		if (strcmp (Action, "down") == 0)	PA = PointerDown;
+		else if (strcmp (Action, "move") == 0)	PA = PointerMove;
+		else if (strcmp (Action, "up") == 0)	PA = PointerUp;
+		else
+		{
+			*pReply = "usage: pointer down|move|up N X Y";
+
+			return true;
+		}
+
+		if (!m_bControls)
+		{
+			// the canvas only, at its pixels (buffer = canvas)
+			HandleMouse (x, y, PA != PointerUp);
+		}
+		else
+		{
+			HandlePointer (nPointer, PA, x, y);
+		}
+		*pReply = "ok";
+
+		return true;
+	}
+
+	if (strncmp (pCommand, "winshot ", 8) == 0)
+	{
+		Render ();
+		*pReply = WindowShot (pCommand + 8) ? "ok" : "error";
+
+		return true;
+	}
+
+	return false;
 }
 
 void CHostWindow::HandleKey (SDL_Keycode Key, bool bPressed, bool bRepeat)
@@ -237,12 +559,7 @@ void CHostWindow::HandleKey (SDL_Keycode Key, bool bPressed, bool bRepeat)
 	case SDLK_F12:
 		if (bPressed)
 		{
-			char FileName[32];
-			snprintf (FileName, sizeof FileName, "mdt-%u.png", ++m_nScreenshots);
-			if (host_screenshot_png (FileName))
-			{
-				LOGNOTE ("Screenshot %s", FileName);
-			}
+			Screenshot ((SDL_GetModState () & KMOD_SHIFT) != 0);
 		}
 		return;
 	}
@@ -273,6 +590,10 @@ void CHostWindow::Replay (void)
 			HandleKey (m_ReplayKeyDown, false, false);
 			m_ReplayKeyDown = SDLK_UNKNOWN;
 		}
+		else if (m_bControls)
+		{
+			HandlePointer (ReplayPointer, PointerUp, 0, 0);
+		}
 		else
 		{
 			HandleMouse (0, 0, false);
@@ -295,7 +616,14 @@ void CHostWindow::Replay (void)
 	int x, y;
 	if (sscanf (Name.c_str (), "touch:%d:%d", &x, &y) == 2)
 	{
-		HandleMouse (x, y, true);
+		if (m_bControls)
+		{
+			HandlePointer (ReplayPointer, PointerDown, x + m_nOffsetX, y + m_nOffsetY);
+		}
+		else
+		{
+			HandleMouse (x, y, true);
+		}
 		m_bReplayHeld = true;
 		m_nReplayNext = SDL_GetTicks () + 150;		// touched 150 ms
 

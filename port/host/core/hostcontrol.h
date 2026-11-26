@@ -18,6 +18,8 @@
 //                   held=, key= (keys held in its input)
 //   seq track N     select the unified sequencer's track N (1..24)
 //   sdmv FROM TO    rename a file on the SD card (paths from its root; TO is replaced), as on the Pi
+//   others          the front end's (SetCommandHandler()), e.g. the SDL window's
+//                   window, pointer ..., winshot FILE (linux/hostwindow.h)
 //
 #ifndef _hostcontrol_h
 #define _hostcontrol_h
@@ -37,6 +39,11 @@ public:
 	// handles pending commands, on the main thread
 	void Poll (void);
 
+	// the front end's commands (on the main thread, from Poll()): true if
+	// pCommand is one of them
+	void SetCommandHandler (bool (*pHandler) (const char *pCommand, std::string *pReply, void *pParam),
+				void *pParam);
+
 private:
 	void HandleCommand (const char *pCommand, std::string *pReply);
 	void SendScreenshot (const void *pSenderAddress);
@@ -45,6 +52,9 @@ private:
 	CMDTInput *m_pInput;
 	CHostAudio *m_pAudio;
 	int m_hSocket;
+
+	bool (*m_pCommandHandler) (const char *pCommand, std::string *pReply, void *pParam);
+	void *m_pCommandParam;
 };
 
 #endif

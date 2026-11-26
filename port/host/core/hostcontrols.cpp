@@ -6,6 +6,7 @@
 #include "nativefont.h"
 #include <Arduino.h>
 #include <string.h>
+#include <stdio.h>
 
 static const int Gap = 6;
 static const int DetentPixels = 12;		// drag per encoder detent
@@ -283,6 +284,19 @@ void CHostControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, cons
 				}
 			}
 		}
+	}
+}
+
+void CHostControls::Describe (char *pBuffer, unsigned nSize) const
+{
+	static const char *const Names[ControlCount] = {"L", "R", "S1", "S2", "S3", "S4"};
+
+	snprintf (pBuffer, nSize, "%s", m_bEnabled ? "" : "off");
+	for (int i = 0; m_bEnabled && i < ControlCount; i++)
+	{
+		size_t nLength = strlen (pBuffer);
+		snprintf (pBuffer + nLength, nSize - nLength, "%s%s %d,%d,%d,%d", i ? " " : "", Names[i],
+			  m_Rect[i].x, m_Rect[i].y, m_Rect[i].w, m_Rect[i].h);
 	}
 }
 

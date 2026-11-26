@@ -30,6 +30,8 @@ static void Usage (const char *pProgram)
 		 "  --sd IMAGE      SD card image (tools/mksdimage.sh)\n"
 		 "  --scale N       window scale (default 2)\n"
 		 "  --headless      no window (and no audio output unless --audio)\n"
+		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
+		 "                  (default: on with a touch screen, also when first touched)\n"
 		 "  --audio, --no-audio  SDL audio output (default: on with a window)\n"
 		 "  --audio-buffer N     frames per SDL audio buffer (default 256)\n"
 		 "  --record FILE   test aid: write the audio output to a WAV file\n"
@@ -39,7 +41,8 @@ static void Usage (const char *pProgram)
 		 "  --midi-trace    log the messages to and from ALSA MIDI devices\n"
 		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
-		 "                  pixels), e.g. F1,Down,Return,touch:240:200\n"
+		 "                  pixels, with --controls also beside the canvas: touch:-40:250),\n"
+		 "                  e.g. F1,Down,Return,touch:240:200\n"
 		 "keys:\n%s", pProgram, CHostWindow::Help);
 }
 
@@ -47,6 +50,7 @@ int main (int argc, char **argv)
 {
 	unsigned nScale = 2;
 	bool bHeadless = false;
+	int nControls = -1;		// -1: with a touch screen
 	const char *pReplay = nullptr;
 	unsigned nReplayDelayMs = 5000;
 	unsigned nPort = 5000;
@@ -68,6 +72,10 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--headless") == 0)
 		{
 			bHeadless = true;
+		}
+		else if (strcmp (argv[i], "--controls") == 0 || strcmp (argv[i], "--no-controls") == 0)
+		{
+			nControls = strcmp (argv[i], "--controls") == 0;
 		}
 		else if (strcmp (argv[i], "--audio") == 0 || strcmp (argv[i], "--no-audio") == 0)
 		{
@@ -128,7 +136,7 @@ int main (int argc, char **argv)
 	}
 
 	CHostWindow Window (host_app_input ());
-	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1))
+	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1, nControls))
 	{
 		return 1;
 	}
@@ -158,6 +166,9 @@ int main (int argc, char **argv)
 		}
 	}
 
+	Control.SetCommandHandler ([] (const char *pCommand, std::string *pReply, void *pParam)
+				   { return static_cast<CHostWindow *> (pParam)->HandleCommand (pCommand, pReply); },
+				   &Window);
 	Window.SetPollHandler ([] (void *pParam) { static_cast<CHostControl *> (pParam)->Poll (); }, &Control);
 
 	if (pReplay)

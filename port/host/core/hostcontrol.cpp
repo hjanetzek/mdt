@@ -37,8 +37,17 @@ LOGMODULE ("control");
 CHostControl::CHostControl (CMDTInput *pInput, CHostAudio *pAudio)
 :	m_pInput (pInput),
 	m_pAudio (pAudio),
-	m_hSocket (-1)
+	m_hSocket (-1),
+	m_pCommandHandler (nullptr),
+	m_pCommandParam (nullptr)
 {
+}
+
+void CHostControl::SetCommandHandler (bool (*pHandler) (const char *pCommand, std::string *pReply, void *pParam),
+				      void *pParam)
+{
+	m_pCommandParam = pParam;
+	m_pCommandHandler = pHandler;
 }
 
 CHostControl::~CHostControl (void)
@@ -345,6 +354,9 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  AudioProcessorUsage (), AudioProcessorUsageMax (),
 			  AudioMemoryUsage (), AudioMemoryUsageMax ());
 		*pReply = Text;
+	}
+	else if (m_pCommandHandler && (*m_pCommandHandler) (pCommand, pReply, m_pCommandParam))
+	{
 	}
 	else
 	{

@@ -46,6 +46,9 @@ public:
 	// long pushes of a finger held still; from the main loop
 	void Tick (void);
 
+	// test aid: "off" or the controls' rectangles, e.g. "L 6,6,68,196 R ..."
+	void Describe (char *pBuffer, unsigned nSize) const;
+
 	// something to redraw
 	bool IsDirty (void) const	{ return m_bDirty; }
 

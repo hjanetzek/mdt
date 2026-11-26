@@ -113,15 +113,19 @@ static void PutChunk (FILE *pFile, const char *pType, const std::string &Data)
 
 bool host_screenshot_png (const char *pFileName)
 {
-	const unsigned nWidth = CILI9341Emulator::NativeWidth;
-	const unsigned nHeight = CILI9341Emulator::NativeHeight;
-	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
+	return host_png_write_rgb565 (pFileName, CILI9341Emulator::Get ()->GetNativeRow (0),
+				      CILI9341Emulator::NativeWidth,
+				      CILI9341Emulator::NativeWidth, CILI9341Emulator::NativeHeight);
+}
 
+bool host_png_write_rgb565 (const char *pFileName, const uint16_t *pPixels, unsigned nStride,
+			    unsigned nWidth, unsigned nHeight)
+{
 	std::string Raw;
 	for (unsigned y = 0; y < nHeight; y++)
 	{
 		Raw.push_back (0);		// filter: none
-		const uint16_t *pRow = pEmulator->GetNativeRow (y);
+		const uint16_t *pRow = pPixels + y * nStride;
 		for (unsigned x = 0; x < nWidth; x++)
 		{
 			uint16_t c = pRow[x];
