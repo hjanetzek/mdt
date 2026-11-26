@@ -147,3 +147,6 @@ Not done yet: a strip on the mixer page; controller mappings of the parameters (
 
 Evaluations of existing synth code as plugins, one file each (`PLUGIN_PLAN_<SOURCE>.md`):
 - `PLUGIN_PLAN_OWL.md`: Rebel Technology OWL patches (OWL Genius): usable as DSP source; Faust with our own architecture file is the best path; OWL C++ patches through a shim; licence to clarify (GPL-2 vs MDT's GPL-3).
+- `PLUGIN_PLAN_PLAITS.md`: Mutable Instruments Plaits (MIT) and its ports: the original eurorack Plaits 1.2 DSP plus 15 stmlib files as `third-party/Synth_Plaits` is the best base (none of the ports is better); natively at 44.1 kHz, about 25 KB per voice, about 9x a Braids voice's CPU.
+- `PLUGIN_PLAN_PICOVINTAGE.md`: PicoVintageSynthCollection (GPL-3, 14 RP2350 engines): J6 (Juno-60), YC (organ) and VS (Prophet VS) first; six need no ROM, the five ROM instruments only on the ports with user-supplied ROMs.
+The sources evaluated are clones in `plugins/` (untracked).
