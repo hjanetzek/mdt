@@ -259,7 +259,7 @@ extern bool esp_draw;
 // USEQ_INS_PLUGIN + s, MIDI instrument MIDI_INST_PLUGIN + s, on its MIDI
 // channel (default DEFAULT_PLUGIN_MIDI_CHANNEL + s, saved with the performance)
 #ifdef SYNTH_PLUGINS
-#define NUM_PLUGIN_SLOTS 1
+#define NUM_PLUGIN_SLOTS 2
 #define DEFAULT_PLUGIN_MIDI_CHANNEL 15
 // the plugins compiled in, each behind its flag
 #define PLUGIN_TESTSINE  // a sine with an envelope (the slots' test plugin)
