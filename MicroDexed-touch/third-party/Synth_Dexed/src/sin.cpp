@@ -15,6 +15,7 @@
  */
 
 #define _USE_MATH_DEFINES
+#include <Arduino.h>  // FLASHMEM
 #include <math.h>
 
 #include "synth.h"
@@ -28,7 +29,7 @@ int32_t sintab[SIN_N_SAMPLES << 1];
 int32_t sintab[SIN_N_SAMPLES + 1];
 #endif
 
-void Sin::init() {
+FLASHMEM void Sin::init() {
   FRAC_NUM dphase = 2 * M_PI / SIN_N_SAMPLES;
   //int32_t c = (int32_t)floor(cos(dphase) * (1 << 30) + 0.5);
   int32_t c = (int32_t)floor(COS_FUNC(dphase) * (1 << 30) + 0.5);

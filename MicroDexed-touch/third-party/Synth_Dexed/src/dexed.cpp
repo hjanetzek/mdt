@@ -37,7 +37,7 @@
 #include "PluginFx.h"
 #include "porta.h"
 
-Dexed::Dexed(uint8_t maxnotes, uint16_t rate)
+FLASHMEM Dexed::Dexed(uint8_t maxnotes, uint16_t rate)
 {
   samplerate = float32_t(rate);
 

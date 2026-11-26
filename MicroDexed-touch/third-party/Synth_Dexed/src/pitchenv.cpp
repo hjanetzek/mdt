@@ -19,7 +19,7 @@
 #include <Arduino.h>
 int32_t PitchEnv::unit_;
 
-void PitchEnv::init(FRAC_NUM sample_rate) {
+FLASHMEM void PitchEnv::init(FRAC_NUM sample_rate) {
   unit_ = _N_ * (1 << 24) / (21.3 * sample_rate) + 0.5;
 }
 

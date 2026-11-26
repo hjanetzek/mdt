@@ -16,6 +16,7 @@
 
 // Low frequency oscillator, compatible with DX7
 
+#include <Arduino.h>  // FLASHMEM
 #include <algorithm>
 
 #include "synth.h"
@@ -25,7 +26,7 @@
 
 uint32_t Lfo::unit_;
 
-void Lfo::init(FRAC_NUM sample_rate) {
+FLASHMEM void Lfo::init(FRAC_NUM sample_rate) {
   // constant is 1 << 32 / 15.5s / 11
   Lfo::unit_ = (int32_t)(_N_ * 25190424 / sample_rate + 0.5);
 }

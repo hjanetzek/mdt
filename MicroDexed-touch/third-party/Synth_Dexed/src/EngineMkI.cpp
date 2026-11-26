@@ -21,6 +21,7 @@
  *
  */
 
+#include <Arduino.h>  // FLASHMEM
 #include "EngineMkI.h"
 
 #define _USE_MATH_DEFINES
@@ -66,7 +67,7 @@ static inline uint16_t sinLog(uint16_t phi) {
     }
 }
 
-EngineMkI::EngineMkI() {
+FLASHMEM EngineMkI::EngineMkI() {
     float bitReso = SINLOG_TABLESIZE;
     
     for(int32_t i=0;i<SINLOG_TABLESIZE;i++) {

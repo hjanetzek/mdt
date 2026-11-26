@@ -14,11 +14,12 @@
    limitations under the License.
 */
 
+#include <Arduino.h>  // FLASHMEM
 #include <math.h>
 #include "porta.h"
 #include "synth.h"
 
-void Porta::init_sr(double sampleRate)
+FLASHMEM void Porta::init_sr(double sampleRate)
 {
   // compute portamento for CC 7-bit range
 

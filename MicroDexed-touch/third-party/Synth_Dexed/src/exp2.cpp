@@ -15,6 +15,7 @@
  */
 
 #define _USE_MATH_DEFINES
+#include <Arduino.h>  // FLASHMEM
 #include <math.h>
 
 #include "synth.h"
@@ -45,7 +46,7 @@ static FRAC_NUM dtanh(FRAC_NUM y) {
   return 1 - y * y;
 }
 
-void Tanh::init() {
+FLASHMEM void Tanh::init() {
   FRAC_NUM step = 4.0 / TANH_N_SAMPLES;
   FRAC_NUM y = 0;
   for (int i = 0; i < TANH_N_SAMPLES; i++) {

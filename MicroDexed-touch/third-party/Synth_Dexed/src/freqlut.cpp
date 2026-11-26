@@ -19,6 +19,7 @@
 // The LUT is just a global, and we'll need the init function to be called before
 // use.
 
+#include <Arduino.h>  // FLASHMEM
 #include <stdint.h>
 #include <math.h>
 
@@ -33,7 +34,7 @@
 
 int32_t lut[N_SAMPLES + 1];
 
-void Freqlut::init(FRAC_NUM sample_rate) {
+FLASHMEM void Freqlut::init(FRAC_NUM sample_rate) {
   FRAC_NUM y = (1LL << (24 + MAX_LOGFREQ_INT)) / sample_rate;
   FRAC_NUM inc = pow(2, 1.0 / N_SAMPLES);
   for (int i = 0; i < N_SAMPLES + 1; i++) {
