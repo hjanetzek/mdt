@@ -204,6 +204,32 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
 
 }
 
+bool Dexed::hasLiveVoice(void)
+{
+  for (uint8_t i = 0; i < used_notes; i++)
+  {
+    if (voices[i].live)
+      return true;
+  }
+  return false;
+}
+
+void Dexed::skipSamples(uint16_t n_samples)
+{
+  // as getSamples() without live voices, but no audio
+  if (refreshVoice)
+  {
+    lfo.reset(data + 137);
+    refreshVoice = false;
+  }
+
+  for (uint16_t i = 0; i < n_samples; i += _N_)
+  {
+    lfo.getsample();
+    lfo.getdelay();
+  }
+}
+
 void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
 {
   float tmp[n_samples];
