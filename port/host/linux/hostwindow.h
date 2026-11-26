@@ -32,7 +32,8 @@ public:
 	// nControls: on-screen controls, 1: on, 0: off, -1: if SDL knows a touch
 	// device (or with the first finger on the window)
 	// nRotate: 0, 90, 180 or 270 degrees clockwise on the screen
-	bool Initialize (unsigned nScale, int nControls = -1, unsigned nRotate = 0);
+	bool Initialize (unsigned nScale, int nControls = -1, unsigned nRotate = 0,
+			 int nCursor = -1);	// nControls, nCursor: -1 auto, 0 off, 1 on
 
 	// events and display updates until the window is closed
 	void Run (void);

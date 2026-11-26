@@ -95,7 +95,7 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 {
 }
 
-bool CHostWindow::Initialize (unsigned nScale, int nControls, unsigned nRotate)
+bool CHostWindow::Initialize (unsigned nScale, int nControls, unsigned nRotate, int nCursor)
 {
 	m_nScale = nScale;
 	m_nRotate = nRotate;
@@ -113,6 +113,17 @@ bool CHostWindow::Initialize (unsigned nScale, int nControls, unsigned nRotate)
 	m_bControls = nControls > 0 || (nControls < 0 && SDL_GetNumTouchDevices () > 0);
 	m_bAutoControls = nControls < 0;		// also on with the first finger
 	LOGNOTE ("On-screen controls %s (%d touch devices)", m_bControls ? "on" : "off", SDL_GetNumTouchDevices ());
+
+	// the mouse cursor: off with a touch screen or on kmsdrm (a phone or a
+	// panel without a compositor, where SDL draws one itself)
+	const char *pVideoDriver = SDL_GetCurrentVideoDriver ();
+	bool bKMSDRM = pVideoDriver != nullptr && strcmp (pVideoDriver, "kmsdrm") == 0;
+	bool bCursor = nCursor > 0 || (nCursor < 0 && SDL_GetNumTouchDevices () == 0 && !bKMSDRM);
+	if (!bCursor)
+	{
+		SDL_ShowCursor (SDL_DISABLE);
+	}
+	LOGNOTE ("Mouse cursor %s (video driver %s)", bCursor ? "on" : "off", pVideoDriver ? pVideoDriver : "?");
 
 	// with the controls a wider window: the canvas at the scale and the margins
 	// (rotated by 90 or 270 degrees: portrait)
