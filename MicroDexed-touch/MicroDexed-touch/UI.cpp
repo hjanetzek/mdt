@@ -7058,6 +7058,7 @@ FLASHMEM void trimSample() {
 
     memcpy(newTrimmedData, sourcePtr, newBytes);
 
+    sample_release(drum_config[targetSlot].drum_data, drum_config[targetSlot].len * 2);
     extmem_free(const_cast<uint8_t*>(drum_config[targetSlot].drum_data));
     drum_config[targetSlot].drum_data = nullptr;
 

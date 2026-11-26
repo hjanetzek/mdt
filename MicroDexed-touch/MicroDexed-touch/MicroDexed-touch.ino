@@ -2464,6 +2464,20 @@ FLASHMEM void unload_all_custom_samples() {
 }
 #endif
 
+// before a sample's memory is freed (psramloader.h)
+FLASHMEM void sample_release(const void* data, size_t bytes)
+{
+  AudioNoInterrupts();
+  for (uint8_t i = 0; i < NUM_DRUMS; i++)
+    if (Drum[i] != nullptr && Drum[i]->reads(data, bytes))
+      Drum[i]->stop();
+#ifdef COMPILE_FOR_PSRAM
+  if (WAV_preview_PSRAM.reads(data, bytes))
+    WAV_preview_PSRAM.stop();
+#endif
+  AudioInterrupts();
+}
+
 FLASHMEM void print_midi_channel_activity(uint8_t x, uint8_t y, float audio_vol)
 {
   uint8_t display_val = 0;

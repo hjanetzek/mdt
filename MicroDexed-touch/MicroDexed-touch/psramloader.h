@@ -18,4 +18,9 @@ private:
   static constexpr uint32_t DEFAULT_SD_BUFSIZE = 4 * 1024;
 };
 
+// before a sample's memory is freed: stops the sample players that read it,
+// under AudioNoInterrupts() (on the ports the audio renders on another
+// thread, which would read the freed memory; in the sketch)
+void sample_release(const void* data, size_t bytes);
+
 #endif //PSRAMLOADER_H

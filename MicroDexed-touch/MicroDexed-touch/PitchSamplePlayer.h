@@ -32,6 +32,12 @@ public:
     // Check if the player is currently playing
     bool isPlaying();
 
+    // the sample it plays lies in data .. data + bytes (see sample_release())
+    bool reads(const void* data, size_t bytes) const {
+        const uint8_t* p = (const uint8_t*)sampleData;
+        return p != nullptr && p >= (const uint8_t*)data && p < (const uint8_t*)data + bytes;
+    }
+
     // Set the pitch multiplier (1.0 is original pitch, 2.0 is one octave up)
     void setPlaybackRate(float pitchMultiplier);
 

@@ -209,6 +209,7 @@ FLASHMEM void saveNoiseToCustomSlot() {
   uint8_t channels = (nm_params.stereo_mode == 0) ? 1 : 2;
   // Free existing data if any
   if (drum_config[targetSlot].drum_data != nullptr) {
+    sample_release(drum_config[targetSlot].drum_data, drum_config[targetSlot].len * 2);
     extmem_free(const_cast<uint8_t*>(drum_config[targetSlot].drum_data));
     drum_config[targetSlot].drum_data = nullptr;
   }
