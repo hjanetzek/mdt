@@ -44,6 +44,12 @@ foreach(DIR IN LISTS HOST_INCLUDES)
 	list(APPEND HOST_FLAGS "-I${DIR}")
 endforeach()
 list(APPEND HOST_FLAGS "-idirafter${CIRCLEHOME}/addon")
+# 32-bit ARM: the LXR effects use __fp16, which GCC knows there only with a
+# format (clang without it)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4
+	AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	list(APPEND HOST_FLAGS -mfp16-format=ieee)
+endif()
 
 option(SANITIZE "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 if(SANITIZE)
