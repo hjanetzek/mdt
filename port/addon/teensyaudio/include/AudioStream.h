@@ -184,6 +184,26 @@ public:
 	static uint32_t update_order_cycles_max;
 	static uint16_t update_order_feedback;		// connections against the order (cycles)
 	uint16_t update_level;
+	// Circle port: multi-core rendering. After each sort the list is split
+	// into tasks (an object joins the task of its inputs when they all come
+	// from one task; a source starts a task) and the serial tail (objects
+	// fed by several tasks, in feedback cycles, or not allowed in parallel,
+	// and everything after them). update_all() renders the tasks on the
+	// audio core and parallel_threads() - 1 helpers (the platform's
+	// audio_workers_*()), longest first, then the tail in update order.
+	// The caller of parallel_set() holds the audio lock (or the graph is
+	// not running yet).
+	static void parallel_set(unsigned threads);	// 1: off (the default)
+	static unsigned parallel_threads(void);		// set: the audio core + helpers running
+	static bool (*parallel_allowed)(AudioStream *object);	// NULL: every object
+	static uint16_t parallel_tasks;			// the last partition: tasks
+	static uint16_t parallel_serial;		// objects in the serial tail
+	static uint32_t parallel_blocks;		// blocks rendered with helpers
+	static uint32_t parallel_helped;		// work items the helpers rendered
+	static uint16_t parallel_items;			// work items per block (tasks bundled)
+	static uint64_t parallel_phase_ticks;		// audio_cycle_counter() in the parallel phases
+	static uint64_t parallel_tail_ticks;		// in the serial tails
+	int16_t update_task;				// the object's task, -1: the serial tail
 protected:
 	friend class AudioConnection;
 	friend class CTeensyAudioDevice;	// Circle port
@@ -207,6 +227,11 @@ private:
 	static uint32_t update_created;		// objects created so far
 	uint32_t update_key;			// creation order: the order without data flow
 	uint16_t sort_index;			// scratch of sort_update_list()
+	static void parallel_partition(void);
+	static void parallel_update(bool per_object);
+	static void update_object(AudioStream *p, bool per_object);
+	static void parallel_run_tasks(void);	// the helpers' function
+	static bool parallel_claim(void);
 	static audio_block_t *memory_pool;
 	static uint32_t memory_pool_available_mask[];
 	static uint16_t memory_pool_first_mask;

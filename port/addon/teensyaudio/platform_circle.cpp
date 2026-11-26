@@ -113,3 +113,22 @@ uint32_t audio_cycle_counter_hz (void)
 
 	return (uint32_t) nFreq;
 }
+
+// multi-core rendering: no helper cores yet (cores 2 and 3 run the display
+// and the timers; see port/PLUGIN_PLAN.md)
+unsigned audio_workers_start (unsigned nCount)
+{
+	return 0;
+}
+
+void audio_workers_wake (void (*pFunc) (void), unsigned nCount)
+{
+}
+
+void audio_parallel_begin (void)
+{
+}
+
+void audio_parallel_end (void)
+{
+}
