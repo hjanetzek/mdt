@@ -34,6 +34,12 @@
 
 #define UART_DEBUG_ECHO_MODE 0
 
+//MDT: silent voices are not rendered, and the engine skips whole blocks while
+//it is silent (mixer.c, lxr_engine.c); 0: every block renders all voices
+#ifndef LXR_SKIP_SILENCE
+#define LXR_SKIP_SILENCE 1
+#endif
+
 //CPU load meter for development builds, set with cmake -DLXR_CPU_METER=ON (see CpuMeter.h)
 #ifndef CPU_METER
 #define CPU_METER 0
