@@ -88,7 +88,8 @@ private:
 	int m_nBufferWidth, m_nBufferHeight;
 	int m_nOffsetX, m_nOffsetY;		// of the canvas in the buffer
 	bool m_bDisplayOn;
-	bool m_bRedraw;
+	bool m_bRedraw;			// the window needs a present
+	unsigned m_nPresents;		// test aid ("window")
 	int m_nCanvasPointer;			// the pointer on the canvas, -1: none
 
 	std::string m_Replay;

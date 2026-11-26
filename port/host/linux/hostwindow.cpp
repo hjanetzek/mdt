@@ -6,6 +6,7 @@
 #include "hostdisplay.h"
 #include "ili9341emu.h"
 #include "hostcontrols.h"
+#include "hostapp.h"
 #include "zynmcp.h"
 #include <Arduino.h>
 #include <circle/logger.h>
@@ -80,6 +81,7 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 	m_nOffsetY (0),
 	m_bDisplayOn (true),
 	m_bRedraw (true),
+	m_nPresents (0),
 	m_nCanvasPointer (-1),
 	m_nReplayPos (0),
 	m_nReplayNext (0),
@@ -200,6 +202,8 @@ void CHostWindow::Run (void)
 		SDL_Event Event;
 		if (SDL_WaitEventTimeout (&Event, 15))
 		{
+			host_app_wake ();	// input for the sketch, probably
+
 			do
 			{
 				switch (Event.type)
@@ -269,6 +273,7 @@ void CHostWindow::Run (void)
 					{
 						Layout ();
 					}
+					m_bRedraw = true;	// exposed, resized, shown, ...
 					break;
 
 				case SDL_MOUSEWHEEL:
@@ -335,9 +340,19 @@ void CHostWindow::Render (void)
 {
 	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
 
+	// only when something changed (or the window needs it): an idle MDT
+	// costs no uploads and presents
 	if (!m_bControls)
 	{
 		unsigned nGeneration = pEmulator->GetGeneration ();
+		bool bDisplayOn = pEmulator->IsDisplayOn ();
+		if (!m_bRedraw && nGeneration == m_nGeneration && bDisplayOn == m_bDisplayOn)
+		{
+			return;
+		}
+		m_bRedraw = false;
+		m_bDisplayOn = bDisplayOn;
+
 		if (nGeneration != m_nGeneration)
 		{
 			m_nGeneration = nGeneration;
@@ -347,11 +362,12 @@ void CHostWindow::Render (void)
 		}
 
 		SDL_RenderClear (m_pRenderer);
-		if (pEmulator->IsDisplayOn ())
+		if (bDisplayOn)
 		{
 			SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
 		}
 		SDL_RenderPresent (m_pRenderer);
+		m_nPresents++;
 
 		return;
 	}
@@ -384,10 +400,15 @@ void CHostWindow::Render (void)
 
 		SDL_UpdateTexture (m_pTexture, nullptr, pPixels, m_nBufferWidth * sizeof (uint16_t));
 	}
+	else
+	{
+		return;
+	}
 
 	SDL_RenderClear (m_pRenderer);
 	SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
 	SDL_RenderPresent (m_pRenderer);
+	m_nPresents++;
 }
 
 bool CHostWindow::WindowShot (const char *pFileName)
@@ -450,7 +471,7 @@ void CHostWindow::HandleFinger (const SDL_TouchFingerEvent &Event, TPointerActio
 
 bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 {
-	char Text[256];
+	char Text[320];
 
 	int nWidth, nHeight;
 	if (sscanf (pCommand, "window %dx%d", &nWidth, &nHeight) == 2)
@@ -466,9 +487,9 @@ bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 		char Controls[192];
 		m_Controls.Describe (Controls, sizeof Controls);
 		SDL_GetWindowSize (m_pWindow, &m_nWindowWidth, &m_nWindowHeight);
-		snprintf (Text, sizeof Text, "window %dx%d buffer %dx%d canvas %d,%d controls %s",
+		snprintf (Text, sizeof Text, "window %dx%d buffer %dx%d canvas %d,%d controls %s presents %u",
 			  m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight,
-			  m_nOffsetX, m_nOffsetY, m_bControls ? Controls : "off");
+			  m_nOffsetX, m_nOffsetY, m_bControls ? Controls : "off", m_nPresents);
 		*pReply = Text;
 
 		return true;
