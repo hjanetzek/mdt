@@ -3441,10 +3441,9 @@ FLASHMEM bool load_sd_plugins_json(uint8_t number)
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
   snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, PLUGINS_CONFIG_NAME);
 
-  // the file under AudioNoInterrupts() (as the others), the slots after it
+  // the file without the audio lock (as the other loaders), the slots after it
   auto& data_json = g_json_doc; data_json.clear();
   bool found = false;
-  AudioNoInterrupts();
   if (SD.exists(filename)) {
     json = SD.open(filename);
     if (json) {
@@ -3452,7 +3451,6 @@ FLASHMEM bool load_sd_plugins_json(uint8_t number)
       json.close();
     }
   }
-  AudioInterrupts();
 
   plugins_reset();
   if (!found)
@@ -3513,13 +3511,11 @@ FLASHMEM bool save_sd_plugins_json(uint8_t number)
   }
 
   if (!check_performance_directory(number)) return false;
-  AudioNoInterrupts();
   SD.remove(filename);
   json = SD.open(filename, FILE_WRITE);
-  if (!json) { AudioInterrupts(); return false; }
+  if (!json) return false;
   serializeJson(data_json, json);
   json.close();
-  AudioInterrupts();
   return true;
 }
 #endif
