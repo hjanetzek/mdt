@@ -136,16 +136,9 @@ public:
 			for (int i=0; i < num_inputs; i++) {
 				inputQueue[i] = NULL;
 			}
-			// add to a simple list, for update_all
-			// TODO: replace with a proper data flow analysis in update_all
-			if (first_update == NULL) {
-				first_update = this;
-			} else {
-				AudioStream *p;
-				for (p=first_update; p->next_update; p = p->next_update) ;
-				p->next_update = this;
-			}
-			next_update = NULL;
+			// Circle port: appended to the update list under the
+			// audio lock; update_all() sorts it by data flow
+			link_update();
 			cpu_cycles = 0;
 			cpu_cycles_max = 0;
 			numConnections = 0;
@@ -175,6 +168,22 @@ public:
 	// Circle port: runs the graph update directly, called by the audio
 	// device on the audio core (takes the audio lock itself)
 	static void update_all(void);
+	// Circle port: the update list in data flow order (sources before
+	// their destinations; feedback connections broken), re-sorted by
+	// update_all() after connections changed; the caller holds the audio
+	// lock. A scheduler that partitions the list (worker threads) checks
+	// update_order_generation and reads update_level: 0 for objects
+	// without inputs, else 1 + the highest level of the objects feeding
+	// it (feedback connections excluded); objects of one level don't
+	// feed each other.
+	static void update_order(void);
+	static void update_order_invalidate(void) { update_order_dirty = true; }	// sort again
+	static uint32_t update_order_generation;	// +1 per sort
+	static uint32_t update_order_sorts;		// sorts so far
+	static uint32_t update_order_cycles;		// audio_cycle_counter() ticks of the last sort
+	static uint32_t update_order_cycles_max;
+	static uint16_t update_order_feedback;		// connections against the order (cycles)
+	uint16_t update_level;
 protected:
 	friend class AudioConnection;
 	friend class CTeensyAudioDevice;	// Circle port
@@ -191,6 +200,13 @@ private:
 	virtual void update(void) = 0;
 	static AudioStream *first_update; // for update_all
 	AudioStream *next_update; // for update_all
+	// Circle port: data flow order (AudioStream.cpp)
+	void link_update(void);
+	static void sort_update_list(void);
+	static bool update_order_dirty;		// connections changed
+	static uint32_t update_created;		// objects created so far
+	uint32_t update_key;			// creation order: the order without data flow
+	uint16_t sort_index;			// scratch of sort_update_list()
 	static audio_block_t *memory_pool;
 	static uint32_t memory_pool_available_mask[];
 	static uint16_t memory_pool_first_mask;

@@ -308,6 +308,7 @@ int AudioConnection::connect(void)
 		dst->active = true;
 
 		isConnected = true;
+		AudioStream::update_order_dirty = true;	// Circle port
 		
 		result = 0;
 	} while (0);
@@ -390,6 +391,7 @@ int AudioConnection::disconnect(void)
 	isConnected = false;
 	next_dest = dst->unused;
 	dst->unused = this;
+	AudioStream::update_order_dirty = true;	// Circle port
 
 	__enable_irq();
 	
@@ -418,6 +420,288 @@ void AudioStream::update_stop(void)
 
 AudioStream * AudioStream::first_update = NULL;
 
+/**************************************************************************************/
+// Circle port: the update list in data flow order
+//
+// The Teensy updates the objects in the order they were created, so a
+// connection to an object earlier in the list delivers its block one update
+// later (2.9 ms): objects created at run time (MDT's Dexed chains, Braids,
+// sample players) came after the static mixers they feed, up to 3 blocks
+// before the output. After connections changed (connect(), disconnect() set
+// update_order_dirty under the audio lock), update_all() sorts the list
+// before its next update, on the audio core and under the lock it holds
+// anyway, so the sketch's core never sees a list in the making and pays
+// nothing; a burst of connections (a new instrument chain) is one sort.
+//
+// The order: a stable topological sort (Kahn) by the creation order: of the
+// objects whose inputs are all done the earliest created goes next, so
+// objects without connections keep their place relative to each other and
+// a list in data flow order already stays as it is. Cycles (feedback: the
+// delays' feedback mixers, the two delay send mixers feeding each other):
+// when no object is ready, of the objects whose open inputs all come from
+// their own strongly connected component (Tarjan; a cycle whose inputs from
+// outside are done), one where the signal enters the cycle (an input from
+// outside it) goes first, the earliest created of them; its open inputs are
+// the feedback connections, delivered one update later as on the Teensy.
+// The result depends only on the graph and the creation order.
+//
+// Cost: O(objects + connections), static scratch, no allocation (334 objects,
+// 609 connections in MDT: see LINUX_BUILD_PLAN.md). Above the scratch's size
+// the list keeps its order.
+
+bool AudioStream::update_order_dirty = false;
+uint32_t AudioStream::update_created = 0;
+uint32_t AudioStream::update_order_generation = 0;
+uint32_t AudioStream::update_order_sorts = 0;
+uint32_t AudioStream::update_order_cycles = 0;
+uint32_t AudioStream::update_order_cycles_max = 0;
+uint16_t AudioStream::update_order_feedback = 0;
+
+void AudioStream::link_update(void)
+{
+	// the lock flags don't count: keep an __disable_irq() of the caller
+	const bool locked = audio_lock_flags() & AUDIO_LOCK_IRQOFF;
+	if (!locked) __disable_irq();
+	update_key = update_created++;
+	update_level = 0;
+	sort_index = 0;
+	next_update = NULL;
+	if (first_update == NULL) {
+		first_update = this;
+	} else {
+		AudioStream *p;
+		for (p=first_update; p->next_update; p = p->next_update) ;
+		p->next_update = this;
+	}
+	if (!locked) __enable_irq();
+}
+
+void AudioStream::update_order(void)
+{
+	if (!update_order_dirty) return;
+	update_order_dirty = false;
+
+	uint64_t cycles = audio_cycle_counter();
+	sort_update_list();
+	cycles = audio_cycle_counter() - cycles;
+	if (cycles > 0xFFFFFFFF) cycles = 0xFFFFFFFF;
+	update_order_cycles = cycles;
+	if (cycles > update_order_cycles_max) update_order_cycles_max = cycles;
+	update_order_sorts++;
+}
+
+namespace {
+
+const unsigned SORT_MAX_OBJECTS = 4096;		// < 0xFFFF (uint16_t indices)
+const unsigned SORT_MAX_EDGES = 4 * SORT_MAX_OBJECTS;
+
+AudioStream *sort_object[SORT_MAX_OBJECTS];
+uint32_t sort_key[SORT_MAX_OBJECTS];		// creation order
+uint16_t sort_first_edge[SORT_MAX_OBJECTS + 1];	// out edges: sort_edge[first[i] .. first[i+1]-1]
+uint16_t sort_edge[SORT_MAX_EDGES];		// destination index
+uint16_t sort_scc[SORT_MAX_OBJECTS];		// strongly connected component
+uint16_t sort_in_outside[SORT_MAX_OBJECTS];	// open inputs from other components
+uint16_t sort_in_inside[SORT_MAX_OBJECTS];	// open inputs from its own component
+uint8_t sort_state[SORT_MAX_OBJECTS];		// 1: entry of its component, 2: queued
+uint16_t sort_level[SORT_MAX_OBJECTS];
+uint16_t sort_order[SORT_MAX_OBJECTS];		// the result
+// Tarjan
+uint16_t sort_index_of[SORT_MAX_OBJECTS];	// DFS number + 1, 0: not visited
+uint16_t sort_low[SORT_MAX_OBJECTS];
+uint16_t sort_stack[SORT_MAX_OBJECTS];		// the component stack
+uint16_t sort_dfs[SORT_MAX_OBJECTS];		// the DFS path
+uint16_t sort_dfs_edge[SORT_MAX_OBJECTS];	// next edge per node on the path
+uint8_t sort_on_stack[SORT_MAX_OBJECTS];
+// ready objects, a min-heap by creation order
+uint16_t sort_heap[SORT_MAX_OBJECTS];
+unsigned sort_heap_size;
+
+void heap_push(uint16_t v)
+{
+	unsigned i = sort_heap_size++;
+	while (i > 0) {
+		unsigned parent = (i - 1) / 2;
+		if (sort_key[sort_heap[parent]] <= sort_key[v]) break;
+		sort_heap[i] = sort_heap[parent];
+		i = parent;
+	}
+	sort_heap[i] = v;
+}
+
+uint16_t heap_pop(void)
+{
+	uint16_t top = sort_heap[0];
+	uint16_t v = sort_heap[--sort_heap_size];
+	unsigned i = 0;
+	for (;;) {
+		unsigned child = 2 * i + 1;
+		if (child >= sort_heap_size) break;
+		if (child + 1 < sort_heap_size && sort_key[sort_heap[child + 1]] < sort_key[sort_heap[child]]) child++;
+		if (sort_key[v] <= sort_key[sort_heap[child]]) break;
+		sort_heap[i] = sort_heap[child];
+		i = child;
+	}
+	sort_heap[i] = v;
+	return top;
+}
+
+// Tarjan's strongly connected components, iterative
+void find_components(unsigned n)
+{
+	unsigned counter = 0, components = 0, stack_size = 0;
+	for (unsigned i = 0; i < n; i++) {
+		sort_index_of[i] = 0;
+		sort_on_stack[i] = 0;
+	}
+	for (unsigned root = 0; root < n; root++) {
+		if (sort_index_of[root]) continue;
+		unsigned depth = 0;
+		sort_dfs[depth] = root;
+		sort_dfs_edge[depth] = sort_first_edge[root];
+		sort_index_of[root] = sort_low[root] = ++counter;
+		sort_stack[stack_size++] = root;
+		sort_on_stack[root] = 1;
+		for (;;) {
+			unsigned v = sort_dfs[depth];
+			if (sort_dfs_edge[depth] < sort_first_edge[v + 1]) {
+				unsigned w = sort_edge[sort_dfs_edge[depth]++];
+				if (!sort_index_of[w]) {
+					sort_index_of[w] = sort_low[w] = ++counter;
+					sort_stack[stack_size++] = w;
+					sort_on_stack[w] = 1;
+					depth++;
+					sort_dfs[depth] = w;
+					sort_dfs_edge[depth] = sort_first_edge[w];
+				} else if (sort_on_stack[w] && sort_index_of[w] < sort_low[v]) {
+					sort_low[v] = sort_index_of[w];
+				}
+				continue;
+			}
+			// v done
+			if (sort_low[v] == sort_index_of[v]) {
+				unsigned w;
+				do {
+					w = sort_stack[--stack_size];
+					sort_on_stack[w] = 0;
+					sort_scc[w] = components;
+				} while (w != v);
+				components++;
+			}
+			if (depth == 0) break;
+			depth--;
+			unsigned u = sort_dfs[depth];
+			if (sort_low[v] < sort_low[u]) sort_low[u] = sort_low[v];
+		}
+	}
+}
+
+} // namespace
+
+void AudioStream::sort_update_list(void)
+{
+	// the objects and their connections, as indices
+	unsigned n = 0;
+	for (AudioStream *p = first_update; p; p = p->next_update) {
+		if (n >= SORT_MAX_OBJECTS) return;	// keep the order
+		p->sort_index = n;
+		sort_object[n] = p;
+		sort_key[n] = p->update_key;
+		n++;
+	}
+	if (n == 0) return;
+	unsigned edges = 0;
+	for (unsigned i = 0; i < n; i++) {
+		sort_first_edge[i] = edges;
+		for (AudioConnection *c = sort_object[i]->destination_list; c; c = c->next_dest) {
+			if (!c->isConnected || !c->dst) continue;
+			unsigned d = c->dst->sort_index;
+			if (d >= n || sort_object[d] != c->dst) continue;	// not in the list
+			if (edges >= SORT_MAX_EDGES) return;			// keep the order
+			sort_edge[edges++] = d;
+		}
+	}
+	sort_first_edge[n] = edges;
+
+	find_components(n);
+
+	// open inputs, from outside and inside the component
+	for (unsigned i = 0; i < n; i++) {
+		sort_in_outside[i] = sort_in_inside[i] = 0;
+		sort_state[i] = 0;
+		sort_level[i] = 0;
+	}
+	for (unsigned i = 0; i < n; i++) {
+		for (unsigned e = sort_first_edge[i]; e < sort_first_edge[i + 1]; e++) {
+			unsigned d = sort_edge[e];
+			if (sort_scc[d] == sort_scc[i]) {
+				sort_in_inside[d]++;
+			} else {
+				sort_in_outside[d]++;
+				sort_state[d] = 1;		// the signal enters here
+			}
+		}
+	}
+
+	// Kahn: the earliest created ready object next
+	sort_heap_size = 0;
+	for (unsigned i = 0; i < n; i++) {
+		if (!sort_in_outside[i] && !sort_in_inside[i]) {
+			sort_state[i] = 2;
+			heap_push(i);
+		}
+	}
+	unsigned done = 0;
+	unsigned feedback = 0;
+	while (done < n) {
+		if (sort_heap_size == 0) {
+			// a cycle: its inputs from outside done, its entry first
+			int best = -1;
+			for (unsigned i = 0; i < n; i++) {
+				if (sort_state[i] == 2 || sort_in_outside[i]) continue;
+				if (   best < 0
+				    || (sort_state[i] == 1 && sort_state[best] != 1)
+				    || (sort_state[i] == sort_state[best] && sort_key[i] < sort_key[best])) {
+					best = i;
+				}
+			}
+			if (best < 0) return;		// can't happen; keep the order
+			feedback += sort_in_inside[best];
+			sort_in_inside[best] = 0;
+			sort_state[best] = 2;
+			heap_push(best);
+		}
+		unsigned v = heap_pop();
+		sort_order[done++] = v;
+		for (unsigned e = sort_first_edge[v]; e < sort_first_edge[v + 1]; e++) {
+			unsigned d = sort_edge[e];
+			if (sort_state[d] == 2) continue;	// a feedback connection
+			if (sort_level[v] + 1 > sort_level[d]) sort_level[d] = sort_level[v] + 1;
+			if (sort_scc[d] == sort_scc[v]) {
+				sort_in_inside[d]--;
+			} else {
+				sort_in_outside[d]--;
+			}
+			if (!sort_in_outside[d] && !sort_in_inside[d]) {
+				sort_state[d] = 2;
+				heap_push(d);
+			}
+		}
+	}
+
+	// relink
+	for (unsigned i = 0; i < n; i++) {
+		AudioStream *p = sort_object[sort_order[i]];
+		p->update_level = sort_level[sort_order[i]];
+		p->next_update = i + 1 < n ? sort_object[sort_order[i + 1]] : NULL;
+	}
+	first_update = sort_object[sort_order[0]];
+	for (unsigned i = 0; i < n; i++) {
+		sort_object[i] = NULL;	// no stale pointers (host audioprof names objects by pointers to them)
+	}
+	update_order_feedback = feedback;
+	update_order_generation++;
+}
+
 void AudioStream::update_all(void)
 {
 	AudioStream *p;
@@ -433,6 +717,9 @@ void AudioStream::update_all(void)
 #else
 	const bool per_object = true;
 #endif
+
+	// Circle port: after connections changed, first the order
+	update_order();
 
 	uint64_t totalcycles = audio_cycle_counter();
 	//digitalWriteFast(2, HIGH);
