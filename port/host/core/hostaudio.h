@@ -33,6 +33,12 @@ class CHostAudio
 public:
 	CHostAudio (void);
 
+	// multi-core rendering (AudioStream::parallel_set()): the audio thread and
+	// nThreads - 1 helper threads (1: off); the objects not yet safe in
+	// parallel stay in the serial tail. The caller holds the audio lock, or
+	// the graph isn't running yet.
+	static void SetThreads (unsigned nThreads);
+
 	void SetRecordFile (const char *pFileName);
 
 	// nFrames of interleaved stereo, 16 bit, from the output's callback

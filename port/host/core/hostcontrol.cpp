@@ -358,6 +358,26 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  AudioMemoryUsage (), AudioMemoryUsageMax ());
 		*pReply = Text;
 	}
+	else if (strncmp (pCommand, "audiothreads", 12) == 0 && (pCommand[12] == '\0' || pCommand[12] == ' '))
+	{
+		// multi-core rendering: [N] threads (1: off); the partition and its use
+		unsigned nThreads;
+		if (sscanf (pCommand + 12, " %u", &nThreads) == 1)
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			CHostAudio::SetThreads (nThreads);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
+		const unsigned nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
+		snprintf (Text, sizeof Text, "threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u"
+			  " phase_ns=%u tail_ns=%u",
+			  AudioStream::parallel_threads (), AudioStream::parallel_tasks,
+			  AudioStream::parallel_items, AudioStream::parallel_serial,
+			  (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
+			  (unsigned) (AudioStream::parallel_phase_ticks / nBlocks),
+			  (unsigned) (AudioStream::parallel_tail_ticks / nBlocks));
+		*pReply = Text;
+	}
 	else if (strncmp (pCommand, "audioprof", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))
 	{
 		// per object update times (test aid, hostaudioprof.cpp)

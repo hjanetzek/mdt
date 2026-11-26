@@ -11,6 +11,14 @@
 #include <assert.h>
 #include <sched.h>
 #include <time.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <limits.h>
+#include <sys/syscall.h>
+#include <linux/futex.h>
+#include <circle/logger.h>
+
+LOGMODULE ("audio");
 
 static const unsigned NoOwner = 0xFF;
 
@@ -50,8 +58,69 @@ static inline void Release (void)
 	__atomic_store_n (&s_nOwner, NoOwner, __ATOMIC_RELEASE);
 }
 
+// multi-core rendering: during the parallel phase the render threads (the
+// audio thread, the helpers) take this lock instead (teensyaudio_platform.h)
+static volatile bool s_bParallel = false;
+static volatile unsigned s_nPhaseLock = 0;
+static thread_local bool t_bRenderThread = false;
+static thread_local unsigned t_nPhaseFlags = 0;
+
+static inline bool PhaseLockSet (unsigned nFlag)
+{
+	if (   !t_bRenderThread
+	    || !__atomic_load_n (&s_bParallel, __ATOMIC_ACQUIRE))
+	{
+		return false;
+	}
+
+	if (nFlag != AUDIO_LOCK_IRQOFF)
+	{
+		static bool s_bWarned = false;
+		if (!s_bWarned)
+		{
+			s_bWarned = true;	// AudioNoInterrupts() in an update(): taken as the render lock
+			LOGWARN ("Lock flag %u in the parallel phase", nFlag);
+		}
+	}
+
+	if (t_nPhaseFlags == 0)
+	{
+		while (__atomic_exchange_n (&s_nPhaseLock, 1, __ATOMIC_ACQUIRE))
+		{
+			while (__atomic_load_n (&s_nPhaseLock, __ATOMIC_RELAXED))
+			{
+				audio_cpu_relax ();
+			}
+		}
+	}
+	t_nPhaseFlags |= nFlag;
+
+	return true;
+}
+
+static inline bool PhaseLockClear (unsigned nFlag)
+{
+	if (t_nPhaseFlags == 0)
+	{
+		return false;
+	}
+
+	t_nPhaseFlags &= ~nFlag;
+	if (t_nPhaseFlags == 0)
+	{
+		__atomic_store_n (&s_nPhaseLock, 0, __ATOMIC_RELEASE);
+	}
+
+	return true;
+}
+
 void audio_lock_set (unsigned nFlag)
 {
+	if (PhaseLockSet (nFlag))
+	{
+		return;
+	}
+
 	unsigned nCore = CMultiCoreSupport::ThisCore ();
 
 	if (__atomic_load_n (&s_nOwner, __ATOMIC_ACQUIRE) != nCore)
@@ -65,6 +134,11 @@ void audio_lock_set (unsigned nFlag)
 
 void audio_lock_clear (unsigned nFlag)
 {
+	if (PhaseLockClear (nFlag))
+	{
+		return;
+	}
+
 	if (__atomic_load_n (&s_nOwner, __ATOMIC_RELAXED) != CMultiCoreSupport::ThisCore ())
 	{
 		return;		// e.g. AudioInterrupts() without AudioNoInterrupts()
@@ -104,4 +178,107 @@ uint64_t audio_cycle_counter (void)
 uint32_t audio_cycle_counter_hz (void)
 {
 	return 1000000000U;
+}
+
+// ---- multi-core rendering: helper threads ----
+//
+// Started by the audio thread (they inherit its scheduling, e.g. SCHED_FIFO
+// under JACK), as "cores" 4.. (CMultiCoreSupport::ThisCore()). A wake bumps
+// s_nWake; a helper spins on it for a while after its work (the next block
+// of a period follows at once), then sleeps on it (futex).
+
+static const unsigned MaxWorkers = 15;
+static const unsigned FirstWorkerCore = 4;
+static const uint64_t SpinNs = 200000;		// after a wake: spin 200 us before sleeping
+
+static unsigned s_nWorkers = 0;
+static volatile unsigned s_nWake = 0;		// futex word
+static volatile unsigned s_nSleeping = 0;
+static void (*volatile s_pFunc) (void) = nullptr;
+static volatile unsigned s_nWakeCount = 0;	// helpers 0..n-1 take part
+
+static void *WorkerMain (void *pParam)
+{
+	const unsigned nIndex = (unsigned) (uintptr_t) pParam;
+	CMultiCoreSupport::SetThisCore (FirstWorkerCore + nIndex);
+	t_bRenderThread = true;
+
+	unsigned nSeen = __atomic_load_n (&s_nWake, __ATOMIC_ACQUIRE);
+	while (true)
+	{
+		uint64_t nSpinStart = audio_cycle_counter ();
+		unsigned nNow;
+		while ((nNow = __atomic_load_n (&s_nWake, __ATOMIC_ACQUIRE)) == nSeen)
+		{
+			if (audio_cycle_counter () - nSpinStart < SpinNs)
+			{
+				audio_cpu_relax ();
+				continue;
+			}
+			__atomic_fetch_add (&s_nSleeping, 1, __ATOMIC_SEQ_CST);
+			if (__atomic_load_n (&s_nWake, __ATOMIC_SEQ_CST) == nSeen)
+			{
+				syscall (SYS_futex, &s_nWake, FUTEX_WAIT_PRIVATE, nSeen, nullptr, nullptr, 0);
+			}
+			__atomic_fetch_sub (&s_nSleeping, 1, __ATOMIC_SEQ_CST);
+			nSpinStart = audio_cycle_counter ();
+		}
+		nSeen = nNow;
+
+		void (*pFunc) (void) = s_pFunc;
+		if (pFunc && nIndex < __atomic_load_n (&s_nWakeCount, __ATOMIC_ACQUIRE))
+		{
+			(*pFunc) ();
+		}
+	}
+
+	return nullptr;
+}
+
+unsigned audio_workers_start (unsigned nCount)
+{
+	if (nCount > MaxWorkers)
+	{
+		nCount = MaxWorkers;
+	}
+
+	while (s_nWorkers < nCount)
+	{
+		pthread_t Thread;
+		if (pthread_create (&Thread, nullptr, WorkerMain, (void *) (uintptr_t) s_nWorkers) != 0)
+		{
+			LOGWARN ("Cannot start audio helper %u", s_nWorkers);
+
+			break;
+		}
+		pthread_detach (Thread);
+		char Name[16];
+		snprintf (Name, sizeof Name, "mdt-audio%u", s_nWorkers + 1);
+		pthread_setname_np (Thread, Name);
+		s_nWorkers++;
+	}
+
+	return s_nWorkers;
+}
+
+void audio_workers_wake (void (*pFunc) (void), unsigned nCount)
+{
+	s_pFunc = pFunc;
+	__atomic_store_n (&s_nWakeCount, nCount, __ATOMIC_RELEASE);
+	__atomic_fetch_add (&s_nWake, 1, __ATOMIC_SEQ_CST);
+	if (__atomic_load_n (&s_nSleeping, __ATOMIC_SEQ_CST))
+	{
+		syscall (SYS_futex, &s_nWake, FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
+	}
+}
+
+void audio_parallel_begin (void)
+{
+	t_bRenderThread = true;		// the audio thread
+	__atomic_store_n (&s_bParallel, true, __ATOMIC_RELEASE);
+}
+
+void audio_parallel_end (void)
+{
+	__atomic_store_n (&s_bParallel, false, __ATOMIC_RELEASE);
 }

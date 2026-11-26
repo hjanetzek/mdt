@@ -8,6 +8,33 @@
 #include <string.h>
 #include <pthread.h>
 #include <time.h>
+#include <typeinfo>
+
+// multi-core rendering: the objects that must stay in the serial tail until
+// MDT's fixes (the audit in port/PLUGIN_PLAN.md, "Multi-core rendering"):
+// PitchSamplePlayer (writable globals shared by the players), Braids (one
+// random state of all voices), Ambient Garden (writes a Braids mixer's gain)
+static bool ParallelAllowed (AudioStream *pObject)
+{
+	static const char *const Serial[] = {"PitchSamplePlayer", "AudioSynthBraids", "AudioSynthAmbientGarden"};
+	const char *pName = typeid (*pObject).name ();
+	for (const char *pSerial : Serial)
+	{
+		if (strstr (pName, pSerial))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+void CHostAudio::SetThreads (unsigned nThreads)
+{
+	AudioStream::parallel_allowed = ParallelAllowed;
+	AudioStream::parallel_set (nThreads);
+	AudioStream::update_order_invalidate ();	// partition again (with the predicate)
+}
 
 LOGMODULE ("audio");
 
@@ -243,7 +270,14 @@ void CHostAudio::RenderBlock (int16_t *pOutput)
 	if (bProfile)
 	{
 		nProfileStart = audio_cycle_counter ();
-		UpdateAllProfiled ();
+		if (AudioStream::parallel_threads () > 1)
+		{
+			AudioStream::update_all ();	// on several threads: only the block's time
+		}
+		else
+		{
+			UpdateAllProfiled ();
+		}
 	}
 	else
 	{

@@ -9,6 +9,7 @@
 //
 #include "hostapp.h"
 #include "hostcontrol.h"
+#include "hostaudio.h"
 #include "hostmidi.h"
 #include "alsamidi.h"
 #include "hidraw.h"
@@ -54,6 +55,8 @@ static void Usage (const char *pProgram)
 		 "                  these comma separated patterns (default: hardware only)\n"
 		 "  --midi-trace    log the messages to and from ALSA MIDI devices\n"
 		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
+		 "  --audio-threads N    render the audio graph on N threads (default 1, or\n"
+		 "                  $MDT_AUDIO_THREADS; port/PLUGIN_PLAN.md)\n"
 		 "  --mlock, --no-mlock  lock MDT's memory after setup(), so the audio thread takes\n"
 		 "                  no page faults (default: on, unless $MDT_MLOCK is 0)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
@@ -88,6 +91,8 @@ int main (int argc, char **argv)
 	bool bMLock = !pMLock || (strcmp (pMLock, "0") != 0 && strcmp (pMLock, "off") != 0
 				  && strcmp (pMLock, "no") != 0);
 	const char *pRotate = getenv ("MDT_ROTATE");	// the option wins
+	const char *pThreads = getenv ("MDT_AUDIO_THREADS");	// the option wins
+	unsigned nAudioThreads = pThreads ? atoi (pThreads) : 1;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -165,6 +170,10 @@ int main (int argc, char **argv)
 		{
 			bMLock = strcmp (argv[i], "--mlock") == 0;
 		}
+		else if (strcmp (argv[i], "--audio-threads") == 0 && i + 1 < argc)
+		{
+			nAudioThreads = atoi (argv[++i]);
+		}
 		else if (strcmp (argv[i], "--port") == 0 && i + 1 < argc)
 		{
 			nPort = atoi (argv[++i]);
@@ -214,6 +223,8 @@ int main (int argc, char **argv)
 	}
 
 	CHostAudio *pAudio = host_app_audio ();
+	CHostAudio::SetThreads (nAudioThreads);	// multi-core rendering (1: off)
+
 	CHostControl Control (host_app_input (), pAudio);
 	if (nPort)
 	{
