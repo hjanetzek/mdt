@@ -14,7 +14,6 @@
 #include <stdio.h>
 #include <string.h>
 
-bool ui_dpad_edit_mode (void);	// MDT (UI.cpp): a value is being changed
 #include <utility>
 
 LOGMODULE ("window");
@@ -408,7 +407,7 @@ void CHostWindow::Run (void)
 						char Command[20];
 						// as Up / Down
 						snprintf (Command, sizeof Command, "enc r %d",
-							  ui_dpad_edit_mode () ? Event.wheel.y : -Event.wheel.y);
+							  host_up_is_more () ? Event.wheel.y : -Event.wheel.y);
 						m_pInput->Inject (Command);
 					}
 					break;
@@ -715,10 +714,10 @@ void CHostWindow::HandleKey (SDL_Keycode Key, bool bPressed, bool bRepeat)
 	const char *pTurn = nullptr;
 	switch (Key)
 	{
-	// Up / Down: navigating, the selection moves with the key; changing a
-	// value, Up is more
-	case SDLK_UP:		pTurn = ui_dpad_edit_mode () ? "enc r 1" : "enc r -1";	break;
-	case SDLK_DOWN:		pTurn = ui_dpad_edit_mode () ? "enc r -1" : "enc r 1";	break;
+	// Up / Down: the selection moves with the key; changing a level shown as a
+	// vertical bar (the mixer), Up is more (host_up_is_more())
+	case SDLK_UP:		pTurn = host_up_is_more () ? "enc r 1" : "enc r -1";	break;
+	case SDLK_DOWN:		pTurn = host_up_is_more () ? "enc r -1" : "enc r 1";	break;
 	case SDLK_LEFT:		pTurn = "enc r -1";	break;
 	case SDLK_RIGHT:	pTurn = "enc r 1";	break;
 	case SDLK_PAGEUP:	pTurn = "enc l 1";	break;

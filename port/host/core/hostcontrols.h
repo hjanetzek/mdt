@@ -20,6 +20,10 @@
 
 #include <stdint.h>
 
+// the right encoder's "up" (strip, keys, wheel) means more: a vertical bar's
+// value is being changed (e.g. the mixer); else down is clockwise
+bool host_up_is_more (void);
+
 class CHostControls
 {
 public:

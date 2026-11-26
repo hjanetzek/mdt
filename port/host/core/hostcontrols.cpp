@@ -8,7 +8,31 @@
 #include <string.h>
 #include <stdio.h>
 
+#include <LCDMenuLib2.h>
+
 bool ui_dpad_edit_mode (void);	// MDT (UI.cpp): a value is being changed
+extern LCDMenuLib2 LCDML;
+void UI_func_mixer (uint8_t param);
+
+// "up" is more: a value shown as a vertical bar is being changed (the mixer's
+// levels); elsewhere down is clockwise, as the selection moves in lists
+bool host_up_is_more (void)
+{
+	static LCDML_FuncPtr_pu8 const BarPages[] = { UI_func_mixer };
+	if (!ui_dpad_edit_mode ())
+	{
+		return false;
+	}
+	for (LCDML_FuncPtr_pu8 pPage : BarPages)
+	{
+		if (LCDML.FUNC_getID () == LCDML.OTHER_getIDFromFunction (pPage))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
 
 static const int Gap = 6;
 static const int DetentPixels = 12;		// drag per encoder detent
@@ -184,9 +208,9 @@ void CHostControls::Move (int nPointer, int x, int y)
 	}
 	else
 	{
-		// navigating: down = clockwise (the selection follows the finger);
-		// changing a value: up = clockwise (more)
-		host_input_turn (HostEncoderRight, ui_dpad_edit_mode () ? -nSteps : nSteps);
+		// down = clockwise (the selection follows the finger), except for a
+		// level shown as a vertical bar being changed: up = more
+		host_input_turn (HostEncoderRight, host_up_is_more () ? -nSteps : nSteps);
 	}
 }
 
