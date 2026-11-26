@@ -202,6 +202,14 @@ Measured by nura-builds: quantum 960 at 48 kHz, display on, PipeWire; B/Q of the
 | 2 | 0.35 | 0.39 | 0.42 | 0.55 | 0.75 |
 | 3 | 0.35 | 0.36 | 0.43 | 0.49 | 0.61 |
 
+- **Quantum 960 against 480** (2 threads, the user's performance with its sequencer stopped, display on; the K sweep above had the performance's pattern playing underneath, so its values are a bit higher): B/Q, ERR 0 in every window at both, 59-66 C without throttling:
+
+| quantum | idle | K=1 | 4 | 8 | 15 |
+|---|---|---|---|---|---|
+| 960 | 0.17 | 0.35 | 0.40 | 0.53 | 0.69 |
+| 480 | 0.25 | 0.36 | 0.41 | 0.53 | 0.81 |
+
+  The old build had 33 xruns/min at 480; with 2 threads 480 (10 ms) runs clean up to 15 instruments. 480 costs more at idle (per period overhead, the helpers woken twice as often) and at the heaviest load.
 - **Conclusions:** silence skip is the biggest win (idle 0.73 -> 0.22). Threads pay off while playing (heavy load 1.24 -> 0.75 with 2, 0.61 with 3: from overload to headroom); 3 threads from about 8 instruments; 4 bring nothing (PipeWire and the display need the 4th core). The tail (0.67 ms of a 2.9 ms block) is now the limit. A helper costs 8-11 % of a core idle (spinning), 13-22 % playing; at idle the threads cost more than they save (0.22 -> 0.25). Next: helpers only woken when the parallel work is worth it (idle: none), the MDT fixes for the three serial types, threads 2 as the S3's default.
 
 ### Silent engines skip rendering (2026-11-26, MDT branch `silence-skip`)
