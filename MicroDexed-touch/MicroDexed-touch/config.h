@@ -307,7 +307,12 @@ extern bool esp_draw;
 #define SGTL5000_HEADPHONE_VOLUME 0.8
 #endif
 
-#define byte __uint8_t // workarounds "error: reference to 'byte' is ambiguous"
+// workarounds "error: reference to 'byte' is ambiguous": Arduino's byte as a
+// type of our own, so C++17's std::byte becomes std::mdt_byte (was __uint8_t,
+// which only glibc and newlib have)
+#include <stdint.h>
+typedef uint8_t mdt_byte;
+#define byte mdt_byte
 
 // DELAYTIME
 #ifdef PSRAM
