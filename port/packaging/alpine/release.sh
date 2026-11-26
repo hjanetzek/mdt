@@ -39,6 +39,8 @@ echo "$OUT: $TARBALL, APKBUILD, $PKG.post-install, BUILDINFO"
 git -C "$TOP" diff --quiet -- port/packaging/alpine/APKBUILD || echo "the APKBUILD's checksum changed: commit it"
 
 if [ -n "$TEST" ]; then
+	# root-owned files of an interrupted test: back to the user first
+	[ -d "$OUT/test" ] && docker run --rm -v "$OUT/test:/pkg" alpine:3.22 chown -R "$(id -u):$(id -g)" /pkg
 	rm -rf "$OUT/test"
 	mkdir -p "$OUT/test"
 	cp "$OUT/$TARBALL" "$OUT/APKBUILD" "$OUT/$PKG.post-install" "$OUT/test/"
