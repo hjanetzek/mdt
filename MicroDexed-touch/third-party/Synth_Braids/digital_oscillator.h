@@ -30,6 +30,7 @@
 #define BRAIDS_DIGITAL_OSCILLATOR_H_
 
 //#include <stmlib.h>
+#include <random.h>
 
 #include "excitation.h"
 #include "svf.h"
@@ -244,6 +245,7 @@ class DigitalOscillator {
   ~DigitalOscillator() { }
 
   inline void Init() {
+    rng_.Seed(0x21 + 0x9E3779B9u * rng_instances_++);
     memset(&state_, 0, sizeof(state_));
     pulse_[0].Init();
     pulse_[1].Init();
@@ -288,6 +290,10 @@ class DigitalOscillator {
   void Render(const uint8_t* sync, int16_t* buffer, size_t size);
 
  private:
+  // MDT: per voice (stmlib::Random was one state of all voices); seeded
+  // apart in Init(), so voices struck together don't share their noise
+  stmlib::RandomState rng_;
+  static uint32_t rng_instances_;
   void RenderTripleRingMod(const uint8_t*, int16_t*, size_t);
   void RenderSawSwarm(const uint8_t*, int16_t*, size_t);
   void RenderComb(const uint8_t*, int16_t*, size_t);

@@ -39,6 +39,8 @@ namespace braids {
 
 using namespace stmlib;
 
+uint32_t DigitalOscillator::rng_instances_ = 0;
+
 static const uint16_t kHighestNote = 140 * 128;
 static const uint16_t kPitchTableStart = 128 * 128;
 static const uint16_t kOctave = 12 * 128;
@@ -177,7 +179,7 @@ FLASHMEM void DigitalOscillator::RenderSawSwarm(
   }
   if (strike_) {
     for (size_t i = 0; i < 6; ++i) {
-      state_.saw.phase[i] = Random::GetWord();
+      state_.saw.phase[i] = rng_.GetWord();
     }
     strike_ = false;
   }
@@ -474,7 +476,7 @@ FLASHMEM void DigitalOscillator::RenderVowel(
   if (strike_) {
     strike_ = false;
     state_.vow.consonant_frames = 160;
-    uint16_t index = (Random::GetSample() + 1) & 7;
+    uint16_t index = (rng_.GetSample() + 1) & 7;
     for (size_t i = 0; i < 3; ++i) {
       state_.vow.formant_increment[i] = \
           static_cast<uint32_t>(consonant_data[index].formant_frequency[i]) * \
@@ -517,7 +519,7 @@ FLASHMEM void DigitalOscillator::RenderVowel(
     sample += wav_formant_square[phaselet | state_.vow.formant_amplitude[2]];
 
     sample *= 255 - (phase_ >> 24);
-    int32_t phase_noise = Random::GetSample() * noise;
+    int32_t phase_noise = rng_.GetSample() * noise;
     if ((phase_ + phase_noise) < phase_increment_) {
       state_.vow.formant_phase[0] = 0;
       state_.vow.formant_phase[1] = 0;
@@ -1039,7 +1041,7 @@ FLASHMEM void DigitalOscillator::RenderStruckDrum(
     fade += fade_increment;
     int32_t harmonics = 0;
 
-    int32_t noise = Random::GetSample();
+    int32_t noise = rng_.GetSample();
     if (noise > 16384) {
       noise = 16384;
     }
@@ -1146,7 +1148,7 @@ FLASHMEM void DigitalOscillator::RenderPlucked(
       if (p->initialization_ptr) {
         --p->initialization_ptr;
         int32_t excitation_sample = (dl[p->initialization_ptr] + \
-            3 * Random::GetSample()) >> 2;
+            3 * rng_.GetSample()) >> 2;
         dl[p->initialization_ptr] = excitation_sample;
         sample += excitation_sample;
       } else {
@@ -1159,7 +1161,7 @@ FLASHMEM void DigitalOscillator::RenderPlucked(
           size_t next = (write_ptr + 1) & p->mask;
           int32_t a = dl[write_ptr];
           int32_t b = dl[next];
-          uint32_t probability = Random::GetWord();
+          uint32_t probability = rng_.GetWord();
           if ((probability & 0xffff) <= update_probability) {
             int32_t sum = (a + b);
             sum = sum < 0 ? -(-sum >> 1) : (sum >> 1);
@@ -1330,7 +1332,7 @@ FLASHMEM void DigitalOscillator::RenderBlown(
   while (size--) {
     phase_ += phase_increment_;
 
-    int32_t breath_pressure = Random::GetSample() * parameter >> 15;
+    int32_t breath_pressure = rng_.GetSample() * parameter >> 15;
     breath_pressure = breath_pressure * kBreathPressure >> 15;
     breath_pressure += kBreathPressure;
 
@@ -1417,7 +1419,7 @@ FLASHMEM void DigitalOscillator::RenderFluted(
 
     int32_t breath_pressure = lut_blowing_envelope[excitation_ptr];
     breath_pressure <<= 1;
-    int32_t random_pressure = Random::GetSample() * breath_intensity >> 12;
+    int32_t random_pressure = rng_.GetSample() * breath_intensity >> 12;
     random_pressure = random_pressure * breath_pressure >> 15;
     breath_pressure += random_pressure;
 
@@ -1756,7 +1758,7 @@ FLASHMEM void DigitalOscillator::RenderFluted(
 //    size_t size) {
 //  if (strike_) {
 //    for (size_t i = 0; i < 4; ++i) {
-//      state_.saw.phase[i] = Random::GetWord();
+//      state_.saw.phase[i] = rng_.GetWord();
 //    }
 //    strike_ = false;
 //  }
@@ -1854,7 +1856,7 @@ FLASHMEM void DigitalOscillator::RenderFilteredNoise(
   while (size--) {
     int32_t notch, hp, in;
 
-    in = Random::GetSample() >> 1;
+    in = rng_.GetSample() >> 1;
     notch = in - (bp * damp >> 15);
     lp += f * bp >> 15;
     CLIP(lp)
@@ -1902,7 +1904,7 @@ FLASHMEM void DigitalOscillator::RenderTwinPeaksNoise(
   int32_t makeup_gain = 8191 - (parameter_[0] >> 2);
 
   while (size) {
-    sample = Random::GetSample() >> 1;
+    sample = rng_.GetSample() >> 1;
 
     if (sample > 0) {
       y10 = sample * s1 >> 16;
@@ -1958,7 +1960,7 @@ void DigitalOscillator::RenderClockedNoise(
 
 
   if (strike_) {
-    state->seed = Random::GetWord();
+    state->seed = rng_.GetWord();
     strike_ = false;
   }
 
@@ -2021,12 +2023,12 @@ FLASHMEM void DigitalOscillator::RenderGranularCloud(
     if (g->envelope_phase > (1 << 24) ||
         g->envelope_phase_increment == 0) {
       g->envelope_phase_increment = 0;
-      if ((Random::GetWord() & 0xffff) < 0x4000) {
+      if ((rng_.GetWord() & 0xffff) < 0x4000) {
         g->envelope_phase_increment = \
             lut_granular_envelope_rate[parameter_[0] >> 7] << 3;
         g->envelope_phase = 0;
         g->phase_increment = phase_increment_;
-        int32_t pitch_mod = Random::GetSample() * parameter_[1] >> 16;
+        int32_t pitch_mod = rng_.GetSample() * parameter_[1] >> 16;
         int32_t phi = phase_increment_ >> 8;
         if (pitch_mod < 0) {
           g->phase_increment += phi * (pitch_mod >> 8);
@@ -2098,7 +2100,7 @@ FLASHMEM void DigitalOscillator::RenderParticleNoise(
   int32_t c3 = state_.pno.filter_coefficient[2];
 
   while (size) {
-    uint32_t noise = Random::GetWord();
+    uint32_t noise = rng_.GetWord();
     if ((noise & 0x7fffff) < density) {
       amplitude = 65535;
       int16_t noise_a = (noise & 0x0fff) - 0x800;
@@ -2275,7 +2277,7 @@ FLASHMEM void DigitalOscillator::RenderDigitalModulation(
 //      }
 //      state->cycle_phase = 0;
 //    }
-//    state->seed += Random::GetSample() >> 2;
+//    state->seed += rng_.GetSample() >> 2;
 //    int32_t noise_intensity = state->seed >> 8;
 //    if (noise_intensity < 0) {
 //      noise_intensity = -noise_intensity;
@@ -2286,7 +2288,7 @@ FLASHMEM void DigitalOscillator::RenderDigitalModulation(
 //    if (noise_intensity > 16000) {
 //      noise_intensity = 16000;
 //    }
-//    int32_t noise = (Random::GetSample() * noise_intensity >> 15);
+//    int32_t noise = (rng_.GetSample() * noise_intensity >> 15);
 //    noise = noise * wav_sine[(phase >> 22) & 0xff] >> 15;
 //    sample += noise;
 //    CLIP(sample);
@@ -2432,7 +2434,7 @@ FLASHMEM void DigitalOscillator::RenderSnare(
     excitation_2 += pulse_[2].Process();
     excitation_2 += !pulse_[2].done() ? 13107 : 0;
 
-    int32_t noise_sample = Random::GetSample() * pulse_[3].Process() >> 15;
+    int32_t noise_sample = rng_.GetSample() * pulse_[3].Process() >> 15;
 
     int32_t sd = 0;
     sd += (svf_[0].Process(excitation_1) + (excitation_1 >> 4)) * g_1 >> 15;

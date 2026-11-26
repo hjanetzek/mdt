@@ -56,6 +56,32 @@ class Random {
   DISALLOW_COPY_AND_ASSIGN(Random);
 };
 
+// MDT: the same generator with its state per instance, for objects that
+// render at the same time (the Braids voices: the static Random above was
+// shared by all of them, a data race when they render on several cores)
+class RandomState {
+ public:
+  RandomState() : rng_state_(0x21) { }
+
+  inline uint32_t state() const { return rng_state_; }
+
+  inline void Seed(uint32_t seed) {
+    rng_state_ = seed;
+  }
+
+  inline uint32_t GetWord() {
+    rng_state_ = rng_state_ * 1664525L + 1013904223L;
+    return state();
+  }
+
+  inline int16_t GetSample() {
+    return static_cast<int16_t>(GetWord() >> 16);
+  }
+
+ private:
+  uint32_t rng_state_;
+};
+
 }  // namespace stmlib
 
 #endif  // STMLIB_UTILS_RANDOM_H_
