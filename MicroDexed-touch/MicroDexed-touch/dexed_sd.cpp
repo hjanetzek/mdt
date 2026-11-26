@@ -200,9 +200,7 @@ FLASHMEM bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
 
     sprintf(bankdir, "/%s/%d/%d", DEXED_CONFIG_PATH, p, b);
 
-    AudioNoInterrupts();
     sysex_dir = SD.open(bankdir);
-    AudioInterrupts();
     if (!sysex_dir)
     {
       strcpy(g_bank_name[instance_id], sError);
@@ -224,10 +222,8 @@ FLASHMEM bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
 
     if (entry.isDirectory())
     {
-      AudioNoInterrupts();
       entry.close();
       sysex_dir.close();
-      AudioInterrupts();
       strcpy(g_bank_name[instance_id], sError);
       strcpy(g_voice_name[instance_id], sError);
       return (false);
@@ -266,10 +262,8 @@ FLASHMEM bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
       show_patch(instance_id);
 #endif
 
-      AudioNoInterrupts();
       entry.close();
       sysex_dir.close();
-      AudioInterrupts();
       MicroDexed[instance_id]->setTranspose(configuration.dexed[instance_id].transpose);
       configuration.dexed[instance_id].pool = p;
       configuration.dexed[instance_id].bank = b;
@@ -293,10 +287,8 @@ FLASHMEM bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
       LOG.println(F("E : Cannot load voice data"));
 #endif
     }
-    AudioNoInterrupts();
     entry.close();
     sysex_dir.close();
-    AudioInterrupts();
 
     return true;
   }
@@ -370,7 +362,6 @@ FLASHMEM bool get_sd_voice(File sysex, uint8_t voice_number, uint8_t* data)
   int32_t bulk_checksum_calc = 0;
   int8_t bulk_checksum;
 
-  AudioNoInterrupts();
   if (sysex.size() != 4104) // check sysex size
   {
 #ifdef DEBUG
@@ -422,7 +413,6 @@ FLASHMEM bool get_sd_voice(File sysex, uint8_t voice_number, uint8_t* data)
     bulk_checksum_calc -= d;
   }
   bulk_checksum_calc &= 0x7f;
-  AudioInterrupts();
 
 #ifdef DEBUG
   LOG.print(F("Bulk checksum : 0x"));
@@ -627,7 +617,6 @@ FLASHMEM bool load_sd_envelopes_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, ENVELOPES_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -638,7 +627,6 @@ FLASHMEM bool load_sd_envelopes_json(uint8_t number)
         auto& data_json = g_json_doc; data_json.clear();
         deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
 
         for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1; i++)
         {
@@ -664,7 +652,6 @@ FLASHMEM bool load_sd_envelopes_json(uint8_t number)
     }
     else
     {
-      AudioInterrupts();
 
       for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1; i++)
       {
@@ -678,7 +665,6 @@ FLASHMEM bool load_sd_envelopes_json(uint8_t number)
       return (true);
     }
   }
-  AudioInterrupts();
   return (false);
 }
 
@@ -732,7 +718,6 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, DRUMS_MAPPING_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -747,7 +732,6 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
         auto& data_json = g_json_doc; data_json.clear();
         deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
 #ifdef DEBUG
         LOG.println(F("Read JSON data:"));
         serializeJsonPretty(data_json, Serial);
@@ -781,7 +765,6 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
       LOG.println(F(" available."));
 #endif
     }
-    AudioInterrupts();   // also when no mapping file exists / it can't be opened
   }
 #endif
   return (false);
@@ -875,7 +858,6 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, DRUMS_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -892,7 +874,6 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
         if (error)  // NoMemory (4): the arrays end early, the rest reads as 0
           LOG.printf("E : %s: JSON error %d\n", filename, (int)error.code());  // (c_str() would be RAM1 code on the Teensy)
         json.close();
-        AudioInterrupts();
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
         serializeJsonPretty(data_json, Serial);
@@ -1092,7 +1073,6 @@ FLASHMEM bool load_sd_voiceconfig_json(uint8_t vc, uint8_t instance_id)
     snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -1108,7 +1088,6 @@ FLASHMEM bool load_sd_voiceconfig_json(uint8_t vc, uint8_t instance_id)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -1184,7 +1163,6 @@ FLASHMEM bool load_sd_voiceconfig_minimal_boot_json(uint8_t vc, uint8_t instance
     snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -1200,7 +1178,6 @@ FLASHMEM bool load_sd_voiceconfig_minimal_boot_json(uint8_t vc, uint8_t instance
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -1315,7 +1292,6 @@ FLASHMEM bool load_sd_microsynth_json(uint8_t ms, uint8_t instance_id)
     microsynth_reset_instance(instance_id);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -1331,7 +1307,6 @@ FLASHMEM bool load_sd_microsynth_json(uint8_t ms, uint8_t instance_id)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -1501,7 +1476,6 @@ FLASHMEM bool load_sd_fx_json(uint8_t number)
     //snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
     sprintf(filename, "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -1517,7 +1491,6 @@ FLASHMEM bool load_sd_fx_json(uint8_t number)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -1695,7 +1668,6 @@ FLASHMEM bool load_sd_epiano_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, EPIANO_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -1711,7 +1683,6 @@ FLASHMEM bool load_sd_epiano_json(uint8_t number)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -1867,7 +1838,6 @@ FLASHMEM bool load_sd_sys_json(void)
     snprintf(filename, sizeof(filename), "/%s.json", SYS_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -1881,7 +1851,6 @@ FLASHMEM bool load_sd_sys_json(void)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -2014,7 +1983,6 @@ FLASHMEM bool load_sd_sys_json(void)
     }
   }
 
-  AudioInterrupts();
   return (false);
 }
 
@@ -2153,7 +2121,6 @@ FLASHMEM void load_sd_noisemaker_json(void)
   {
     snprintf(filename, sizeof(filename), "/%s.json", CONFIG_NOISEMAKER);
 
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       json = SD.open(filename);
@@ -2294,7 +2261,6 @@ FLASHMEM void load_sd_noisemaker_json(void)
       }
     }
   }
-  AudioInterrupts();
 }
 
 FLASHMEM void save_sd_noisemaker_json(void)
@@ -2464,7 +2430,6 @@ FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
     snprintf(filename, sizeof(filename), "/BRAIDS/pb%02d.json", number);
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       json = SD.open(filename);
@@ -2473,7 +2438,6 @@ FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
         auto& data_json = g_json_doc; data_json.clear();
         deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
         if (mode == 0)
         {
           if (check_sd_braids_patch_exists(number))
@@ -2492,7 +2456,6 @@ FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
       return (true);
     }
   }
-  AudioInterrupts();
   return (false);
 }
 
@@ -2511,7 +2474,6 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
       snprintf(filename, sizeof(filename), "/BRAIDS/pb%02d.json", number);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -2525,7 +2487,6 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -2589,7 +2550,6 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
     }
   }
 
-  AudioInterrupts();
   return (false);
 }
 
@@ -2717,22 +2677,18 @@ FLASHMEM static bool synth_drums_write_file(const char* path, bool with_level = 
 // Reads the file into g_json_doc; false when it is missing or broken.
 FLASHMEM static bool synth_drums_read_file(const char* path)
 {
-  AudioNoInterrupts();
   if (!SD.exists(path))
   {
-    AudioInterrupts();
     return false;
   }
   json = SD.open(path);
   if (!json)
   {
-    AudioInterrupts();
     return false;
   }
   auto& data_json = g_json_doc; data_json.clear();
   DeserializationError err = deserializeJson(data_json, json);
   json.close();
-  AudioInterrupts();
   return !err;
 }
 
@@ -2865,15 +2821,13 @@ FLASHMEM static bool load_sd_trio_inst(uint8_t number, uint8_t inst)
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
   snprintf(filename, sizeof(filename), "/%s/%d/trio%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
-  AudioNoInterrupts();
-  if (!SD.exists(filename)) { AudioInterrupts(); return false; }
+  if (!SD.exists(filename)) return false;
   json = SD.open(filename);
-  if (!json) { AudioInterrupts(); return false; }
+  if (!json) return false;
 
   auto& data_json = g_json_doc; data_json.clear();
   deserializeJson(data_json, json);
   json.close();
-  AudioInterrupts();
 
   o.sound_intensity = data_json["vol"]  | (uint8_t)100;
   o.wave            = data_json["wave"] | (uint8_t)0;
@@ -2967,15 +2921,13 @@ FLASHMEM static bool load_sd_analog_inst(uint8_t number, uint8_t inst)
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
   snprintf(filename, sizeof(filename), "/%s/%d/analog%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
-  AudioNoInterrupts();
-  if (!SD.exists(filename)) { AudioInterrupts(); return false; }
+  if (!SD.exists(filename)) return false;
   json = SD.open(filename);
-  if (!json) { AudioInterrupts(); return false; }
+  if (!json) return false;
 
   auto& data_json = g_json_doc; data_json.clear();
   deserializeJson(data_json, json);
   json.close();
-  AudioInterrupts();
 
   o.sound_intensity = data_json["vol"]  | (uint8_t)100;
   o.wave            = data_json["wave"] | (uint8_t)0;
@@ -3130,7 +3082,6 @@ FLASHMEM bool load_sd_lxrdrums_json(uint8_t number)
   int16_t morph_slot = -1;
   uint8_t morph = 0;
 
-  AudioNoInterrupts();
   if (!SD.exists(filename))
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, LXR_DRUMS_OLD_CONFIG_NAME);
   if (SD.exists(filename)) {
@@ -3167,7 +3118,6 @@ FLASHMEM bool load_sd_lxrdrums_json(uint8_t number)
       json.close();
     }
   }
-  AudioInterrupts();
 
   if (found)
     lxr_drums.loadKit(params, size, engines);
@@ -3247,14 +3197,12 @@ static FLASHMEM bool read_sd_lxrdrums_snd(const char* path, uint8_t* params, uin
   uint8_t block[LXR_ENGINE_BLOCK_SIZE];
   memset(name, 0, 9);
 
-  AudioNoInterrupts();
   File file = SD.open(path);
-  if (!file) { AudioInterrupts(); return false; }
+  if (!file) return false;
   const bool ok = file.read(name, 8) == 8;
   int n = ok ? file.read(params, size) : 0;
   int blockSize = n == size ? file.read(block, sizeof(block)) : 0;
   file.close();
-  AudioInterrupts();
   if (!ok || n < 0) return false;
 
   memset(params + n, 0, size - n);
@@ -3334,7 +3282,6 @@ FLASHMEM void scan_sd_lxrdrums_banks(void)
   char path[32];
   for (uint8_t bank = 0; bank < lxrdrums_bank_count; bank++) {
     lxrdrums_bank_dir(bank, path, sizeof(path));
-    AudioNoInterrupts();
     File dir = SD.open(path);
     while (dir) {
       File entry = dir.openNextFile();
@@ -3358,7 +3305,6 @@ FLASHMEM void scan_sd_lxrdrums_banks(void)
       entry.close();
     }
     if (dir) dir.close();
-    AudioInterrupts();
   }
 }
 
@@ -3408,7 +3354,6 @@ FLASHMEM bool find_sd_lxrdrums_slot(int16_t kit, char* path, size_t size)
   lxrdrums_bank_dir(kit / LXRDRUMS_KIT_SLOTS, dirpath, sizeof(dirpath));
   const int8_t slot = kit % LXRDRUMS_KIT_SLOTS;
   bool found = false;
-  AudioNoInterrupts();
   File dir = SD.open(dirpath);
   if (dir) {
     while (!found) {
@@ -3422,7 +3367,6 @@ FLASHMEM bool find_sd_lxrdrums_slot(int16_t kit, char* path, size_t size)
     }
     dir.close();
   }
-  AudioInterrupts();
   return found;
 }
 
@@ -3432,11 +3376,9 @@ FLASHMEM bool get_sd_lxrdrums_slot_name(int16_t kit, char* name)
   if (!find_sd_lxrdrums_slot(kit, path, sizeof(path))) return false;
 
   memset(name, 0, 9);
-  AudioNoInterrupts();
   File file = SD.open(path);
   const bool ok = file && file.read(name, 8) == 8;
   if (file) file.close();
-  AudioInterrupts();
   for (int i = 7; i >= 0 && (name[i] == ' ' || name[i] == '\0'); i--)
     name[i] = '\0';  // the LXR pads names with spaces
   return ok;
@@ -3629,7 +3571,6 @@ FLASHMEM bool load_sd_multiband_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, MULTIBAND_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -3643,7 +3584,6 @@ FLASHMEM bool load_sd_multiband_json(uint8_t number)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -3698,7 +3638,6 @@ FLASHMEM bool load_sd_multiband_json(uint8_t number)
     }
   }
 
-  AudioInterrupts();
   return (false);
 }
 
@@ -3789,7 +3728,6 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SAMPLES_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -3804,7 +3742,6 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
 
         deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -3865,7 +3802,6 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
     }
   }
 
-  AudioInterrupts();
   return (false);
 }
 
@@ -3996,7 +3932,6 @@ FLASHMEM bool load_sd_slices_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SLICES_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -4007,7 +3942,6 @@ FLASHMEM bool load_sd_slices_json(uint8_t number)
         auto& data_json = g_json_doc; data_json.clear();
         deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
 
         slices_scrollspeed = data_json["slices_scrollspeed"];
         slices_autoalign = data_json["slices_autoalign"];
@@ -4028,7 +3962,6 @@ FLASHMEM bool load_sd_slices_json(uint8_t number)
       }
     }
   }
-  AudioInterrupts();
   return (false);
 }
 
@@ -4089,7 +4022,6 @@ FLASHMEM bool load_sd_sidechain_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SIDECHAIN_CONFIG_NAME);
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -4103,7 +4035,6 @@ FLASHMEM bool load_sd_sidechain_json(uint8_t number)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -4137,7 +4068,6 @@ FLASHMEM bool load_sd_sidechain_json(uint8_t number)
     }
   }
 
-  AudioInterrupts();
   return (false);
 }
 
@@ -4212,7 +4142,6 @@ FLASHMEM bool load_sd_granular_json(uint8_t number)
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, "granular");
 
     // first check if file exists...
-    AudioNoInterrupts();
     if (SD.exists(filename))
     {
       // ... and if: load
@@ -4226,7 +4155,6 @@ FLASHMEM bool load_sd_granular_json(uint8_t number)
         deserializeJson(data_json, json);
 
         json.close();
-        AudioInterrupts();
 
         // Load granular parameters
 
@@ -4262,7 +4190,6 @@ FLASHMEM bool load_sd_granular_json(uint8_t number)
   if (granular_params.midi_channel == 0)
     granular_params.midi_channel = DEFAULT_GRANULAR_MIDI_CHANNEL;
   updateGranularParams();
-  AudioInterrupts();
   return (false);
 }
 
@@ -4580,7 +4507,6 @@ FLASHMEM bool load_sd_performance_json(uint8_t number)
   }
   dac_mute();
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  AudioNoInterrupts();
 
 if (bitRead(perf_load_options, perf_trio))   load_sd_trio_json(number);
 if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
@@ -4650,7 +4576,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
         auto& data_json = g_json_doc; data_json.clear();
         deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -4735,7 +4660,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 #endif
         }
 
-        AudioNoInterrupts();
 
         for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
         {
@@ -4771,9 +4695,8 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
         if (bitRead(perf_load_options, perf_effects))
           load_sd_fx_json(configuration.sys.performance_number); //loaded here since bpm must be loaded first
 
-        AudioInterrupts();
         // the sequencer: useq.txt, or the data of the old sequencers imported
-        // when this performance has no useq.txt yet (after AudioInterrupts())
+        // when this performance has no useq.txt yet
         if (bitRead(perf_load_options, perf_seq)) {
           useq_performance_load(number);
           useq_patt_forget_preview();
@@ -4789,7 +4712,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 #ifdef DEBUG
       else
       {
-        AudioInterrupts();
         LOG.print(F("E : Cannot open "));
         LOG.print(filename);
         LOG.println(F(" on SD."));
@@ -4797,7 +4719,6 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
     }
     else
     {
-      AudioInterrupts();
       LOG.print(F("No "));
       LOG.print(filename);
       LOG.println(F(" available."));
@@ -4845,7 +4766,6 @@ FLASHMEM bool check_sd_braids_patch_exists(uint8_t number)
     return (false);
 
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  AudioNoInterrupts();
   if (sd_card_internal > 0)
   {
     char filename[CONFIG_FILENAME_LEN];
@@ -4855,18 +4775,15 @@ FLASHMEM bool check_sd_braids_patch_exists(uint8_t number)
     // check if file exists...
     if (SD.exists(filename))
     {
-      AudioInterrupts();
       return (true);
     }
     else
     {
-      AudioInterrupts();
       return (false);
     }
   }
   else
   {
-    AudioInterrupts();
     return (false);
   }
 }
@@ -4876,7 +4793,6 @@ FLASHMEM bool check_sd_braids_patch_exists(uint8_t number)
 FLASHMEM bool check_sd_noisemaker_config_exists()
 {
 
-  AudioNoInterrupts();
   if (sd_card_internal > 0)
   {
     char filename[CONFIG_FILENAME_LEN];
@@ -4885,18 +4801,15 @@ FLASHMEM bool check_sd_noisemaker_config_exists()
     // check if file exists...
     if (SD.exists(filename))
     {
-      AudioInterrupts();
       return (true);
     }
     else
     {
-      AudioInterrupts();
       return (false);
     }
   }
   else
   {
-    AudioInterrupts();
     return (false);
   }
 }
@@ -4917,7 +4830,6 @@ FLASHMEM bool get_sd_data(File sysex, uint8_t format, uint8_t* conf)
   LOG.println(F(" bytes."));
 #endif
 
-  AudioNoInterrupts();
   if (sysex.read() != 0xf0) // check sysex start-byte
   {
 #ifdef DEBUG
@@ -4990,7 +4902,6 @@ FLASHMEM bool get_sd_data(File sysex, uint8_t format, uint8_t* conf)
     uint8_t d = sysex.read();
     *(conf++) = d;
   }
-  AudioInterrupts();
 
 #ifdef DEBUG
   LOG.println(F("SD data loaded."));
@@ -5068,9 +4979,7 @@ FLASHMEM bool get_bank_name(uint8_t p, uint8_t b, char* bank_name)
 
     snprintf(bankdir, sizeof(bankdir), "/%s/%d/%d", DEXED_CONFIG_PATH, p, b);
 
-    AudioNoInterrupts();
     sysex_dir = SD.open(bankdir);
-    AudioInterrupts();
     if (!sysex_dir)
     {
       strcpy(bank_name, sError);
@@ -5092,20 +5001,16 @@ FLASHMEM bool get_bank_name(uint8_t p, uint8_t b, char* bank_name)
     if (entry.isDirectory())
     {
       strcpy(bank_name, sError);
-      AudioNoInterrupts();
       entry.close();
       sysex_dir.close();
-      AudioInterrupts();
       return false;
     }
 
     strip_extension(entry.name(), bank_name, BANK_NAME_LEN);
     string_toupper(bank_name);
 
-    AudioNoInterrupts();
     entry.close();
     sysex_dir.close();
-    AudioInterrupts();
 
     return true;
   }
@@ -5128,9 +5033,7 @@ FLASHMEM bool get_voice_name(uint8_t p, uint8_t b, uint8_t v, char* voice_name)
 
     snprintf(bankdir, sizeof(bankdir), "/%s/%d/%d", DEXED_CONFIG_PATH, p, b);
 
-    AudioNoInterrupts();
     sysex_dir = SD.open(bankdir);
-    AudioInterrupts();
     if (!sysex_dir)
     {
       strcpy(voice_name, sError);
@@ -5152,10 +5055,8 @@ FLASHMEM bool get_voice_name(uint8_t p, uint8_t b, uint8_t v, char* voice_name)
     if (entry.isDirectory())
     {
       strcpy(voice_name, sError);
-      AudioNoInterrupts();
       entry.close();
       sysex_dir.close();
-      AudioInterrupts();
       return false;
     }
 
@@ -5175,10 +5076,8 @@ FLASHMEM bool get_voice_name(uint8_t p, uint8_t b, uint8_t v, char* voice_name)
     LOG.printf("Found voice-name [%s] for bank [%d] and voice [%d]\n", voice_name, b, v + 1);
 #endif
 
-    AudioNoInterrupts();
     entry.close();
     sysex_dir.close();
-    AudioInterrupts();
 
     return true;
   }
@@ -5311,7 +5210,6 @@ FLASHMEM bool load_sd_multisample_presets_json(uint8_t number) {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
     snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, MULTISAMPLE_PRESETS_CONFIG_NAME);
 
-    AudioNoInterrupts();
     if (SD.exists(filename)) {
 #ifdef DEBUG
       LOG.print(F("Found msp presets data ["));
@@ -5325,7 +5223,6 @@ FLASHMEM bool load_sd_multisample_presets_json(uint8_t number) {
         auto& data_json = g_json_doc; data_json.clear();
         DeserializationError error = deserializeJson(data_json, json);
         json.close();
-        AudioInterrupts();
 
         if (error) {
 #ifdef DEBUG

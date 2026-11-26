@@ -300,10 +300,7 @@ FLASHMEM static bool performance_file_exists(int n, const char* name)
 {
   char filename[64];
   snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, n, name);
-  AudioNoInterrupts();
-  const bool exists = SD.exists(filename);
-  AudioInterrupts();
-  return exists;
+  return SD.exists(filename);
 }
 
 // next performance slot from *slot in direction dir that has the file, -1 if none
