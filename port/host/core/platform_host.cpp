@@ -114,6 +114,37 @@ static inline bool PhaseLockClear (unsigned nFlag)
 	return true;
 }
 
+// the host's render thread, before a block: the lock free (or its own) within
+// nMaxUs; false: another thread holds it longer (MDT's AudioNoInterrupts()
+// around SD reads while loading), then the block is skipped instead of
+// blocking the audio server (the Teensy's audio interrupt doesn't run then
+// either)
+bool audio_lock_wait_free (unsigned nMaxUs)
+{
+	const unsigned nCore = CMultiCoreSupport::ThisCore ();
+	timespec Start;
+	clock_gettime (CLOCK_MONOTONIC, &Start);
+	for (unsigned i = 0; ; i++)
+	{
+		const unsigned nOwner = __atomic_load_n (&s_nOwner, __ATOMIC_RELAXED);
+		if (nOwner == NoOwner || nOwner == nCore)
+		{
+			return true;
+		}
+		if ((i & 31) == 31)
+		{
+			timespec Now;
+			clock_gettime (CLOCK_MONOTONIC, &Now);
+			const long nUs = (Now.tv_sec - Start.tv_sec) * 1000000L + (Now.tv_nsec - Start.tv_nsec) / 1000;
+			if (nUs >= (long) nMaxUs)
+			{
+				return false;
+			}
+			sched_yield ();
+		}
+	}
+}
+
 void audio_lock_set (unsigned nFlag)
 {
 	if (PhaseLockSet (nFlag))

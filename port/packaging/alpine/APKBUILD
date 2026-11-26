@@ -8,7 +8,7 @@
 # port/packaging/alpine/mktarball.sh until the sources are published.
 pkgname=microdexed-touch
 pkgver=2.0.13_git20261126
-pkgrel=7
+pkgrel=10
 pkgdesc="MicroDexed-touch: FM, sample, drum and analog synthesizer with sequencer (Linux build)"
 url="https://codeberg.org/hjanetzek/MicroDexed-touch"
 arch="all"
@@ -16,6 +16,7 @@ license="GPL-3.0-or-later"
 depends="dosfstools mtools"
 makedepends="cmake samurai python3 ctags sdl2-dev alsa-lib-dev jack-dev zlib-dev linux-headers"
 install="$pkgname.post-install"
+subpackages="$pkgname-dbg"	# debug info for backtraces (abuild splits it off)
 source="$pkgname-$pkgver.tar.gz"
 builddir="$srcdir/$pkgname-$pkgver"
 options="!check"	# the tests (port/tests/host) drive a headless MDT over UDP; not run here
@@ -23,7 +24,8 @@ options="!check"	# the tests (port/tests/host) drive a headless MDT over UDP; no
 build() {
 	# abuild's -Os is too slow for the audio engine on the phones (S3: xruns);
 	# 32-bit ARM's NEON flag comes from port/host's CMake
-	export CFLAGS="$CFLAGS -O3" CXXFLAGS="$CXXFLAGS -O3"
+	# -g: for the -dbg subpackage (the main package is stripped)
+	export CFLAGS="$CFLAGS -O3 -g" CXXFLAGS="$CXXFLAGS -O3 -g"
 	cmake -S port/host -B build -G Ninja \
 		-DCMAKE_BUILD_TYPE=None
 	cmake --build build
@@ -43,5 +45,5 @@ package() {
 
 # from mktarball.sh (or abuild checksum)
 sha512sums="
-103be8eb58e715415f49c16541102f2a6e3bb83b94ab93a00b45bc0f46cb88489b9eb85150deacdd7dc28c4cee95e726b335014d00776357f4cc9b9aa0923a08  microdexed-touch-2.0.13_git20261126.tar.gz
+a1a8f1bda6de24f3caa5ec99e24ce84afad153275de8795e7df88418d207d60920cbd6842fb3d6faf9261e671cc577613582e2c9f02fef192ce07fff1f49b016  microdexed-touch-2.0.13_git20261126.tar.gz
 "
