@@ -94,6 +94,44 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 
 - **CMake (2026-10-26):** the Makefile is replaced by `host/CMakeLists.txt` (see `ANDROID_PORT_PLAN.md` step 1b); `host/` is split into `core/` and `linux/`.
 
+## Audio threads: measurements (2026-11-26)
+Would rendering the graph on 2-4 threads (instruments in parallel, then the shared mixers and master effects serially) help the S3 (4x Cortex-A7, PipeWire-JACK, 48 kHz, 480-frame periods: idle 0.48, playing 0.64 of the period)?
+- **Test aid:** control command `audioprof start [PERIOD RATE] | stop | dump [FILE]` (`core/hostaudioprof.cpp`): while on, `CHostAudio` updates the graph itself (`UpdateAllProfiled()`, the clock around every active object's `update()`) and times the block and `RenderResampled()` (the resampler without the blocks); off by default (one flag test per block). `PERIOD RATE` makes the null output render JACK-like periods through `RenderResampled()` (e.g. `480 48000`). The dump lists the 334 objects in update order with their C++ type, a name (the global they are, or the global pointer array pointing to them, from the executable's symbol table; "-" on Android, where the code is a library) and their connections. `tools/audioprof.py LABEL=DUMP ...` groups them (instruments up to the shared mixers = parallel tasks; shared mixers, delays, reverb, compressor, outputs = serial) and estimates N threads (serial + longest-first makespan of the tasks per block + 2 handoffs per block). Profiling costs ~9 µs per block on the desktop (334 clock reads, in `update_all` but not in the object sums).
+- **Setup:** desktop Threadripper 3960X, GCC 16.2, RelWithDebInfo (`-O2 -g`, no `-march`), headless, null output in 480-frame periods at 48 kHz, 25-30 s windows, pristine SD image (default performance), `MDT_TEST_PORT`-style own port. **idle:** main menu, nothing sounding (a second run on the boot page: 136.3 vs 137.0 µs). **light:** a virtual USB MIDI device re-striking every 250 ms 4-note chords on Dexed 1 + 2 and the ePiano, single notes on MicroSynth 1 + 2, multisample 1 + 2 and granular / drum slices, drum samples (kick, snare, hat). **playing:** light plus 4-note chords on Dexed 3 + 4, Braids, Trio 1 and Analog 1 (MIDI channels set on the MIDI channels page) and LXR kick / snare / hat (`lxr channels 14 17`).
+- **Per group,** µs per 128-frame block (2902 µs) and % of it:
+
+| group | kind | idle | light | playing |
+|---|---|---:|---:|---:|
+| Dexed 1-4 (synths) | parallel | 4.6 (0.16 %) | 47.4 (1.63 %) | 98.1 (3.38 %) |
+| Dexed chorus (4 instances) | parallel | 8.4 (0.29 %) | 8.0 (0.28 %) | 8.1 (0.28 %) |
+| ePiano + its chorus | parallel | 4.8 (0.17 %) | 8.5 (0.29 %) | 8.4 (0.29 %) |
+| MicroSynth 1 + 2 + bus | parallel | 5.7 (0.20 %) | 12.2 (0.42 %) | 12.2 (0.42 %) |
+| Braids (voices, bus, flanger) | parallel | 7.0 (0.24 %) | 7.0 (0.24 %) | 12.8 (0.44 %) |
+| Samples: 20 players, envelopes + filters, mixers (drums + multisample) | parallel | 4.6 (0.16 %) | 4.4 (0.15 %) | 4.6 (0.16 %) |
+| LXR drums (one object, incl. its FX bus; renders all voices always) | parallel | 27.3 (0.94 %) | 26.8 (0.92 %) | 27.5 (0.95 %) |
+| Granular | parallel | 1.6 (0.05 %) | 6.3 (0.22 %) | 6.4 (0.22 %) |
+| Trio (2 x 8) | parallel | 7.1 (0.24 %) | 6.7 (0.23 %) | 15.4 (0.53 %) |
+| Analog (2 x 8) | parallel | 7.2 (0.25 %) | 6.6 (0.23 %) | 19.3 (0.67 %) |
+| Synth drums, Ambient Garden | parallel | 0.2 | 0.2 | 0.3 (0.01 %) |
+| **parallel sum** | | **78.5 (2.70 %)** | **134.3 (4.63 %)** | **213.2 (7.35 %)** |
+| delay sends + 2 master delays | serial | 15.2 (0.52 %) | 15.8 (0.54 %) | 16.6 (0.57 %) |
+| reverb sends + plate reverb | serial | 13.4 (0.46 %) | 13.0 (0.45 %) | 13.6 (0.47 %) |
+| master, sidechain, final mixers, sidechain fade | serial | 17.2 (0.59 %) | 17.8 (0.61 %) | 18.1 (0.62 %) |
+| multiband compressor | serial | 10.3 (0.35 %) | 18.6 (0.64 %) | 18.1 (0.62 %) |
+| Trio + Analog sum mixer (no output) | serial | 2.0 (0.07 %) | 2.0 (0.07 %) | 2.0 (0.07 %) |
+| outputs, scope, meters | serial | 0.5 (0.02 %) | 0.4 (0.01 %) | 0.5 (0.02 %) |
+| **serial sum** | | **58.5 (2.02 %)** | **67.8 (2.34 %)** | **68.8 (2.37 %)** |
+| **objects** | | **137.0 (4.72 %)** | **202.1 (6.96 %)** | **282.0 (9.71 %)** |
+| resampler (per 480-frame period) | serial | 4.0 µs (0.04 % of the period) | 3.7 µs | 3.9 µs |
+| period (480 frames, 10 ms) | | 509 µs (5.1 %) | 731 µs (7.3 %) | 1008 µs (10.1 %) |
+
+- **Parallel share:** 57 % idle, 66 % light, 76 % playing. The largest task is LXR drums (27 µs, constant), then a playing Dexed instance (21-28 µs with 4 voices); at idle LXR bounds 3 and 4 threads alike.
+- **Estimate** (speedup of the graph; handoffs 2 per block = ~7 per period): desktop (handoff 2 µs) idle 1.34x / 1.53x / 1.53x for 2 / 3 / 4 threads, light 1.44x / 1.73x / 1.88x, playing 1.56x / 1.95x / 2.22x. **S3,** scaled by 9.4 (S3 idle 0.48 / desktop idle period 5.1 %; the light state projects to 0.69 against the S3's measured 0.64 playing), handoff 10 / 30 µs: idle 1.36 / 1.31x (2), 1.56 / 1.49x (3 and 4): 0.48 -> 0.35 / 0.37 (2), 0.31 / 0.32 (3, 4); light (= the S3's playing) 1.46 / 1.42x, 1.76 / 1.70x, 1.92 / 1.84x: 0.64 -> 0.44 / 0.45, 0.36 / 0.38, 0.33 / 0.35; playing (everything, ~0.91 of the period on the S3 now) 1.58 / 1.54x, 1.98 / 1.92x, 2.26 / 2.18x: 0.91 -> 0.58 / 0.59, 0.46 / 0.47, 0.40 / 0.42. The resampler is negligible (0.04 %).
+- **Caveats:** one scale factor for all groups (A7 / x86 ratios differ per kernel: NEON float vs Dexed's integer code, memory-bound mixers); the A7's shared 512 KB L2 and memory bandwidth with 3-4 instruments at once; PipeWire, the sketch and display threads want cores too (4 threads on 4 cores leave none); workers must be real-time (JACK's `jack_client_create_thread()`), and waking a sleeping worker on an A7 can cost more than 30 µs; the S3 numbers should be checked with `audioprof` on the S3 itself (the per-object clock costs more there).
+- **Update order:** 322 connections point backwards in the update list (the destination gets the block one update later): the chains created at run time (Dexed, Braids, samples) come after the static mixers, so at the output Dexed, MicroSynth, Braids, granular and Trio are 1 block (2.9 ms) and the drum samples 3 blocks (8.7 ms) later than the ePiano and LXR drums (also on the Teensy). A threaded scheduler would sort the list by data flow first (only real feedback: the delays' feedback and the two delay send mixers feeding each other); with today's order the master, reverb and delay send mixers would need a third phase.
+- **Cheaper first:** at idle 42 % of the graph runs for silence (LXR 27 µs, Trio + Analog 14 µs on channel OFF, Braids 7 µs, the Dexed choruses 8 µs): skipping silent instruments and effects (MDT) would give up to 1.7x at idle (57 of 137 µs), more than 3 or 4 threads (1.53x), without handoffs.
+- **Design sketch (port side, `addon/teensyaudio/AudioStream.cpp` is the port's):** (1) when connections change, sort the update list by data flow and partition it: each instrument's subgraph up to the first shared mixer is a task (derived from the graph, or later named by MDT), the rest is the serial tail; (2) make the block pool (`allocate()` / `release()`, the free mask) and `ref_count` thread safe (atomics or per-thread caches); `inputQueue` stays per object, a task's objects run on one thread in list order; (3) per block the audio thread wakes N-1 RT workers, all take tasks longest first, a barrier, then the audio thread runs the serial tail (mixers, delays, reverb, compressor, output) under the audio lock as now; (4) fewer handoffs: render all blocks of a period per task before the barrier (needs queues of 4 blocks per input and more `AudioMemory`). MDT needs no change for correctness (the UI already changes parameters under the audio lock); MDT-side gains: skip silent objects, split LXR (voices vs FX) and Dexed voices across threads to shrink the largest task. The Teensy keeps the single list.
+
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.
 - **Hardware-only features** (I2C encoders, the MCP23017, the ADC) become stubs.

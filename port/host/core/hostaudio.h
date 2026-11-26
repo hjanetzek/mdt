@@ -14,11 +14,19 @@
 // Either way, the rendering thread is "core" 1. Optionally the output is
 // recorded to a WAV file (test aid).
 //
+// Test aid "audioprof" (hostaudioprof.cpp, control command audioprof): while
+// on, the graph is updated by UpdateAllProfiled() instead of update_all(),
+// which times every active object's update() (the clock around each one),
+// and RenderBlock() / RenderResampled() are timed; off by default (then one
+// flag test per block). Optionally the null output emulates a device period
+// (e.g. 480 frames at 48 kHz, as JACK): RenderResampled() once per period.
+//
 #ifndef _hostaudio_h
 #define _hostaudio_h
 
 #include <stdint.h>
 #include <stdio.h>
+#include <string>
 
 class CHostAudio
 {
@@ -44,9 +52,19 @@ public:
 	unsigned GetBlocks (void) const		{ return m_nBlocks; }
 	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
 
+	// audioprof (hostaudioprof.cpp): nPeriod frames at nRate Hz: the null
+	// output renders by RenderResampled() in such periods (0: in blocks)
+	void ProfileStart (unsigned nPeriod = 0, unsigned nRate = 0);
+	void ProfileStop (void);
+	std::string ProfileDump (void);		// objects, graph and times so far
+
 private:
 	void RenderBlock (int16_t *pOutput);	// interleaved stereo
 	void Record (const int16_t *pFrames, unsigned nFrames);
+
+	static void UpdateAllProfiled (void);	// AudioStream::update_all(), timed
+	void ProfileBlock (uint64_t nStart);	// RenderBlock() from nStart (ns)
+	void ProfilePeriod (uint64_t nStart, unsigned nFrames);
 
 private:
 	volatile unsigned m_nBlocks;
@@ -65,6 +83,12 @@ private:
 
 	FILE *m_pRecordFile;
 	uint32_t m_nRecordedFrames;
+
+public:
+	static volatile bool s_bProfile;	// audioprof on
+private:
+	volatile unsigned m_nNullPeriod;	// audioprof: emulated device period (frames)
+	volatile unsigned m_nNullRate;
 };
 
 #endif

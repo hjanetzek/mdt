@@ -103,6 +103,7 @@ protected:
 	unsigned char dest_index;
 	AudioConnection *next_dest; // linked list of connections from one source
 	bool isConnected;
+	friend class CHostAudio;		// Linux host build (audioprof: the graph)
 #if defined(AUDIO_DEBUG_CLASS)
 	friend class AudioDebug;
 #endif // defined(AUDIO_DEBUG_CLASS)

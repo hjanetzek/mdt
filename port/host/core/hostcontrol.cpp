@@ -358,6 +358,40 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  AudioMemoryUsage (), AudioMemoryUsageMax ());
 		*pReply = Text;
 	}
+	else if (strncmp (pCommand, "audioprof", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))
+	{
+		// per object update times (test aid, hostaudioprof.cpp)
+		unsigned nPeriod = 0, nRate = 0;
+		char File[256];
+		if (sscanf (pCommand + 9, " start %u %u", &nPeriod, &nRate) == 2 || strcmp (pCommand + 9, " start") == 0)
+		{
+			m_pAudio->ProfileStart (nPeriod, nRate);
+			*pReply = "ok";
+		}
+		else if (strcmp (pCommand + 9, " stop") == 0)
+		{
+			m_pAudio->ProfileStop ();
+			*pReply = "ok";
+		}
+		else if (strcmp (pCommand + 9, " dump") == 0)
+		{
+			*pReply = m_pAudio->ProfileDump ();
+		}
+		else if (sscanf (pCommand + 9, " dump %255s", File) == 1)
+		{
+			std::string Dump = m_pAudio->ProfileDump ();
+			FILE *pFile = fopen (File, "w");
+			*pReply = pFile && fwrite (Dump.data (), 1, Dump.size (), pFile) == Dump.size () ? "ok" : "error";
+			if (pFile)
+			{
+				fclose (pFile);
+			}
+		}
+		else
+		{
+			*pReply = "usage: audioprof start [PERIOD RATE] | stop | dump [FILE]";
+		}
+	}
 	else if (m_pCommandHandler && (*m_pCommandHandler) (pCommand, pReply, m_pCommandParam))
 	{
 	}

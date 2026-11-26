@@ -17,6 +17,10 @@
 //   seq             the unified sequencer: tab=, live_mode=, track=, running=, recording=, bpm=,
 //                   held=, key= (keys held in its input)
 //   seq track N     select the unified sequencer's track N (1..24)
+//   audioprof start [PERIOD RATE] | stop | dump [FILE]
+//                   per AudioStream object update times (CHostAudio::ProfileDump(),
+//                   tools/audioprof.py); PERIOD RATE: the null output renders in
+//                   device periods, resampled (e.g. 480 48000, as JACK on the S3)
 //   sdmv FROM TO    rename a file on the SD card (paths from its root; TO is replaced), as on the Pi
 //   others          the front end's (SetCommandHandler()), e.g. the SDL window's
 //                   window, pointer ..., winshot FILE (linux/hostwindow.h)

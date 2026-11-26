@@ -21,7 +21,9 @@ CHostAudio::CHostAudio (void)
 	m_nSrcFrames (SrcHistory),
 	m_fSrcPos (1.0),
 	m_pRecordFile (nullptr),
-	m_nRecordedFrames (0)
+	m_nRecordedFrames (0),
+	m_nNullPeriod (0),
+	m_nNullRate (0)
 {
 	for (unsigned i = 0; i < SrcHistory; i++)
 	{
@@ -117,6 +119,9 @@ void CHostAudio::RenderResampled (float *pLeft, float *pRight, unsigned nStride,
 {
 	CMultiCoreSupport::SetThisCore (1);	// the output's audio thread renders
 
+	const bool bProfile = s_bProfile;
+	const uint64_t nProfileStart = bProfile ? audio_cycle_counter () : 0;
+
 	const double fStep = (double) SampleRate / (nRate ? nRate : SampleRate);
 	const float fScale = 1.0f / 32768.0f;
 
@@ -158,6 +163,11 @@ void CHostAudio::RenderResampled (float *pLeft, float *pRight, unsigned nStride,
 
 		m_fSrcPos += fStep;
 	}
+
+	if (bProfile)
+	{
+		ProfilePeriod (nProfileStart, nFrames);
+	}
 }
 
 void CHostAudio::RunNull (void)
@@ -172,11 +182,24 @@ void CHostAudio::RunNull (void)
 
 	while (true)
 	{
-		RenderBlock (m_Block);
-		Record (m_Block, AUDIO_BLOCK_SAMPLES);
-		m_nBlocks++;
+		long nNs = nBlockNs;
+		const unsigned nPeriod = m_nNullPeriod, nRate = m_nNullRate;
+		if (nPeriod && nRate)
+		{
+			// audioprof: a device's period (e.g. JACK's), resampled, dropped
+			static float Frames[2 * 8192];
+			const unsigned nFrames = nPeriod < 8192 ? nPeriod : 8192;
+			RenderResampled (Frames, Frames + 1, 2, nFrames, nRate);
+			nNs = (long) (1000000000LL * nFrames / nRate);
+		}
+		else
+		{
+			RenderBlock (m_Block);
+			Record (m_Block, AUDIO_BLOCK_SAMPLES);
+			m_nBlocks++;
+		}
 
-		Next.tv_nsec += nBlockNs;
+		Next.tv_nsec += nNs;
 		if (Next.tv_nsec >= 1000000000L)
 		{
 			Next.tv_nsec -= 1000000000L;
@@ -198,7 +221,17 @@ void CHostAudio::RunNull (void)
 
 void CHostAudio::RenderBlock (int16_t *pOutput)
 {
-	AudioStream::update_all ();
+	const bool bProfile = s_bProfile;
+	uint64_t nProfileStart = 0;
+	if (bProfile)
+	{
+		nProfileStart = audio_cycle_counter ();
+		UpdateAllProfiled ();
+	}
+	else
+	{
+		AudioStream::update_all ();
+	}
 
 	audio_block_t *pLeft = 0;
 	audio_block_t *pRight = 0;
@@ -225,5 +258,10 @@ void CHostAudio::RenderBlock (int16_t *pOutput)
 			AudioStream::release (pRight);
 		}
 		audio_lock_clear (AUDIO_LOCK_UPDATE);
+	}
+
+	if (bProfile)
+	{
+		ProfileBlock (nProfileStart);
 	}
 }
