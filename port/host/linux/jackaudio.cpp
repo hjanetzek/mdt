@@ -115,12 +115,25 @@ static void ConnectPorts (const char *pConnect)
 	jack_free (ppPorts);
 }
 
+static void Silent (const char *pMessage)
+{
+}
+
+static void Error (const char *pMessage)
+{
+	LOGWARN ("%s", pMessage);
+}
+
 bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 {
 	s_pAudio = pAudio;
 
+	// without a server libjack (jack2) prints several lines to stderr
+	jack_set_error_function (Silent);
+	jack_set_info_function (Silent);
 	jack_status_t Status;
 	s_pClient = jack_client_open ("microdexed-touch", JackNoStartServer, &Status);
+	jack_set_error_function (Error);
 	if (!s_pClient)
 	{
 		LOGNOTE ("No JACK server (status 0x%x)", (unsigned) Status);
