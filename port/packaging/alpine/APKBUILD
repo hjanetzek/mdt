@@ -8,7 +8,7 @@
 # port/packaging/alpine/mktarball.sh until the sources are published.
 pkgname=microdexed-touch
 pkgver=2.0.13_git20261127
-pkgrel=101
+pkgrel=102
 pkgdesc="MicroDexed-touch: FM, sample, drum and analog synthesizer with sequencer (Linux build)"
 url="https://codeberg.org/hjanetzek/MicroDexed-touch"
 arch="all"
