@@ -5,7 +5,7 @@
 // build; the main thread, "core" 2): the native canvas of CILI9341Emulator
 // (480 x 320, RGB565) is copied into the window's buffer, which has the
 // window's aspect ratio (the canvas centred, on-screen controls in the
-// margins, androidcontrols.h) and is scaled by the system. Touches in the
+// margins, hostcontrols.h) and is scaled by the system. Touches in the
 // canvas go to the sketch (one finger), the others to the controls.
 //
 #ifndef _androidwindow_h
@@ -13,7 +13,7 @@
 
 #include <android/native_window.h>
 #include <android/input.h>
-#include "androidcontrols.h"
+#include "hostcontrols.h"
 
 class CAndroidWindow
 {
@@ -37,7 +37,7 @@ private:
 	unsigned m_nGeneration = ~0U;
 	bool m_bDisplayOn = true;
 
-	CAndroidControls m_Controls;		// in the margins
+	CHostControls m_Controls;		// in the margins
 	int m_nCanvasPointer = -1;		// the finger on the canvas, -1: none
 };
 

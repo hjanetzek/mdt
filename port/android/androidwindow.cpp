@@ -23,21 +23,9 @@ void CAndroidWindow::SetWindow (ANativeWindow *pWindow)
 	m_nWindowWidth = ANativeWindow_getWidth (pWindow);
 	m_nWindowHeight = ANativeWindow_getHeight (pWindow);
 
-	// the canvas at its size in a buffer of the window's aspect ratio, at
-	// least as wide as the canvas and the controls beside it (narrower
-	// windows, e.g. 16:9 or 4:3, get a taller buffer: the canvas shrinks)
-	const int nMinWidth = CanvasWidth + 2 * CAndroidControls::MinMargin;
-	m_nBufferWidth = CanvasWidth;
-	m_nBufferHeight = CanvasHeight;
-	if (m_nWindowWidth * CanvasHeight > m_nWindowHeight * nMinWidth)
-	{
-		m_nBufferWidth = (CanvasHeight * m_nWindowWidth + m_nWindowHeight / 2) / m_nWindowHeight;
-	}
-	else if (m_nWindowWidth > 0)
-	{
-		m_nBufferWidth = nMinWidth;
-		m_nBufferHeight = (nMinWidth * m_nWindowHeight + m_nWindowWidth / 2) / m_nWindowWidth;
-	}
+	// the canvas at its size in a buffer of the window's aspect ratio
+	CHostControls::GetBufferSize (m_nWindowWidth, m_nWindowHeight, CanvasWidth, CanvasHeight,
+				      &m_nBufferWidth, &m_nBufferHeight);
 	m_nOffsetX = (m_nBufferWidth - CanvasWidth) / 2;
 	m_nOffsetY = (m_nBufferHeight - CanvasHeight) / 2;
 

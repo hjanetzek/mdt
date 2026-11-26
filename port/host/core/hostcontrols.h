@@ -1,25 +1,35 @@
 //
-// androidcontrols.h
+// hostcontrols.h
 //
-// On-screen controls in the margins beside the canvas (Android build): the
-// Zynthian V4's encoders and S1..S4, carried out by MDT's virtual input
-// (host_input_*(), core/hostapp.h).
+// On-screen controls in the margins beside the canvas (host builds with a
+// touch screen: Android, the SDL window with --controls): the Zynthian V4's
+// encoders and S1..S4, carried out by MDT's virtual input (host_input_*(),
+// core/hostapp.h).
 //  - left margin: the left encoder (drag up = clockwise, as PageUp on the
 //    desktop), S1, S2; right margin: the right encoder (drag down =
 //    clockwise, as the Down key: the selection follows the finger), S3, S4
 //  - an encoder strip: drag = turn (a detent per DetentPixels), tap = push,
 //    held still for LongPushMs = long push
-// Coordinates are buffer pixels (the window's buffer, see androidwindow.h).
+// Coordinates are buffer pixels: the front end's buffer, the window's aspect
+// ratio with the canvas centred in it (GetBufferSize()), scaled to the window
+// (android/androidwindow.cpp, linux/hostwindow.cpp). Pointers (fingers, the
+// mouse) are numbered by the front end, >= 0.
 //
-#ifndef _androidcontrols_h
-#define _androidcontrols_h
+#ifndef _hostcontrols_h
+#define _hostcontrols_h
 
 #include <stdint.h>
 
-class CAndroidControls
+class CHostControls
 {
 public:
 	static const int MinMargin = 48;	// buffer pixels for the controls
+
+	// the buffer for a window: its aspect ratio, the canvas at its size in it,
+	// at least as wide as the canvas and the controls beside it (narrower
+	// windows, e.g. 16:9 or 4:3, get a taller buffer: the canvas shrinks)
+	static void GetBufferSize (int nWindowWidth, int nWindowHeight, int nCanvasWidth, int nCanvasHeight,
+				   int *pBufferWidth, int *pBufferHeight);
 
 	// the buffer and the canvas in it; no controls if the margins are too narrow
 	void Layout (int nBufferWidth, int nBufferHeight, int nCanvasX, int nCanvasWidth);

@@ -1,7 +1,7 @@
 //
-// androidcontrols.cpp
+// hostcontrols.cpp
 //
-#include "androidcontrols.h"
+#include "hostcontrols.h"
 #include "hostapp.h"
 #include "nativefont.h"
 #include <Arduino.h>
@@ -18,7 +18,29 @@ static const uint16_t ColorRidge = 0x52AA;
 static const uint16_t ColorPressed = 0x0310;	// MDT's teal
 static const uint16_t ColorLabel = 0xBDF7;
 
-void CAndroidControls::Layout (int nBufferWidth, int nBufferHeight, int nCanvasX, int nCanvasWidth)
+void CHostControls::GetBufferSize (int nWindowWidth, int nWindowHeight, int nCanvasWidth, int nCanvasHeight,
+				   int *pBufferWidth, int *pBufferHeight)
+{
+	const int nMinWidth = nCanvasWidth + 2 * MinMargin;
+	*pBufferWidth = nCanvasWidth;
+	*pBufferHeight = nCanvasHeight;
+	if (nWindowWidth <= 0 || nWindowHeight <= 0)
+	{
+		return;
+	}
+
+	if (nWindowWidth * nCanvasHeight > nWindowHeight * nMinWidth)
+	{
+		*pBufferWidth = (nCanvasHeight * nWindowWidth + nWindowHeight / 2) / nWindowHeight;
+	}
+	else
+	{
+		*pBufferWidth = nMinWidth;
+		*pBufferHeight = (nMinWidth * nWindowHeight + nWindowWidth / 2) / nWindowWidth;
+	}
+}
+
+void CHostControls::Layout (int nBufferWidth, int nBufferHeight, int nCanvasX, int nCanvasWidth)
 {
 	m_nBufferWidth = nBufferWidth;
 	m_nBufferHeight = nBufferHeight;
@@ -51,7 +73,7 @@ void CAndroidControls::Layout (int nBufferWidth, int nBufferHeight, int nCanvasX
 	m_bDirty = true;
 }
 
-CAndroidControls::TControl CAndroidControls::Find (int x, int y) const
+CHostControls::TControl CHostControls::Find (int x, int y) const
 {
 	if (!m_bEnabled)
 	{
@@ -74,7 +96,7 @@ CAndroidControls::TControl CAndroidControls::Find (int x, int y) const
 	return ControlNone;
 }
 
-CAndroidControls::TFinger *CAndroidControls::GetFinger (int nPointer)
+CHostControls::TFinger *CHostControls::GetFinger (int nPointer)
 {
 	for (TFinger &Finger : m_Finger)
 	{
@@ -87,7 +109,7 @@ CAndroidControls::TFinger *CAndroidControls::GetFinger (int nPointer)
 	return nullptr;
 }
 
-bool CAndroidControls::Down (int nPointer, int x, int y)
+bool CHostControls::Down (int nPointer, int x, int y)
 {
 	TControl Control = Find (x, y);
 	if (Control == ControlNone)
@@ -114,7 +136,7 @@ bool CAndroidControls::Down (int nPointer, int x, int y)
 	return true;
 }
 
-void CAndroidControls::Move (int nPointer, int x, int y)
+void CHostControls::Move (int nPointer, int x, int y)
 {
 	TFinger *pFinger = GetFinger (nPointer);
 	if (!pFinger)
@@ -163,7 +185,7 @@ void CAndroidControls::Move (int nPointer, int x, int y)
 	}
 }
 
-void CAndroidControls::Up (int nPointer)
+void CHostControls::Up (int nPointer)
 {
 	TFinger *pFinger = GetFinger (nPointer);
 	if (!pFinger)
@@ -198,7 +220,7 @@ void CAndroidControls::Up (int nPointer)
 	m_bDirty = true;
 }
 
-void CAndroidControls::Tick (void)
+void CHostControls::Tick (void)
 {
 	uint32_t nNow = millis ();
 	for (TFinger &Finger : m_Finger)
@@ -215,7 +237,7 @@ void CAndroidControls::Tick (void)
 	}
 }
 
-void CAndroidControls::FillRect (uint16_t *pPixels, int nStride, const TRect &Rect, uint16_t usColor)
+void CHostControls::FillRect (uint16_t *pPixels, int nStride, const TRect &Rect, uint16_t usColor)
 {
 	for (int y = Rect.y; y < Rect.y + Rect.h; y++)
 	{
@@ -234,7 +256,7 @@ void CAndroidControls::FillRect (uint16_t *pPixels, int nStride, const TRect &Re
 	}
 }
 
-void CAndroidControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor,
+void CHostControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, const char *pText, uint16_t usColor,
 				  const TNativeFont &Font)
 {
 	for (; *pText; pText++, x += Font.nWidth)
@@ -264,7 +286,7 @@ void CAndroidControls::DrawText (uint16_t *pPixels, int nStride, int x, int y, c
 	}
 }
 
-void CAndroidControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
+void CHostControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
 {
 	m_bDirty = false;
 

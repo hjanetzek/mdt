@@ -5,7 +5,7 @@
 # host builds use as they are, and FatFs, are listed here too.
 #
 HOST_CORE_OBJS = hostapp.o hostplatform.o platform_host.o arduino_time_host.o hostaudio.o \
-		 diskio_host.o ffsystem_host.o hostboard.o hostdisplay.o hostcontrol.o hostmidi.o hosthid.o
+		 diskio_host.o ffsystem_host.o hostboard.o hostdisplay.o hostcontrol.o hostcontrols.o hostmidi.o hosthid.o
 
 HOST_PORT_OBJS = ili9341emu.o nativefont.o mdtinput.o zynmcp.o \
 		 arduino_core.o sd.o wire.o timertool.o usbhost.o zeromalloc.o \
