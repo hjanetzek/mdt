@@ -16808,6 +16808,15 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 // by the activity display in MicroDexed-touch.ino.)
 
 #define MIDI_CH_ROWS 20   // 18, 19: LXR Drums (LXR_DRUMS; without: no rows)
+// a row of an instrument that isn't compiled in
+static constexpr bool midi_ch_row_absent(uint8_t i)
+{
+#if !defined(LXR_DRUMS)
+  return i == 18 || i == 19;
+#else
+  return false;
+#endif
+}
 
 static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flash, not RAM1)
   // LEFT column (col 0)
@@ -16915,9 +16924,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #if !defined(GRANULAR)
       if (i == 4) continue;    // GRANULAR not compiled → no row at all
 #endif
-#if !defined(LXR_DRUMS)
-      if (i >= 18) continue;   // LXR Drums not compiled
-#endif
+      if (midi_ch_row_absent(i)) continue;   // LXR Drums not compiled
       const uint8_t col = midi_channel_layout[i][0];
       const uint8_t row = midi_channel_layout[i][1];
       const uint8_t lx = MIDI_CH_LABEL_X(col);
@@ -16954,14 +16961,17 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #if !defined(GRANULAR)
           & ~(1 << 4)   // eliminate Granular
 #endif
-#if !defined(LXR_DRUMS)
-          & ~(3u << 18) // eliminate LXR Drums
-#endif
           ;
+        for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
+          if (midi_ch_row_absent(i))
+            valid &= ~(1u << i);   // LXR Drums not compiled
 
-        uint8_t new_menu = constrain(generic_temp_select_menu + e.dir, 0, MIDI_CH_ROWS - 1);
-        while (0 == (valid & (1 << new_menu)))
-          new_menu = constrain(new_menu + e.dir, 0, MIDI_CH_ROWS - 1);
+        // the next present row in the turn's direction; none: stay
+        int16_t next = generic_temp_select_menu;
+        do
+          next += e.dir;
+        while (next >= 0 && next < MIDI_CH_ROWS && 0 == (valid & (1u << next)));
+        uint8_t new_menu = (next >= 0 && next < MIDI_CH_ROWS) ? (uint8_t)next : generic_temp_select_menu;
 
 #if defined(GLOW)
         if (new_menu != generic_temp_select_menu)
@@ -16991,9 +17001,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #if !defined(GRANULAR)
       if (i == 4) continue;
 #endif
-#if !defined(LXR_DRUMS)
-      if (i >= 18) continue;
-#endif
+      if (midi_ch_row_absent(i)) continue;
       const uint8_t col = midi_channel_layout[i][0];
       const uint8_t row = midi_channel_layout[i][1];
       const uint8_t vx = MIDI_CH_VALUE_X(col);
