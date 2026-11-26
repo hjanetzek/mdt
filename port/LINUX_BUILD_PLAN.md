@@ -180,6 +180,30 @@ The scheduler of the design sketch, in the port's `addon/teensyaudio/AudioStream
 
   1.2x-1.3x: the tail is the limit (the shared mixers, delays, reverb, compressor, and the samples and Braids held there), and the threads on this CPU may sit on different core complexes (a cache line between them costs more than on the S3's shared L2). Next: the MDT fixes for the three types; the tail's independent branches (the two delays, the reverb) as a second parallel phase; the S3 numbers (`audioprof` gives the block time with threads; the per object times only with 1 thread).
 
+### On the S3 (2026-11-26, package 2.0.13_git20261127-r100 of branch `s3-test`)
+
+Measured by nura-builds: quantum 960 at 48 kHz, display on, PipeWire; B/Q of the MDT node in pw-top (mean of 4 s samples), 1.19 GHz without throttling (56-67 C); no crash.
+
+- **Baseline** (rebase-mdt's r10, without silence skip, flow sort, threads): idle 0.73 (audioprof block 2.01 ms), the sequencer's pattern 0.69.
+- **This package, the factory performance** (idle / sequencer pattern / play.py; play.py reached about 10 instruments there):
+
+| threads | idle | pattern | play.py | block ms (idle / pattern / play.py) | phase / tail ms (play.py) |
+|---|---|---|---|---|---|
+| 1 | 0.22 | 0.42 | 0.69 | 0.58 / 1.06 / 1.84 | - |
+| 2 | 0.25 | 0.40 | 0.49 | 0.67 / 1.01 / 1.32 | 0.31 / 0.67 |
+| 3 | 0.25 | 0.36 | 0.44 | 0.67 / 0.95 / 1.19 | 0.26 / 0.67 |
+| 4 | 0.24 | 0.36 | 0.44 | as 3 | 0.26 / 0.67 |
+
+- **A performance with every instrument on its own channel**, chords every 0.25 s on the first K instruments (B/Q; N=1 K=15: 466 xruns, audible stuttering; all others 0):
+
+| threads | K=1 | 2 | 4 | 8 | 15 |
+|---|---|---|---|---|---|
+| 1 | 0.50 | 0.55 | 0.56 | 0.79 | 1.24 |
+| 2 | 0.35 | 0.39 | 0.42 | 0.55 | 0.75 |
+| 3 | 0.35 | 0.36 | 0.43 | 0.49 | 0.61 |
+
+- **Conclusions:** silence skip is the biggest win (idle 0.73 -> 0.22). Threads pay off while playing (heavy load 1.24 -> 0.75 with 2, 0.61 with 3: from overload to headroom); 3 threads from about 8 instruments; 4 bring nothing (PipeWire and the display need the 4th core). The tail (0.67 ms of a 2.9 ms block) is now the limit. A helper costs 8-11 % of a core idle (spinning), 13-22 % playing; at idle the threads cost more than they save (0.22 -> 0.25). Next: helpers only woken when the parallel work is worth it (idle: none), the MDT fixes for the three serial types, threads 2 as the S3's default.
+
 ### Silent engines skip rendering (2026-11-26, MDT branch `silence-skip`)
 Engines and stateless effects transmit no block while they are silent (the Teensy Audio convention: downstream mixers take a missing block as silence), on the Teensy as on the ports. Same setup and states as above (`audioprof`, idle = main menu; playing = Dexed 1 + 2, Trio 1, Analog 1, MicroSynth, ePiano, drum samples, granular, LXR kick / snare / hat, re-struck every 250 ms).
 - **LXR drums** (Synth_LXR, `LXR_SKIP_SILENCE` in its `config.h`, on): a voice whose amp EG has ended renders nothing, only its parameter smoothers run on; after 1 s of silent output, with all voices silent, nothing held by the decimators, the FX bus without a tail (`FxBus_isSilent()`: off, ring modulator, compressor recovered, the delay line all zero; never with the distortion, it turns silence into DC), the limiter recovered and the DJ filter off, a block runs only the control part (EGs, LFOs, modulation, the ring modulator's carrier) and transmits nothing. Offline comparison of the engine (skip 0 / 1): bit-exact for the drum voices and every FX type, also across idle and resume; snare, cymbal and hi-hat only differ in their random numbers (the shared RNG is not called for silent voices).
