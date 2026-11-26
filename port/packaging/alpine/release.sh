@@ -45,6 +45,9 @@ if [ -n "$TEST" ]; then
 	docker run --rm -v "$OUT/test:/pkg" -w /pkg alpine:3.22 sh -c \
 		'apk add -q alpine-sdk >/dev/null 2>&1 && abuild-keygen -a -n -q >/dev/null 2>&1 && abuild -F -r -P /pkg/out' \
 		> "$OUT/test/build.log" 2>&1 || true	# "Failed to create index" at the end is harmless
+	# the container ran as root: the files back to the user (else the next
+	# release can't remove them)
+	docker run --rm -v "$OUT/test:/pkg" alpine:3.22 chown -R "$(id -u):$(id -g)" /pkg
 	APK="$(find "$OUT/test/out" -name "$PKG-*.apk" 2>/dev/null | head -1)"
 	[ -n "$APK" ] || { echo "test build failed: $OUT/test/build.log" >&2; exit 1; }
 	echo "test build: $APK"
