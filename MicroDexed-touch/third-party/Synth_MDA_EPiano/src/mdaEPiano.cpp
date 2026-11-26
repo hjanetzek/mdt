@@ -357,12 +357,30 @@ int32_t mdaEPiano::getActiveVoices(void)
   return (activevoices);
 }
 
+FLASHMEM void mdaEPiano::skip(void)
+{
+  for (int16_t frame = 0; frame < AUDIO_BLOCK_SAMPLES; frame++)
+  {
+    lfo0 += dlfo * lfo1;  //LFO for tremolo and autopan
+    lfo1 -= dlfo * lfo0;
+  }
+}
+
 FLASHMEM void mdaEPiano::process(int16_t* outputs_r, int16_t* outputs_l)
 {
   int16_t v;
   float x, l, r, od = overdrive;
   int32_t i;
   int16_t frame;
+
+  if (isSilent())
+  {
+    // the loop below would only output zeros (and the LFO)
+    skip();
+    memset(outputs_r, 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+    memset(outputs_l, 0, AUDIO_BLOCK_SAMPLES * sizeof(int16_t));
+    return;
+  }
 
   for (frame = 0; frame < AUDIO_BLOCK_SAMPLES; frame++)
   {

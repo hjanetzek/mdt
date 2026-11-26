@@ -130,6 +130,10 @@ class mdaEPiano
 
   protected:
     void process(int16_t *outputs_r, int16_t *outputs_l);
+    // no voice and the treble filter at rest: process() renders zeros
+    bool isSilent(void) const { return activevoices == 0 && tl == 0.0f && tr == 0.0f; }
+    // process() while isSilent(), without the zeros: the LFO runs on
+    void skip(void);
     void update();
     void fillpatch(int32_t p, char *name, float p0, float p1, float p2, float p3, float p4,
                    float p5, float p6, float p7, float p8, float p9, float p10, float p11);

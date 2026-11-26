@@ -24,6 +24,22 @@ class AudioSynthEPiano : public AudioStream, public mdaEPiano {
       else
         in_update = true;
 
+      // silent for half a second: no blocks (the Teensy Audio convention for
+      // silence; the effects after it have decayed by then)
+      const uint16_t silent_hold = AUDIO_SAMPLE_RATE_EXACT / AUDIO_BLOCK_SAMPLES / 2;
+      if (isSilent())
+      {
+        if (silent_blocks >= silent_hold)
+        {
+          skip();
+          in_update = false;
+          return;
+        }
+        silent_blocks++;
+      }
+      else
+        silent_blocks = 0;
+
       elapsedMicros render_time;
       audio_block_t *lblock;
       audio_block_t *rblock;
@@ -55,4 +71,5 @@ class AudioSynthEPiano : public AudioStream, public mdaEPiano {
 
   private:
     volatile bool in_update = false;
+    uint16_t silent_blocks = 0;  // blocks in a row that were silent
 };
