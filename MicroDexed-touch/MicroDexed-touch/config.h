@@ -273,6 +273,10 @@ extern bool esp_draw;
 
 // BRAIDS
 #define NUM_BRAIDS 8
+// a Braids voice renders nothing while its envelope is idle (the oscillator
+// keeps its state until the next note: the resonating shapes start from what
+// they had when their release ended)
+#define BRAIDS_SKIP_SILENCE
 #define DEFAULT_BRAIDS_MIDI_CHANNEL 8
 
 // SAMPLER
