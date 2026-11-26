@@ -13,6 +13,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <utility>
 
 LOGMODULE ("window");
 
@@ -36,7 +37,7 @@ const char CHostWindow::Help[] =
 	"  Escape, Backspace    left encoder push (back)\n"
 	"  F1..F4               S1..S4: main menu, voice select, pattern editor, song\n"
 	"  F12                  screenshot (mdt-N.png, also on SIGUSR1)\n"
-	"  Shift+F12            the window with the controls (mdt-window-N.png, also on SIGUSR2)\n"
+	"  Shift+F12            the window with the controls, unrotated (mdt-window-N.png, also on SIGUSR2)\n"
 	"on-screen controls (--controls; mouse or fingers, in the margins beside the canvas):\n"
 	"  left: L encoder, S1, S2; right: R encoder, S3, S4\n"
 	"  encoder strip: drag = turn (L: up = clockwise, R: down = clockwise), tap = push,\n"
@@ -66,6 +67,8 @@ void CHostWindow::SetPollHandler (void (*pHandler) (void *pParam), void *pParam)
 CHostWindow::CHostWindow (CMDTInput *pInput)
 :	m_pInput (pInput),
 	m_nScale (2),
+	m_nRotate (0),
+	m_bScreenOK (false),
 	m_pWindow (nullptr),
 	m_pRenderer (nullptr),
 	m_pTexture (nullptr),
@@ -92,9 +95,10 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 {
 }
 
-bool CHostWindow::Initialize (unsigned nScale, int nControls)
+bool CHostWindow::Initialize (unsigned nScale, int nControls, unsigned nRotate)
 {
 	m_nScale = nScale;
+	m_nRotate = nRotate;
 
 	signal (SIGUSR1, ScreenshotSignal);
 	signal (SIGUSR2, ScreenshotSignal);
@@ -111,9 +115,15 @@ bool CHostWindow::Initialize (unsigned nScale, int nControls)
 	LOGNOTE ("On-screen controls %s (%d touch devices)", m_bControls ? "on" : "off", SDL_GetNumTouchDevices ());
 
 	// with the controls a wider window: the canvas at the scale and the margins
+	// (rotated by 90 or 270 degrees: portrait)
 	int nWidth = (CanvasWidth + (m_bControls ? 2 * InitialMargin : 0)) * nScale;
+	int nHeight = CanvasHeight * nScale;
+	if (m_nRotate == 90 || m_nRotate == 270)
+	{
+		std::swap (nWidth, nHeight);
+	}
 	m_pWindow = SDL_CreateWindow ("MicroDexed-touch", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-				      nWidth, CanvasHeight * nScale, SDL_WINDOW_RESIZABLE);
+				      nWidth, nHeight, SDL_WINDOW_RESIZABLE);
 	if (!m_pWindow)
 	{
 		LOGERR ("SDL: %s", SDL_GetError ());
@@ -133,8 +143,14 @@ bool CHostWindow::Initialize (unsigned nScale, int nControls)
 		return false;
 	}
 
+	SDL_RendererInfo Info;
+	if (SDL_GetRendererInfo (m_pRenderer, &Info) == 0)
+	{
+		LOGNOTE ("Renderer %s", Info.name);
+	}
+
 	// keep the aspect ratio and sharp pixels when resized
-	SDL_RenderSetLogicalSize (m_pRenderer, CILI9341Emulator::NativeWidth, CILI9341Emulator::NativeHeight);
+	SetLogicalSize ();
 	SDL_SetHint (SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 
 	m_pTexture = SDL_CreateTexture (m_pRenderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
@@ -150,16 +166,107 @@ bool CHostWindow::Initialize (unsigned nScale, int nControls)
 	{
 		Layout ();
 	}
+	if (m_nRotate)
+	{
+		LOGNOTE ("Rotated by %u degrees", m_nRotate);
+	}
 
 	return true;
+}
+
+void CHostWindow::SetLogicalSize (void)
+{
+	int nWidth = m_bControls ? m_nBufferWidth : CanvasWidth;
+	int nHeight = m_bControls ? m_nBufferHeight : CanvasHeight;
+	if (m_nRotate == 90 || m_nRotate == 270)
+	{
+		std::swap (nWidth, nHeight);
+	}
+	SDL_RenderSetLogicalSize (m_pRenderer, nWidth, nHeight);
+}
+
+void CHostWindow::ToBuffer (int *pX, int *pY) const
+{
+	// the inverse of Present()'s rotation (pixel indices)
+	int nWidth = m_bControls ? m_nBufferWidth : CanvasWidth;
+	int nHeight = m_bControls ? m_nBufferHeight : CanvasHeight;
+	int x = *pX, y = *pY;
+	switch (m_nRotate)
+	{
+	case 90:	*pX = y;		*pY = nHeight - 1 - x;	break;
+	case 180:	*pX = nWidth - 1 - x;	*pY = nHeight - 1 - y;	break;
+	case 270:	*pX = nWidth - 1 - y;	*pY = x;		break;
+	default:						break;
+	}
+}
+
+void CHostWindow::Present (void)
+{
+	SDL_RenderClear (m_pRenderer);
+
+	if (m_nRotate == 0)
+	{
+		SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
+	}
+	else
+	{
+		// the texture's rectangle, centred in the rotated logical area, turned
+		// about its centre: buffer (0, 0) is top right at 90 degrees
+		int nWidth = m_bControls ? m_nBufferWidth : CanvasWidth;
+		int nHeight = m_bControls ? m_nBufferHeight : CanvasHeight;
+		SDL_Rect Dest = {0, 0, nWidth, nHeight};
+		if (m_nRotate != 180)
+		{
+			Dest.x = (nHeight - nWidth) / 2;
+			Dest.y = (nWidth - nHeight) / 2;
+		}
+		SDL_RenderCopyEx (m_pRenderer, m_pTexture, nullptr, &Dest, m_nRotate, nullptr, SDL_FLIP_NONE);
+	}
+
+	if (!m_ScreenFile.empty ())
+	{
+		m_bScreenOK = ReadScreen (m_ScreenFile.c_str ());
+		m_ScreenFile.clear ();
+	}
+
+	SDL_RenderPresent (m_pRenderer);
+	m_nPresents++;
+}
+
+bool CHostWindow::ReadScreen (const char *pFileName)
+{
+	int nWidth, nHeight;
+	if (SDL_GetRendererOutputSize (m_pRenderer, &nWidth, &nHeight) != 0)
+	{
+		LOGWARN ("SDL: %s", SDL_GetError ());
+
+		return false;
+	}
+
+	std::vector<uint16_t> Pixels (nWidth * nHeight);
+	if (SDL_RenderReadPixels (m_pRenderer, nullptr, SDL_PIXELFORMAT_RGB565, Pixels.data (),
+				  nWidth * sizeof (uint16_t)) != 0)
+	{
+		LOGWARN ("SDL: %s", SDL_GetError ());
+
+		return false;
+	}
+
+	return host_png_write_rgb565 (pFileName, Pixels.data (), nWidth, nWidth, nHeight);
 }
 
 void CHostWindow::Layout (void)
 {
 	SDL_GetWindowSize (m_pWindow, &m_nWindowWidth, &m_nWindowHeight);
 
+	// the buffer for the window as it is seen (rotated)
+	int nWidth = m_nWindowWidth, nHeight = m_nWindowHeight;
+	if (m_nRotate == 90 || m_nRotate == 270)
+	{
+		std::swap (nWidth, nHeight);
+	}
 	int nBufferWidth, nBufferHeight;
-	CHostControls::GetBufferSize (m_nWindowWidth, m_nWindowHeight, CanvasWidth, CanvasHeight,
+	CHostControls::GetBufferSize (nWidth, nHeight, CanvasWidth, CanvasHeight,
 				      &nBufferWidth, &nBufferHeight);
 	if (nBufferWidth != m_nBufferWidth || nBufferHeight != m_nBufferHeight || m_Buffer.empty ())
 	{
@@ -182,7 +289,7 @@ void CHostWindow::Layout (void)
 	m_nOffsetX = (m_nBufferWidth - CanvasWidth) / 2;
 	m_nOffsetY = (m_nBufferHeight - CanvasHeight) / 2;
 	m_Controls.Layout (m_nBufferWidth, m_nBufferHeight, m_nOffsetX, CanvasWidth);
-	SDL_RenderSetLogicalSize (m_pRenderer, m_nBufferWidth, m_nBufferHeight);
+	SetLogicalSize ();
 	m_bRedraw = true;
 
 	LOGNOTE ("Window %dx%d, buffer %dx%d", m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight);
@@ -206,6 +313,7 @@ void CHostWindow::Run (void)
 
 			do
 			{
+				int x, y;
 				switch (Event.type)
 				{
 				case SDL_QUIT:
@@ -222,16 +330,18 @@ void CHostWindow::Run (void)
 					{
 						break;
 					}
+					x = Event.button.x;
+					y = Event.button.y;
+					ToBuffer (&x, &y);	// logical renderer coordinates, rotated
 					if (!m_bControls)
 					{
-						HandleMouse (Event.button.x, Event.button.y,
-							     Event.type == SDL_MOUSEBUTTONDOWN);
+						HandleMouse (x, y, Event.type == SDL_MOUSEBUTTONDOWN);
 					}
 					else if (Event.button.which != SDL_TOUCH_MOUSEID)	// fingers: below
 					{
 						HandlePointer (MousePointer,
 							       Event.type == SDL_MOUSEBUTTONDOWN ? PointerDown : PointerUp,
-							       Event.button.x, Event.button.y);
+							       x, y);
 					}
 					break;
 
@@ -240,13 +350,16 @@ void CHostWindow::Run (void)
 					{
 						break;
 					}
+					x = Event.motion.x;
+					y = Event.motion.y;
+					ToBuffer (&x, &y);
 					if (!m_bControls)
 					{
-						HandleMouse (Event.motion.x, Event.motion.y, true);
+						HandleMouse (x, y, true);
 					}
 					else if (Event.motion.which != SDL_TOUCH_MOUSEID)
 					{
-						HandlePointer (MousePointer, PointerMove, Event.motion.x, Event.motion.y);
+						HandlePointer (MousePointer, PointerMove, x, y);
 					}
 					break;
 
@@ -361,13 +474,16 @@ void CHostWindow::Render (void)
 					   CILI9341Emulator::NativeWidth * sizeof (uint16_t));
 		}
 
-		SDL_RenderClear (m_pRenderer);
 		if (bDisplayOn)
 		{
-			SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
+			Present ();
 		}
-		SDL_RenderPresent (m_pRenderer);
-		m_nPresents++;
+		else
+		{
+			SDL_RenderClear (m_pRenderer);
+			SDL_RenderPresent (m_pRenderer);
+			m_nPresents++;
+		}
 
 		return;
 	}
@@ -405,10 +521,7 @@ void CHostWindow::Render (void)
 		return;
 	}
 
-	SDL_RenderClear (m_pRenderer);
-	SDL_RenderCopy (m_pRenderer, m_pTexture, nullptr, nullptr);
-	SDL_RenderPresent (m_pRenderer);
-	m_nPresents++;
+	Present ();
 }
 
 bool CHostWindow::WindowShot (const char *pFileName)
@@ -465,8 +578,10 @@ void CHostWindow::HandleFinger (const SDL_TouchFingerEvent &Event, TPointerActio
 	SDL_GetWindowSize (m_pWindow, &nWidth, &nHeight);
 	float x, y;
 	SDL_RenderWindowToLogical (m_pRenderer, (int) (Event.x * nWidth), (int) (Event.y * nHeight), &x, &y);
+	int nX = (int) SDL_floorf (x), nY = (int) SDL_floorf (y);
+	ToBuffer (&nX, &nY);
 
-	HandlePointer (FingerBase + (int) (Event.fingerId & 0x3FFFFFFF), Action, (int) x, (int) y);
+	HandlePointer (FingerBase + (int) (Event.fingerId & 0x3FFFFFFF), Action, nX, nY);
 }
 
 bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
@@ -490,6 +605,11 @@ bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 		snprintf (Text, sizeof Text, "window %dx%d buffer %dx%d canvas %d,%d controls %s presents %u",
 			  m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight,
 			  m_nOffsetX, m_nOffsetY, m_bControls ? Controls : "off", m_nPresents);
+		if (m_nRotate)
+		{
+			size_t nLength = strlen (Text);
+			snprintf (Text + nLength, sizeof Text - nLength, " rotate %u", m_nRotate);
+		}
 		*pReply = Text;
 
 		return true;
@@ -520,6 +640,45 @@ bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 			HandlePointer (nPointer, PA, x, y);
 		}
 		*pReply = "ok";
+
+		return true;
+	}
+
+	if (sscanf (pCommand, "finger %7s %d %d %d", Action, &nPointer, &x, &y) == 4)
+	{
+		// as a touch screen's: normalized window coordinates, through Run()
+		SDL_Event Event;
+		memset (&Event, 0, sizeof Event);
+		if (strcmp (Action, "down") == 0)	Event.type = SDL_FINGERDOWN;
+		else if (strcmp (Action, "move") == 0)	Event.type = SDL_FINGERMOTION;
+		else if (strcmp (Action, "up") == 0)	Event.type = SDL_FINGERUP;
+		else
+		{
+			*pReply = "usage: finger down|move|up N X Y";
+
+			return true;
+		}
+
+		SDL_GetWindowSize (m_pWindow, &nWidth, &nHeight);
+		Event.tfinger.timestamp = SDL_GetTicks ();
+		Event.tfinger.touchId = 1;
+		Event.tfinger.fingerId = nPointer;
+		Event.tfinger.x = (x + 0.5f) / nWidth;
+		Event.tfinger.y = (y + 0.5f) / nHeight;
+		Event.tfinger.pressure = Event.type == SDL_FINGERUP ? 0.0f : 1.0f;
+		Event.tfinger.windowID = SDL_GetWindowID (m_pWindow);
+		*pReply = SDL_PushEvent (&Event) == 1 ? "ok" : "error";
+
+		return true;
+	}
+
+	if (strncmp (pCommand, "screen ", 7) == 0)
+	{
+		m_ScreenFile = pCommand + 7;
+		m_bScreenOK = false;
+		m_bRedraw = true;
+		Render ();
+		*pReply = m_bScreenOK ? "ok" : "error";
 
 		return true;
 	}

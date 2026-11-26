@@ -54,6 +54,7 @@ cmake -S host -B host/build-clang -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_
 tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD
 host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
 host/build/mdt --sd host/sd.img --controls      # on-screen encoders and S1-S4 beside the canvas
+host/build/mdt --sd host/sd.img --rotate 90     # drawn rotated (portrait panel, kmsdrm); also MDT_ROTATE=90
 cmake -S host -B host/build-asan -G Ninja -DSANITIZE=ON && cmake --build host/build-asan   # ASan + UBSan
 tests/host/run.sh                               # controller tests (MDT=host/build-clang/mdt: another binary)
 host/build/mdt --headless --sd host/sd.img &    # no window; control port 127.0.0.1:5000

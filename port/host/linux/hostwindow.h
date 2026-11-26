@@ -11,6 +11,9 @@
 //    canvas centred in a buffer of the window's aspect ratio, the encoder
 //    strips and S1..S4 in its margins (core/hostcontrols.h, as on Android);
 //    the mouse and each finger go either to the canvas (one) or the controls
+//  - rotation (--rotate, e.g. a portrait panel without a compositor, kmsdrm):
+//    the buffer (or the canvas) is laid out for the rotated window and drawn
+//    rotated clockwise; pointers map back through the inverse rotation
 //
 #ifndef _hostwindow_h
 #define _hostwindow_h
@@ -28,7 +31,8 @@ public:
 
 	// nControls: on-screen controls, 1: on, 0: off, -1: if SDL knows a touch
 	// device (or with the first finger on the window)
-	bool Initialize (unsigned nScale, int nControls = -1);
+	// nRotate: 0, 90, 180 or 270 degrees clockwise on the screen
+	bool Initialize (unsigned nScale, int nControls = -1, unsigned nRotate = 0);
 
 	// events and display updates until the window is closed
 	void Run (void);
@@ -46,7 +50,10 @@ public:
 	//   window                       the layout: window, buffer, canvas, the controls' rectangles
 	//   window WxH                   resizes the window (e.g. as maximized by the compositor)
 	//   pointer down|move|up N X Y   pointer N (e.g. 100) at buffer pixels, routed as the mouse
-	//   winshot FILE                 the window's buffer (with the controls) as PNG
+	//   finger down|move|up N X Y    an SDL finger event N at window pixels (through the
+	//                                rotation, as a touch screen's)
+	//   winshot FILE                 the window's buffer (with the controls, unrotated) as PNG
+	//   screen FILE                  the window as presented (rotated), read back from the renderer
 	bool HandleCommand (const char *pCommand, std::string *pReply);
 
 	static const char Help[];
@@ -62,8 +69,12 @@ private:
 
 	void EnableControls (void);
 	void Layout (void);		// the buffer for the window's size
+	void SetLogicalSize (void);	// the renderer's: the (rotated) buffer
+	void Present (void);		// the texture, rotated, and SDL_RenderPresent()
+	void ToBuffer (int *pX, int *pY) const;		// renderer logical -> buffer pixels
 	void Render (void);
 	bool WindowShot (const char *pFileName);
+	bool ReadScreen (const char *pFileName);
 	void Screenshot (bool bWindow);		// mdt[-window]-N.png
 
 	void Replay (void);
@@ -71,6 +82,9 @@ private:
 private:
 	CMDTInput *m_pInput;
 	unsigned m_nScale;
+	unsigned m_nRotate;		// 0, 90, 180, 270
+	std::string m_ScreenFile;	// "screen": read back at the next present
+	bool m_bScreenOK;
 
 	SDL_Window *m_pWindow;
 	SDL_Renderer *m_pRenderer;

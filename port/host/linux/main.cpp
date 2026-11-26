@@ -36,6 +36,9 @@ static void Usage (const char *pProgram)
 		 "  --headless      no window (and no audio output unless --audio)\n"
 		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
 		 "                  (default: on with a touch screen, also when first touched)\n"
+		 "  --rotate 0|90|180|270  draw the window rotated clockwise, e.g. 90 or 270 for\n"
+		 "                  a portrait panel without a compositor (kmsdrm); the layout\n"
+		 "                  is landscape, touch follows (default: $MDT_ROTATE, else 0)\n"
 		 "  --audio, --no-audio  audio output (default: on with a window)\n"
 		 "  --audio-driver auto|jack|sdl|none  the audio output (default auto: JACK if a\n"
 		 "                  server is running, else SDL; none: as --no-audio)%s\n"
@@ -75,6 +78,7 @@ int main (int argc, char **argv)
 	const char *pRecord = nullptr;
 	const char *pMIDIConnect = nullptr;
 	bool bALSA = true;
+	const char *pRotate = getenv ("MDT_ROTATE");	// the option wins
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -84,6 +88,10 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--scale") == 0 && i + 1 < argc)
 		{
 			nScale = atoi (argv[++i]);
+		}
+		else if (strcmp (argv[i], "--rotate") == 0 && i + 1 < argc)
+		{
+			pRotate = argv[++i];
 		}
 		else if (strcmp (argv[i], "--headless") == 0)
 		{
@@ -160,6 +168,20 @@ int main (int argc, char **argv)
 		}
 	}
 
+	unsigned nRotate = 0;
+	if (pRotate && *pRotate)
+	{
+		char *pEnd;
+		nRotate = strtoul (pRotate, &pEnd, 10);
+		if (*pEnd || nRotate % 90 || nRotate >= 360)
+		{
+			fprintf (stderr, "%s: rotation %s: 0, 90, 180 or 270\n", argv[0], pRotate);
+			Usage (argv[0]);
+
+			return 1;
+		}
+	}
+
 	if (bHeadless)
 	{
 		// SDL's handlers would turn SIGINT and SIGTERM into SDL_QUIT events,
@@ -182,7 +204,7 @@ int main (int argc, char **argv)
 	}
 
 	CHostWindow Window (host_app_input ());
-	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1, nControls))
+	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1, nControls, nRotate))
 	{
 		return 1;
 	}
