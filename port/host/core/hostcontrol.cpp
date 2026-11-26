@@ -18,6 +18,9 @@
 #ifdef LXR_DRUMS
 #include "lxr_drums/lxrdrums.h"
 #endif
+#ifdef SYNTH_PLUGINS
+#include "plugins/plugins.h"
+#endif
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -246,6 +249,13 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strncmp (pCommand, "lxr", 3) == 0 && (pCommand[3] == '\0' || pCommand[3] == ' '))
 	{
 		lxrdrums_command (pCommand + 3, Text, sizeof Text);	// racy test aid
+		*pReply = Text;
+	}
+#endif
+#ifdef SYNTH_PLUGINS
+	else if (strncmp (pCommand, "plugin", 6) == 0 && (pCommand[6] == '\0' || pCommand[6] == ' '))
+	{
+		plugins_command (pCommand + 6, Text, sizeof Text);	// test aid (switching holds the audio off)
 		*pReply = Text;
 	}
 #endif
