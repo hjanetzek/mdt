@@ -1,0 +1,44 @@
+# Contributor: Hannes Janetzek <hannes.janetzek@gmail.com>
+# Maintainer: Hannes Janetzek <hannes.janetzek@gmail.com>
+# MicroDexed-touch (a Teensy 4.1 synthesizer) as a Linux program: the
+# Circle / Linux port's desktop build (port/host). One SDL2 window
+# (480x320, scaled), audio through SDL2 (JACK by default), MIDI and HID
+# controllers through the ALSA sequencer and hidraw. For nura-builds
+# aports/engines/microdexed-touch. Source: a local tarball from
+# port/packaging/alpine/mktarball.sh until the sources are published.
+pkgname=microdexed-touch
+pkgver=2.0.13_git20261126
+pkgrel=0
+pkgdesc="MicroDexed-touch: FM, sample, drum and analog synthesizer with sequencer (Linux build)"
+url="https://codeberg.org/hjanetzek/MicroDexed-touch"
+arch="all"
+license="GPL-3.0-or-later"
+depends="dosfstools mtools"
+makedepends="cmake samurai python3 sdl2-dev alsa-lib-dev zlib-dev linux-headers"
+install="$pkgname.post-install"
+source="$pkgname-$pkgver.tar.gz"
+builddir="$srcdir/$pkgname-$pkgver"
+options="!check"	# the tests (port/tests/host) drive a headless MDT over UDP; not run here
+
+build() {
+	cmake -S port/host -B build -G Ninja \
+		-DCMAKE_BUILD_TYPE=None
+	cmake --build build
+}
+
+package() {
+	local pk=port/packaging/alpine
+	install -Dm755 build/mdt "$pkgdir"/usr/libexec/$pkgname/mdt
+	install -Dm755 $pk/$pkgname.sh "$pkgdir"/usr/bin/$pkgname
+	# not /usr/lib/udev: postmarketOS rebuilds the initramfs on changes there
+	install -Dm644 $pk/90-$pkgname.rules "$pkgdir"/etc/udev/rules.d/90-$pkgname.rules
+	mkdir -p "$pkgdir"/usr/share/$pkgname
+	cp -r MicroDexed-touch/addon/SD "$pkgdir"/usr/share/$pkgname/SD
+	find "$pkgdir"/usr/share/$pkgname/SD -type d -exec chmod 755 {} +
+	find "$pkgdir"/usr/share/$pkgname/SD -type f -exec chmod 644 {} +
+}
+
+# from mktarball.sh (or abuild checksum)
+sha512sums="
+SKIP  microdexed-touch-2.0.13_git20261126.tar.gz
+"

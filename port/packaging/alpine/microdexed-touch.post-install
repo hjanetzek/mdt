@@ -1,0 +1,5 @@
+#!/bin/sh
+# the udev rule for the controllers' hidraw devices, without a reboot
+udevadm control --reload 2>/dev/null
+udevadm trigger --subsystem-match=hidraw 2>/dev/null
+exit 0
