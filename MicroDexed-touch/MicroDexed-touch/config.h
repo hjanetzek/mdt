@@ -295,6 +295,14 @@ extern bool esp_draw;
 
 #define VIRT_KEYB_YPOS 166
 
+// SILENCE: objects with nothing to play transmit no block (the Teensy Audio
+// convention, downstream objects take a missing block as silence). MDT's
+// effects without state (panorama, mono to stereo) keep sending silent blocks
+// for SILENCE_HOLD_BLOCKS after their input stopped, so that the filters and
+// short delay lines after them (Teensy filters, the Braids flanger: they keep
+// their state while they get no block) have decayed first (0.5 s)
+#define SILENCE_HOLD_BLOCKS ((uint16_t)(AUDIO_SAMPLE_RATE_EXACT / AUDIO_BLOCK_SAMPLES / 2))
+
 // CHORUS parameters
 #define MOD_DELAY_SAMPLE_BUFFER int32_t(TIME_MS2SAMPLES(15.0)) // 15.0 ms delay buffer.
 #define MOD_WAVEFORM WAVEFORM_TRIANGLE                         // WAVEFORM_SINE WAVEFORM_TRIANGLE WAVEFORM_SAWTOOTH WAVEFORM_SAWTOOTH_REVERSE

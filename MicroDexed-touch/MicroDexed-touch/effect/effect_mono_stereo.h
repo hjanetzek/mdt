@@ -49,6 +49,7 @@ private:
   float in_f[AUDIO_BLOCK_SAMPLES];
   float pan;
   const float _pseudo_log = 1048575 / (float)(1 << 20);
+  uint16_t silent_blocks = 0xFFFF;  // blocks in a row without input
 };
 
 #endif
