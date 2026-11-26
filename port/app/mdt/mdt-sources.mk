@@ -36,6 +36,8 @@ MDT_OBJS += seq_shared.o unified_seq_engine.o unified_seq_input.o unified_seq_io
 MDT_OBJS += d909.o digisophie.o loom_drumline.o synth_drums.o synth_drums_glue.o
 # LXR Drums (LXR_DRUMS): MDT's glue, the engine (third-party/Synth_LXR)
 MDT_OBJS += lxrdrums.o lxr_engine.o synth_lxr.o
+# synth plugins (SYNTH_PLUGINS): the slots, the shared DSP library, the plugins
+MDT_OBJS += plugins.o plugin_dsp.o plugin_testsine.o plugin_minisub.o
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -44,14 +46,14 @@ MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
 	   settings.o synth_braids.o
 
 MDT_VPATH = $(MDTSRC) $(MDTSRC)/ambient $(MDTSRC)/analog $(MDTSRC)/display $(MDTSRC)/effect \
-	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums $(MDTSRC)/lxr_drums \
+	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums $(MDTSRC)/lxr_drums $(MDTSRC)/plugins \
 	  $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/src $(TP)/Regexp/src \
 	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids $(TP)/Synth_LXR/src
 
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
 	      -DUSB_MIDI_AUDIO_SERIAL -DARDUINO_TEENSY41 -DMDT_CIRCLE -DMDT_ZYNTHIAN_V4 \
-	      -DAPC=2 -DMY_KONTROL -DMASCHINE_JAM -DLXR_DRUMS
+	      -DAPC=2 -DMY_KONTROL -DMASCHINE_JAM -DLXR_DRUMS -DSYNTH_PLUGINS
 
 MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensycore \
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \

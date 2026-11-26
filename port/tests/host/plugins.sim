@@ -1,0 +1,244 @@
+# simulator: jam_sim.py
+# Synth plugins (SYNTH_PLUGINS, PLUGIN_PLAN.md): synths compiled into MDT,
+# selected at runtime into a slot (sequencer instrument 68, MIDI channel 15, its mixer
+# channel and sends, plugins.json in the performance). "plugin" (control
+# command): the slot, its plugin and parameters, notes, the output ("peak":
+# the left output's peak 0..100 and brightness since the last read, the
+# energy of the sample differences over the signal's, in 1/10000)
+expect control "plugin list" count 2
+expect control "plugin list" 0 TestSine
+expect control "plugin list" 1 MiniSub
+expect control "plugin 0" plugin none
+expect control "plugin 0" midi 15
+# an empty slot is silent
+mdt plugin note 0 60 100
+wait 0.3
+expect control "plugin peak 0" peak 0
+mdt plugin note 0 60 0
+# TestSine: a sine with an envelope, its parameters at their defaults
+expect control "plugin select 0 TestSine" plugin TestSine
+expect control "plugin params 0" count 4
+expect control "plugin params 0" Level 80
+expect control "plugin get 0 1" text 200ms
+mdt plugin note 0 60 100
+expect control "plugin peak 0" peak 40..50 within 2
+# a sine is dark (2 pi f / fs, squared: 14)
+expect control "plugin peak 0" bright 10..20
+# the mixer page's meter (after the slot)
+expect control "plugin meter 0" meter 40..50 within 2
+mdt plugin note 0 60 0
+wait 0.8
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 0
+# a parameter changes the sound: Level 40 halves it
+expect control "plugin param 0 Level 40" Level 40
+mdt plugin note 0 60 100
+wait 0.3
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 20..25
+mdt plugin note 0 60 0
+# the slot's MIDI channel (default 15) plays it, others don't
+wait 0.8
+mdt plugin midi 3 64 100
+wait 0.3
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 0
+mdt plugin midi 3 64 0
+mdt plugin midi 15 64 100
+expect control "plugin peak 0" peak 20..25 within 2
+mdt plugin midi 15 64 0
+expect control "plugin channel 0 3" midi 3
+mdt plugin midi 3 64 100
+expect control "plugin peak 0" peak 20..25 within 2
+mdt plugin midi 3 64 0
+expect control "plugin channel 0 15" midi 15
+# MiniSub: 2 oscillators, SVF, 2 envelopes, 8 voices (the shared DSP library)
+expect control "plugin select 0 MiniSub" plugin MiniSub
+expect control "plugin params 0" count 22
+expect control "plugin get 0 0" text SAW
+expect control "plugin get 0 7" text LP
+expect control "plugin params 0" Cutoff 80
+# the filter open: bright; closed: dark (and quieter). The audio runs a bit
+# ahead: a second after a change, the statistics read before are reset
+mdt plugin set 0 8 127
+mdt plugin set 0 10 0
+mdt plugin note 0 48 100
+wait 0.5
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" bright 200..2000
+mdt plugin set 0 8 30
+wait 1
+mdt plugin peak 0
+wait 0.5
+expect control "plugin peak 0" bright 0..20
+mdt plugin note 0 48 0
+# 8 voices: a chord is louder than a note
+mdt plugin set 0 8 80
+mdt plugin note 0 48 100
+wait 0.5
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 10..40
+mdt plugin note 0 52 100
+mdt plugin note 0 55 100
+mdt plugin note 0 59 100
+wait 0.5
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 30..100
+mdt plugin note 0 48 0
+mdt plugin note 0 52 0
+mdt plugin note 0 55 0
+mdt plugin note 0 59 0
+# the reverb send: the reverb return's peak (control command "lxr sends":
+# revpeak) without and with it
+wait 1.5
+mdt lxr sends 0 0 0
+mdt plugin note 0 60 100
+wait 0.5
+mdt plugin note 0 60 0
+wait 0.3
+expect control "lxr sends" revpeak 0
+expect control "plugin sends 0 100 50 0" reverb 100
+mdt plugin note 0 60 100
+expect control "lxr sends" revpeak 1..100 within 2
+mdt plugin note 0 60 0
+# saved with the performance (plugins.json): the plugin, its parameters by
+# name, MIDI channel, volume and sends; a performance without the file:
+# the slot empty, the defaults
+mdt plugin set 0 8 33
+mdt plugin set 0 0 2
+mdt plugin channel 0 9
+mdt plugin volume 0 70
+expect control "plugin save 5" saved 1
+mdt plugin select 0 TestSine
+mdt plugin channel 0 15
+mdt plugin volume 0 100
+mdt plugin sends 0 0 0 0
+expect control "plugin load 5" loaded 1
+expect control "plugin 0" plugin MiniSub
+expect control "plugin 0" midi 9
+expect control "plugin 0" volume 70
+expect control "plugin 0" reverb 100
+expect control "plugin 0" delay1 50
+expect control "plugin get 0 8" Cutoff 33
+expect control "plugin get 0 0" text TRI
+expect control "plugin get 0 9" Reso 20
+expect control "plugin load 6" loaded 0
+expect control "plugin 0" plugin none
+expect control "plugin 0" midi 15
+expect control "plugin 0" volume 100
+mdt plugin load 5
+expect control "plugin 0" plugin MiniSub
+# instrument 68: sequencer tracks play the slot (the default song's
+# instrument tracks 3, 4 and the arpeggio track 2)
+mdt plugin select 0 MiniSub
+mdt plugin channel 0 15
+expect control "plugin track 2 0" instrument 68
+expect control "plugin track 3 0" instrument 68
+expect control "plugin track 4 0" instrument 68
+button play
+expect jam running 1
+expect control "plugin peak 0" peak 10..100 within 4
+# switching while the sequencer plays (notes off, the audio held off while
+# swapping): no crash, the new plugin plays
+mdt plugin select 0 TestSine
+mdt plugin select 0 MiniSub
+mdt plugin select 0 none
+mdt plugin select 0 MiniSub
+mdt plugin select 0 TestSine
+mdt plugin select 0 MiniSub
+mdt plugin select 0 MiniSub
+mdt plugin select 0 TestSine
+expect control "plugin peak 0" peak 1..100 within 4
+mdt plugin select 0 MiniSub
+expect control "plugin peak 0" peak 10..100 within 4
+button play
+expect jam running 0
+# the Synth Plugins page: SLOT, PLUGIN (turning switches), MIDI CH, PLAY,
+# REVERB, DELAY 1, VOLUME, DELAY 2, then the plugin's parameters
+mdt plugin select 0 none
+mdt go UI_func_plugins
+expect mdtpage UI_func_plugins
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject enc r 1
+expect control "plugin 0" plugin TestSine
+mdt inject enc r 1
+expect control "plugin 0" plugin MiniSub
+mdt inject push r
+wait 0.3
+# MiniSub's first parameter (Osc1, editor 8): SAW -> SQUARE
+mdt inject enc r 7
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject enc r 1
+expect control "plugin get 0 0" text SQUARE
+mdt inject push r
+# a second slot (step 5): its own instance, MIDI channel (default 16),
+# sequencer instrument 69 and output; two instances of one plugin and two
+# different plugins at once
+mdt plugin select 0 none
+expect control "plugin 1" plugin none
+expect control "plugin 1" midi 16
+expect control "plugin select 0 MiniSub" plugin MiniSub
+expect control "plugin select 1 MiniSub" plugin MiniSub
+mdt plugin set 0 8 127
+mdt plugin set 1 8 30
+expect control "plugin get 0 8" Cutoff 127
+expect control "plugin get 1 8" Cutoff 30
+# slot 1 alone (its filter nearly closed: quiet): slot 0 stays silent
+wait 1.5
+mdt plugin peak 0
+mdt plugin peak 1
+mdt plugin note 1 48 100
+wait 0.5
+mdt plugin peak 1
+wait 0.3
+expect control "plugin peak 0" peak 0
+expect control "plugin peak 1" peak 1..100
+# both: the open filter is bright, the closed one dark
+mdt plugin note 0 48 100
+wait 0.5
+mdt plugin peak 0
+mdt plugin peak 1
+wait 0.5
+expect control "plugin peak 0" bright 200..2000
+expect control "plugin peak 1" bright 0..20
+mdt plugin note 0 48 0
+mdt plugin note 1 48 0
+# by MIDI channel: 16 plays slot 1 only
+wait 1.5
+mdt plugin peak 0
+mdt plugin peak 1
+mdt plugin midi 16 60 100
+wait 0.5
+mdt plugin peak 0
+mdt plugin peak 1
+wait 0.3
+expect control "plugin peak 0" peak 0
+expect control "plugin peak 1" peak 1..100
+mdt plugin midi 16 60 0
+# two different plugins
+expect control "plugin select 1 TestSine" plugin TestSine
+mdt plugin note 1 60 100
+expect control "plugin peak 1" peak 40..50 within 2
+mdt plugin note 1 60 0
+# instrument 69: a sequencer track plays slot 1
+expect control "plugin track 5 1" instrument 69
+# both slots in plugins.json
+expect control "plugin save 7" saved 1
+mdt plugin select 0 none
+mdt plugin select 1 none
+expect control "plugin load 7" loaded 1
+expect control "plugin 0" plugin MiniSub
+expect control "plugin 1" plugin TestSine
+expect control "plugin get 0 8" Cutoff 127
+expect control "plugin 1" midi 16

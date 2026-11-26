@@ -13,6 +13,9 @@
 #ifdef LXR_DRUMS
 #include "lxr_drums/lxrdrums.h"
 #endif
+#ifdef SYNTH_PLUGINS
+#include "plugins/plugins.h"
+#endif
 #include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
@@ -265,6 +268,18 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	{
 		char Text[200];
 		lxrdrums_command (pCommand + 3, Text, sizeof Text);
+		*pReply = Text;
+
+		return TRUE;
+	}
+#endif
+
+#ifdef SYNTH_PLUGINS
+	// test aid: the synth plugin slots (select, parameters, notes, output)
+	if (strncmp (pCommand, "plugin", 6) == 0 && (pCommand[6] == '\0' || pCommand[6] == ' '))
+	{
+		char Text[400];
+		plugins_command (pCommand + 6, Text, sizeof Text);
 		*pReply = Text;
 
 		return TRUE;
