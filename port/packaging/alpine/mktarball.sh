@@ -20,7 +20,8 @@ archive() {
 	git -C "$TOP/$1" archive --format=tar --prefix="$NAME/$2" HEAD -- $3 | tar -x -C "$TMP"
 }
 archive . "" "port/host port/app/mdt port/addon port/hal/zynthian_v4 port/cmake \
-	port/tools/ino2cpp.py port/tools/mksdimage.sh port/packaging/alpine"
+	port/tools/ino2cpp.py port/tools/mksdimage.sh \
+	port/packaging/alpine/microdexed-touch.sh port/packaging/alpine/90-microdexed-touch.rules"
 archive MicroDexed-touch MicroDexed-touch/ "MicroDexed-touch third-party addon/SD"
 archive teensy-audio teensy-audio/ "."
 archive arduino_midi_library arduino_midi_library/ "src"
