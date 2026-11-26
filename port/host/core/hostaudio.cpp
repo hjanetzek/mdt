@@ -13,6 +13,23 @@ LOGMODULE ("audio");
 
 static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");
 
+void (*CHostAudio::s_pThreadHandler) (void) = nullptr;
+
+void CHostAudio::EnterThread (void)
+{
+	CMultiCoreSupport::SetThisCore (1);	// the output's audio thread renders
+
+	static thread_local bool t_bEntered = false;
+	if (!t_bEntered)
+	{
+		t_bEntered = true;
+		if (s_pThreadHandler)
+		{
+			(*s_pThreadHandler) ();
+		}
+	}
+}
+
 CHostAudio::CHostAudio (void)
 :	m_nBlocks (0),
 	m_nUnderruns (0),
@@ -84,7 +101,7 @@ void CHostAudio::Record (const int16_t *pFrames, unsigned nFrames)
 
 void CHostAudio::Render (int16_t *pOutput, unsigned nFrames)
 {
-	CMultiCoreSupport::SetThisCore (1);	// the output's audio thread renders
+	EnterThread ();
 
 	int16_t *pStart = pOutput;
 	unsigned nTotal = nFrames;
@@ -117,7 +134,7 @@ void CHostAudio::Render (int16_t *pOutput, unsigned nFrames)
 void CHostAudio::RenderResampled (float *pLeft, float *pRight, unsigned nStride, unsigned nFrames,
 				  unsigned nRate)
 {
-	CMultiCoreSupport::SetThisCore (1);	// the output's audio thread renders
+	EnterThread ();
 
 	const bool bProfile = s_bProfile;
 	const uint64_t nProfileStart = bProfile ? audio_cycle_counter () : 0;
@@ -173,7 +190,7 @@ void CHostAudio::RenderResampled (float *pLeft, float *pRight, unsigned nStride,
 void CHostAudio::RunNull (void)
 {
 	pthread_setname_np (pthread_self (), "mdt-audio-null");
-	CMultiCoreSupport::SetThisCore (1);
+	EnterThread ();
 
 	const long nBlockNs = 1000000000L * AUDIO_BLOCK_SAMPLES / SampleRate;
 

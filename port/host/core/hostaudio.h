@@ -49,6 +49,10 @@ public:
 
 	static const unsigned SampleRate = 44100;	// the engine's (AUDIO_SAMPLE_RATE_EXACT)
 
+	// called on each thread that renders, once, before its first block (e.g.
+	// to prefault its stack, linux/memlock.h); set before the output starts
+	static void SetThreadHandler (void (*pHandler) (void))	{ s_pThreadHandler = pHandler; }
+
 	unsigned GetBlocks (void) const		{ return m_nBlocks; }
 	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
 
@@ -59,6 +63,7 @@ public:
 	std::string ProfileDump (void);		// objects, graph and times so far
 
 private:
+	static void EnterThread (void);		// "core" 1, the thread handler once
 	void RenderBlock (int16_t *pOutput);	// interleaved stereo
 	void Record (const int16_t *pFrames, unsigned nFrames);
 
@@ -83,6 +88,8 @@ private:
 
 	FILE *m_pRecordFile;
 	uint32_t m_nRecordedFrames;
+
+	static void (*s_pThreadHandler) (void);
 
 public:
 	static volatile bool s_bProfile;	// audioprof on

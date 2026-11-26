@@ -144,6 +144,13 @@ void host_app_initialize (void)
 	s_pUSBMIDI = new CMDTUSBMIDI (nullptr);
 }
 
+static void (*s_pSetupHandler) (void);
+
+void host_app_set_setup_handler (void (*pHandler) (void))
+{
+	s_pSetupHandler = pHandler;
+}
+
 void host_app_start (void)
 {
 	std::thread ([] { pthread_setname_np (pthread_self (), "mdt-timer");
@@ -158,6 +165,10 @@ void host_app_start (void)
 
 		LOGNOTE ("setup()");
 		setup ();
+		if (s_pSetupHandler)
+		{
+			(*s_pSetupHandler) ();
+		}
 		LOGNOTE ("loop()");
 
 		while (true)

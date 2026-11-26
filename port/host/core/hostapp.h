@@ -21,6 +21,10 @@ void host_app_initialize (void);
 // the timer (core 3) and sketch (core 0) threads
 void host_app_start (void);
 
+// called on the sketch's thread when setup() has returned, before its first
+// loop() (e.g. to lock the memory, linux/memlock.h); set before host_app_start()
+void host_app_set_setup_handler (void (*pHandler) (void));
+
 CMDTInput *host_app_input (void);
 
 // input for the sketch arrived (any thread): its loop runs at full rate for a

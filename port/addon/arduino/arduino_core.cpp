@@ -84,10 +84,35 @@ void detachInterrupt (uint8_t pin)
 
 uint8_t external_psram_size = 16;	// MB, like the MicroDexed-touch PCB
 
-void *extmem_malloc (size_t size)		{ return malloc (size); }
-void extmem_free (void *ptr)			{ free (ptr); }
-void *extmem_calloc (size_t nmemb, size_t size)	{ return calloc (nmemb, size); }
-void *extmem_realloc (void *ptr, size_t size)	{ return realloc (ptr, size); }
+static void (*s_pExtmemHandler) (void *pOld, void *pNew, size_t nSize);
+
+void arduino_set_extmem_handler (void (*pHandler) (void *pOld, void *pNew, size_t nSize))
+{
+	s_pExtmemHandler = pHandler;
+}
+
+static void *ExtmemAllocated (void *pOld, void *pNew, size_t nSize)
+{
+	if (s_pExtmemHandler && (pNew || !nSize))
+	{
+		(*s_pExtmemHandler) (pOld, pNew, nSize);
+	}
+
+	return pNew;
+}
+
+void *extmem_malloc (size_t size)		{ return ExtmemAllocated (nullptr, malloc (size), size); }
+void *extmem_calloc (size_t nmemb, size_t size)	{ return ExtmemAllocated (nullptr, calloc (nmemb, size), nmemb * size); }
+void *extmem_realloc (void *ptr, size_t size)	{ void *p = realloc (ptr, size); return ExtmemAllocated (ptr, p, size); }
+
+void extmem_free (void *ptr)
+{
+	if (ptr && s_pExtmemHandler)
+	{
+		(*s_pExtmemHandler) (ptr, nullptr, 0);
+	}
+	free (ptr);
+}
 
 float tempmonGetTemp (void)
 {

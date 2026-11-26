@@ -162,6 +162,10 @@ void *extmem_malloc (size_t size);
 void extmem_free (void *ptr);
 void *extmem_calloc (size_t nmemb, size_t size);
 void *extmem_realloc (void *ptr, size_t size);
+// "PSRAM" is the heap; a host may watch it (e.g. to mlock it, host/linux/memlock.h):
+// called after each extmem_*() with (nullptr, new, size) on allocation,
+// (old, nullptr, 0) on free, (old, new, size) on reallocation; any thread
+void arduino_set_extmem_handler (void (*pHandler) (void *pOld, void *pNew, size_t nSize));
 float tempmonGetTemp (void);
 void arm_dcache_flush (void *addr, uint32_t size);
 void arm_dcache_delete (void *addr, uint32_t size);
