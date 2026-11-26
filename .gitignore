@@ -16,3 +16,5 @@ port/app/mdt/build.log
 port/compile_commands.json
 
 ni-usb/
+
+tmp/
