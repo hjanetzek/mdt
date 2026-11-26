@@ -151,9 +151,6 @@ FLASHMEM void AudioSynthAnalog::noteOff() {
 
 void AudioSynthAnalog::update()
 {
-    audio_block_t *block = allocate();
-    if (!block) return;
-
     const bool was_busy = isBusy();
 
     if (!track.v[0].active && !was_busy) {
@@ -161,11 +158,12 @@ void AudioSynthAnalog::update()
         track.v[0].s[1] = 0;
         env_level = 0;
 
-        memset(block->data, 0, sizeof block->data);
-        transmit(block, 0);
-        release(block);
+        /* silent: no block (downstream objects take that as silence) */
         return;
     }
+
+    audio_block_t *block = allocate();
+    if (!block) return;
 
     const int32_t env_start = env_level >> 16;
     const int32_t env_end   = env_step_block(CTL);
