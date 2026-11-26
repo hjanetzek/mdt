@@ -17,6 +17,10 @@ static const unsigned NoOwner = 0xFF;
 static volatile unsigned s_nOwner = NoOwner;
 static volatile unsigned s_nFlags = 0;		// only touched by the owner
 
+// The audio thread holds the lock for a whole update_all() (a block, up to
+// a few ms on a phone), so a waiter spins only briefly, then yields, then
+// sleeps: spinning through a block cost the sketch thread (e.g. MDT's
+// ag_drain_midi_out() in every loop()) about as much CPU as the rendering.
 static inline void Acquire (unsigned nCore)
 {
 	unsigned nExpected;
@@ -25,13 +29,20 @@ static inline void Acquire (unsigned nCore)
 	{
 		nExpected = NoOwner;
 
-		if (++nSpins % 1000 == 0)
+		++nSpins;
+		if (nSpins > 200)
+		{
+			static const timespec Pause = {0, 20000};	// 20 us
+			nanosleep (&Pause, nullptr);
+		}
+		else if (nSpins > 100)
 		{
 			sched_yield ();		// the owner may be preempted
 		}
 	}
-	while (!__atomic_compare_exchange_n (&s_nOwner, &nExpected, nCore, TRUE,
-					     __ATOMIC_ACQUIRE, __ATOMIC_RELAXED));
+	while (   __atomic_load_n (&s_nOwner, __ATOMIC_RELAXED) != NoOwner
+	       || !__atomic_compare_exchange_n (&s_nOwner, &nExpected, nCore, TRUE,
+						__ATOMIC_ACQUIRE, __ATOMIC_RELAXED));
 }
 
 static inline void Release (void)

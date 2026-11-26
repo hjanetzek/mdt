@@ -424,10 +424,22 @@ void AudioStream::update_all(void)
 
 	audio_lock_set(AUDIO_LOCK_UPDATE);
 
+#ifdef MDT_HOST
+	// the host builds' counter is clock_gettime(), which per object took
+	// ~10 % of the rendering: per object every 16th update only (MDT reads
+	// only the totals, AudioProcessorUsage())
+	static unsigned updates;
+	const bool per_object = (++updates & 15) == 0;
+#else
+	const bool per_object = true;
+#endif
+
 	uint64_t totalcycles = audio_cycle_counter();
 	//digitalWriteFast(2, HIGH);
 	for (p = AudioStream::first_update; p; p = p->next_update) {
-		if (p->active) {
+		if (p->active && !per_object) {
+			p->update();
+		} else if (p->active) {
 			uint64_t cycles = audio_cycle_counter();
 			p->update();
 			// TODO: traverse inputQueueArray and release
