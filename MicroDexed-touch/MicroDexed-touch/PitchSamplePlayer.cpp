@@ -1,9 +1,5 @@
 #include "PitchSamplePlayer.h"
 
-uint32_t loop_start_ = 0;
-uint32_t loop_finish_ = 0;
-loop_type loop_type_ = looptype_none;
-float phase_direction = 1.0f; // For ping-pong loop
 
 PitchSamplePlayer::PitchSamplePlayer() :
     AudioStream(0, NULL) // This is a source stream, no inputs
@@ -38,6 +34,7 @@ FLASHMEM void PitchSamplePlayer::playRaw(int16_t* data, uint32_t totalLength, ui
     numChannels = channels;
     totalFrames = (channels > 0) ? (totalLength / channels) : totalLength;
     phase = 0.0f;
+    phase_direction = 1.0f;  // forwards (a ping-pong loop may have ended backwards)
     playing = true;
     playStartTime = millis();
 }

@@ -75,6 +75,13 @@ private:
 
     // The current playback phase, a floating-point frame index
     float phase;
+    // the loop, per player (were globals shared by all players: one
+    // player's loop setting applied to all, and a data race when players
+    // render on several cores)
+    uint32_t loop_start_ = 0;
+    uint32_t loop_finish_ = 0;
+    loop_type loop_type_ = looptype_none;
+    float phase_direction = 1.0f; // For ping-pong loop
 
     // The pitch multiplier
     float pitchMultiplier;
