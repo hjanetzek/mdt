@@ -378,6 +378,20 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			m_pAudio->ProfileTrace ();
 			*pReply = "ok";
 		}
+		else if (strcmp (pCommand + 9, " sort") == 0)
+		{
+			// sort the update list again at the next block; the reply: the
+			// sorts so far and the time of the last one
+			audio_lock_set (AUDIO_LOCK_UPDATE);
+			AudioStream::update_order_invalidate ();
+			snprintf (Text, sizeof Text, "sorts=%u last_ns=%.0f max_ns=%.0f feedback=%u",
+				  (unsigned) AudioStream::update_order_sorts,
+				  AudioStream::update_order_cycles * 1e9 / audio_cycle_counter_hz (),
+				  AudioStream::update_order_cycles_max * 1e9 / audio_cycle_counter_hz (),
+				  (unsigned) AudioStream::update_order_feedback);
+			audio_lock_clear (AUDIO_LOCK_UPDATE);
+			*pReply = Text;
+		}
 		else if (strcmp (pCommand + 9, " first") == 0)
 		{
 			*pReply = m_pAudio->ProfileFirst ();
@@ -398,7 +412,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		}
 		else
 		{
-			*pReply = "usage: audioprof start [PERIOD RATE] | stop | dump [FILE] | trace | first";
+			*pReply = "usage: audioprof start [PERIOD RATE] | stop | dump [FILE] | trace | first | sort";
 		}
 	}
 	else if (m_pCommandHandler && (*m_pCommandHandler) (pCommand, pReply, m_pCommandParam))

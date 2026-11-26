@@ -115,6 +115,8 @@ void CHostAudio::UpdateAllProfiled (void)
 {
 	audio_lock_set (AUDIO_LOCK_UPDATE);
 
+	AudioStream::update_order ();		// as update_all(), outside the times
+
 	uint64_t nTotal = Now ();
 	uint64_t nObjects = 0;
 	const bool bTrace = s_bTrace;
@@ -487,6 +489,12 @@ std::string CHostAudio::ProfileDump (void)
 	// the graph, as it is now (racy test aid: the sketch may (dis)connect)
 	std::vector<AudioStream *> Objects;
 	audio_lock_set (AUDIO_LOCK_UPDATE);
+	AudioStream::update_order ();		// connections changed since the last block
+	char Sort[160];
+	const double fTickNs = 1e9 / audio_cycle_counter_hz ();
+	snprintf (Sort, sizeof Sort, "sort n=%u last_ns=%.0f max_ns=%.0f feedback=%u\n",
+		  (unsigned) AudioStream::update_order_sorts, AudioStream::update_order_cycles * fTickNs,
+		  AudioStream::update_order_cycles_max * fTickNs, (unsigned) AudioStream::update_order_feedback);
 	for (AudioStream *p = AudioStream::first_update; p; p = p->next_update)
 	{
 		Objects.push_back (p);
@@ -533,6 +541,7 @@ std::string CHostAudio::ProfileDump (void)
 	AppendSum (&Text, "objects", s_ObjectSum);
 	AppendSum (&Text, "period", s_Period);
 	AppendSum (&Text, "resampler", s_Resampler);
+	Text += Sort;
 	snprintf (Line, sizeof Line, "period_frames %llu\n", (unsigned long long) s_nPeriodFrames);
 	Text += Line;
 
