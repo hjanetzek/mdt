@@ -314,9 +314,14 @@ enum UseqInstrument : uint8_t {
   // saved patterns use (FX INS values, FX targets) and must not move
   USEQ_INS_TRIO2 = 65,
   USEQ_INS_ANALOG2 = 66,
-  USEQ_INS_LXRDRUMS = 67   // LXR Drums (LXR_DRUMS): a voice played chromatically
+  USEQ_INS_LXRDRUMS = 67,  // LXR Drums (LXR_DRUMS): a voice played chromatically
                            // (their drums are drum table entries: USEQ_INS_DRUM)
+  USEQ_INS_PLUGIN = 68     // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1
 };
+// a synth plugin slot's code: its slot, else -1
+inline int8_t useq_ins_plugin_slot(uint8_t c) {
+  return (c >= USEQ_INS_PLUGIN && c < USEQ_INS_PLUGIN + NUM_PLUGIN_SLOTS) ? (int8_t)(c - USEQ_INS_PLUGIN) : -1;
+}
 
 // every internal instrument, in the order the lists show them (and cycle
 // through): synths, drums, samples
@@ -328,6 +333,12 @@ static constexpr uint8_t useq_ins_list[] = {
 #ifdef LXR_DRUMS
   USEQ_INS_LXRDRUMS,
 #endif
+#ifdef SYNTH_PLUGINS
+  USEQ_INS_PLUGIN,
+#if NUM_PLUGIN_SLOTS > 1
+  USEQ_INS_PLUGIN + 1,
+#endif
+#endif
   USEQ_INS_SLICES, USEQ_INS_MSP1, USEQ_INS_MSP2
 };
 static constexpr uint8_t USEQ_INS_NUM = sizeof(useq_ins_list);
@@ -337,6 +348,7 @@ inline bool useq_ins_valid(uint8_t c) {
 #ifdef LXR_DRUMS
          || c == USEQ_INS_LXRDRUMS
 #endif
+         || useq_ins_plugin_slot(c) >= 0
     ;
 }
 // position in useq_ins_list, -1 if none

@@ -3501,6 +3501,99 @@ FLASHMEM bool save_sd_lxrdrums_slot(int16_t kit)
 }
 #endif
 
+#ifdef SYNTH_PLUGINS
+#include "plugins/plugins.h"
+
+FLASHMEM bool load_sd_plugins_json(uint8_t number)
+{
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, PLUGINS_CONFIG_NAME);
+
+  // the file under AudioNoInterrupts() (as the others), the slots after it
+  auto& data_json = g_json_doc; data_json.clear();
+  bool found = false;
+  AudioNoInterrupts();
+  if (SD.exists(filename)) {
+    json = SD.open(filename);
+    if (json) {
+      found = !deserializeJson(data_json, json);
+      json.close();
+    }
+  }
+  AudioInterrupts();
+
+  plugins_reset();
+  if (!found)
+    return false;
+  JsonArray slots = data_json["slots"];
+  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS && i < slots.size(); i++) {
+    JsonObject entry = slots[i];
+    plugin_slot_t& s = plugin_slot[i];
+    s.midi_channel = min((uint8_t)(entry["midi"] | (uint8_t)(DEFAULT_PLUGIN_MIDI_CHANNEL + i)), (uint8_t)MIDI_CHANNEL_OFF);
+    s.volume = min((uint8_t)(entry["volume"] | 100), (uint8_t)100);
+    s.reverb_send = min((uint8_t)(entry["reverb"] | 0), (uint8_t)100);
+    s.delay_send[0] = min((uint8_t)(entry["delay1"] | 0), (uint8_t)100);
+    s.delay_send[1] = min((uint8_t)(entry["delay2"] | 0), (uint8_t)100);
+    const char* name = entry["plugin"] | "";
+    if (!name[0])
+      continue;
+    const int8_t index = plugin_find(name);
+    if (index < 0) {
+      snprintf(plugin_message, sizeof(plugin_message), "%.20s: NOT IN THIS BUILD", name);
+      continue;
+    }
+    if (!plugin_select(i, index))
+      continue;  // plugin_message says why
+    // the parameters by name (others: their defaults, a plugin's list may grow)
+    JsonObject values = entry["params"];
+    for (JsonPair kv : values) {
+      const int16_t param = plugin_find_param(i, kv.key().c_str());
+      if (param >= 0)
+        plugin_set_param(i, param, kv.value().as<int16_t>());
+    }
+  }
+  plugin_update_volume();
+  plugin_update_sends();
+  return true;
+}
+
+FLASHMEM bool save_sd_plugins_json(uint8_t number)
+{
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, PLUGINS_CONFIG_NAME);
+
+  auto& data_json = g_json_doc; data_json.clear();
+  JsonArray slots = data_json.createNestedArray("slots");
+  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++) {
+    const plugin_slot_t& s = plugin_slot[i];
+    JsonObject entry = slots.createNestedObject();
+    entry["plugin"] = s.desc ? s.desc->name : "";
+    entry["midi"] = s.midi_channel;
+    entry["volume"] = s.volume;
+    entry["reverb"] = s.reverb_send;
+    entry["delay1"] = s.delay_send[0];
+    entry["delay2"] = s.delay_send[1];
+    JsonObject values = entry.createNestedObject("params");
+    for (uint8_t p = 0; s.desc && p < s.desc->num_params; p++)
+      values[s.desc->param(p)->name] = plugin_get_param(i, p);
+  }
+
+  if (!check_performance_directory(number)) return false;
+  AudioNoInterrupts();
+  SD.remove(filename);
+  json = SD.open(filename, FILE_WRITE);
+  if (!json) { AudioInterrupts(); return false; }
+  serializeJson(data_json, json);
+  json.close();
+  AudioInterrupts();
+  return true;
+}
+#endif
+
 FLASHMEM bool load_sd_analog_json(uint8_t number)
 {
   bool ok = load_sd_analog_inst(number, 0);
@@ -4276,6 +4369,9 @@ save_sd_analog_json(number);
 #ifdef LXR_DRUMS
   save_sd_lxrdrums_json(number);
 #endif
+#ifdef SYNTH_PLUGINS
+  save_sd_plugins_json(number);
+#endif
   save_sd_multiband_json(number);
   save_sd_sidechain_json(number);
   save_sd_envelopes_json(number);
@@ -4509,6 +4605,9 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 #ifdef LXR_DRUMS
   if (bitRead(perf_load_options, perf_lxrdrums))
     load_sd_lxrdrums_json(number);    // none: the init kit
+#endif
+#ifdef SYNTH_PLUGINS
+  load_sd_plugins_json(number);       // none: the slots empty
 #endif
 
 

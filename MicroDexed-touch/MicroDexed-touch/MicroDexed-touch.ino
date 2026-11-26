@@ -153,6 +153,7 @@ using namespace TeensyTimerTool;
 #include "PitchSamplePlayer.h"
 #include "synth_drums/synth_drums_glue.h"
 #include "lxr_drums/lxrdrums.h"
+#include "plugins/plugins.h"
 #include <vector>
 
 #ifdef RA_DISPLAY
@@ -2222,6 +2223,9 @@ FLASHMEM void setup()
   synth_drums_setup(); // synthesized drums: audio connections (the instance renders itself from update())
 #ifdef LXR_DRUMS
   lxrdrums_setup();    // LXR Drums: audio connections, levels, sends
+#endif
+#ifdef SYNTH_PLUGINS
+  plugins_setup();     // synth plugin slots: audio connections, all empty, levels, sends
 #endif
 
 
@@ -4348,6 +4352,13 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
     if (midi_for(MIDI_INST_LXR_NOTE, device == 0 && (lxrdrums_note_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_note_midi_channel == inChannel)))
       lxrdrums_note_on(inNumber, inVelocity);
 #endif
+#ifdef SYNTH_PLUGINS
+    // the synth plugin slots (MIDI input by channel, or a track aimed at
+    // USEQ_INS_PLUGIN + slot); velocity 0: note-off
+    for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
+      if (midi_for(MIDI_INST_PLUGIN + s, device == 0 && plugin_on_channel(s, inChannel)))
+        plugin_note(s, inNumber, inVelocity);
+#endif
 
     if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
     {
@@ -5106,6 +5117,12 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 
   midiNoteOff(inNumber, inVelocity, inChannel, device);
 
+#ifdef SYNTH_PLUGINS
+  for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
+    if (midi_for(MIDI_INST_PLUGIN + s, device == 0 && plugin_on_channel(s, inChannel)))
+      plugin_note(s, inNumber, 0);
+#endif
+
   // TRIO 1 / 2 note-off
   for (uint8_t ti = 0; ti < NUM_TRIO_INST; ti++) {
     trio_t& to = trio_osc[ti];
@@ -5382,6 +5399,12 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
       lxrdrums_midi_cc(inCtrl, inValue);
       return;
     }
+#endif
+#ifdef SYNTH_PLUGINS
+    // the synth plugin slots on this channel get every CC (and MDT's own below)
+    for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
+      if (midi_for(MIDI_INST_PLUGIN + s, plugin_on_channel(s, inChannel)))
+        plugin_control(s, inCtrl, inValue);
 #endif
 
     // CC -> ANALOG / TRIO parameter: auto-learn on the Analog Synths page,

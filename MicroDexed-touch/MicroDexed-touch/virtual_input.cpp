@@ -25,6 +25,8 @@ extern uint8_t microsynth_selected_instance;
 extern uint8_t as_inst;
 extern void UI_func_synth_drums(uint8_t param);
 extern void UI_func_lxr_drums(uint8_t param);
+extern void UI_func_plugins(uint8_t param);
+extern uint8_t plugin_page_slot;
 
 static const uint32_t PUSH_MS = 80;    // a short press (BUT_DEBOUNCE_MS .. LONG_BUTTON_PRESS)
 static const uint32_t LONG_PUSH_MS = LONG_BUTTON_PRESS + 100;
@@ -114,7 +116,14 @@ FLASHMEM LCDML_FuncPtr_pu8 virtual_input_instrument_page(uint8_t dest)
   case USEQ_INS_SYNTHDRUMS: return UI_func_synth_drums;
   case USEQ_INS_LXRDRUMS: return UI_func_lxr_drums;
   case USEQ_DEST_CV: return UI_func_cv_page;
-  default: return UI_func_midi_channels; // external MIDI
+  default:
+#ifdef SYNTH_PLUGINS
+    if (useq_ins_plugin_slot(dest) >= 0) { // the Synth Plugins page on that slot
+      plugin_page_slot = useq_ins_plugin_slot(dest);
+      return UI_func_plugins;
+    }
+#endif
+    return UI_func_midi_channels; // external MIDI
   }
 }
 

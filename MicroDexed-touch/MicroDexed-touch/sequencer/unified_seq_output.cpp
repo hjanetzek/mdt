@@ -19,6 +19,7 @@
 #include "drums.h"
 #include "synth_drums/synth_drums_glue.h"
 #include "lxr_drums/lxrdrums.h"
+#include "plugins/plugins.h"
 #include "dexed_sd.h"
 #include "template_mixer.hpp"
 #include "effect/effect_mono_stereo.h"
@@ -130,7 +131,11 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
 #ifdef LXR_DRUMS
   case USEQ_INS_LXRDRUMS: ch = lxrdrums_note_midi_channel; return true;
 #endif
-  default:               return false;
+  default:
+#ifdef SYNTH_PLUGINS
+    if (useq_ins_plugin_slot(dest) >= 0) { ch = plugin_slot[useq_ins_plugin_slot(dest)].midi_channel; return true; }
+#endif
+    return false;
   }
 }
 
@@ -168,7 +173,11 @@ static uint8_t useq_instrument(uint8_t dest) {
   case USEQ_INS_LXRDRUMS: return MIDI_INST_LXR_NOTE;
 #endif
   case USEQ_DEST_CV:     return MIDI_INST_CV;
-  default:               return MIDI_INST_NONE;
+  default:
+#ifdef SYNTH_PLUGINS
+    if (useq_ins_plugin_slot(dest) >= 0) return MIDI_INST_PLUGIN + useq_ins_plugin_slot(dest);
+#endif
+    return MIDI_INST_NONE;
   }
 }
 

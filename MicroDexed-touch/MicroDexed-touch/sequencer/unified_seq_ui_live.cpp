@@ -39,6 +39,8 @@ void UI_func_cv_page(uint8_t param);
 void UI_func_midi_channels(uint8_t param);
 void UI_func_synth_drums(uint8_t param);
 void UI_func_lxr_drums(uint8_t param);
+void UI_func_plugins(uint8_t param);
+extern uint8_t plugin_page_slot;
 extern uint8_t as_inst;   // UI.cpp: the instance the Analog Synths page shows (0, 1)
 // TRACK tab with TAPE1-4 selected (unified_seq_ui_views.cpp)
 void useq_track_view_select_tape(uint8_t layer);
@@ -70,6 +72,7 @@ namespace {   // local: all methods are plain functions in flash
     else if (dest == USEQ_INS_TRIO2) strcpy(out, "TR2");
     else if (dest == USEQ_INS_ANALOG2) strcpy(out, "AN2");
     else if (dest == USEQ_INS_LXRDRUMS) strcpy(out, "LXR");
+    else if (useq_ins_plugin_slot(dest) >= 0) sprintf(out, "PL%d", useq_ins_plugin_slot(dest) + 1);
     else if (dest == USEQ_DEST_CV) strcpy(out, "CV");
     else sprintf(out, "%c%u", dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
       (dest - USEQ_DEST_USB_BASE) % 16 + 1);
@@ -836,7 +839,14 @@ namespace {   // local: all methods are plain functions in flash
       case USEQ_INS_SYNTHDRUMS: LCDML.OTHER_jumpToFunc(UI_func_synth_drums); break;
       case USEQ_INS_LXRDRUMS: LCDML.OTHER_jumpToFunc(UI_func_lxr_drums); break;
       case USEQ_DEST_CV:      LCDML.OTHER_jumpToFunc(UI_func_cv_page); break;
-      default:                LCDML.OTHER_jumpToFunc(UI_func_midi_channels); break;   // external MIDI
+      default:
+#ifdef SYNTH_PLUGINS
+        if (useq_ins_plugin_slot(d) >= 0) {   // the Synth Plugins page on that slot
+          plugin_page_slot = useq_ins_plugin_slot(d);
+          LCDML.OTHER_jumpToFunc(UI_func_plugins); break;
+        }
+#endif
+        LCDML.OTHER_jumpToFunc(UI_func_midi_channels); break;   // external MIDI
       }
     }
 
