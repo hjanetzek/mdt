@@ -44,11 +44,13 @@ foreach(DIR IN LISTS HOST_INCLUDES)
 	list(APPEND HOST_FLAGS "-I${DIR}")
 endforeach()
 list(APPEND HOST_FLAGS "-idirafter${CIRCLEHOME}/addon")
-# 32-bit ARM: the LXR effects use __fp16, which GCC knows there only with a
-# format (clang without it)
+# 32-bit ARM with GCC: the LXR effects use __fp16, which GCC knows there only
+# with a format (clang without it); and GCC vectorises float code with NEON
+# only with -funsafe-math-optimizations (NEON flushes denormals): on the S3
+# (Cortex-A7) a third less audio load, no more xruns
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4
 	AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-	list(APPEND HOST_FLAGS -mfp16-format=ieee)
+	list(APPEND HOST_FLAGS -mfp16-format=ieee -funsafe-math-optimizations)
 endif()
 
 option(SANITIZE "AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
