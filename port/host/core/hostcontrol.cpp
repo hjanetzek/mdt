@@ -373,6 +373,15 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			m_pAudio->ProfileStop ();
 			*pReply = "ok";
 		}
+		else if (strcmp (pCommand + 9, " trace") == 0)
+		{
+			m_pAudio->ProfileTrace ();
+			*pReply = "ok";
+		}
+		else if (strcmp (pCommand + 9, " first") == 0)
+		{
+			*pReply = m_pAudio->ProfileFirst ();
+		}
 		else if (strcmp (pCommand + 9, " dump") == 0)
 		{
 			*pReply = m_pAudio->ProfileDump ();
@@ -389,7 +398,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		}
 		else
 		{
-			*pReply = "usage: audioprof start [PERIOD RATE] | stop | dump [FILE]";
+			*pReply = "usage: audioprof start [PERIOD RATE] | stop | dump [FILE] | trace | first";
 		}
 	}
 	else if (m_pCommandHandler && (*m_pCommandHandler) (pCommand, pReply, m_pCommandParam))

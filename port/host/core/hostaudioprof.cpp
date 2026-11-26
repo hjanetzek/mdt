@@ -12,6 +12,11 @@
 //     heap object), from the executable's symbol table; "-" if neither
 //   - the graph: "> DST:IN" per connection from its outputs
 // tools/audioprof.py groups the objects (instruments, effects, mixers).
+// ProfileTrace() / ProfileFirst(): the latency through the graph: from the
+// trace on (while profiling), the block in which each object's inputs and
+// outputs first changed (a hash of the samples against the block before; DC
+// and silence don't change) (e.g. a note to Dexed: MicroDexed[0] out at
+// block 5, i2s1 in at block 6: 1 block in the graph).
 //
 #include "hostaudio.h"
 #include "Audio.h"
@@ -41,6 +46,9 @@ struct TObjectStat
 	uint64_t nCount;		// updates while active
 	uint64_t nSumNs;
 	uint64_t nMaxNs;
+	unsigned nFirstIn;		// trace: block of the first change of its inputs (0: none)
+	unsigned nFirstOut;		// trace: ... outputs
+	uint32_t nInHash, nOutHash;	// trace: of the last block
 };
 
 struct TSum
@@ -69,6 +77,32 @@ uint64_t s_nPeriodFrames;
 uint64_t s_nPeriodBlockNs;		// RenderBlock() time in the current period
 uint64_t s_nStartNs, s_nStopNs;
 unsigned s_nPeriod, s_nRate;
+volatile bool s_bTrace;			// ProfileTrace() on
+unsigned s_nTraceBlock;			// blocks since ProfileTrace()
+
+// a hash of a block's samples (null: no block), to see a signal change
+inline uint32_t Hash (uint32_t nHash, const audio_block_t *pBlock)
+{
+	if (pBlock)
+	{
+		for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+		{
+			nHash = (nHash ^ (uint16_t) pBlock->data[i]) * 16777619u;	// FNV-1a
+		}
+	}
+
+	return (nHash ^ (pBlock != nullptr)) * 16777619u;
+}
+
+// a block of the trace: the first change of the hash after the first block
+inline void TraceChange (unsigned *pFirst, uint32_t *pLast, uint32_t nHash)
+{
+	if (s_nTraceBlock > 1 && nHash != *pLast && !*pFirst)
+	{
+		*pFirst = s_nTraceBlock;
+	}
+	*pLast = nHash;
+}
 
 inline uint64_t Now (void)
 {
@@ -83,6 +117,11 @@ void CHostAudio::UpdateAllProfiled (void)
 
 	uint64_t nTotal = Now ();
 	uint64_t nObjects = 0;
+	const bool bTrace = s_bTrace;
+	if (bTrace)
+	{
+		s_nTraceBlock++;
+	}
 	unsigned i = 0;
 	for (AudioStream *p = AudioStream::first_update; p; p = p->next_update, i++)
 	{
@@ -91,28 +130,56 @@ void CHostAudio::UpdateAllProfiled (void)
 			continue;
 		}
 
+		TObjectStat *pStat = nullptr;
+		if (i < MaxObjects)
+		{
+			pStat = &s_Objects[i];
+			if (pStat->pObject != p)	// the list changed
+			{
+				*pStat = TObjectStat {p, 0, 0, 0, 0, 0, 0, 0};
+			}
+		}
+		if (bTrace && pStat)
+		{
+			uint32_t nHash = 2166136261u;
+			for (unsigned j = 0; j < p->num_inputs; j++)
+			{
+				nHash = Hash (nHash, p->inputQueue[j]);
+			}
+			TraceChange (&pStat->nFirstIn, &pStat->nInHash, nHash);
+		}
+
 		uint64_t nStart = Now ();
 		p->update ();
 		uint64_t nNs = Now () - nStart;
 		nObjects += nNs;
+
+		if (bTrace && pStat)
+		{
+			// what it sent waits in its destinations' input queues
+			uint32_t nHash = 2166136261u;
+			for (AudioConnection *c = p->destination_list; c; c = c->next_dest)
+			{
+				if (c->isConnected && c->dst)
+				{
+					nHash = Hash (nHash, c->dst->inputQueue[c->dest_index]);
+				}
+			}
+			TraceChange (&pStat->nFirstOut, &pStat->nOutHash, nHash);
+		}
 
 		uint64_t nCycles = nNs >> AUDIO_CYCLES_SHIFT;	// as update_all()
 		if (nCycles > 0xFFFF) nCycles = 0xFFFF;
 		p->cpu_cycles = nCycles;
 		if (nCycles > p->cpu_cycles_max) p->cpu_cycles_max = nCycles;
 
-		if (i < MaxObjects)
+		if (pStat)
 		{
-			TObjectStat &rStat = s_Objects[i];
-			if (rStat.pObject != p)		// the list changed
+			pStat->nCount++;
+			pStat->nSumNs += nNs;
+			if (nNs > pStat->nMaxNs)
 			{
-				rStat = TObjectStat {p, 0, 0, 0};
-			}
-			rStat.nCount++;
-			rStat.nSumNs += nNs;
-			if (nNs > rStat.nMaxNs)
-			{
-				rStat.nMaxNs = nNs;
+				pStat->nMaxNs = nNs;
 			}
 		}
 	}
@@ -153,6 +220,7 @@ void CHostAudio::ProfilePeriod (uint64_t nStart, unsigned nFrames)
 void CHostAudio::ProfileStart (unsigned nPeriod, unsigned nRate)
 {
 	s_bProfile = false;
+	s_bTrace = false;
 	usleep (20000);			// a running block is done (racy test aid)
 
 	memset (s_Objects, 0, sizeof s_Objects);
@@ -168,6 +236,20 @@ void CHostAudio::ProfileStart (unsigned nPeriod, unsigned nRate)
 	s_nStartNs = Now ();
 	s_nStopNs = 0;
 	s_bProfile = true;
+}
+
+void CHostAudio::ProfileTrace (void)
+{
+	s_bTrace = false;
+	audio_lock_set (AUDIO_LOCK_UPDATE);
+	for (unsigned i = 0; i < MaxObjects; i++)
+	{
+		s_Objects[i].nFirstIn = s_Objects[i].nFirstOut = 0;
+		s_Objects[i].nInHash = s_Objects[i].nOutHash = 0;
+	}
+	s_nTraceBlock = 0;
+	s_bTrace = true;
+	audio_lock_clear (AUDIO_LOCK_UPDATE);
 }
 
 void CHostAudio::ProfileStop (void)
@@ -468,6 +550,50 @@ std::string CHostAudio::ProfileDump (void)
 		Text += Line;
 		Text += Edges[i];
 		Text += "\n";
+	}
+
+	return Text;
+}
+
+std::string CHostAudio::ProfileFirst (void)
+{
+	struct TFirst { AudioStream *pObject; unsigned nIn, nOut; };
+	std::vector<TFirst> First;
+	std::vector<AudioStream *> Objects;
+	audio_lock_set (AUDIO_LOCK_UPDATE);
+	const unsigned nBlocks = s_nTraceBlock;
+	for (AudioStream *p = AudioStream::first_update; p; p = p->next_update)
+	{
+		Objects.push_back (p);
+	}
+	for (unsigned i = 0; i < MaxObjects; i++)
+	{
+		if (s_Objects[i].pObject && (s_Objects[i].nFirstIn || s_Objects[i].nFirstOut))
+		{
+			First.push_back ({s_Objects[i].pObject, s_Objects[i].nFirstIn, s_Objects[i].nFirstOut});
+		}
+	}
+	audio_lock_clear (AUDIO_LOCK_UPDATE);
+
+	auto Key = [] (const TFirst &r)
+		{ return std::min (r.nIn ? r.nIn : ~0u, r.nOut ? r.nOut : ~0u); };
+	std::stable_sort (First.begin (), First.end (),
+			  [&Key] (const TFirst &a, const TFirst &b) { return Key (a) < Key (b); });
+
+	std::map<const AudioStream *, std::string> Names = NameObjects (Objects);
+
+	// NAME TYPE FIRST_IN FIRST_OUT (blocks from the trace on, 0: none)
+	std::string Text;
+	char Line[256];
+	snprintf (Line, sizeof Line, "trace %s blocks=%u\n", s_bTrace ? "running" : "off", nBlocks);
+	Text += Line;
+	for (const TFirst &r : First)
+	{
+		auto itName = Names.find (r.pObject);
+		snprintf (Line, sizeof Line, "%s %s %u %u\n",
+			  itName != Names.end () ? itName->second.c_str () : "-",
+			  TypeName (r.pObject).c_str (), r.nIn, r.nOut);
+		Text += Line;
 	}
 
 	return Text;

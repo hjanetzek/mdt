@@ -61,6 +61,8 @@ public:
 	void ProfileStart (unsigned nPeriod = 0, unsigned nRate = 0);
 	void ProfileStop (void);
 	std::string ProfileDump (void);		// objects, graph and times so far
+	void ProfileTrace (void);		// from now: first non-silent block per object
+	std::string ProfileFirst (void);	// those blocks
 
 private:
 	static void EnterThread (void);		// "core" 1, the thread handler once
