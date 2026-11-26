@@ -36,7 +36,7 @@ typedef struct mdt_plugin_desc {
   void (*note_on)(void *inst, uint8_t note, uint8_t velocity);
   void (*note_off)(void *inst, uint8_t note);
   void (*control)(void *inst, uint8_t cc, uint8_t value);   // CC 1, 7, 10, 64 ...; pitch bend as its own call later
-  void (*render)(void *inst, int16_t *left, int16_t *right, uint16_t frames);   // the audio thread
+  bool (*render)(void *inst, int16_t *left, int16_t *right, uint16_t frames);   // the audio thread; false: silent, buffers untouched
   const mdt_param *(*param)(uint8_t index);                // name, min, max, default, unit / value names
   void (*set_param)(void *inst, uint8_t index, int16_t value);
   int16_t (*get_param)(void *inst, uint8_t index);
@@ -56,6 +56,7 @@ Rules for plugins (checked in review and by the size check, step 7):
 - The host allocates the instance (`instance_size()`): PSRAM if there is any, else the RAM2 heap; a plugin that needs more than is free is refused with a message instead of running out of memory.
 - `render()` runs in the audio interrupt (Teensy) or audio thread: no allocation, no SD, no blocking; it renders the whole block.
 - Code `FLASHMEM` (macro `PLUGIN_CODE`), tables `PROGMEM` (`PLUGIN_TABLE`); hot loops call the shared DSP library (below) instead of carrying their own.
+- Silence: `render()` returns false without touching the buffers when no voice sounds and its tails have decayed; the slot then transmits nothing (as Teensy Audio objects do) and the mixer skips it. Measured in the Linux build on an armv7 phone (Galaxy S III Neo, 2026-11-26): about 40 % of MDT's idle render time is engines rendering silence (LXR all voices and its FX bus, Trio/Analog with MIDI channel OFF, Dexed choruses, Braids); skipping it alone is worth up to ~1.7x at idle, as much as parallel rendering.
 - Threading: `render()` may run on any core, at the same time as other slots' `render()` (see Multi-core rendering), but never at the same time as calls to its own instance (`note_on`, `control`, `set_param`, ...): the host guarantees that.
 
 ## Code placement: shared hot functions in RAM1
@@ -74,6 +75,8 @@ The per-sample work of most synths is a small set of kernels. They go into one s
 | gain/pan/mix: buffer × gain ramp, add into the stereo mix, saturate to int16 | | the last step of every `render()` |
 | soft clip / waveshaper | | |
 
+Loops written to vectorise on the Linux targets: contiguous float buffers, `restrict`, no aliasing between state and buffers. On armv7 GCC vectorises float code with NEON only with `-funsafe-math-optimizations` (NEON flushes denormals), and even then MDT's engine code yields almost no NEON (about 400 q-register instructions of 422k); its armv7 gain came from `-O3` plus scalar FMA/reassociation (render load 0.70/0.82 with xruns → 0.48/0.64, idle/playing). Kernels that matter get intrinsics (or xsimd) there.
+
 Budget: about 8 KB of RAM1 for the library (to measure: step 3), inside one ITCM block if possible. The Teensy Audio library already has several of these as objects (`AudioSynthWaveformBandlimited`, `AudioFilterStateVariable`); their inner functions can be reused where they fit buffer-in/buffer-out calls.
 
 Exceptions, when a plugin's own loop is hot and doesn't fit the kernels: a plugin may mark one function `PLUGIN_HOT` (RAM1 only when the plugin's flag is on in the build), with its size recorded in the plan so the RAM1 budget stays visible.
@@ -86,6 +89,8 @@ The rules above (state only in the instance, `render()` without allocation or bl
 - **No block pool on the workers.** On the port `__disable_irq()` is the cross-core audio lock (`addon/arduino/include/Arduino.h`), held by core 1 during the update: a worker calling `allocate()`/`release()` would spin until the update ends. Workers render into buffers the slot owns; `AudioPluginSlot::update()` on core 1 allocates, copies and transmits. This also settles the format question for the parallel case: the slot's buffer is int16 or float, whatever `render()` writes.
 - **Which cores.** Core 2 runs display, touch and the hang monitor, core 3 the timer service (MCP poll at 1 kHz, sequencer timers); both are mostly polling. Either their loops gain a step "render a pending slot", or display and timers share one core and a whole core renders. To measure: a slot render on core 2 must not wait behind a display transfer (the deadline is the block, 2.9 ms).
 - **Where the code goes.** MDT: `AudioPluginSlot` splits rendering into its own buffer from transmitting, and offers `plugin_slot_count()` / `plugin_slot_render(i)` as a platform hook, called inline by default (Teensy). The port: a pre-phase in its own `addon/teensyaudio/AudioStream.cpp` `update_all()` that dispatches the slots to the worker cores; the desktop build gets it through its thread "cores". No `MDT_CIRCLE` in feature code.
+- **Linux hosts (desktop, armv7/aarch64 phones, Android).** Workers are threads with the audio thread's real-time class (under PipeWire's JACK the process callback runs SCHED_FIFO 83: workers the same, via `jack_client_create_thread` or pthread SCHED_FIFO), synchronised once per block (a semaphore barrier costs microseconds against a 20 ms period at 960 frames). Pin them away from the CPU that takes the device IRQs (CPU0 on the S3; a first 5-minute test was inconclusive). Plugin instances and tables are allocated and touched at `create()`, not first in `render()`, so MDT's `mlockall()` covers them and the audio thread doesn't page-fault.
+- **Measured on the S3** (4× Cortex-A7, 1.19 GHz, Linux build, `-O3`): render load about 0.45-0.52 of the period idle and 0.62-0.67 with a light pattern at 480 frames. The instrument chains are 57 % of the time idle, 66 % light, 76 % everything playing; the rest (shared mixers, reverb, delays, multiband compressor) stays serial. Expected with 3-4 threads: 1.5x idle, 1.7-1.9x playing (Amdahl), so silence skipping (plugin rules) comes first. MDT's `audioprof` command (per-module render times) gives the baseline.
 - **When it pays off.** The full MDT graph is about 10 % of core 1, 16 Dexed voices about 16 % (port/README.md, M2/M3): one plugin slot doesn't need a second core. It matters with several heavy slots (Faust/OWL patches, a second LXR) and above all after step 8: the Dexed instances, Braids and MicroSynth are today's CPU users and qualify only with their state in an instance (Dexed: check that its globals are read-only tables).
 
 ## MDT side
