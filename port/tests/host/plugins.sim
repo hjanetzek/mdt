@@ -182,3 +182,63 @@ wait 0.3
 mdt inject enc r 1
 expect control "plugin get 0 0" text SQUARE
 mdt inject push r
+# a second slot (step 5): its own instance, MIDI channel (default 16),
+# sequencer instrument 69 and output; two instances of one plugin and two
+# different plugins at once
+mdt plugin select 0 none
+expect control "plugin 1" plugin none
+expect control "plugin 1" midi 16
+expect control "plugin select 0 MiniSub" plugin MiniSub
+expect control "plugin select 1 MiniSub" plugin MiniSub
+mdt plugin set 0 8 127
+mdt plugin set 1 8 30
+expect control "plugin get 0 8" Cutoff 127
+expect control "plugin get 1 8" Cutoff 30
+# slot 1 alone (its filter nearly closed: quiet): slot 0 stays silent
+wait 1.5
+mdt plugin peak 0
+mdt plugin peak 1
+mdt plugin note 1 48 100
+wait 0.5
+mdt plugin peak 1
+wait 0.3
+expect control "plugin peak 0" peak 0
+expect control "plugin peak 1" peak 1..100
+# both: the open filter is bright, the closed one dark
+mdt plugin note 0 48 100
+wait 0.5
+mdt plugin peak 0
+mdt plugin peak 1
+wait 0.5
+expect control "plugin peak 0" bright 200..2000
+expect control "plugin peak 1" bright 0..20
+mdt plugin note 0 48 0
+mdt plugin note 1 48 0
+# by MIDI channel: 16 plays slot 1 only
+wait 1.5
+mdt plugin peak 0
+mdt plugin peak 1
+mdt plugin midi 16 60 100
+wait 0.5
+mdt plugin peak 0
+mdt plugin peak 1
+wait 0.3
+expect control "plugin peak 0" peak 0
+expect control "plugin peak 1" peak 1..100
+mdt plugin midi 16 60 0
+# two different plugins
+expect control "plugin select 1 TestSine" plugin TestSine
+mdt plugin note 1 60 100
+expect control "plugin peak 1" peak 40..50 within 2
+mdt plugin note 1 60 0
+# instrument 69: a sequencer track plays slot 1
+expect control "plugin track 5 1" instrument 69
+# both slots in plugins.json
+expect control "plugin save 7" saved 1
+mdt plugin select 0 none
+mdt plugin select 1 none
+expect control "plugin load 7" loaded 1
+expect control "plugin 0" plugin MiniSub
+expect control "plugin 1" plugin TestSine
+expect control "plugin get 0 8" Cutoff 127
+expect control "plugin 1" midi 16
