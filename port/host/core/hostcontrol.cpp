@@ -2,6 +2,9 @@
 // hostcontrol.cpp
 //
 #include "hostcontrol.h"
+
+void audio_lock_trace (char *pText, size_t nSize, bool bClear);	// platform_host.cpp
+void audio_lock_trace_min (long nUs);
 #include "hostdisplay.h"
 #include "hostapp.h"
 #include "hostmidi.h"
@@ -206,6 +209,17 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	if (strcmp (pCommand, "ping") == 0)
 	{
 		*pReply = "pong";
+	}
+	else if (strncmp (pCommand, "locktrace min ", 14) == 0)
+	{
+		audio_lock_trace_min (atol (pCommand + 14));
+		*pReply = "ok";
+	}
+	else if (strcmp (pCommand, "locktrace") == 0 || strcmp (pCommand, "locktrace clear") == 0)
+	{
+		// audio lock holds by MDT's threads longer than the render thread waits
+		audio_lock_trace (Text, sizeof Text, strcmp (pCommand, "locktrace clear") == 0);
+		*pReply = Text;
 	}
 	else if (strcmp (pCommand, "uptime") == 0)
 	{
