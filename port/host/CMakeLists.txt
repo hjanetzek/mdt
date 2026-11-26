@@ -20,7 +20,7 @@ pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 
 # the Linux front end: SDL window and audio, ALSA MIDI, hidraw
 add_executable(mdt linux/main.cpp linux/hostwindow.cpp linux/sdlaudio.cpp linux/alsamidi.cpp
-	linux/hidraw.cpp $<TARGET_OBJECTS:mdtcore>)
+	linux/hidraw.cpp linux/memlock.cpp $<TARGET_OBJECTS:mdtcore>)
 target_compile_options(mdt PRIVATE ${HOST_FRONTEND_FLAGS})
 # buffer overflows in string functions abort, as on Android (bionic), where
 # this found a snprintf() size error in MDT

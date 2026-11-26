@@ -17,6 +17,7 @@
 #include "jackaudio.h"
 #endif
 #include "hostwindow.h"
+#include "memlock.h"
 #include <circle/logger.h>
 #include <SDL.h>
 #include <string.h>
@@ -53,6 +54,8 @@ static void Usage (const char *pProgram)
 		 "                  these comma separated patterns (default: hardware only)\n"
 		 "  --midi-trace    log the messages to and from ALSA MIDI devices\n"
 		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
+		 "  --mlock, --no-mlock  lock MDT's memory after setup(), so the audio thread takes\n"
+		 "                  no page faults (default: on, unless $MDT_MLOCK is 0)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels, with --controls also beside the canvas: touch:-40:250),\n"
 		 "                  e.g. F1,Down,Return,touch:240:200\n"
@@ -81,6 +84,9 @@ int main (int argc, char **argv)
 	const char *pRecord = nullptr;
 	const char *pMIDIConnect = nullptr;
 	bool bALSA = true;
+	const char *pMLock = getenv ("MDT_MLOCK");	// the option wins
+	bool bMLock = !pMLock || (strcmp (pMLock, "0") != 0 && strcmp (pMLock, "off") != 0
+				  && strcmp (pMLock, "no") != 0);
 	const char *pRotate = getenv ("MDT_ROTATE");	// the option wins
 	for (int i = 1; i < argc; i++)
 	{
@@ -155,6 +161,10 @@ int main (int argc, char **argv)
 		{
 			bALSA = false;
 		}
+		else if (strcmp (argv[i], "--mlock") == 0 || strcmp (argv[i], "--no-mlock") == 0)
+		{
+			bMLock = strcmp (argv[i], "--mlock") == 0;
+		}
 		else if (strcmp (argv[i], "--port") == 0 && i + 1 < argc)
 		{
 			nPort = atoi (argv[++i]);
@@ -215,6 +225,10 @@ int main (int argc, char **argv)
 	{
 		return 1;
 	}
+
+	// the libraries' mappings (SDL, Mesa) are there now: the anonymous ones
+	// made from here on are MDT's (memlock.h)
+	host_memlock_enable (bMLock);
 
 	if (pRecord)
 	{
