@@ -16,6 +16,8 @@
 #include <vector>
 #include <string.h>
 
+void host_app_wake (void);	// hostapp.h
+
 // ---- devices ---------------------------------------------------------------------
 
 class CHostMIDIDevice : public CUSBMIDIDevice
@@ -44,6 +46,7 @@ public:
 			u8 Packet[4];
 			memcpy (Packet, pPacket, 4);
 			(*pHandler) (Packet[0] >> 4, Packet + 1, 3, 0, m_pPacketParam);
+			host_app_wake ();
 		}
 	}
 

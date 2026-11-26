@@ -22,6 +22,11 @@ void host_app_initialize (void);
 void host_app_start (void);
 
 CMDTInput *host_app_input (void);
+
+// input for the sketch arrived (any thread): its loop runs at full rate for a
+// while; idle, it runs once per millisecond
+void host_app_wake (void);
+
 CHostAudio *host_app_audio (void);
 
 // on-screen controls (any thread), carried out by MDT's virtual input

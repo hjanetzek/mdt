@@ -8,6 +8,7 @@
 #include <poll.h>
 #include <algorithm>
 #include <mutex>
+#include <pthread.h>
 #include <thread>
 #include <vector>
 
@@ -265,6 +266,8 @@ static void ScanALSA (void)
 
 static void InputThread (void)
 {
+	pthread_setname_np (pthread_self (), "mdt-alsa-midi");
+
 	int nFDs = snd_seq_poll_descriptors_count (s_pSeq, POLLIN);
 	std::vector<pollfd> FDs (nFDs);
 	snd_seq_poll_descriptors (s_pSeq, FDs.data (), nFDs, POLLIN);

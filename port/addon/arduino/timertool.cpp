@@ -10,7 +10,9 @@
 #include <circle/logger.h>
 #include <assert.h>
 #ifdef MDT_HOST
-#include <unistd.h>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #endif
 
 using namespace TeensyTimerTool;
@@ -53,6 +55,40 @@ static void Unlock (void)
 {
 	__atomic_store_n (&s_nTableLock, 0, __ATOMIC_RELEASE);
 }
+
+#ifdef MDT_HOST
+// Linux host build: the timer thread sleeps until the next event (a timer or
+// the poll) and is woken when a timer is (re)started from another thread
+static std::mutex s_WakeLock;
+static std::condition_variable s_WakeCondition;
+static bool s_bWake = false;
+
+static void Wake (void)
+{
+	if (CMultiCoreSupport::ThisCore () == s_nTimerCore)
+	{
+		return;		// the loop looks at the timers again anyway
+	}
+
+	{
+		std::lock_guard<std::mutex> Guard (s_WakeLock);
+		s_bWake = true;
+	}
+	s_WakeCondition.notify_one ();
+}
+
+// audio_cycle_counter() is CLOCK_MONOTONIC in ns (platform_host.cpp), as steady_clock
+static void SleepUntil (uint64_t nTime)
+{
+	std::chrono::steady_clock::time_point Time {std::chrono::nanoseconds (nTime)};
+
+	std::unique_lock<std::mutex> Guard (s_WakeLock);
+	s_WakeCondition.wait_until (Guard, Time, [] { return s_bWake; });
+	s_bWake = false;
+}
+#else
+static inline void Wake (void) {}
+#endif
 
 static uint64_t ToTicks (double us)
 {
@@ -147,6 +183,7 @@ errorCode BaseTimer::start (void)
 	pSlot->nDue = audio_cycle_counter () + pSlot->nPeriod;
 	pSlot->bActive = true;
 	Unlock ();
+	Wake ();
 
 	return errorCode::OK;
 }
@@ -197,6 +234,7 @@ errorCode BaseTimer::doTrigger (double delay_us)
 	pSlot->nDue = audio_cycle_counter () + ToTicks (delay_us);
 	pSlot->bActive = true;
 	Unlock ();
+	Wake ();
 
 	return errorCode::OK;
 }
@@ -271,7 +309,25 @@ void arduino_timer_run (void)
 		}
 
 #ifdef MDT_HOST
-		usleep (50);		// Linux host build: no core of its own
+		// no core of its own: sleep until the next event, at most 1 ms
+		nNow = audio_cycle_counter ();
+		uint64_t nNext = nNow + ToTicks (1000);
+		if (s_pPoll && (int64_t) (nNextPoll - nNext) < 0)
+		{
+			nNext = nNextPoll;
+		}
+		for (unsigned i = 0; i < MaxTimers; i++)
+		{
+			const TTimerSlot *pSlot = &s_Slots[i];
+			if (pSlot->bActive && (int64_t) (pSlot->nDue - nNext) < 0)
+			{
+				nNext = pSlot->nDue;	// a race with a start: Wake()
+			}
+		}
+		if ((int64_t) (nNext - nNow) > 0)
+		{
+			SleepUntil (nNext);
+		}
 #else
 		WaitForEvent ();	// the next timer event stream tick (~19 us)
 #endif

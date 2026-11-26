@@ -3,6 +3,7 @@
 //
 #include "hostcontrol.h"
 #include "hostdisplay.h"
+#include "hostapp.h"
 #include "hostmidi.h"
 #include "mykontrol.h"
 #include "hosthid.h"
@@ -102,6 +103,8 @@ void CHostControl::Poll (void)
 		{
 			return;
 		}
+
+		host_app_wake ();	// most commands are input for the sketch
 
 		Buffer[nLength] = '\0';
 		while (nLength > 0 && (Buffer[nLength-1] == '\n' || Buffer[nLength-1] == '\r'))

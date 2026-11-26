@@ -3,6 +3,7 @@
 //
 #include "hostdisplay.h"
 #include "ili9341emu.h"
+#include "hostapp.h"
 #include <Arduino.h>
 #include <circle/logger.h>
 #include <stdio.h>
@@ -59,6 +60,8 @@ void host_touch_inject (unsigned x, unsigned y, unsigned nMs)
 // the window's touch at native canvas pixels (480 x 320)
 void host_touch_set (bool bTouched, int nCanvasX, int nCanvasY)
 {
+	host_app_wake ();
+
 	if (!bTouched)
 	{
 		if (millis () - s_nPressedAt < MinTouchMs)

@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <stdint.h>
 #include <string>
+#include <pthread.h>
 #include <thread>
 #include <stdio.h>
 #include <string.h>
@@ -71,6 +72,8 @@ static bool Write (const uint8_t *pReport, unsigned nLength, void *pParam)
 // looks for a Jam once a second, then reads its input reports
 static void RawThread (void)
 {
+	pthread_setname_np (pthread_self (), "mdt-hidraw");
+
 	bool bWarned = false;
 
 	while (true)

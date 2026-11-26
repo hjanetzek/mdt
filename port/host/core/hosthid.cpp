@@ -3,6 +3,7 @@
 //
 #include "hosthid.h"
 #include "maschine_jam.h"
+#include "hostapp.h"
 #include <circle/logger.h>
 #include <sys/socket.h>
 #include <deque>
@@ -130,6 +131,7 @@ bool host_hid_raw_attach (THostHIDWrite *pWrite, void *pParam)
 
 void host_hid_raw_report (const uint8_t *pReport, unsigned nLength)
 {
+	host_app_wake ();
 	std::lock_guard<std::mutex> Guard (s_Lock);
 	if (s_Source == SourceRaw)
 	{
