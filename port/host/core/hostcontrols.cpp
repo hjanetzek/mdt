@@ -314,7 +314,7 @@ void CHostControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
 		return;
 	}
 
-	static const char *const Labels[ControlCount] = {"L", "R", "S1", "S2", "S3", "S4"};
+	static const char *const Labels[ControlCount] = {"", "", "S1", "S2", "S3", "S4"};
 	for (int i = 0; i < ControlCount; i++)
 	{
 		const TRect &Rect = m_Rect[i];
@@ -328,6 +328,7 @@ void CHostControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
 			{
 				FillRect (pPixels, nStride, {Rect.x + 8, y, Rect.w - 16, 2}, ColorRidge);
 			}
+			continue;	// no label: the side tells the encoders apart
 		}
 
 		// the small font if the large one does not fit (narrow margins)
