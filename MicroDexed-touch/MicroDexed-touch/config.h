@@ -61,6 +61,8 @@ enum MidiInstrument : uint8_t {
   MIDI_INST_ANALOG2 = 18,
   MIDI_INST_LXR_DRUMS = 19,   // LXR Drums (LXR_DRUMS): General MIDI drum notes, the LXR's CC / NRPN
   MIDI_INST_LXR_NOTE = 20,    // LXR Drums: a voice played chromatically
+  MIDI_INST_PLUGIN = 21,      // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1
+  MIDI_INST_PLUGIN_LAST = 22, // (room for 2 slots)
   MIDI_INST_COUNT,
   MIDI_INST_NONE = 0xFF       // by MIDI channel
 };
@@ -251,6 +253,20 @@ extern bool esp_draw;
 // instrument USEQ_INS_LXRDRUMS)
 #define DEFAULT_LXR_DRUMS_MIDI_CHANNEL MIDI_CHANNEL_OFF  // LXR Drums: General MIDI drum notes, the LXR's CC / NRPN
 #define DEFAULT_LXR_NOTE_MIDI_CHANNEL MIDI_CHANNEL_OFF   // LXR Drums: a voice played chromatically
+
+// SYNTH PLUGINS (SYNTH_PLUGINS, plugins/plugins.h): synths compiled into MDT,
+// selected at runtime into slots. Slot s is sequencer instrument
+// USEQ_INS_PLUGIN + s, MIDI instrument MIDI_INST_PLUGIN + s, on its MIDI
+// channel (default DEFAULT_PLUGIN_MIDI_CHANNEL + s, saved with the performance)
+#ifdef SYNTH_PLUGINS
+#define NUM_PLUGIN_SLOTS 1
+#define DEFAULT_PLUGIN_MIDI_CHANNEL 15
+// the plugins compiled in, each behind its flag
+#define PLUGIN_TESTSINE  // a sine with an envelope (the slots' test plugin)
+#define PLUGIN_MINISUB   // a small subtractive synth (2 oscillators, SVF, 2 envelopes, 8 voices)
+#else
+#define NUM_PLUGIN_SLOTS 0
+#endif
 
 // NUMBER OF SAMPLES IN DRUMSET
 #define NUM_DRUMSET_CONFIG 71 + NUM_CUSTOM_SAMPLES + NUM_LXR_DRUMS
@@ -526,6 +542,7 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define BRAIDS_CONFIG_NAME "braids"
 #define SYNTH_DRUMS_CONFIG_NAME "synthdrm"
 #define SYNTH_DRUMS_PRESET_PATH "/SYNTHDRUMS" // global kits: pb00.json .. pb99.json
+#define PLUGINS_CONFIG_NAME "plugins"         // synth plugin slots (SYNTH_PLUGINS)
 #define LXR_DRUMS_CONFIG_NAME "lxrdrums"       // LXR Drums (LXR_DRUMS): the performance's kit
 #define LXR_DRUMS_OLD_CONFIG_NAME "synthdrums" // its name before 2.0.13 (read when there is no lxrdrums.json)
 #define LXR_DRUMS_KIT_PATH "/LXRKITS"          // LXR Drums: kit banks (LXR kit files NN-NAME.snd)
@@ -1369,6 +1386,10 @@ enum master_mixer_ports
   MASTER_MIX_CH_LXR,            // LXR Drums: the LO mix
   MASTER_MIX_CH_LXR2,           // their HI mix
 #endif
+#ifdef SYNTH_PLUGINS
+  MASTER_MIX_CH_PLUGIN,         // the synth plugin slots, one each
+  MASTER_MIX_CH_PLUGIN_LAST = MASTER_MIX_CH_PLUGIN + NUM_PLUGIN_SLOTS - 1,
+#endif
   MASTER_MIX_CH_MAX,
 };
 
@@ -1395,6 +1416,10 @@ enum reverb_mixer_ports
  REVERB_MIX_CH_ANALOG2,
 #ifdef LXR_DRUMS
  REVERB_MIX_CH_LXR,          // LXR Drums
+#endif
+#ifdef SYNTH_PLUGINS
+ REVERB_MIX_CH_PLUGIN,       // the synth plugin slots, one each
+ REVERB_MIX_CH_PLUGIN_LAST = REVERB_MIX_CH_PLUGIN + NUM_PLUGIN_SLOTS - 1,
 #endif
  REVERB_MIX_CH_MAX,
 };
@@ -1513,6 +1538,7 @@ extern uint8_t selected_category_count;
 #define TRIO2_DELAY_SLOT   33          // second TRIO / ANALOG instance
 #define ANALOG2_DELAY_SLOT 34
 #define LXR_DELAY_SLOT     35          // and 36: the LXR Drums' left and right (LXR_DRUMS)
+#define PLUGIN_DELAY_SLOT  37          // and 38: plugin slot 1's left and right (SYNTH_PLUGINS; slot 2: 39, 40)
 
 #define NUM_TRIO   8                   // voices per TRIO instance
 #define NUM_ANALOG 8                   // voices per ANALOG instance
