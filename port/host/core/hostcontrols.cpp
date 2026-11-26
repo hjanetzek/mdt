@@ -8,6 +8,8 @@
 #include <string.h>
 #include <stdio.h>
 
+bool ui_dpad_edit_mode (void);	// MDT (UI.cpp): a value is being changed
+
 static const int Gap = 6;
 static const int DetentPixels = 12;		// drag per encoder detent
 static const int MoveSlop = 6;			// a tap moves less
@@ -182,7 +184,9 @@ void CHostControls::Move (int nPointer, int x, int y)
 	}
 	else
 	{
-		host_input_turn (HostEncoderRight, nSteps);	// down = clockwise
+		// navigating: down = clockwise (the selection follows the finger);
+		// changing a value: up = clockwise (more)
+		host_input_turn (HostEncoderRight, ui_dpad_edit_mode () ? -nSteps : nSteps);
 	}
 }
 
