@@ -24,6 +24,7 @@ void audio_lock_trace_min (long nUs);
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
 #endif
+#include "engines.h"
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -266,6 +267,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = Text;
 	}
 #endif
+	else if (strncmp (pCommand, "engines", 7) == 0 && (pCommand[7] == '\0' || pCommand[7] == ' '))
+	{
+		engines_command (pCommand + 7, Text, sizeof Text);	// the engine table (test aid)
+		*pReply = Text;
+	}
 #ifdef SYNTH_PLUGINS
 	else if (strncmp (pCommand, "plugin", 6) == 0 && (pCommand[6] == '\0' || pCommand[6] == ' '))
 	{

@@ -17,6 +17,7 @@
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
 #endif
+#include "engines.h"
 #include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
@@ -295,6 +296,16 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
 			     (unsigned) (AudioStream::parallel_phase_ticks / nBlocks * 1000000000ULL / nHz),
 			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz));
+		*pReply = Text;
+
+		return TRUE;
+	}
+
+	// test aid: the engine table (engines.h)
+	if (strncmp (pCommand, "engines", 7) == 0 && (pCommand[7] == '\0' || pCommand[7] == ' '))
+	{
+		char Text[400];
+		engines_command (pCommand + 7, Text, sizeof Text);
 		*pReply = Text;
 
 		return TRUE;

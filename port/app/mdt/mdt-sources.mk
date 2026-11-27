@@ -37,6 +37,8 @@ MDT_OBJS += d909.o digisophie.o loom_drumline.o synth_drums.o synth_drums_glue.o
 # LXR Drums (LXR_DRUMS): MDT's glue, the engine (third-party/Synth_LXR)
 MDT_OBJS += lxrdrums.o lxr_engine.o synth_lxr.o
 # synth plugins (SYNTH_PLUGINS): the slots, the shared DSP library, the plugins
+# the synth engines table (port/ENGINES_PLAN.md)
+MDT_OBJS += engines.o
 MDT_OBJS += plugins.o plugin_dsp.o plugin_testsine.o plugin_minisub.o plugin_j6.o
 # the J6 plugin's engine (third-party/Synth_J6: PicoVintageSynthCollection's Juno-60)
 MDT_OBJS += juno.o juno_fx.o juno_params.o juno_presets.o

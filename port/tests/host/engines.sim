@@ -1,0 +1,36 @@
+# simulator: jam_sim.py
+# The engine table (engines.h, port/ENGINES_PLAN.md): its rows and channels,
+# the MIDI channels page built from it (a row's channel edited there), the
+# sequencer's names from it
+expect control "engines" count 22
+expect control "engines" DX1 6
+expect control "engines" EP 1
+expect control "engines" BRD 15
+expect control "engines 19" name LXR
+expect control "engines 20" short PL1
+expect control "engines 20" useq 68
+expect control "engines 7" useq 65
+expect control "engines 7" midi_inst 17
+# the MIDI channels page: the first row (DEXED INST #1), push to edit, turn
+mdt go UI_func_midi_channels
+expect mdtpage UI_func_midi_channels
+mdt inject push r
+wait 0.3
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 7
+# the next row (DEXED INST #2): down 2
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject enc r -2
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 1" channel 3
+# a plugin slot's channel from the table is the slot's
+mdt plugin channel 0 9
+expect control "engines 20" channel 9
