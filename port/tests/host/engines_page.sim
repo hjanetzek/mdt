@@ -1,0 +1,106 @@
+# simulator: jam_sim.py
+# The MIDI by Channel page (System, after MIDI channels; port/ENGINES_PLAN.md
+# step 4): a row per MIDI channel (1..16, OMNI, OFF) with the engines on it.
+# An engine added to a channel (its channel changes, it leaves its old row),
+# a layer, an engine removed (OFF), the OMNI row without MicroSynth and
+# slices, a left-out engine not offered, the OFF row only shows. The page
+# edits the engines' own channels: "engines" shows them.
+# the defaults: DX1 6, DX2 5, EP 1, MS1 2, MS2 7, BRD 15, ...
+expect control "engines" DX1 6
+expect control "engines" DX2 5
+expect control "engines" MS1 2
+mdt go UI_func_midi_by_channel
+expect mdtpage UI_func_midi_by_channel
+wait 0.3
+# channel 3 (empty): edit, the first engine offered is DX1; push: on 3
+mdt inject enc r 2
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 3
+expect control "engines" DX1 3
+# a layer: the next engine (DX2) on 3 too
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 1" channel 3
+expect control "engines 0" channel 3
+# DX2 off this row again: OFF
+mdt inject push r
+wait 0.3
+expect control "engines 1" channel 17
+expect control "engines 0" channel 3
+# long push: edit done, the page stays; turning moves the row (channel 4)
+mdt inject push r long
+wait 2
+expect mdtpage UI_func_midi_by_channel
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 4
+mdt inject push r long
+wait 2
+# the OMNI row (from channel 4: 13 rows on): from DX1 back 8 engines is AN2,
+# MS2, MS1 and SLC not offered (LXR, LXD, SDR, DRM, MP2, MP1, BRD, AN2)
+mdt inject enc r 13
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject enc r -8
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 9" channel 0
+expect control "engines 10" channel 2
+expect control "engines 11" channel 7
+# from AN2 the next offered is BRD (MS1, MS2 skipped)
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 12" channel 0
+expect control "engines 10" channel 2
+expect control "engines 11" channel 7
+expect control "engines 8" channel 17
+mdt inject push r long
+wait 2
+# a left-out engine isn't offered: DX1 out, channel 8's edit starts on DX2;
+# back from DX2 wraps to LXR, not DX1
+expect control "engines disable 0" enabled 0
+mdt inject enc r -9
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 1" channel 8
+mdt inject enc r -1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 19" channel 8
+expect control "engines 0" channel 4
+mdt inject push r long
+wait 2
+expect control "engines enable 0" enabled 1
+# the OFF row only shows where an engine is: a push changes nothing (DX3)
+mdt inject enc r 10
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 2" channel 17
+mdt inject push r long
+wait 2
+expect mdtpage UI_func_midi_by_channel
+# the left push leaves the page
+mdt inject push l
+wait 0.5
+expect mdtpage menu
