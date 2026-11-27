@@ -50,6 +50,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - `port/ANDROID_PORT_PLAN.md`: a lean Android (NDK) port.
 - `port/SAMPLE_MEMORY_PLAN.md`: more RAM for samples on the Pi (budget, high heap, MDT limits).
 - `port/LXR_DRUMS_PLAN.md`: the LXR V2 drum synth as an MDT drum engine.
+- `port/ENGINES_PLAN.md`: one table of the synth engines (built-in and plugin slots): a page assigning engines to MIDI channels, engines enabled or left out, several instances.
 - `port/PLUGIN_PLAN.md`: synth plugins compiled into MDT, selected into slots at runtime (instance state, code in flash, shared DSP kernels in RAM1).
   - Plugin sources, one evaluation each: `port/PLUGIN_PLAN_<SOURCE>.md` (`_OWL`: Rebel Technology OWL patches).
 - `lv2/lxrdrums/PLAN.md`: MDT's LXR drum engine as an LV2 plugin for Zynthian on nura (postmarketOS armv7); `lv2/` is its own git repository (nested, ignored here via `.git/info/exclude`; commit there with `git -C lv2`): LV2 plugins of MDT engines, self-contained (engine sources copied in, nothing built from `MicroDexed-touch/`).
