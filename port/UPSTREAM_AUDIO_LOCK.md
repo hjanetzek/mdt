@@ -27,7 +27,7 @@ included. All of this applies to the Teensy builds as well.
   sections in dexed_sd.cpp by 2.0.13, plus `PsramLoader::loadSample()`.
   Several now cover whole file reads and JSON parsing.
 
-**Not an attempt at the freed-sample crash (fix 5 below)?** Probably not.
+**Not an attempt at the freed-sample crash (fix 2 below)?** Probably not.
 The sample loader's lock (e2f52467, 2024-09) and the custom-sample loaders
 (1ba2d44a, f7d6e1c7, 2024-08) date from when `WAV_preview_SD` still read the
 SD card in the audio interrupt, and they follow the existing JSON pattern.
@@ -80,12 +80,50 @@ blocks per 10 s before, none after). On the desktop the longest hold went from
 
 ## The fixes
 
-Commits on `hjanetzek/MicroDexed-touch`, branch `useq` (MDT 2.0.13 plus the
-port). Some of them also touch code that only exists in our branch (LXR drums,
-My Kontrol, plugin slots); for upstream those parts are left out. The upstream
-parts are below.
+Branch `upstream-audio-lock` on `hjanetzek/MicroDexed-touch`, based on
+upstream `main` at 259129e3 (2.0.13), one commit per fix:
 
-### 1. SD loaders without the audio lock (6c3554a5)
+| # | commit | fix |
+|---|---|---|
+| 1 | 127f88c6 | strip_extension(): at most len - 1 characters into target |
+| 2 | f6c9d5b0 | sample_release(): stop the sample players reading a sample before its memory is freed |
+| 3 | 19eaed41 | PsramLoader::loadSample(): no AudioNoInterrupts() around the SD read |
+| 4 | 359f86e2 | SD loaders: no AudioNoInterrupts() around the file I/O and JSON parsing |
+| 5 | e9c2ab37 | SD savers: no AudioNoInterrupts() around writing the files |
+| 6 | 61be9c1d | load_sd_braids_json(n, 0): Braids preset slot 0 written only when its content changes |
+
+Each commit applies on `main` alone, so they can be picked one by one
+(6 saves without the lock only together with 5).
+
+### 1. Crash: stack overflow in strip_extension()
+
+`strip_extension()` (used by `load_sd_voice()`, 4 times per performance load)
+wrote `target[len]` one byte past a `BANK_NAME_LEN` (12) buffer, and
+`strcpy`'d bank names of any length into it. Found with AddressSanitizer. Fix:
+at most `len - 1` characters, terminated inside the buffer.
+
+### 2. Crash: samples freed while a player reads them
+
+`PsramLoader::unloadSample()` and two direct `extmem_free()` calls of drum
+slots (UI.cpp, noisemaker.cpp) freed sample memory while a `PitchSamplePlayer`
+could still be playing it. `stop()` only clears `playing`; an update already
+in progress keeps reading. On the Teensy that only plays garbage, because
+PSRAM stays mapped. On Linux the freed block is unmapped, and MDT crashed
+with SIGSEGV when switching performances with PREVIEW on.
+
+Fix: `sample_release(data, bytes)` stops every player whose sample lies in
+the freed range (the drum voices and the WAV preview player), under
+`AudioNoInterrupts()`, before the memory is freed. This lock is short and
+correct: it makes sure the audio update is not in the middle of a block on
+that sample.
+
+### 3. The sample loader without the audio lock
+
+`PsramLoader::loadSample()` held `AudioNoInterrupts()` for the whole read
+of a sample. No player references the new memory before the function
+returns, so the lock isn't needed there.
+
+### 4. SD loaders without the audio lock
 
 dexed_sd.cpp: every `load_sd_*_json()` (envelopes, drummappings,
 drumsettings, voiceconfig, microsynth, fx, epiano, sys, multiband, samples,
@@ -101,22 +139,23 @@ graph, so the lock isn't needed there either.
 
 Two existing problems are fixed on the way:
 
-- **Lock never released on errors.** `get_sd_voice()`, `put_sd_voice()` and
-  `get_sd_data()` returned with the lock held on a bad sysex file, and
+- **Lock never released on errors.** `get_sd_voice()` and `get_sd_data()`
+  returned with the lock held on a bad sysex file, and
   `load_sd_drumsettings_json()` did when the file was missing.
 - **Nesting.** `load_sd_performance_json()` had sections of its own around
   the nested loaders. The lock is a flag, not a counter, so the first nested
   `AudioInterrupts()` ended them anyway.
 
-### 2. SD savers without the audio lock (4fe96869)
+### 5. SD savers without the audio lock
 
 Every `save_sd_*_json()`, `save_sd_performance_json()`,
 `check_performance_directory()`, `save_sd_voice()`, `put_sd_voice()`,
 `write_sd_data()`, `save_sd_bank()`, `synth_drums_write_file()`, the trio /
-analog savers,
-`saveNoiseToSdCard()`, `saveCustomSampleToSdCard()`. Saving only reads state.
+analog savers, `saveNoiseToSdCard()`, `saveCustomSampleToSdCard()`. Saving
+only reads state. `put_sd_voice()` and `write_sd_data()` no longer return
+with the lock held on a bad sysex file.
 
-### 3. Braids preset slot 0 written only when it changes (55db54e9)
+### 6. Braids preset slot 0 written only when it changes
 
 `load_sd_braids_json(n, 0)` saves the performance's Braids settings as
 preset slot 0 ("FROM PERF", /BRAIDS/pb00.json) on every performance load.
@@ -124,38 +163,11 @@ That's a 15 ms SD write, and wear on the card. Now it's written only when the
 content changed (a hash of the written fields), or when the file is
 missing, and without the lock.
 
-### 4. The sample loader without the audio lock (277350b2)
-
-`PsramLoader::loadSample()` held `AudioNoInterrupts()` for the whole read
-of a sample. No player references the new memory before the function
-returns, so the lock isn't needed there.
-
-### 5. Crash: samples freed while a player reads them (39b3c4a7)
-
-`PsramLoader::unloadSample()` and two direct `extmem_free()` calls of drum
-slots (UI.cpp, noisemaker.cpp) freed sample memory while a `PitchSamplePlayer`
-could still be playing it. `stop()` only clears `playing`; an update already
-in progress keeps reading. On the Teensy that only plays garbage, because
-PSRAM stays mapped. On Linux the freed block is unmapped, and MDT crashed
-with SIGSEGV when switching performances with PREVIEW on.
-
-Fix: `sample_release(data, bytes)` stops every player whose sample lies in
-the freed range (the drum voices and the WAV preview player), under
-`AudioNoInterrupts()`, before the memory is freed. This lock is short and
-correct: it makes sure the audio update is not in the middle of a block on
-that sample.
-
-### 6. Crash: stack overflow in strip_extension() (265c3ddb)
-
-`strip_extension()` (used by `load_sd_voice()`, 4 times per performance load)
-wrote `target[len]` one byte past a `BANK_NAME_LEN` (12) buffer, and
-`strcpy`'d bank names of any length into it. Found with AddressSanitizer. Fix:
-at most `len - 1` characters, terminated inside the buffer.
-
 ## Testing
 
-- Teensy builds (psram-capacitive, progmem_capacitive) compile, with RAM1
-  unchanged.
+- Teensy builds (psram-capacitive, progmem_capacitive) compile without new
+  warnings, with RAM1 unchanged (free for local variables: 114080 and
+  102624 bytes, as on main).
 - Linux build: regression tests, an AddressSanitizer build switching
   performances with PREVIEW (no errors), the Samsung S3 measurements above.
 - Not tested on Teensy hardware: please listen to a performance switch with
