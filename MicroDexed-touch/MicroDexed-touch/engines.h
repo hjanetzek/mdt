@@ -71,6 +71,10 @@ int8_t engine_by_short_name(const char* short_name);  // -1: none
 // and the plugin slots: not OFF; the plugin slots: only with a plugin in them
 bool engine_on_channel(uint8_t index, uint8_t inChannel);
 bool engine_cc_on_channel(uint8_t index, uint8_t inChannel);  // CCs: the LXR Drums their channel only
+// the engine's channel rule takes OMNI (false: MicroSynth, slices, granular,
+// which play their channel only; the MIDI by Channel page doesn't offer them
+// on its OMNI row)
+bool engine_takes_omni(uint8_t index);
 // the order in which the handlers give the engines a message: the index at
 // position k (0..ENGINE_COUNT-1); the first ENGINE_ROUTE_FIRST before the
 // handlers' MIDI out (Synth Drums, LXR Drums, the plugin slots, Braids)

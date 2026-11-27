@@ -27,9 +27,9 @@
 
 // highest menu id (UI.cpp, LCDML_add): every id 0.._LCDML_DISP_cnt is set up
 #if defined MUSIKANDMORE
-    #define _LCDML_DISP_cnt 69  // = the highest menu ID (Save LXR Kit, last in menu order); the library registers entries up to it
+    #define _LCDML_DISP_cnt 70  // = the highest menu ID (Save LXR Kit, last in menu order); the library registers entries up to it
 #else
-    #define _LCDML_DISP_cnt 64
+    #define _LCDML_DISP_cnt 65
 #endif
 
 
@@ -125,6 +125,7 @@ void UI_func_sidechain(uint8_t param);
 void UI_func_load_performance(uint8_t param);
 void UI_func_save_performance(uint8_t param);
 void UI_func_midi_channels(uint8_t param);
+void UI_func_midi_by_channel(uint8_t param);  // the engines per MIDI channel (port/ENGINES_PLAN.md step 4)
 void UI_func_sd_content_not_found(uint8_t param);
 void UI_func_system_settings(uint8_t param);
 void UI_func_voice_select(uint8_t param);

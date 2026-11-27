@@ -302,6 +302,18 @@ FLASHMEM bool engine_cc_on_channel(uint8_t index, uint8_t inChannel)
   return engine_on_channel(index, inChannel);
 }
 
+FLASHMEM bool engine_takes_omni(uint8_t index)
+{
+  if (index >= ENGINE_COUNT)
+    return false;
+  switch (engines[index].kind) {
+    case ENGINE_MICROSYNTH: case ENGINE_SLICES: case ENGINE_GRANULAR:  // as engine_on_channel()
+      return false;
+    default:
+      return true;
+  }
+}
+
 FLASHMEM uint8_t engine_route(uint8_t k)
 {
   return k < ENGINE_COUNT ? route[k] : 0;
