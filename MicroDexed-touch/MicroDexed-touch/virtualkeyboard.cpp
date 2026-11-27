@@ -79,9 +79,9 @@ extern bool useq_input_arranger_note(uint8_t note, uint8_t vel, bool on);
 //  instruments on the same MIDI channel stay silent and an instrument set to
 //  channel OFF is still playable here.
 // ---------------------------------------------------------------------------
-FLASHMEM static uint8_t vk_instrument(void)
+FLASHMEM static uint8_t vk_instrument_of(uint8_t vk)
 {
-  switch (ts.virtual_keyboard_instrument) {
+  switch (vk) {
   case VK_DEXED0:      return MIDI_INST_DEXED + 0;
   case VK_DEXED1:      return MIDI_INST_DEXED + 1;
   case VK_DEXED2:      return NUM_DEXED > 2 ? MIDI_INST_DEXED + 2 : MIDI_INST_NONE;
@@ -100,6 +100,18 @@ FLASHMEM static uint8_t vk_instrument(void)
   case VK_SYNTHDRUMS:  return MIDI_INST_SYNTH_DRUMS;
   default:             return MIDI_INST_DRUMS;    // VK_PS_1..3: pitched samples
   }
+}
+
+FLASHMEM static uint8_t vk_instrument(void)
+{
+  return vk_instrument_of(ts.virtual_keyboard_instrument);
+}
+
+// an engine left out of the setup (engines.h): not offered
+FLASHMEM static bool vk_left_out(uint8_t vk)
+{
+  const int8_t engine = engine_by_midi_inst(vk_instrument_of(vk));
+  return engine >= 0 && !engine_enabled(engine);
 }
 
 // where a held key went: the sequencer or the instrument (its note-off follows)
@@ -453,17 +465,18 @@ static const uint8_t vk_order[] PROGMEM = {
 };
 static constexpr uint8_t VK_ORDER_N = sizeof(vk_order) / sizeof(vk_order[0]);
 
-// an instrument this build has (no DEXED 3/4 with 2 instances, GRANULAR only if compiled)
-static bool vk_available(uint8_t ins)
+// an instrument this build has (no DEXED 3/4 with 2 instances, GRANULAR only
+// if compiled) and the setup (engines.h: left-out engines skipped, the order kept)
+FLASHMEM static bool vk_available(uint8_t ins)
 {
   if ((ins == VK_DEXED2 || ins == VK_DEXED3) && NUM_DEXED <= 2) return false;
 #if !defined(GRANULAR)
   if (ins == VK_GRANULAR) return false;
 #endif
-  return true;
+  return !vk_left_out(ins);
 }
 
-static void vk_step_instrument(int8_t dir)
+FLASHMEM static void vk_step_instrument(int8_t dir)
 {
   int8_t pos = -1;
   for (uint8_t i = 0; i < VK_ORDER_N; i++)
@@ -845,9 +858,21 @@ FLASHMEM void handleTouchVirtualKeyboard()
   display.console = false;
 }
 
+FLASHMEM static void virtual_keyboard_preselect();
 FLASHMEM void virtual_keyboard_smart_preselect_mode()
 {
   //tying to auto select mode 
+  const uint8_t before = ts.virtual_keyboard_instrument;
+  const uint8_t before_mode = ts.current_virtual_keyboard_display_mode;
+  virtual_keyboard_preselect();
+  if (vk_left_out(ts.virtual_keyboard_instrument)) {   // left out of the setup (engines.h): not chosen
+    ts.virtual_keyboard_instrument = before;
+    ts.current_virtual_keyboard_display_mode = before_mode;
+  }
+}
+
+FLASHMEM static void virtual_keyboard_preselect()
+{
 
   if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
   {

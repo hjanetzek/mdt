@@ -4013,7 +4013,8 @@ FLASHMEM void lcdml_menu_control(void)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)) {
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)) {   // an engine in / out
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
           LCDML.loop_menu();
@@ -4541,7 +4542,8 @@ FLASHMEM void lcdml_menu_control(void)
     if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
       || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) ||
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels))   // an engine in / out
     { // handle long press ENC_R
       LCDML.BT_enter();
       LCDML.OTHER_updateFunc();
@@ -10900,8 +10902,8 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
 FLASHMEM uint8_t count_omni()
 {
   uint8_t count = 0;
-  for (uint8_t i = 0; i < engine_count(); i++)   // the engine table (engines.h)
-    if (engine_present(i) && engine_channel(i) == MIDI_CHANNEL_OMNI)
+  for (uint8_t i = 0; i < engine_count(); i++)   // the engine table (engines.h): those in the setup
+    if (engine_present(i) && engine_enabled(i) && engine_channel(i) == MIDI_CHANNEL_OMNI)
       count++;
 
   if (count != 0)
@@ -10914,10 +10916,10 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
   uint8_t count = 0;
   uint8_t midi_ch[17] = { 0 };
 
-  uint8_t ins[ENGINE_COUNT];   // the present engines' channels (engines.h)
+  uint8_t ins[ENGINE_COUNT];   // the channels of the present engines in the setup (engines.h)
   uint8_t num_ins = 0;
   for (uint8_t i = 0; i < engine_count(); i++)
-    if (engine_present(i))
+    if (engine_present(i) && engine_enabled(i))
       ins[num_ins++] = engine_channel(i);
 
   for (uint8_t i = 1; i < 17; i++)
@@ -16732,11 +16734,13 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 {
   if (force || menu_item_check(item))
   {
-    const uint8_t value = (MIDI_CHANNEL_ABSENT == midi_channel)
+    // an engine left out of the setup (engines.h): "OUT" (as the value 0)
+    const bool out = engine_left_out(item);
+    const uint8_t value = out ? 0 : (MIDI_CHANNEL_ABSENT == midi_channel)
       ? MIDI_CHANNEL_OFF : midi_channel;
 
-    const char* zero_name =
-      (value == MIDI_CHANNEL_OFF) ? (const char*)F("OFF")
+    const char* zero_name = out ? (const char*)F("OUT")
+      : (value == MIDI_CHANNEL_OFF) ? (const char*)F("OFF")
       : (const char*)F("OMN");
 
     // limit_max = 100 keeps the 3‑character field width stable (so the glow
@@ -16799,6 +16803,14 @@ static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
 }
 
 
+// a row's label: greyed for an engine left out of the setup (engines.h)
+static FLASHMEM void midi_ch_draw_label(uint8_t i, uint8_t lx, uint8_t row)
+{
+  setCursor_textGrid_small(lx, row);
+  display.setTextColor(engine_left_out(i) ? GREY3 : GREY1, COLOR_BACKGROUND);
+  display.print(engine_get(i)->label);
+}
+
 FLASHMEM void UI_func_midi_channels(uint8_t param)
 {
   if (LCDML.FUNC_setup())
@@ -16827,18 +16839,11 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
       const uint8_t lx = MIDI_CH_LABEL_X(col);
       const uint8_t vx = MIDI_CH_VALUE_X(col);
 
-      const uint8_t ch = get_midi_channel_value(i);
-      const uint8_t val = (ch == MIDI_CHANNEL_ABSENT) ? MIDI_CHANNEL_OFF : ch;
-      const char* zn = (val == MIDI_CHANNEL_OFF) ? (const char*)F("OFF")
-        : (const char*)F("OMN");
-
-      // Label (plain text, no glow)
-      setCursor_textGrid_small(lx, row);
-      display.setTextColor(GREY1);
-      display.print(engine_get(i)->label);
+      // Label (plain text, no glow; greyed: left out of the setup)
+      midi_ch_draw_label(i, lx, row);
 
       // Value + glow, no leading zeros
-      print_small_scaled_bar(vx, row, val, 0, 100, i, 0, zn, false);
+      check_midi_channel(i, vx, row, get_midi_channel_value(i), true);
     }
   }
 
@@ -16870,13 +16875,24 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 
         generic_temp_select_menu = new_menu;
       }
-      else if (!midi_ch_row_absent(generic_temp_select_menu))
+      else if (!midi_ch_row_absent(generic_temp_select_menu) && !engine_left_out(generic_temp_select_menu))
         engine_set_channel(generic_temp_select_menu,
                            constrain(engine_channel(generic_temp_select_menu) + e.dir, 0, 17));
     }
 
+    // push: edit the channel (not of a left-out engine); long push: the
+    // engine in / out of the setup (a plugin slot: by its plugin, not here)
     if (e.pressed)
-      global_edit_state = !global_edit_state;
+      global_edit_state = !global_edit_state && !engine_left_out(generic_temp_select_menu);
+    bool toggled = false;
+    if (e.longPressed && !midi_ch_row_absent(generic_temp_select_menu)
+      && engine_set_enabled(generic_temp_select_menu, !engine_enabled(generic_temp_select_menu)))
+    {
+      global_edit_state = 0;
+      toggled = true;
+      const uint8_t col = midi_channel_layout[generic_temp_select_menu][0];
+      midi_ch_draw_label(generic_temp_select_menu, MIDI_CH_LABEL_X(col), midi_channel_layout[generic_temp_select_menu][1]);
+    }
 
     display.setTextSize(1);
 
@@ -16893,7 +16909,8 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 
       // Force redraw of the slot the encoder just left, so its glow/highlight
       // clears even when the encoder skipped over disabled slots.
-      const bool force = (prev_menu != generic_temp_select_menu) && (i == prev_menu);
+      const bool force = ((prev_menu != generic_temp_select_menu) && (i == prev_menu))
+        || (toggled && i == generic_temp_select_menu);
       check_midi_channel(i, vx, row, get_midi_channel_value(i), force);
     }
     prev_menu = generic_temp_select_menu;

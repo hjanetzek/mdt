@@ -167,7 +167,7 @@ struct target_t
 FLASHMEM static bool dest_target(uint8_t dest, target_t* t)
 {
   const int8_t engine = engine_by_useq(dest);   // the engine table: in this build, its channel
-  if (engine < 0)
+  if (engine < 0 || !engine_enabled(engine))     // left out of the setup: not followed, not offered
     return false;
   const mdt_engine* e = engine_get(engine);
   const uint8_t i = e->instance;
