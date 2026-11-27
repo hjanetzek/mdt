@@ -360,18 +360,18 @@ FLASHMEM bool cmd_number(const char*& s, long& v)
 // "hit=DX1,EP DX1=1 EP=1": the engines with a count ("hit=-": none)
 FLASHMEM void messages_reply(uint8_t message, char* reply, size_t size)
 {
-  size_t n = snprintf(reply, size, "hit=");
+  size_t n = snprintf(reply, size, PSTR("hit="));
   bool any = false;
   for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++)
     if (engine_messages[message][i]) {
-      n += snprintf(reply + n, size - n, "%s%s", any ? "," : "", engines[i].short_name);
+      n += snprintf(reply + n, size - n, PSTR("%s%s"), any ? "," : "", engines[i].short_name);
       any = true;
     }
   if (!any && n < size)
-    n += snprintf(reply + n, size - n, "-");
+    n += snprintf(reply + n, size - n, PSTR("-"));
   for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++)
     if (engine_messages[message][i])
-      n += snprintf(reply + n, size - n, " %s=%u", engines[i].short_name, engine_messages[message][i]);
+      n += snprintf(reply + n, size - n, PSTR(" %s=%u"), engines[i].short_name, engine_messages[message][i]);
 }
 }  // namespace
 
@@ -395,28 +395,29 @@ extern void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValue,
 // "engines seq on DEST N V", "seq off DEST N": the sequencer's output
 FLASHMEM void engines_command(const char* args, char* reply, size_t size)
 {
-  static const char* const messages[ENGINE_MSG_KINDS] = { "notes", "offs", "ccs" };
+  static const char m_notes[] PROGMEM = "notes", m_offs[] PROGMEM = "offs", m_ccs[] PROGMEM = "ccs";
+  static const char* const messages[ENGINE_MSG_KINDS] PROGMEM = { m_notes, m_offs, m_ccs };  // (flash, not RAM1)
   for (uint8_t m = 0; m < ENGINE_MSG_KINDS; m++)
     if (cmd_word(args, messages[m])) {
-      if (cmd_word(args, "clear")) {
+      if (cmd_word(args, PSTR("clear"))) {
         memset(engine_messages[m], 0, sizeof engine_messages[m]);
-        snprintf(reply, size, "ok");
+        snprintf(reply, size, PSTR("ok"));
       } else
         messages_reply(m, reply, size);
       return;
     }
   long a, b, c, d = 0;
-  if (cmd_word(args, "clear")) {
+  if (cmd_word(args, PSTR("clear"))) {
     memset(engine_messages, 0, sizeof engine_messages);
-    snprintf(reply, size, "ok");
+    snprintf(reply, size, PSTR("ok"));
     return;
   }
-  if (cmd_word(args, "channel") && cmd_number(args, a) && cmd_number(args, b)) {
+  if (cmd_word(args, PSTR("channel")) && cmd_number(args, a) && cmd_number(args, b)) {
     if (a < 0 || a >= ENGINE_COUNT || !engine_present(a))
-      snprintf(reply, size, "error=no engine %ld", a);
+      snprintf(reply, size, PSTR("error=no engine %ld"), a);
     else {
       engine_set_channel(a, b);
-      snprintf(reply, size, "channel=%u", engine_channel(a));
+      snprintf(reply, size, PSTR("channel=%u"), engine_channel(a));
     }
     return;
   }
@@ -456,22 +457,22 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
       snprintf(reply, size, PSTR("error=seq on DEST N V | seq off DEST N"));
     return;
   }
-  if (cmd_word(args, "on") && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
+  if (cmd_word(args, PSTR("on")) && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
     cmd_number(args, d);
     handleNoteOn(a, b, c, d);
-    snprintf(reply, size, "ok");
+    snprintf(reply, size, PSTR("ok"));
     return;
   }
-  if (cmd_word(args, "off") && cmd_number(args, a) && cmd_number(args, b)) {
+  if (cmd_word(args, PSTR("off")) && cmd_number(args, a) && cmd_number(args, b)) {
     cmd_number(args, d);
     handleNoteOff(a, b, 0, d);
-    snprintf(reply, size, "ok");
+    snprintf(reply, size, PSTR("ok"));
     return;
   }
-  if (cmd_word(args, "cc") && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
+  if (cmd_word(args, PSTR("cc")) && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
     cmd_number(args, d);
     handleControlChangeDevice(a, b, c, d);
-    snprintf(reply, size, "ok");
+    snprintf(reply, size, PSTR("ok"));
     return;
   }
   while (*args == ' ')
@@ -479,18 +480,18 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
   char* end;
   const long one = strtol(args, &end, 10);
   if (end == args) {
-    size_t n = snprintf(reply, size, "count=%u", ENGINE_COUNT);
+    size_t n = snprintf(reply, size, PSTR("count=%u"), ENGINE_COUNT);
     for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++) {
       if (engine_present(i))
         n += snprintf(reply + n, size - n, PSTR(" %s=%u%s"), engines[i].short_name, engine_channel(i),
                       engine_enabled(i) ? "" : PSTR("-out"));
       else
-        n += snprintf(reply + n, size - n, " %s=-", engines[i].short_name);
+        n += snprintf(reply + n, size - n, PSTR(" %s=-"), engines[i].short_name);
     }
     return;
   }
   if (one < 0 || one >= ENGINE_COUNT) {
-    snprintf(reply, size, "error=no engine %ld", one);
+    snprintf(reply, size, PSTR("error=no engine %ld"), one);
     return;
   }
   const mdt_engine& e = engines[one];

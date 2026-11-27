@@ -1067,9 +1067,11 @@ FLASHMEM static void ag_draw_top_name(void)
 // ============================================================================
 // Bell voice swap: preset cache, request, tick
 // ============================================================================
-static uint8_t ag_bell_cache[AG_NBELLPRESETS][156];
-static char    ag_bell_cache_voice[AG_NBELLPRESETS][VOICE_NAME_LEN];
-static char    ag_bell_cache_bank[AG_NBELLPRESETS][BANK_NAME_LEN];
+// the cache in RAM2 on the Teensy (DMAMEM: not cleared at boot; filled on
+// page entry, valid by ag_bell_cache_ok), not RAM1
+static uint8_t ag_bell_cache[AG_NBELLPRESETS][156] DMAMEM;
+static char    ag_bell_cache_voice[AG_NBELLPRESETS][VOICE_NAME_LEN] DMAMEM;
+static char    ag_bell_cache_bank[AG_NBELLPRESETS][BANK_NAME_LEN] DMAMEM;
 static bool    ag_bell_cache_ok[AG_NBELLPRESETS];
 
 /* Read the five preset voices into RAM. Called on page entry, before the
