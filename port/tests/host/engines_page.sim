@@ -1,18 +1,23 @@
 # simulator: jam_sim.py
 # The MIDI by Channel page (System, after MIDI channels; port/ENGINES_PLAN.md
-# step 4): a row per MIDI channel (1..16, OMNI, OFF) with the engines on it.
-# An engine added to a channel (its channel changes, it leaves its old row),
-# a layer, an engine removed (OFF), the OMNI row without MicroSynth and
-# slices, a left-out engine not offered, the OFF row only shows. The page
-# edits the engines' own channels: "engines" shows them.
-# the defaults: DX1 6, DX2 5, EP 1, MS1 2, MS2 7, BRD 15, ...
+# step 4): a row per MIDI channel (1..16, OMNI, OFF) with the engines on it;
+# a push opens the row's checkbox list of the engines in the setup (table
+# order; the highlight starts on the first, [BACK] is before it). Push:
+# checked = this channel (moved here), unchecked = OFF. Closed by [BACK] or a
+# long push. An engine added (it leaves its old row), a layer, removed
+# (OFF), the OMNI row's greyed engines (MicroSynth, slices, granular: not
+# checkable, only unchecked), a left-out engine not listed, the OFF row
+# (checked = OFF). "engines" shows the channels.
+# the defaults: DX1 6, DX2 5, MS1 2, MS2 7, GRN 11, BRD 15, ...
+# the list here: DX1 DX2 DX3 DX4 GRN EP TR1 TR2 AN1 AN2 MS1 MS2 BRD MP1 MP2
+# DRM SLC SDR LXD LXR (the plugin slots are empty: left out)
 expect control "engines" DX1 6
 expect control "engines" DX2 5
 expect control "engines" MS1 2
 mdt go UI_func_midi_by_channel
 expect mdtpage UI_func_midi_by_channel
 wait 0.3
-# channel 3 (empty): edit, the first engine offered is DX1; push: on 3
+# channel 3's list; DX1 checked: on 3
 mdt inject enc r 2
 wait 0.3
 mdt inject push r
@@ -21,19 +26,19 @@ mdt inject push r
 wait 0.3
 expect control "engines 0" channel 3
 expect control "engines" DX1 3
-# a layer: the next engine (DX2) on 3 too
+# a layer: DX2 checked too
 mdt inject enc r 1
 wait 0.3
 mdt inject push r
 wait 0.3
 expect control "engines 1" channel 3
 expect control "engines 0" channel 3
-# DX2 off this row again: OFF
+# DX2 unchecked: OFF
 mdt inject push r
 wait 0.3
 expect control "engines 1" channel 17
 expect control "engines 0" channel 3
-# long push: edit done, the page stays; turning moves the row (channel 4)
+# long push: the list closes, the page stays; turning moves the row (4)
 mdt inject push r long
 wait 2
 expect mdtpage UI_func_midi_by_channel
@@ -44,34 +49,50 @@ wait 0.3
 mdt inject push r
 wait 0.3
 expect control "engines 0" channel 4
-mdt inject push r long
-wait 2
-# the OMNI row (from channel 4: 13 rows on): from DX1 back 8 engines is AN2,
-# MS2, MS1 and SLC not offered (LXR, LXD, SDR, DRM, MP2, MP1, BRD, AN2)
+# [BACK] (before the first engine) closes the list
+mdt inject enc r -1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 4
+# the OMNI row (from channel 4: 13 rows on)
 mdt inject enc r 13
 wait 0.3
 mdt inject push r
 wait 0.3
-mdt inject enc r -8
+# MS1 (11th) greyed: a push doesn't check it
+mdt inject enc r 10
 wait 0.3
 mdt inject push r
 wait 0.3
-expect control "engines 9" channel 0
 expect control "engines 10" channel 2
-expect control "engines 11" channel 7
-# from AN2 the next offered is BRD (MS1, MS2 skipped)
-mdt inject enc r 1
+# BRD (13th) can be checked
+mdt inject enc r 2
 wait 0.3
 mdt inject push r
 wait 0.3
 expect control "engines 12" channel 0
-expect control "engines 10" channel 2
-expect control "engines 11" channel 7
-expect control "engines 8" channel 17
+# GRN (5th) greyed
+mdt inject enc r -8
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 4" channel 11
+# MS1 already on OMNI (set elsewhere: the list redraws): it can be unchecked
+# (OFF), then not checked again
+expect control "engines channel 10 0" channel 0
+wait 0.3
+mdt inject enc r 6
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 10" channel 17
+mdt inject push r
+wait 0.3
+expect control "engines 10" channel 17
 mdt inject push r long
 wait 2
-# a left-out engine isn't offered: DX1 out, channel 8's edit starts on DX2;
-# back from DX2 wraps to LXR, not DX1
+# a left-out engine isn't listed: DX1 out, channel 8's list starts on DX2
 expect control "engines disable 0" enabled 0
 mdt inject enc r -9
 wait 0.3
@@ -80,25 +101,26 @@ wait 0.3
 mdt inject push r
 wait 0.3
 expect control "engines 1" channel 8
-mdt inject enc r -1
-wait 0.3
-mdt inject push r
-wait 0.3
-expect control "engines 19" channel 8
 expect control "engines 0" channel 4
 mdt inject push r long
 wait 2
 expect control "engines enable 0" enabled 1
-# the OFF row only shows where an engine is: a push changes nothing (DX3)
+# the OFF row: checked = OFF; a push on an unchecked engine (DX1, on 4)
+# sets it OFF, a push on a checked one changes nothing
 mdt inject enc r 10
 wait 0.3
 mdt inject push r
 wait 0.3
 mdt inject push r
 wait 0.3
-expect control "engines 2" channel 17
-mdt inject push r long
-wait 2
+expect control "engines 0" channel 17
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 17
+mdt inject enc r -1
+wait 0.3
+mdt inject push r
+wait 0.3
 expect mdtpage UI_func_midi_by_channel
 # the left push leaves the page
 mdt inject push l
