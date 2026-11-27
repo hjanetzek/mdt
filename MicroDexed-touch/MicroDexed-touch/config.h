@@ -264,6 +264,7 @@ extern bool esp_draw;
 // the plugins compiled in, each behind its flag
 #define PLUGIN_TESTSINE  // a sine with an envelope (the slots' test plugin)
 #define PLUGIN_MINISUB   // a small subtractive synth (2 oscillators, SVF, 2 envelopes, 8 voices)
+#define PLUGIN_J6        // the Roland Juno-60 of PicoVintageSynthCollection (third-party/Synth_J6, about 5 KB per instance)
 #else
 #define NUM_PLUGIN_SLOTS 0
 #endif

@@ -19,6 +19,7 @@ extern AudioMixer<DELAY_MIX_CH_MAX>* global_delay_in_mixer[2];
 extern float volume_transform(float amp);
 extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
 extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern void handleControlChange(byte inChannel, byte inCtrl, byte inValue);
 
 // the registry: the plugins compiled in (each behind its flag in config.h)
 #ifdef PLUGIN_TESTSINE
@@ -27,6 +28,9 @@ extern const mdt_plugin_desc plugin_testsine;
 #ifdef PLUGIN_MINISUB
 extern const mdt_plugin_desc plugin_minisub;
 #endif
+#ifdef PLUGIN_J6
+extern const mdt_plugin_desc plugin_j6;
+#endif
 
 static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #ifdef PLUGIN_TESTSINE
@@ -34,6 +38,9 @@ static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #endif
 #ifdef PLUGIN_MINISUB
   &plugin_minisub,
+#endif
+#ifdef PLUGIN_J6
+  &plugin_j6,
 #endif
   NULL
 };
@@ -464,6 +471,9 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
     else
       handleNoteOff(a, b, 0, 0);
     snprintf(reply, size, "ok");
+  } else if (is_word(s, "cc") && is_number(s, a) && is_number(s, b) && is_number(s, c)) {  // as from MIDI: channel, CC, value
+    handleControlChange(a, b, c);
+    snprintf(reply, size, "ok");
   } else if (is_word(s, "peak") && is_slot(s, a)) {  // since the last read: 0..100, 1/10000
     float peak, bright;
     plugin_audio[a].read_stats(&peak, &bright);
@@ -499,6 +509,6 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|message]");
 }
 #endif
