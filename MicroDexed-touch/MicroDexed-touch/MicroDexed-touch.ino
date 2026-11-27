@@ -185,8 +185,6 @@ uint8_t APC_MODE = APC_OFF;
 
 #include "midi_routing.h"
 #include "engines.h"
-// test aid: a message the routing gave this instrument (engines.h)
-#define ENGINE_COUNTED(message, instrument) engine_count_message(message, engine_by_midi_inst(instrument))
 #include "sequencer/unified_seq_page.h"
 #include "sequencer/unified_seq_transport.h"
 #include "sequencer/unified_seq_record.h"
@@ -4323,6 +4321,857 @@ FLASHMEM void Multi_Sample_Player(byte inNumber, byte inVelocity, byte instance)
 
 // learn_key() / learn_cc(): replaced by mm_learn_note() / mm_learn_cc() in UI.cpp
 
+// ---------------------------------------------------------------------------
+//  The engines' MIDI (port/ENGINES_PLAN.md step 2)
+//
+//  The handlers below route by the engine table (engines.h): for each engine
+//  in the routing order (engine_route()) midi_for(its MidiInstrument, MIDI
+//  input and its channel rule, engine_on_channel()), then its kind's code
+//  here. A new engine kind: its table row, its place in the routing order,
+//  its functions here.
+// ---------------------------------------------------------------------------
+
+FLASHMEM static void engine_braids_note_on(byte inNumber, byte inVelocity)
+{
+  if (inNumber < 119)
+  {
+    braids_slot++;
+    if (braids_slot > NUM_BRAIDS - 1)
+      braids_slot = 0;
+
+    if (braids_osc.filter_mode == 0)
+      braids_mixer_filter[braids_slot]->gain(3, volume_transform(mapfloat(inVelocity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.5, 1.2)));
+    else
+      braids_mixer_filter[braids_slot]->gain(braids_osc.filter_mode - 1, volume_transform(mapfloat(inVelocity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.5, 1.2)));
+
+    braids_filter_state[braids_slot] = braids_osc.filter_freq_from;
+
+    braids_lfo_direction[braids_slot] = false;
+    braids_filter_lfo_count[braids_slot] = 0;
+
+    braids_filter[braids_slot]->setLowpass(0, braids_osc.filter_freq_from, braids_osc.filter_resonance / 10);
+
+    synthBraids[braids_slot]->set_braids_pitch((inNumber + braids_osc.coarse) << 7);
+    braids_envelope[braids_slot]->noteOn();
+    braids_osc.note_buffer[braids_slot] = inNumber;
+  }
+}
+
+FLASHMEM static void engine_dexed_note_on(uint8_t instance_id, byte inNumber, byte inVelocity)
+{
+  if (inNumber >= configuration.dexed[instance_id].lowest_note && inNumber <= configuration.dexed[instance_id].highest_note)
+  {
+    if (configuration.dexed[instance_id].polyphony > 0)
+      MicroDexed[instance_id]->keydown(inNumber, uint8_t(float(configuration.dexed[instance_id].velocity_level / 127.0) * inVelocity + 0.5));
+
+    midi_voices[instance_id]++;
+
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
+    {
+      midi_decay_timer_dexed = 0;
+      midi_decay_dexed[instance_id] = min(inVelocity / 5, 8);
+    }
+  }
+}
+
+FLASHMEM static void engine_microsynth_note_on(uint8_t instance_id, byte inNumber, byte inVelocity)
+{
+  if (inNumber == MIDI_C8) // is noise only, mute osc
+  {
+    microsynth_mixer_l[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
+    microsynth_mixer_r[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
+
+    microsynth_mixer_l[instance_id].gain(0, 0);
+    microsynth_mixer_r[instance_id].gain(0, 0);
+    microsynth_noise[instance_id].amplitude(0.9);
+    microsynth_envelope_noise[instance_id].noteOn();
+  }
+  else
+  {
+    if (microsynth[instance_id].trigger_noise_with_osc)
+    {
+      microsynth_noise[instance_id].amplitude(0.9);
+      microsynth_mixer_l[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
+      microsynth_mixer_r[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
+
+      microsynth_envelope_noise[instance_id].noteOn();
+      microsynth_mixer_l[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
+      microsynth_mixer_r[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
+    }
+    else
+    {
+      //  without noise
+      microsynth_mixer_l[instance_id].gain(1, 0);
+      microsynth_mixer_r[instance_id].gain(1, 0);
+      microsynth_noise[instance_id].amplitude(0.0);
+      microsynth_mixer_l[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
+      microsynth_mixer_r[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
+    }
+  }
+  if (microsynth[instance_id].wave == 4 || microsynth[instance_id].wave == 7)
+  {
+    microsynth_waveform[instance_id].pulseWidth(microsynth[instance_id].pwm_from / 2000.1);
+    microsynth[instance_id].pwm_current = microsynth[instance_id].pwm_from;
+  }
+  microsynth_filter_osc[instance_id].frequency(microsynth[instance_id].filter_osc_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_osc / 20.1)));
+  microsynth[instance_id].filter_osc_freq_current = microsynth[instance_id].filter_osc_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_osc / 20.1));
+  microsynth_filter_noise[instance_id].frequency(microsynth[instance_id].filter_noise_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_noise / 20.1)));
+  microsynth[instance_id].filter_noise_freq_current = microsynth[instance_id].filter_noise_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_noise / 20.1));
+
+  float noteFreq = tune_frequencies2_PGM[inNumber + microsynth[instance_id].coarse];
+  float tunedFreq = 0;
+  if (microsynth[instance_id].detune < 0)
+  {
+    float prevSemitoneFreq = tune_frequencies2_PGM[inNumber + microsynth[instance_id].coarse - 1];
+    tunedFreq = (noteFreq - prevSemitoneFreq) * microsynth[instance_id].detune * 0.01;
+  }
+  else
+  {
+    float nextSemitoneFreq = tune_frequencies2_PGM[inNumber + microsynth[instance_id].coarse + 1];
+    tunedFreq = (nextSemitoneFreq - noteFreq) * microsynth[instance_id].detune * 0.01;
+  }
+  microsynth_waveform[instance_id].frequency(noteFreq + tunedFreq);
+  microsynth[instance_id].osc_freq_current = noteFreq + tunedFreq;
+
+  microsynth_envelope_osc[instance_id].noteOn();
+  microsynth_delay_timer[instance_id] = 0;
+  microsynth[instance_id].lfo_fade = 0;
+  if (microsynth[instance_id].lfo_mode > 0) // If LFO in 1up or 1down
+    microsynth[instance_id].lfo_value = 0;
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth))
+  {
+    midi_decay_timer_microsynth = 0;
+    midi_decay_microsynth[instance_id] = min(inVelocity / 5, 8);
+  }
+}
+
+FLASHMEM static void engine_drums_note_on(byte inNumber, byte inVelocity)
+{
+  if (drum_counter >= NUM_DRUMS)
+    drum_counter = 0;
+
+  const uint8_t d = midiNoteToSampleNote(inNumber);
+
+  if (sidechain_active && d == sidechain_sample_number)
+    sidechain_trigger = true;
+
+#ifdef COMPILE_FOR_SDCARD
+  char temp_name[26];
+#endif
+  const uint8_t sample_voice_group = drum_config[d].voice_group;
+#ifdef LXR_DRUMS
+  // LXR Drums: the drum engine, with the entry's volume; no sample voice
+  if (isLxrDrum(d))
+    lxrdrums_table_note_on(d, inVelocity);
+#endif
+  uint8_t slot = isLxrDrum(d) ? 99 : drum_get_slot(drum_config[d].drum_class, sample_voice_group);
+
+  if (slot != 99)
+  {
+
+    uint8_t eff_reverb = drum_config[d].reverb_send;
+    uint8_t eff_delay1 = drum_config[d].delay1;
+    uint8_t eff_delay2 = drum_config[d].delay2;
+    int8_t  eff_pan = drum_config[d].pan;
+    uint8_t eff_vol = drum_config[d].vol_max;
+
+#if defined(DRUMS_FILTERS) 
+    set_filter(d, slot, 0, 0, false);
+#endif
+
+    // Delay sends — 0..100 converted to the 0..1 the mixer expects,
+    // matching the /5 scaling of get_sample_delay1/2.
+    global_delay_in_mixer[0]->gain(slot + 10, (eff_delay1 / 100.0F) / 5.0F);
+    global_delay_in_mixer[1]->gain(slot + 10, (eff_delay2 / 100.0F) / 5.0F);
+
+    float pan = mapfloat(eff_pan, -99, 99, 0.0, 1.0);
+
+    drum_mixer_r.gain(slot, (1.0F - pan) * volume_transform(mapfloat(inVelocity, 0, 127, 0, eff_vol / 100.0F)));
+    drum_mixer_l.gain(slot, pan * volume_transform(mapfloat(inVelocity, 0, 127, 0, eff_vol / 100.0F)));
+
+    drum_reverb_send_mixer_r.gain(slot, (1.0 - pan) * volume_transform(eff_reverb / 100.0F));
+    drum_reverb_send_mixer_l.gain(slot, pan * volume_transform(eff_reverb / 100.0F));
+
+#if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
+    if (drum_config[d].drum_data != NULL && drum_config[d].len > 0 && drum_config[d].len < 10000000) {
+      if ((d >= 0 && d < NUM_DRUMSET_CONFIG - 1) || (d >= 210 && d < 216)) {
+#endif
+        Drum[slot]->setVoiceGroup(sample_voice_group);
+        Drum[slot]->enableInterpolation(true);
+        Drum[slot]->setPlaybackRate(get_sample_pitch(d));
+        Drum[slot]->setLoopType(loop_type::looptype_none);
+
+#if defined(DRUMS_FILTERS) 
+        set_stereo_envelopes(slot, d);
+        sample_envelope[slot]->noteOn();
+        sample_envelope[slot + NUM_DRUMS]->noteOn();
+#endif
+
+#if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
+        int16_t* start = (int16_t*)drum_config[d].drum_data;
+        uint32_t length = drum_config[d].len;
+        const uint32_t channelMask = ~(drum_config[d].numChannels - 1); // round down to numChannels
+
+        if (isCustomSample(d)) {
+          // calculate start and end points
+          const CustomSample& s = customSamples[d - NUM_STATIC_PITCHED_SAMPLES];
+          const float mult = length / float(1000);
+          const uint32_t offStart = uint32_t(s.start * mult) & channelMask;
+          start += offStart;
+          const uint32_t offEnd = length - (uint32_t(s.end * mult) & channelMask);
+          length -= (offStart + offEnd);
+        }
+
+        Drum[slot]->playRaw(start, length, drum_config[d].numChannels);
+#endif
+
+#ifdef COMPILE_FOR_SDCARD
+        strcpy(temp_name, "/DRUMS/");
+        strcat(temp_name, drum_config[d].name);
+        strcat(temp_name, ".wav");
+
+        Drum[slot]->playWav(temp_name);
+#endif
+
+#if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
+      }
+    }
+#endif
+  }
+}
+
+#ifdef COMPILE_FOR_PSRAM
+FLASHMEM static void engine_slices_note_on(byte inNumber, byte inVelocity)
+{
+
+  if (drum_counter >= NUM_DRUMS)
+    drum_counter = 0;
+
+  uint8_t d = inNumber - 48;
+  uint8_t s = 0;
+
+  if (d < num_slices[0])
+    s = 0;
+  else
+  {
+    s = 1;
+    d = d - num_slices[0];
+  }
+
+  const uint8_t sample_voice_group = drum_config[selected_slice_sample[s]].voice_group;
+  uint8_t slot = drum_get_slot(drum_config[d].drum_class, sample_voice_group);
+
+  if (slot != 99 && selected_slice_sample[s] != 99)
+  {
+#if defined DRUMS_FILTERS
+    if (drum_config[selected_slice_sample[s]].filter_mode == 0)
+    {
+      Drum_filter[slot]->setLowpass(0, 20000, 0.2);
+      Drum_filter[slot + NUM_DRUMS]->setLowpass(0, 20000, 0.2);
+    }
+    else if (drum_config[selected_slice_sample[s]].filter_mode == 1)
+    {
+      Drum_filter[slot]->setLowpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
+      Drum_filter[slot + NUM_DRUMS]->setLowpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
+    }
+    else if (drum_config[selected_slice_sample[s]].filter_mode == 2)
+    {
+      Drum_filter[slot]->setBandpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
+      Drum_filter[slot + NUM_DRUMS]->setBandpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
+    }
+    else if (drum_config[selected_slice_sample[s]].filter_mode == 3)
+    {
+      Drum_filter[slot]->setHighpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
+      Drum_filter[slot + NUM_DRUMS]->setHighpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
+    }
+#endif
+
+    Drum[slot]->setVoiceGroup(sample_voice_group);
+    global_delay_in_mixer[0]->gain(slot + 10, get_sample_delay1(selected_slice_sample[s]) / 5);
+    global_delay_in_mixer[1]->gain(slot + 10, get_sample_delay2(selected_slice_sample[s]) / 5);
+
+    float pan = mapfloat(drum_config[selected_slice_sample[s]].pan, -99, 99, 0.0, 1.0);
+    if (drum_config[selected_slice_sample[s]].numChannels == 1) //mono
+    {
+      drum_mixer_r.gain(slot, (1.0 - pan) * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
+      drum_mixer_l.gain(slot, pan * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
+    }
+    else //stereo
+    {
+      drum_mixer_r.gain(slot, 1.0 * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
+      drum_mixer_l.gain(slot, 1 * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
+    }
+
+    drum_reverb_send_mixer_r.gain(slot, (1.0 - pan) * volume_transform(get_sample_reverb_send(selected_slice_sample[s])));
+    drum_reverb_send_mixer_l.gain(slot, pan * volume_transform(get_sample_reverb_send(selected_slice_sample[s])));
+
+    // if (sidechain_active && d == sidechain_sample_number)
+    //   sidechain_trigger = true;
+
+
+    if ((drum_config[selected_slice_sample[s]].drum_data != NULL && drum_config[selected_slice_sample[s]].len > 0 &&
+      drum_config[selected_slice_sample[s]].len < 10000000 && d >= 0 && d <= num_slices[s]))
+    {
+
+#if defined DRUMS_FILTERS
+      set_stereo_envelopes(slot, d);
+      sample_envelope[slot]->noteOn();
+      sample_envelope[slot + NUM_DRUMS]->noteOn();
+#endif
+
+      Drum[slot]->playRaw((int16_t*)drum_config[selected_slice_sample[s]].drum_data + slice_start[s][d],
+        slice_end[s][d] - slice_start[s][d], drum_config[selected_slice_sample[s]].numChannels);
+    }
+  }
+}
+#endif
+
+FLASHMEM static void engine_trio_note_on(uint8_t ti, byte inNumber, byte inVelocity)
+{
+  trio_t& to = trio_osc[ti];
+  int8_t slot = -1;
+
+  // Pass 0: same note already assigned
+  for (uint8_t s = 0; s < NUM_TRIO; s++) {
+    if (to.note_buffer[s] == inNumber) { slot = s; break; }
+  }
+  // Pass 1: free & fully idle
+  if (slot < 0) {
+    for (uint8_t s = 0; s < NUM_TRIO; s++) {
+      if (to.note_buffer[s] == 0 && !synthTrio[ti][s]->isBusy()) {
+        slot = s; break;
+      }
+    }
+  }
+  // Pass 2: free but still in release
+  if (slot < 0) {
+    for (uint8_t s = 0; s < NUM_TRIO; s++) {
+      if (to.note_buffer[s] == 0) { slot = s; break; }
+    }
+  }
+  // Pass 3: all held → round-robin steal
+  if (slot < 0) {
+    trio_slot[ti]++;
+    if (trio_slot[ti] >= NUM_TRIO) trio_slot[ti] = 0;
+    slot = trio_slot[ti];
+  }
+
+  synthTrio[ti][slot]->noteOn((uint8_t)constrain((int)inNumber + (int)to.transpose, 0, 127), inVelocity);
+  to.note_buffer[slot] = inNumber;
+
+  as_trio_noteon_pulse[ti] = 1;   // flash the TRIO activity bar
+}
+
+FLASHMEM static void engine_analog_note_on(uint8_t ai, byte inNumber, byte inVelocity)
+{
+  analog_t& ao = analog_osc[ai];
+  int8_t slot = -1;
+
+  for (uint8_t s = 0; s < NUM_ANALOG; s++) {
+    if (ao.note_buffer[s] == inNumber) { slot = s; break; }
+  }
+  if (slot < 0) {
+    for (uint8_t s = 0; s < NUM_ANALOG; s++) {
+      if (ao.note_buffer[s] == 0 && !synthAnalog[ai][s]->isBusy()) {
+        slot = s; break;
+      }
+    }
+  }
+  if (slot < 0) {
+    for (uint8_t s = 0; s < NUM_ANALOG; s++) {
+      if (ao.note_buffer[s] == 0) { slot = s; break; }
+    }
+  }
+  if (slot < 0) {
+    analog_slot[ai]++;
+    if (analog_slot[ai] >= NUM_ANALOG) analog_slot[ai] = 0;
+    slot = analog_slot[ai];
+  }
+
+  synthAnalog[ai][slot]->noteOn((uint8_t)constrain((int)inNumber + (int)ao.transpose, 0, 127), inVelocity);
+  ao.note_buffer[slot] = inNumber;
+
+  as_analog_noteon_pulse[ai] = 1;   // flash the ANALOG activity bar
+}
+
+// a note-on for one engine (velocity 0 too: the plugin slots take it as their note-off)
+FLASHMEM static void engine_note_on(uint8_t kind, uint8_t instance, byte inChannel, byte inNumber, byte inVelocity)
+{
+  switch (kind)
+  {
+  case ENGINE_SYNTHDRUMS:   // the glue checks the channel too (MIDI input), or a track aimed at the Synth Drums
+    synth_drums_note_on(inChannel, inNumber, inVelocity, midi_targeted());
+    break;
+#ifdef LXR_DRUMS
+  case ENGINE_LXR_DRUMS:    // General MIDI drum notes on their channel
+    lxrdrums_gm_note_on(inNumber, inVelocity);
+    break;
+  case ENGINE_LXR_NOTE:     // the note voice (MIDI input by channel, or a track aimed at USEQ_INS_LXRDRUMS)
+    lxrdrums_note_on(inNumber, inVelocity);
+    break;
+#endif
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN:       // velocity 0: note-off
+    plugin_note(instance, inNumber, inVelocity);
+    break;
+#endif
+  case ENGINE_BRAIDS:
+    engine_braids_note_on(inNumber, inVelocity);
+    break;
+  case ENGINE_MULTISAMPLE:
+#if defined COMPILE_FOR_PSRAM
+    Multi_Sample_Player(inNumber, inVelocity, instance);
+#endif
+    break;
+  case ENGINE_DEXED:
+    engine_dexed_note_on(instance, inNumber, inVelocity);
+    break;
+  case ENGINE_MICROSYNTH:
+    engine_microsynth_note_on(instance, inNumber, inVelocity);
+    break;
+  case ENGINE_DRUMS:
+    engine_drums_note_on(inNumber, inVelocity);
+    break;
+  case ENGINE_SLICES:
+#ifdef COMPILE_FOR_PSRAM
+    engine_slices_note_on(inNumber, inVelocity);
+#endif
+    break;
+  case ENGINE_EPIANO:
+    if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
+    {
+      ep.noteOn(inNumber + configuration.epiano.transpose - 24, inVelocity);
+    }
+    break;
+  case ENGINE_TRIO:
+    engine_trio_note_on(instance, inNumber, inVelocity);
+    break;
+  case ENGINE_ANALOG:
+    engine_analog_note_on(instance, inNumber, inVelocity);
+    break;
+#ifdef GRANULAR
+  case ENGINE_GRANULAR:
+    if (granular_params.active) {
+      uint8_t selected_sample = granular_params.sample_note;
+      if (selected_sample < NUM_DRUMSET_CONFIG && drum_config[selected_sample].drum_data != NULL) {
+        uint32_t sampleFrames = drum_config[selected_sample].len / (drum_config[selected_sample].numChannels * sizeof(int16_t));
+        granularPoly.setSampleData((const int16_t*)drum_config[selected_sample].drum_data, sampleFrames);
+        granularPoly.triggerNote(inNumber, inVelocity);
+      }
+    }
+    break;
+#endif
+  default:
+    break;
+  }
+}
+
+// a note-off for one engine; false: the kind has none (drums, slices, the LXR Drums)
+FLASHMEM static bool engine_note_off(uint8_t kind, uint8_t instance, byte inChannel, byte inNumber)
+{
+  switch (kind)
+  {
+  case ENGINE_SYNTHDRUMS:
+    synth_drums_note_off(inChannel, inNumber, midi_targeted());
+    return true;
+  case ENGINE_BRAIDS:
+    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
+    {
+      if (inNumber == braids_osc.note_buffer[i])
+        braids_envelope[i]->noteOff();
+    }
+    return true;
+  case ENGINE_MULTISAMPLE: {
+    const uint8_t j = instance;
+    // if (device == 5 || msp[j].midi_channel == inChannel) {
+    for (uint8_t i = 0; i < NUM_DRUMS; i++)  // Fixed: was hardcoded to 8
+    {
+      if ((inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && msp_playmode_sample_slot[i] != 0 && seq.ticks == msp_playmode_sample_slot[i]) ||
+        (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1))
+        //  (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && !seq_any_running() && msp_playmode_sample_slot[i] != 0))
+      {
+        note_buffer_msp[i] = 0;
+        //Drum[i]->setLoopType(loop_type::looptype_none);
+#if defined(DRUMS_FILTERS) 
+        sample_envelope[i]->noteOff();
+        sample_envelope[i + NUM_DRUMS]->noteOff();
+#endif
+        //delay(3);
+
+                  //Drum[i]->stop();
+                   // Drum[i]->enableInterpolation(false);
+                   // Drum[i]->setPlaybackRate(1.0);
+        //break;// we need to process note off for all zones, not just the first match in case we have overlaps
+      }
+    }
+    return true;
+  }
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN:
+    plugin_note(instance, inNumber, 0);
+    return true;
+#endif
+  case ENGINE_TRIO: {
+    const uint8_t ti = instance;
+    trio_t& to = trio_osc[ti];
+    for (uint8_t s = 0; s < NUM_TRIO; s++) {
+      if (to.note_buffer[s] == inNumber) {
+        synthTrio[ti][s]->noteOff();
+        to.note_buffer[s] = 0;
+        break;
+      }
+    }
+    return true;
+  }
+  case ENGINE_ANALOG: {
+    const uint8_t ai = instance;
+    analog_t& ao = analog_osc[ai];
+    for (uint8_t s = 0; s < NUM_ANALOG; s++) {
+      if (ao.note_buffer[s] == inNumber) {
+        synthAnalog[ai][s]->noteOff();
+        ao.note_buffer[s] = 0;
+        break;
+      }
+    }
+    return true;
+  }
+  case ENGINE_MICROSYNTH: {
+    const uint8_t instance_id = instance;
+    microsynth_envelope_osc[instance_id].noteOff();
+    if (inNumber == MIDI_C8 || microsynth[instance_id].trigger_noise_with_osc) // is noise only or is osc_with_noise
+      microsynth_envelope_noise[instance_id].noteOff();
+    return true;
+  }
+  case ENGINE_DEXED: {
+    const uint8_t instance_id = instance;
+    if (inNumber >= configuration.dexed[instance_id].lowest_note && inNumber <= configuration.dexed[instance_id].highest_note)
+    {
+      if (configuration.dexed[instance_id].polyphony > 0)
+        MicroDexed[instance_id]->keyup(inNumber);
+      midi_voices[instance_id]--;
+    }
+    return true;
+  }
+  case ENGINE_EPIANO:
+    if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
+    {
+      ep.noteOff(inNumber + configuration.epiano.transpose - 24);
+    }
+    return true;
+#ifdef GRANULAR
+  case ENGINE_GRANULAR:
+    granularPoly.noteOff(inNumber);
+    return true;
+#endif
+  default:
+    return false;
+  }
+}
+
+FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id);
+void set_dexed_delay_level(uint8_t delay_no, uint8_t instance, uint8_t level);
+
+FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtrl, byte inValue)
+{
+#ifdef DEBUG
+  LOG.print(F("INSTANCE "));
+  LOG.print(instance_id, DEC);
+  LOG.print(F(": CC#"));
+  LOG.print(inCtrl, DEC);
+  LOG.print(F(": "));
+  LOG.println(inValue, DEC);
+#endif
+  switch (inCtrl)
+  {
+  case 0: // Bank Select MSB (CC 0)
+#ifdef DEBUG
+    LOG.println(F("BANK - SELECT MSB CC"));
+#endif
+    configuration.dexed[instance_id].bank_msb = inValue & 0x7F;
+    configuration.dexed[instance_id].bank = constrain(
+      (configuration.dexed[instance_id].bank_msb << 7)
+      | configuration.dexed[instance_id].bank_lsb,
+      0, MAX_BANKS - 1);
+    apply_midi_bank_voice(instance_id);
+    break;
+  case 1:
+#ifdef DEBUG
+    LOG.println(F("MODWHEEL CC"));
+#endif
+    MicroDexed[instance_id]->setModWheel(inValue);
+    MicroDexed[instance_id]->ControllersRefresh();
+    break;
+  case 2:
+#ifdef DEBUG
+    LOG.println(F("BREATH CC"));
+#endif
+    MicroDexed[instance_id]->setBreathController(inValue);
+    MicroDexed[instance_id]->ControllersRefresh();
+    break;
+  case 4:
+#ifdef DEBUG
+    LOG.println(F("FOOT CC"));
+#endif
+    MicroDexed[instance_id]->setFootController(inValue);
+    MicroDexed[instance_id]->ControllersRefresh();
+    break;
+  case 5: // Portamento time
+    configuration.dexed[instance_id].portamento_time = inValue;
+    MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
+    break;
+  case 7: // Instance Volume
+#ifdef DEBUG
+    LOG.println(F("VOLUME CC"));
+#endif
+    configuration.dexed[instance_id].sound_intensity = map(inValue, 0, 127, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
+    MicroDexed[instance_id]->setGain(midi_volume_transform(map(configuration.dexed[instance_id].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sound_intensity))
+    {
+      LCDML.OTHER_updateFunc();
+      LCDML.loop_menu();
+    }
+    break;
+  case 10: // Pan
+#ifdef DEBUG
+    LOG.println(F("PANORAMA CC"));
+#endif
+    configuration.dexed[instance_id].pan = map(inValue, 0, 0x7f, PANORAMA_MIN, PANORAMA_MAX);
+    dexed_mono2stereo[instance_id]->panorama(mapfloat(configuration.dexed[instance_id].pan, PANORAMA_MIN, PANORAMA_MAX, -1.0, 1.0));
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_audio))
+    {
+      LCDML.OTHER_updateFunc();
+      LCDML.loop_menu();
+    }
+    break;
+
+  case 32: // Bank Select LSB (CC 32)
+#ifdef DEBUG
+    LOG.println(F("BANK - SELECT LSB CC"));
+#endif
+    configuration.dexed[instance_id].bank_lsb = inValue & 0x7F;
+    configuration.dexed[instance_id].bank = constrain(
+      (configuration.dexed[instance_id].bank_msb << 7)
+      | configuration.dexed[instance_id].bank_lsb,
+      0, MAX_BANKS - 1);
+    apply_midi_bank_voice(instance_id);
+    break;
+
+  case 64:
+    MicroDexed[instance_id]->setSustain(inValue > 63);
+    if (!MicroDexed[instance_id]->getSustain())
+    {
+      for (uint8_t note = 0; note < MicroDexed[instance_id]->getMaxNotes(); note++)
+      {
+        if (MicroDexed[instance_id]->voices[note].sustained && !MicroDexed[instance_id]->voices[note].keydown)
+        {
+          MicroDexed[instance_id]->voices[note].dx7_note->keyup();
+          MicroDexed[instance_id]->voices[note].sustained = false;
+        }
+      }
+    }
+    break;
+  case 65:
+    MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+    {
+      LCDML.OTHER_updateFunc();
+      LCDML.loop_menu();
+    }
+    break;
+  case 94: // CC 94: (de)tune
+    configuration.dexed[selected_instance_id].tune = map(inValue, 0, 0x7f, TUNE_MIN, TUNE_MAX);
+    MicroDexed[selected_instance_id]->setMasterTune((int((configuration.dexed[selected_instance_id].tune - 100) / 100.0 * 0x4000) << 11) * (1.0 / 12));
+    MicroDexed[selected_instance_id]->doRefreshVoice();
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+    {
+      LCDML.OTHER_updateFunc();
+      LCDML.loop_menu();
+    }
+    break;
+  case 91: // CC 91: reverb send
+    configuration.fx.reverb_send[selected_instance_id] = map(inValue, 0, 0x7f, REVERB_SEND_MIN, REVERB_SEND_MAX);
+    reverb_mixer_r.gain(selected_instance_id, volume_transform(mapfloat(configuration.fx.reverb_send[selected_instance_id], REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
+    reverb_mixer_l.gain(selected_instance_id, volume_transform(mapfloat(configuration.fx.reverb_send[selected_instance_id], REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
+    // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_reverb_send)) {
+    //   LCDML.OTHER_updateFunc();
+    //   LCDML.loop_menu();
+    // }
+    break;
+  case 93: // CC 93: chorus level
+    configuration.fx.chorus_level[selected_instance_id] = map(inValue, 0, 0x7f, CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX);
+    dexed_chorus_mixer_r[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
+    dexed_chorus_mixer_l[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
+    //if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chorus_level))
+    //{
+    //  LCDML.OTHER_updateFunc();
+    //  LCDML.loop_menu();
+    //}
+    break;
+  case 103: // CC 103: filter resonance
+    configuration.fx.filter_resonance[instance_id] = map(inValue, 0, 0x7f, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX);
+    MicroDexed[instance_id]->setFilterResonance(mapfloat(configuration.fx.filter_resonance[instance_id], FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 1.0, 0.0));
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_filter_resonance))
+    {
+      LCDML.OTHER_updateFunc();
+      LCDML.loop_menu();
+    }
+    break;
+  case 104: // CC 104: filter cutoff
+    configuration.fx.filter_cutoff[instance_id] = map(inValue, 0, 0x7f, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX);
+    MicroDexed[instance_id]->setFilterCutoff(mapfloat(configuration.fx.filter_cutoff[instance_id], FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 1.0, 0.0));
+    ;
+    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_filter_cutoff))
+    {
+      LCDML.OTHER_updateFunc();
+      LCDML.loop_menu();
+    }
+    break;
+  case 105: // CC 105: delay time
+    configuration.fx.delay_time[instance_id] = map(inValue, 0, 0x7f, DELAY_TIME_MIN, DELAY_TIME_MAX);
+    if (instance_id == 0 || instance_id == 1)
+      delay_fx[instance_id]->delay(0, constrain(configuration.fx.delay_time[instance_id] * 10, DELAY_TIME_MIN * 10, DELAY_TIME_MAX * 10));
+    // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_delay_time)) {
+    //   LCDML.OTHER_updateFunc();
+    //   LCDML.loop_menu();
+    // }
+    break;
+  case 106: // CC 106: delay feedback
+    configuration.fx.delay_feedback[instance_id] = map(inValue, 0, 0x7f, DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX);
+    delay_fb_mixer[instance_id]->gain(1, mapfloat(configuration.fx.delay_feedback[instance_id], DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX, 0, 0.8));
+    // delay_fb_mixer[instance_id]->gain(1, midi_volume_transform(map(configuration.fx.delay_feedback[instance_id], DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX, 0, 127))); // amount of feedback
+
+    // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_delay_feedback)) {
+    //   LCDML.OTHER_updateFunc();
+    //   LCDML.loop_menu();
+    // }
+    break;
+  case 107: // CC 107: delay volume
+    set_dexed_delay_level(0, instance_id, inValue);
+    break;
+  case 120:
+    MicroDexed[instance_id]->panic();
+    break;
+  case 121:
+    MicroDexed[instance_id]->resetControllers();
+    break;
+  case 123:
+    MicroDexed[instance_id]->notesOff();
+    break;
+  case 126:
+    if (inValue > 0)
+      MicroDexed[instance_id]->setMonoMode(true);
+    else
+      MicroDexed[instance_id]->setMonoMode(false);
+    break;
+  case 127:
+    if (inValue > 0)
+      MicroDexed[instance_id]->setMonoMode(true);
+    else
+      MicroDexed[instance_id]->setMonoMode(false);
+    break;
+  // (200-203: sequencer transport and panic, see handle_transport_cc())
+  }
+}
+
+// where in handleControlChangeDevice() an engine kind gets its CCs
+enum { ENGINE_CC_NONE, ENGINE_CC_FIRST, ENGINE_CC_MDT, ENGINE_CC_LAST };
+FLASHMEM static uint8_t engine_cc_stage(uint8_t kind)
+{
+  switch (kind)
+  {
+  case ENGINE_LXR_DRUMS:    // before MDT's own CCs: the LXR Drums' channel is theirs alone
+  case ENGINE_PLUGIN:       // the plugin slots: every CC (and MDT's own after them)
+    return ENGINE_CC_FIRST;
+  case ENGINE_DEXED:        // after the mappings, MDT's own CCs and CV
+    return ENGINE_CC_MDT;
+  case ENGINE_EPIANO:       // every CC that gets this far (MIDI learn's too)
+    return ENGINE_CC_LAST;
+  default:
+    return ENGINE_CC_NONE;
+  }
+}
+
+// a CC for one engine; true: consumed (the LXR Drums: nothing else gets it)
+FLASHMEM static bool engine_control_change(uint8_t kind, uint8_t instance, byte inCtrl, byte inValue)
+{
+  switch (kind)
+  {
+#ifdef LXR_DRUMS
+  case ENGINE_LXR_DRUMS:    // their sound parameters, as the LXR's MIDI implementation (CC n: parameter n-1, NRPN n: parameter 128+n)
+    lxrdrums_midi_cc(inCtrl, inValue);
+    return true;
+#endif
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN:
+    plugin_control(instance, inCtrl, inValue);
+    return false;
+#endif
+  case ENGINE_DEXED:
+    engine_dexed_control_change(instance, inCtrl, inValue);
+    return false;
+  case ENGINE_EPIANO:
+    ep.processMidiController(inCtrl, inValue);
+    return false;
+  default:
+    return false;
+  }
+}
+
+// the engine at routing position k if it is in this build (NULL: not), its index
+FLASHMEM static const mdt_engine* engine_routed(uint8_t k, uint8_t& index)
+{
+  index = engine_route(k);
+  return engine_present(index) ? engine_get(index) : NULL;
+}
+
+// a note-on for the engines at routing positions [from, to) that take it
+FLASHMEM static void engines_note_on(uint8_t from, uint8_t to, byte inChannel, byte inNumber, byte inVelocity, byte device)
+{
+  for (uint8_t k = from; k < to; k++)
+  {
+    uint8_t i;
+    const mdt_engine* e = engine_routed(k, i);
+    if (e && ((device == 4 && e->kind == ENGINE_BRAIDS)   // Braids: the old sequencer code's device
+      || midi_for(e->midi_inst, device == 0 && engine_on_channel(i, inChannel))))
+    {
+      engine_count_message(ENGINE_MSG_NOTE_ON, i);
+      engine_note_on(e->kind, e->instance, inChannel, inNumber, inVelocity);
+    }
+  }
+}
+
+FLASHMEM static void engines_note_off(uint8_t from, uint8_t to, byte inChannel, byte inNumber, byte device)
+{
+  for (uint8_t k = from; k < to; k++)
+  {
+    uint8_t i;
+    const mdt_engine* e = engine_routed(k, i);
+    if (e && ((device == 4 && e->kind == ENGINE_BRAIDS) || (device == 5 && e->kind == ENGINE_MULTISAMPLE)
+      || midi_for(e->midi_inst, device == 0 && engine_on_channel(i, inChannel))))
+    {
+      if (engine_note_off(e->kind, e->instance, inChannel, inNumber))
+        engine_count_message(ENGINE_MSG_NOTE_OFF, i);
+    }
+  }
+}
+
+// a CC for the engines of one stage that take it; true: consumed
+FLASHMEM static bool engines_control_change(uint8_t stage, byte inChannel, byte inCtrl, byte inValue)
+{
+  for (uint8_t k = 0; k < ENGINE_COUNT; k++)
+  {
+    uint8_t i;
+    const mdt_engine* e = engine_routed(k, i);
+    if (e && engine_cc_stage(e->kind) == stage && midi_for(e->midi_inst, engine_cc_on_channel(i, inChannel)))
+    {
+      engine_count_message(ENGINE_MSG_CC, i);
+      if (engine_control_change(e->kind, e->instance, inCtrl, inValue))
+        return true;
+    }
+  }
+  return false;
+}
+
 FLASHMEM void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, byte device) {
   // play note
   handleNoteOn(inChannel, inNumber, inVelocity, device);
@@ -4345,62 +5194,8 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
     LED_MIDI_OUT_counter = 1;
 #endif
 
-    if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))   // MIDI input by channel (the glue checks it), or a track aimed at the Synth Drums
-    {
-      if (midi_targeted() || (synth_drums_midi_channel != MIDI_CHANNEL_OFF && (synth_drums_midi_channel == MIDI_CHANNEL_OMNI || synth_drums_midi_channel == inChannel)))
-        ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_SYNTH_DRUMS);
-      synth_drums_note_on(inChannel, inNumber, inVelocity, midi_targeted());
-    }
-#ifdef LXR_DRUMS
-    // LXR Drums: General MIDI drum notes on their channel; the note voice
-    // (MIDI input by channel, or a track aimed at USEQ_INS_LXRDRUMS)
-    if (midi_for(MIDI_INST_LXR_DRUMS, device == 0 && (lxrdrums_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_midi_channel == inChannel)))
-    {
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_LXR_DRUMS);
-      lxrdrums_gm_note_on(inNumber, inVelocity);
-    }
-    if (midi_for(MIDI_INST_LXR_NOTE, device == 0 && (lxrdrums_note_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_note_midi_channel == inChannel)))
-    {
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_LXR_NOTE);
-      lxrdrums_note_on(inNumber, inVelocity);
-    }
-#endif
-#ifdef SYNTH_PLUGINS
-    // the synth plugin slots (MIDI input by channel, or a track aimed at
-    // USEQ_INS_PLUGIN + slot); velocity 0: note-off
-    for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
-      if (midi_for(MIDI_INST_PLUGIN + s, device == 0 && plugin_on_channel(s, inChannel)))
-      {
-        ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_PLUGIN + s);
-        plugin_note(s, inNumber, inVelocity);
-      }
-#endif
-
-    if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_BRAIDS);
-    if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
-    {
-      braids_slot++;
-      if (braids_slot > NUM_BRAIDS - 1)
-        braids_slot = 0;
-
-      if (braids_osc.filter_mode == 0)
-        braids_mixer_filter[braids_slot]->gain(3, volume_transform(mapfloat(inVelocity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.5, 1.2)));
-      else
-        braids_mixer_filter[braids_slot]->gain(braids_osc.filter_mode - 1, volume_transform(mapfloat(inVelocity, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.5, 1.2)));
-
-      braids_filter_state[braids_slot] = braids_osc.filter_freq_from;
-
-      braids_lfo_direction[braids_slot] = false;
-      braids_filter_lfo_count[braids_slot] = 0;
-
-      braids_filter[braids_slot]->setLowpass(0, braids_osc.filter_freq_from, braids_osc.filter_resonance / 10);
-
-      synthBraids[braids_slot]->set_braids_pitch((inNumber + braids_osc.coarse) << 7);
-      braids_envelope[braids_slot]->noteOn();
-      braids_osc.note_buffer[braids_slot] = inNumber;
-    }
-
+    // the engines before the MIDI out: Synth Drums, LXR Drums, the plugin slots, Braids
+    engines_note_on(0, ENGINE_ROUTE_FIRST, inChannel, inNumber, inVelocity, device);
 
     //all "external" MIDI Devices
     midiNoteOn(inNumber, inVelocity, inChannel, device);
@@ -4420,400 +5215,14 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         }
       }
 
-#if defined COMPILE_FOR_PSRAM
-      // Multisamples
-      for (uint8_t instance_id = 0; instance_id < NUM_MULTISAMPLES; instance_id++)
-      {
-        if (midi_for(MIDI_INST_MSP + instance_id, msp[instance_id].midi_channel == MIDI_CHANNEL_OMNI || msp[instance_id].midi_channel == inChannel))
-        {
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_MSP + instance_id);
-          Multi_Sample_Player(inNumber, inVelocity, instance_id);
-        }
-      }
-#endif
-
       if (device == 0 && seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
         mm_learn_note(inChannel, inNumber);
 
       // (the sequencer records through its own input, unified_seq_input.cpp)
       {
-        // Check for MicroDexed
-        for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
-        {
-          if (checkMidiChannelDexed(inChannel, instance_id))
-          {
-            ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_DEXED + instance_id);
-            if (inNumber >= configuration.dexed[instance_id].lowest_note && inNumber <= configuration.dexed[instance_id].highest_note)
-            {
-              if (configuration.dexed[instance_id].polyphony > 0)
-                MicroDexed[instance_id]->keydown(inNumber, uint8_t(float(configuration.dexed[instance_id].velocity_level / 127.0) * inVelocity + 0.5));
-
-              midi_voices[instance_id]++;
-
-              if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
-              {
-                midi_decay_timer_dexed = 0;
-                midi_decay_dexed[instance_id] = min(inVelocity / 5, 8);
-              }
-            }
-          }
-        }
-
-        // Check for MicroSynth
-        for (uint8_t instance_id = 0; instance_id < NUM_MICROSYNTH; instance_id++)
-        {
-          // if (microsynth[instance_id].midi_channel == MIDI_CHANNEL_OMNI || microsynth[instance_id].midi_channel == inChannel) {
-          // hanging notes when playing notes manually with omni - noteoff issue not fixed for now
-          if (midi_for(MIDI_INST_MSYNTH + instance_id, microsynth[instance_id].midi_channel == inChannel))
-          {
-            ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_MSYNTH + instance_id);
-            if (inNumber == MIDI_C8) // is noise only, mute osc
-            {
-              microsynth_mixer_l[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
-              microsynth_mixer_r[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
-
-              microsynth_mixer_l[instance_id].gain(0, 0);
-              microsynth_mixer_r[instance_id].gain(0, 0);
-              microsynth_noise[instance_id].amplitude(0.9);
-              microsynth_envelope_noise[instance_id].noteOn();
-            }
-            else
-            {
-              if (microsynth[instance_id].trigger_noise_with_osc)
-              {
-                microsynth_noise[instance_id].amplitude(0.9);
-                microsynth_mixer_l[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
-                microsynth_mixer_r[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
-
-                microsynth_envelope_noise[instance_id].noteOn();
-                microsynth_mixer_l[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
-                microsynth_mixer_r[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
-              }
-              else
-              {
-                //  without noise
-                microsynth_mixer_l[instance_id].gain(1, 0);
-                microsynth_mixer_r[instance_id].gain(1, 0);
-                microsynth_noise[instance_id].amplitude(0.0);
-                microsynth_mixer_l[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
-                microsynth_mixer_r[instance_id].gain(0, mapfloat((microsynth[instance_id].sound_intensity / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.15f));
-              }
-            }
-            if (microsynth[instance_id].wave == 4 || microsynth[instance_id].wave == 7)
-            {
-              microsynth_waveform[instance_id].pulseWidth(microsynth[instance_id].pwm_from / 2000.1);
-              microsynth[instance_id].pwm_current = microsynth[instance_id].pwm_from;
-            }
-            microsynth_filter_osc[instance_id].frequency(microsynth[instance_id].filter_osc_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_osc / 20.1)));
-            microsynth[instance_id].filter_osc_freq_current = microsynth[instance_id].filter_osc_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_osc / 20.1));
-            microsynth_filter_noise[instance_id].frequency(microsynth[instance_id].filter_noise_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_noise / 20.1)));
-            microsynth[instance_id].filter_noise_freq_current = microsynth[instance_id].filter_noise_freq_from + (inVelocity * (microsynth[instance_id].vel_mod_filter_noise / 20.1));
-
-            float noteFreq = tune_frequencies2_PGM[inNumber + microsynth[instance_id].coarse];
-            float tunedFreq = 0;
-            if (microsynth[instance_id].detune < 0)
-            {
-              float prevSemitoneFreq = tune_frequencies2_PGM[inNumber + microsynth[instance_id].coarse - 1];
-              tunedFreq = (noteFreq - prevSemitoneFreq) * microsynth[instance_id].detune * 0.01;
-            }
-            else
-            {
-              float nextSemitoneFreq = tune_frequencies2_PGM[inNumber + microsynth[instance_id].coarse + 1];
-              tunedFreq = (nextSemitoneFreq - noteFreq) * microsynth[instance_id].detune * 0.01;
-            }
-            microsynth_waveform[instance_id].frequency(noteFreq + tunedFreq);
-            microsynth[instance_id].osc_freq_current = noteFreq + tunedFreq;
-
-            microsynth_envelope_osc[instance_id].noteOn();
-            microsynth_delay_timer[instance_id] = 0;
-            microsynth[instance_id].lfo_fade = 0;
-            if (microsynth[instance_id].lfo_mode > 0) // If LFO in 1up or 1down
-              microsynth[instance_id].lfo_value = 0;
-            if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth))
-            {
-              midi_decay_timer_microsynth = 0;
-              midi_decay_microsynth[instance_id] = min(inVelocity / 5, 8);
-            }
-          }
-        }
-
-        // Check for Drum
-        if (midi_for(MIDI_INST_DRUMS, inChannel == drum_midi_channel || drum_midi_channel == MIDI_CHANNEL_OMNI))
-        {
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_DRUMS);
-          if (drum_counter >= NUM_DRUMS)
-            drum_counter = 0;
-
-          const uint8_t d = midiNoteToSampleNote(inNumber);
-
-          if (sidechain_active && d == sidechain_sample_number)
-            sidechain_trigger = true;
-
-#ifdef COMPILE_FOR_SDCARD
-          char temp_name[26];
-#endif
-          const uint8_t sample_voice_group = drum_config[d].voice_group;
-#ifdef LXR_DRUMS
-          // LXR Drums: the drum engine, with the entry's volume; no sample voice
-          if (isLxrDrum(d))
-            lxrdrums_table_note_on(d, inVelocity);
-#endif
-          uint8_t slot = isLxrDrum(d) ? 99 : drum_get_slot(drum_config[d].drum_class, sample_voice_group);
-
-          if (slot != 99)
-          {
-
-            uint8_t eff_reverb = drum_config[d].reverb_send;
-            uint8_t eff_delay1 = drum_config[d].delay1;
-            uint8_t eff_delay2 = drum_config[d].delay2;
-            int8_t  eff_pan = drum_config[d].pan;
-            uint8_t eff_vol = drum_config[d].vol_max;
-
-#if defined(DRUMS_FILTERS) 
-            set_filter(d, slot, 0, 0, false);
-#endif
-
-            // Delay sends — 0..100 converted to the 0..1 the mixer expects,
-            // matching the /5 scaling of get_sample_delay1/2.
-            global_delay_in_mixer[0]->gain(slot + 10, (eff_delay1 / 100.0F) / 5.0F);
-            global_delay_in_mixer[1]->gain(slot + 10, (eff_delay2 / 100.0F) / 5.0F);
-
-            float pan = mapfloat(eff_pan, -99, 99, 0.0, 1.0);
-
-            drum_mixer_r.gain(slot, (1.0F - pan) * volume_transform(mapfloat(inVelocity, 0, 127, 0, eff_vol / 100.0F)));
-            drum_mixer_l.gain(slot, pan * volume_transform(mapfloat(inVelocity, 0, 127, 0, eff_vol / 100.0F)));
-
-            drum_reverb_send_mixer_r.gain(slot, (1.0 - pan) * volume_transform(eff_reverb / 100.0F));
-            drum_reverb_send_mixer_l.gain(slot, pan * volume_transform(eff_reverb / 100.0F));
-
-#if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
-            if (drum_config[d].drum_data != NULL && drum_config[d].len > 0 && drum_config[d].len < 10000000) {
-              if ((d >= 0 && d < NUM_DRUMSET_CONFIG - 1) || (d >= 210 && d < 216)) {
-#endif
-                Drum[slot]->setVoiceGroup(sample_voice_group);
-                Drum[slot]->enableInterpolation(true);
-                Drum[slot]->setPlaybackRate(get_sample_pitch(d));
-                Drum[slot]->setLoopType(loop_type::looptype_none);
-
-#if defined(DRUMS_FILTERS) 
-                set_stereo_envelopes(slot, d);
-                sample_envelope[slot]->noteOn();
-                sample_envelope[slot + NUM_DRUMS]->noteOn();
-#endif
-
-#if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
-                int16_t* start = (int16_t*)drum_config[d].drum_data;
-                uint32_t length = drum_config[d].len;
-                const uint32_t channelMask = ~(drum_config[d].numChannels - 1); // round down to numChannels
-
-                if (isCustomSample(d)) {
-                  // calculate start and end points
-                  const CustomSample& s = customSamples[d - NUM_STATIC_PITCHED_SAMPLES];
-                  const float mult = length / float(1000);
-                  const uint32_t offStart = uint32_t(s.start * mult) & channelMask;
-                  start += offStart;
-                  const uint32_t offEnd = length - (uint32_t(s.end * mult) & channelMask);
-                  length -= (offStart + offEnd);
-                }
-
-                Drum[slot]->playRaw(start, length, drum_config[d].numChannels);
-#endif
-
-#ifdef COMPILE_FOR_SDCARD
-                strcpy(temp_name, "/DRUMS/");
-                strcat(temp_name, drum_config[d].name);
-                strcat(temp_name, ".wav");
-
-                Drum[slot]->playWav(temp_name);
-#endif
-
-#if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
-              }
-            }
-#endif
-          }
-        }
-        //
-        // Sliced Samples
-        //
-
-#ifdef COMPILE_FOR_PSRAM
-     // if (inChannel == slices_midi_channel || slices_midi_channel == MIDI_CHANNEL_OMNI)
-        if (midi_for(MIDI_INST_SLICES, inChannel == slices_midi_channel))
-        {
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_SLICES);
-
-          if (drum_counter >= NUM_DRUMS)
-            drum_counter = 0;
-
-          uint8_t d = inNumber - 48;
-          uint8_t s = 0;
-
-          if (d < num_slices[0])
-            s = 0;
-          else
-          {
-            s = 1;
-            d = d - num_slices[0];
-          }
-
-          const uint8_t sample_voice_group = drum_config[selected_slice_sample[s]].voice_group;
-          uint8_t slot = drum_get_slot(drum_config[d].drum_class, sample_voice_group);
-
-          if (slot != 99 && selected_slice_sample[s] != 99)
-          {
-#if defined DRUMS_FILTERS
-            if (drum_config[selected_slice_sample[s]].filter_mode == 0)
-            {
-              Drum_filter[slot]->setLowpass(0, 20000, 0.2);
-              Drum_filter[slot + NUM_DRUMS]->setLowpass(0, 20000, 0.2);
-            }
-            else if (drum_config[selected_slice_sample[s]].filter_mode == 1)
-            {
-              Drum_filter[slot]->setLowpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
-              Drum_filter[slot + NUM_DRUMS]->setLowpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
-            }
-            else if (drum_config[selected_slice_sample[s]].filter_mode == 2)
-            {
-              Drum_filter[slot]->setBandpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
-              Drum_filter[slot + NUM_DRUMS]->setBandpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
-            }
-            else if (drum_config[selected_slice_sample[s]].filter_mode == 3)
-            {
-              Drum_filter[slot]->setHighpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
-              Drum_filter[slot + NUM_DRUMS]->setHighpass(0, get_sample_filter_freq(selected_slice_sample[s]) * 14000, 0.5);
-            }
-#endif
-
-            Drum[slot]->setVoiceGroup(sample_voice_group);
-            global_delay_in_mixer[0]->gain(slot + 10, get_sample_delay1(selected_slice_sample[s]) / 5);
-            global_delay_in_mixer[1]->gain(slot + 10, get_sample_delay2(selected_slice_sample[s]) / 5);
-
-            float pan = mapfloat(drum_config[selected_slice_sample[s]].pan, -99, 99, 0.0, 1.0);
-            if (drum_config[selected_slice_sample[s]].numChannels == 1) //mono
-            {
-              drum_mixer_r.gain(slot, (1.0 - pan) * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
-              drum_mixer_l.gain(slot, pan * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
-            }
-            else //stereo
-            {
-              drum_mixer_r.gain(slot, 1.0 * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
-              drum_mixer_l.gain(slot, 1 * volume_transform(mapfloat(inVelocity, 0, 127, 0, get_sample_vol_max(selected_slice_sample[s]))));
-            }
-
-            drum_reverb_send_mixer_r.gain(slot, (1.0 - pan) * volume_transform(get_sample_reverb_send(selected_slice_sample[s])));
-            drum_reverb_send_mixer_l.gain(slot, pan * volume_transform(get_sample_reverb_send(selected_slice_sample[s])));
-
-            // if (sidechain_active && d == sidechain_sample_number)
-            //   sidechain_trigger = true;
-
-
-            if ((drum_config[selected_slice_sample[s]].drum_data != NULL && drum_config[selected_slice_sample[s]].len > 0 &&
-              drum_config[selected_slice_sample[s]].len < 10000000 && d >= 0 && d <= num_slices[s]))
-            {
-
-#if defined DRUMS_FILTERS
-              set_stereo_envelopes(slot, d);
-              sample_envelope[slot]->noteOn();
-              sample_envelope[slot + NUM_DRUMS]->noteOn();
-#endif
-
-              Drum[slot]->playRaw((int16_t*)drum_config[selected_slice_sample[s]].drum_data + slice_start[s][d],
-                slice_end[s][d] - slice_start[s][d], drum_config[selected_slice_sample[s]].numChannels);
-            }
-          }
-        }
-#endif
-        //
-        // E-Piano
-        //
-        if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
-        {
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_EPIANO);
-          if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
-          {
-            ep.noteOn(inNumber + configuration.epiano.transpose - 24, inVelocity);
-          }
-        }
-
-        // -----------------------------------------------------------------
-        // TRIO 1 / 2 note-on (8 voices each)
-        // -----------------------------------------------------------------
-        for (uint8_t ti = 0; ti < NUM_TRIO_INST; ti++) {
-          trio_t& to = trio_osc[ti];
-          if (!midi_for(MIDI_INST_TRIO_N(ti), to.midi_channel == MIDI_CHANNEL_OMNI || to.midi_channel == inChannel))
-            continue;
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_TRIO_N(ti));
-          int8_t slot = -1;
-
-          // Pass 0: same note already assigned
-          for (uint8_t s = 0; s < NUM_TRIO; s++) {
-            if (to.note_buffer[s] == inNumber) { slot = s; break; }
-          }
-          // Pass 1: free & fully idle
-          if (slot < 0) {
-            for (uint8_t s = 0; s < NUM_TRIO; s++) {
-              if (to.note_buffer[s] == 0 && !synthTrio[ti][s]->isBusy()) {
-                slot = s; break;
-              }
-            }
-          }
-          // Pass 2: free but still in release
-          if (slot < 0) {
-            for (uint8_t s = 0; s < NUM_TRIO; s++) {
-              if (to.note_buffer[s] == 0) { slot = s; break; }
-            }
-          }
-          // Pass 3: all held → round-robin steal
-          if (slot < 0) {
-            trio_slot[ti]++;
-            if (trio_slot[ti] >= NUM_TRIO) trio_slot[ti] = 0;
-            slot = trio_slot[ti];
-          }
-
-          synthTrio[ti][slot]->noteOn((uint8_t)constrain((int)inNumber + (int)to.transpose, 0, 127), inVelocity);
-          to.note_buffer[slot] = inNumber;
-
-          as_trio_noteon_pulse[ti] = 1;   // flash the TRIO activity bar
-        }
-
-        // -----------------------------------------------------------------
-        // ANALOG 1 / 2 note-on (8 voices each)
-        // -----------------------------------------------------------------
-        for (uint8_t ai = 0; ai < NUM_ANALOG_INST; ai++) {
-          analog_t& ao = analog_osc[ai];
-          if (!midi_for(MIDI_INST_ANALOG_N(ai), ao.midi_channel == MIDI_CHANNEL_OMNI || ao.midi_channel == inChannel))
-            continue;
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_ANALOG_N(ai));
-          int8_t slot = -1;
-
-          for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-            if (ao.note_buffer[s] == inNumber) { slot = s; break; }
-          }
-          if (slot < 0) {
-            for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-              if (ao.note_buffer[s] == 0 && !synthAnalog[ai][s]->isBusy()) {
-                slot = s; break;
-              }
-            }
-          }
-          if (slot < 0) {
-            for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-              if (ao.note_buffer[s] == 0) { slot = s; break; }
-            }
-          }
-          if (slot < 0) {
-            analog_slot[ai]++;
-            if (analog_slot[ai] >= NUM_ANALOG) analog_slot[ai] = 0;
-            slot = analog_slot[ai];
-          }
-
-          synthAnalog[ai][slot]->noteOn((uint8_t)constrain((int)inNumber + (int)ao.transpose, 0, 127), inVelocity);
-          ao.note_buffer[slot] = inNumber;
-
-          as_analog_noteon_pulse[ai] = 1;   // flash the ANALOG activity bar
-        }
-
+        // the other engines: multisamples, Dexed, MicroSynth, drums, slices,
+        // E-Piano, TRIO, ANALOG, granular
+        engines_note_on(ENGINE_ROUTE_FIRST, ENGINE_COUNT, inChannel, inNumber, inVelocity, device);
 
         if (midi_for(MIDI_INST_CV, inChannel == configuration.sys.cv_midi_channel && !seq_any_running())) ///CV Output
         {
@@ -4872,20 +5281,6 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           dac_state = 1;
 
         }
-
-#ifdef GRANULAR
-        if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel))
-          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_GRANULAR);
-        if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel) && granular_params.active) {
-          uint8_t selected_sample = granular_params.sample_note;
-          if (selected_sample < NUM_DRUMSET_CONFIG && drum_config[selected_sample].drum_data != NULL) {
-            uint32_t sampleFrames = drum_config[selected_sample].len / (drum_config[selected_sample].numChannels * sizeof(int16_t));
-            granularPoly.setSampleData((const int16_t*)drum_config[selected_sample].drum_data, sampleFrames);
-            granularPoly.triggerNote(inNumber, inVelocity);
-          }
-        }
-#endif
-
       }
     }
   }
@@ -5100,132 +5495,16 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     }
   }
 
-  if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))
-  {
-    if (midi_targeted() || (synth_drums_midi_channel != MIDI_CHANNEL_OFF && (synth_drums_midi_channel == MIDI_CHANNEL_OMNI || synth_drums_midi_channel == inChannel)))
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_SYNTH_DRUMS);
-    synth_drums_note_off(inChannel, inNumber, midi_targeted());
-  }
-
-  if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))
-  {
-    ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_BRAIDS);
-    for (uint8_t i = 0; i < NUM_BRAIDS; i++)
-    {
-      if (inNumber == braids_osc.note_buffer[i])
-        braids_envelope[i]->noteOff();
-    }
-  }
-
-
-
-
-  for (uint8_t j = 0; j < NUM_MULTISAMPLES; j++)
-  {
-    if (device == 5 || midi_for(MIDI_INST_MSP + j, device == 0 && (msp[j].midi_channel == MIDI_CHANNEL_OMNI || msp[j].midi_channel == inChannel)))
-    {
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_MSP + j);
-      // if (device == 5 || msp[j].midi_channel == inChannel) {
-      for (uint8_t i = 0; i < NUM_DRUMS; i++)  // Fixed: was hardcoded to 8
-      {
-        if ((inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && msp_playmode_sample_slot[i] != 0 && seq.ticks == msp_playmode_sample_slot[i]) ||
-          (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1))
-          //  (inNumber == note_buffer_msp[i] && note_buffer_msp[i] > 1 && !seq_any_running() && msp_playmode_sample_slot[i] != 0))
-        {
-          note_buffer_msp[i] = 0;
-          //Drum[i]->setLoopType(loop_type::looptype_none);
-#if defined(DRUMS_FILTERS) 
-          sample_envelope[i]->noteOff();
-          sample_envelope[i + NUM_DRUMS]->noteOff();
-#endif
-          //delay(3);
-
-                    //Drum[i]->stop();
-                     // Drum[i]->enableInterpolation(false);
-                     // Drum[i]->setPlaybackRate(1.0);
-          //break;// we need to process note off for all zones, not just the first match in case we have overlaps
-        }
-      }
-    }
-  }
+  // the engines before the MIDI out: Synth Drums, the plugin slots, Braids
+  engines_note_off(0, ENGINE_ROUTE_FIRST, inChannel, inNumber, device);
 
   midiNoteOff(inNumber, inVelocity, inChannel, device);
 
-#ifdef SYNTH_PLUGINS
-  for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
-    if (midi_for(MIDI_INST_PLUGIN + s, device == 0 && plugin_on_channel(s, inChannel)))
-    {
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_PLUGIN + s);
-      plugin_note(s, inNumber, 0);
-    }
-#endif
-
-  // TRIO 1 / 2 note-off
-  for (uint8_t ti = 0; ti < NUM_TRIO_INST; ti++) {
-    trio_t& to = trio_osc[ti];
-    if (!midi_for(MIDI_INST_TRIO_N(ti), device == 0 && (to.midi_channel == MIDI_CHANNEL_OMNI || to.midi_channel == inChannel)))
-      continue;
-    ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_TRIO_N(ti));
-    for (uint8_t s = 0; s < NUM_TRIO; s++) {
-      if (to.note_buffer[s] == inNumber) {
-        synthTrio[ti][s]->noteOff();
-        to.note_buffer[s] = 0;
-        break;
-      }
-    }
-  }
-  // ANALOG 1 / 2 note-off
-  for (uint8_t ai = 0; ai < NUM_ANALOG_INST; ai++) {
-    analog_t& ao = analog_osc[ai];
-    if (!midi_for(MIDI_INST_ANALOG_N(ai), device == 0 && (ao.midi_channel == MIDI_CHANNEL_OMNI || ao.midi_channel == inChannel)))
-      continue;
-    ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_ANALOG_N(ai));
-    for (uint8_t s = 0; s < NUM_ANALOG; s++) {
-      if (ao.note_buffer[s] == inNumber) {
-        synthAnalog[ai][s]->noteOff();
-        ao.note_buffer[s] = 0;
-        break;
-      }
-    }
-  }
+  // the other engines: multisamples, Dexed, MicroSynth, E-Piano, TRIO, ANALOG, granular
+  engines_note_off(ENGINE_ROUTE_FIRST, ENGINE_COUNT, inChannel, inNumber, device);
 
   if (device == 0 || midi_targeted())
   {
-    for (uint8_t instance_id = 0; instance_id < NUM_MICROSYNTH; instance_id++)
-    {
-      // if (inChannel == microsynth[instance_id].midi_channel || (inChannel == MIDI_CHANNEL_OMNI && microsynth[instance_id].midi_channel==0)) {
-      if (midi_for(MIDI_INST_MSYNTH + instance_id, inChannel == microsynth[instance_id].midi_channel))
-      {
-        ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_MSYNTH + instance_id);
-        microsynth_envelope_osc[instance_id].noteOff();
-        if (inNumber == MIDI_C8 || microsynth[instance_id].trigger_noise_with_osc) // is noise only or is osc_with_noise
-          microsynth_envelope_noise[instance_id].noteOff();
-      }
-    }
-
-    for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
-    {
-      if (checkMidiChannelDexed(inChannel, instance_id))
-      {
-        ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_DEXED + instance_id);
-        if (inNumber >= configuration.dexed[instance_id].lowest_note && inNumber <= configuration.dexed[instance_id].highest_note)
-        {
-          if (configuration.dexed[instance_id].polyphony > 0)
-            MicroDexed[instance_id]->keyup(inNumber);
-          midi_voices[instance_id]--;
-        }
-      }
-    }
-
-    if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
-    {
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_EPIANO);
-      if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
-      {
-        ep.noteOff(inNumber + configuration.epiano.transpose - 24);
-      }
-    }
-
     if (midi_for(MIDI_INST_CV, inChannel == configuration.sys.cv_midi_channel && !seq_any_running()))
     {
 #ifdef MCP_CV ///CV Output
@@ -5258,13 +5537,6 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 #endif
 
     }
-
-#ifdef GRANULAR
-    if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel)) {
-      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_GRANULAR);
-      granularPoly.noteOff(inNumber);
-    }
-#endif
   }
 }
 
@@ -5434,25 +5706,10 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
   }
   else
   {
-#ifdef LXR_DRUMS
-    // LXR Drums' channel: their sound parameters, as the LXR's MIDI
-    // implementation (CC n: parameter n-1, NRPN n: parameter 128+n)
-    if (midi_for(MIDI_INST_LXR_DRUMS, inChannel == lxrdrums_midi_channel))
-    {
-      ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_LXR_DRUMS);
-      lxrdrums_midi_cc(inCtrl, inValue);
+    // the LXR Drums' channel: their sound parameters, nothing else; the
+    // synth plugin slots on this channel get every CC (and MDT's own below)
+    if (engines_control_change(ENGINE_CC_FIRST, inChannel, inCtrl, inValue))
       return;
-    }
-#endif
-#ifdef SYNTH_PLUGINS
-    // the synth plugin slots on this channel get every CC (and MDT's own below)
-    for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
-      if (midi_for(MIDI_INST_PLUGIN + s, plugin_on_channel(s, inChannel)))
-      {
-        ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_PLUGIN + s);
-        plugin_control(s, inCtrl, inValue);
-      }
-#endif
 
     // CC -> ANALOG / TRIO parameter: auto-learn on the Analog Synths page,
     // realtime control everywhere (MIDI input only)
@@ -5512,218 +5769,12 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
 
 #endif
 
-    for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
-    {
-      if (checkMidiChannelDexed(inChannel, instance_id))
-      {
-        ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_DEXED + instance_id);
-#ifdef DEBUG
-        LOG.print(F("INSTANCE "));
-        LOG.print(instance_id, DEC);
-        LOG.print(F(": CC#"));
-        LOG.print(inCtrl, DEC);
-        LOG.print(F(": "));
-        LOG.println(inValue, DEC);
-#endif
-        switch (inCtrl)
-        {
-        case 0: // Bank Select MSB (CC 0)
-#ifdef DEBUG
-          LOG.println(F("BANK - SELECT MSB CC"));
-#endif
-          configuration.dexed[instance_id].bank_msb = inValue & 0x7F;
-          configuration.dexed[instance_id].bank = constrain(
-            (configuration.dexed[instance_id].bank_msb << 7)
-            | configuration.dexed[instance_id].bank_lsb,
-            0, MAX_BANKS - 1);
-          apply_midi_bank_voice(instance_id);
-          break;
-        case 1:
-#ifdef DEBUG
-          LOG.println(F("MODWHEEL CC"));
-#endif
-          MicroDexed[instance_id]->setModWheel(inValue);
-          MicroDexed[instance_id]->ControllersRefresh();
-          break;
-        case 2:
-#ifdef DEBUG
-          LOG.println(F("BREATH CC"));
-#endif
-          MicroDexed[instance_id]->setBreathController(inValue);
-          MicroDexed[instance_id]->ControllersRefresh();
-          break;
-        case 4:
-#ifdef DEBUG
-          LOG.println(F("FOOT CC"));
-#endif
-          MicroDexed[instance_id]->setFootController(inValue);
-          MicroDexed[instance_id]->ControllersRefresh();
-          break;
-        case 5: // Portamento time
-          configuration.dexed[instance_id].portamento_time = inValue;
-          MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
-          break;
-        case 7: // Instance Volume
-#ifdef DEBUG
-          LOG.println(F("VOLUME CC"));
-#endif
-          configuration.dexed[instance_id].sound_intensity = map(inValue, 0, 127, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
-          MicroDexed[instance_id]->setGain(midi_volume_transform(map(configuration.dexed[instance_id].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sound_intensity))
-          {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-          }
-          break;
-        case 10: // Pan
-#ifdef DEBUG
-          LOG.println(F("PANORAMA CC"));
-#endif
-          configuration.dexed[instance_id].pan = map(inValue, 0, 0x7f, PANORAMA_MIN, PANORAMA_MAX);
-          dexed_mono2stereo[instance_id]->panorama(mapfloat(configuration.dexed[instance_id].pan, PANORAMA_MIN, PANORAMA_MAX, -1.0, 1.0));
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_audio))
-          {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-          }
-          break;
-
-        case 32: // Bank Select LSB (CC 32)
-#ifdef DEBUG
-          LOG.println(F("BANK - SELECT LSB CC"));
-#endif
-          configuration.dexed[instance_id].bank_lsb = inValue & 0x7F;
-          configuration.dexed[instance_id].bank = constrain(
-            (configuration.dexed[instance_id].bank_msb << 7)
-            | configuration.dexed[instance_id].bank_lsb,
-            0, MAX_BANKS - 1);
-          apply_midi_bank_voice(instance_id);
-          break;
-
-        case 64:
-          MicroDexed[instance_id]->setSustain(inValue > 63);
-          if (!MicroDexed[instance_id]->getSustain())
-          {
-            for (uint8_t note = 0; note < MicroDexed[instance_id]->getMaxNotes(); note++)
-            {
-              if (MicroDexed[instance_id]->voices[note].sustained && !MicroDexed[instance_id]->voices[note].keydown)
-              {
-                MicroDexed[instance_id]->voices[note].dx7_note->keyup();
-                MicroDexed[instance_id]->voices[note].sustained = false;
-              }
-            }
-          }
-          break;
-        case 65:
-          MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
-          {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-          }
-          break;
-        case 94: // CC 94: (de)tune
-          configuration.dexed[selected_instance_id].tune = map(inValue, 0, 0x7f, TUNE_MIN, TUNE_MAX);
-          MicroDexed[selected_instance_id]->setMasterTune((int((configuration.dexed[selected_instance_id].tune - 100) / 100.0 * 0x4000) << 11) * (1.0 / 12));
-          MicroDexed[selected_instance_id]->doRefreshVoice();
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
-          {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-          }
-          break;
-        case 91: // CC 91: reverb send
-          configuration.fx.reverb_send[selected_instance_id] = map(inValue, 0, 0x7f, REVERB_SEND_MIN, REVERB_SEND_MAX);
-          reverb_mixer_r.gain(selected_instance_id, volume_transform(mapfloat(configuration.fx.reverb_send[selected_instance_id], REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
-          reverb_mixer_l.gain(selected_instance_id, volume_transform(mapfloat(configuration.fx.reverb_send[selected_instance_id], REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
-          // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_reverb_send)) {
-          //   LCDML.OTHER_updateFunc();
-          //   LCDML.loop_menu();
-          // }
-          break;
-        case 93: // CC 93: chorus level
-          configuration.fx.chorus_level[selected_instance_id] = map(inValue, 0, 0x7f, CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX);
-          dexed_chorus_mixer_r[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
-          dexed_chorus_mixer_l[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
-          //if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chorus_level))
-          //{
-          //  LCDML.OTHER_updateFunc();
-          //  LCDML.loop_menu();
-          //}
-          break;
-        case 103: // CC 103: filter resonance
-          configuration.fx.filter_resonance[instance_id] = map(inValue, 0, 0x7f, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX);
-          MicroDexed[instance_id]->setFilterResonance(mapfloat(configuration.fx.filter_resonance[instance_id], FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 1.0, 0.0));
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_filter_resonance))
-          {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-          }
-          break;
-        case 104: // CC 104: filter cutoff
-          configuration.fx.filter_cutoff[instance_id] = map(inValue, 0, 0x7f, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX);
-          MicroDexed[instance_id]->setFilterCutoff(mapfloat(configuration.fx.filter_cutoff[instance_id], FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 1.0, 0.0));
-          ;
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_filter_cutoff))
-          {
-            LCDML.OTHER_updateFunc();
-            LCDML.loop_menu();
-          }
-          break;
-        case 105: // CC 105: delay time
-          configuration.fx.delay_time[instance_id] = map(inValue, 0, 0x7f, DELAY_TIME_MIN, DELAY_TIME_MAX);
-          if (instance_id == 0 || instance_id == 1)
-            delay_fx[instance_id]->delay(0, constrain(configuration.fx.delay_time[instance_id] * 10, DELAY_TIME_MIN * 10, DELAY_TIME_MAX * 10));
-          // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_delay_time)) {
-          //   LCDML.OTHER_updateFunc();
-          //   LCDML.loop_menu();
-          // }
-          break;
-        case 106: // CC 106: delay feedback
-          configuration.fx.delay_feedback[instance_id] = map(inValue, 0, 0x7f, DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX);
-          delay_fb_mixer[instance_id]->gain(1, mapfloat(configuration.fx.delay_feedback[instance_id], DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX, 0, 0.8));
-          // delay_fb_mixer[instance_id]->gain(1, midi_volume_transform(map(configuration.fx.delay_feedback[instance_id], DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX, 0, 127))); // amount of feedback
-
-          // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_delay_feedback)) {
-          //   LCDML.OTHER_updateFunc();
-          //   LCDML.loop_menu();
-          // }
-          break;
-        case 107: // CC 107: delay volume
-          set_dexed_delay_level(0, instance_id, inValue);
-          break;
-        case 120:
-          MicroDexed[instance_id]->panic();
-          break;
-        case 121:
-          MicroDexed[instance_id]->resetControllers();
-          break;
-        case 123:
-          MicroDexed[instance_id]->notesOff();
-          break;
-        case 126:
-          if (inValue > 0)
-            MicroDexed[instance_id]->setMonoMode(true);
-          else
-            MicroDexed[instance_id]->setMonoMode(false);
-          break;
-        case 127:
-          if (inValue > 0)
-            MicroDexed[instance_id]->setMonoMode(true);
-          else
-            MicroDexed[instance_id]->setMonoMode(false);
-          break;
-        // (200-203: sequencer transport and panic, see handle_transport_cc())
-        }
-      }
-    }
+    // Dexed
+    engines_control_change(ENGINE_CC_MDT, inChannel, inCtrl, inValue);
   }
 
-  if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
-  {
-    ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_EPIANO);
-    ep.processMidiController(inCtrl, inValue);
-  }
+  // E-Piano
+  engines_control_change(ENGINE_CC_LAST, inChannel, inCtrl, inValue);
 }
 
 FLASHMEM void handleAfterTouch(byte inChannel, byte inPressure)
@@ -5734,10 +5785,13 @@ FLASHMEM void handleAfterTouch(byte inChannel, byte inPressure)
 FLASHMEM void handleAfterTouchDevice(byte inChannel, byte inPressure, byte device)
 {
   MidiTargetScope target(device);
-  for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
+  for (uint8_t k = 0; k < ENGINE_COUNT; k++)
   {
-    if (checkMidiChannelDexed(inChannel, instance_id))
+    uint8_t i;
+    const mdt_engine* e = engine_routed(k, i);
+    if (e && e->kind == ENGINE_DEXED && midi_for(e->midi_inst, engine_on_channel(i, inChannel)))
     {
+      const uint8_t instance_id = e->instance;
       MicroDexed[instance_id]->setAftertouch(inPressure);
       MicroDexed[instance_id]->ControllersRefresh();
     }
@@ -5752,11 +5806,13 @@ FLASHMEM void handlePitchBend(byte inChannel, int16_t inPitch)
 FLASHMEM void handlePitchBendDevice(byte inChannel, int16_t inPitch, byte device)
 {
   MidiTargetScope target(device);
-  for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
+  for (uint8_t k = 0; k < ENGINE_COUNT; k++)
   {
-    if (checkMidiChannelDexed(inChannel, instance_id))
+    uint8_t i;
+    const mdt_engine* e = engine_routed(k, i);
+    if (e && e->kind == ENGINE_DEXED && midi_for(e->midi_inst, engine_on_channel(i, inChannel)))
     {
-      MicroDexed[instance_id]->setPitchbend(inPitch);
+      MicroDexed[e->instance]->setPitchbend(inPitch);
     }
   }
 }
@@ -5794,10 +5850,13 @@ FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id)
 FLASHMEM void handleProgramChange(byte inChannel, byte inProgram)
 {
   MidiTargetScope target(0);                 // by MIDI channel
-  for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
+  for (uint8_t k = 0; k < ENGINE_COUNT; k++)
   {
-    if (checkMidiChannelDexed(inChannel, instance_id))
+    uint8_t i;
+    const mdt_engine* e = engine_routed(k, i);
+    if (e && e->kind == ENGINE_DEXED && midi_for(e->midi_inst, engine_on_channel(i, inChannel)))
     {
+      const uint8_t instance_id = e->instance;
       configuration.dexed[instance_id].voice = constrain(inProgram, 0, MAX_VOICES - 1);
       apply_midi_bank_voice(instance_id);
     }

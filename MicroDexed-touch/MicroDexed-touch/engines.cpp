@@ -115,6 +115,21 @@ const mdt_engine engines[ENGINE_COUNT] PROGMEM = {
   ENGINE_ROW(pl2, ENGINE_PLUGIN, 1, USEQ_INS_PLUGIN + 1, MIDI_INST_PLUGIN + 1),
 };
 
+// the routing order (engine_route()): the order the MIDI handlers have always
+// given the engines a note (the drums, slices and multisamples share the
+// sample voices; the LXR Drums' drum channel, note voice and the drums' LXR
+// entries share the LXR voices)
+const uint8_t route[ENGINE_COUNT] PROGMEM = {
+  17, 18, 19, 20, 21, 12,  // before the MIDI out: SDR, LXD, LXR, PL1, PL2, BRD
+  13, 14,                  // MP1, MP2
+  0, 1, 2, 3,              // DX1..DX4
+  10, 11,                  // MS1, MS2
+  15, 16,                  // DRM, SLC
+  5,                       // EP
+  6, 7, 8, 9,              // TR1, TR2, AN1, AN2
+  4,                       // GRN
+};
+
 // the channel variable of an instance (NULL: absent)
 FLASHMEM uint8_t* channel_ptr(const mdt_engine& e)
 {
@@ -198,6 +213,40 @@ FLASHMEM void engine_set_channel(uint8_t index, uint8_t channel)
   uint8_t* p = index < ENGINE_COUNT ? channel_ptr(engines[index]) : NULL;
   if (p)
     *p = channel;
+}
+
+FLASHMEM bool engine_on_channel(uint8_t index, uint8_t inChannel)
+{
+  const uint8_t channel = engine_channel(index);
+  if (channel == MIDI_CHANNEL_ABSENT)
+    return false;
+  const mdt_engine& e = engines[index];
+  switch (e.kind) {
+    // MicroSynth: hanging notes when playing notes manually with OMNI, the
+    // note-off issue not fixed for now
+    case ENGINE_MICROSYNTH: case ENGINE_SLICES: case ENGINE_GRANULAR:
+      return channel == inChannel;
+    case ENGINE_SYNTHDRUMS:
+      return channel != MIDI_CHANNEL_OFF && (channel == MIDI_CHANNEL_OMNI || channel == inChannel);
+#ifdef SYNTH_PLUGINS
+    case ENGINE_PLUGIN:
+      return plugin_on_channel(e.instance, inChannel);
+#endif
+    default:
+      return channel == MIDI_CHANNEL_OMNI || channel == inChannel;
+  }
+}
+
+FLASHMEM bool engine_cc_on_channel(uint8_t index, uint8_t inChannel)
+{
+  if (index < ENGINE_COUNT && engines[index].kind == ENGINE_LXR_DRUMS)
+    return engine_channel(index) == inChannel;
+  return engine_on_channel(index, inChannel);
+}
+
+FLASHMEM uint8_t engine_route(uint8_t k)
+{
+  return k < ENGINE_COUNT ? route[k] : 0;
 }
 
 FLASHMEM engine_page_fn engine_page(uint8_t index)

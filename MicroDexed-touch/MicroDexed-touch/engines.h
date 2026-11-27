@@ -50,6 +50,18 @@ int8_t engine_by_midi_inst(uint8_t midi_inst); // by MidiInstrument: the index, 
 uint8_t engine_channel(uint8_t index);
 void engine_set_channel(uint8_t index, uint8_t channel);
 
+// the routing (the MIDI handlers, MicroDexed-touch.ino): the engine takes a
+// message on MIDI channel inChannel by its channel rule: its channel or OMNI;
+// MicroSynth, slices, granular: their channel only (not OMNI); Synth Drums
+// and the plugin slots: not OFF; the plugin slots: only with a plugin in them
+bool engine_on_channel(uint8_t index, uint8_t inChannel);
+bool engine_cc_on_channel(uint8_t index, uint8_t inChannel);  // CCs: the LXR Drums their channel only
+// the order in which the handlers give the engines a message: the index at
+// position k (0..ENGINE_COUNT-1); the first ENGINE_ROUTE_FIRST before the
+// handlers' MIDI out (Synth Drums, LXR Drums, the plugin slots, Braids)
+uint8_t engine_route(uint8_t k);
+#define ENGINE_ROUTE_FIRST 6
+
 // the engine's page; sets the selection that page shows (the Dexed, the
 // MicroSynth, the multisample, the ANALOG / TRIO instance, the plugin slot)
 typedef void (*engine_page_fn)(uint8_t param);
