@@ -1653,12 +1653,16 @@ USEQ_FLASHMEM void UseqPattView::psPick(uint8_t track) {
   psDone(PSRC_PICK, track, 0);
 }
 
-// AUTO (-1), then the internal instruments in list order (useq_ins_list); wraps
+// AUTO (-1), then the internal instruments in list order (useq_ins_list); wraps;
+// skips the engines left out of the setup (engines.h)
 USEQ_FLASHMEM void UseqPattView::psManualStep(int8_t d) {
   int16_t pos = psManual_ < 0 ? -1 : useq_ins_pos((uint8_t)psManual_);   // -1 = AUTO
-  pos += d;
-  if (pos < -1) pos = USEQ_INS_NUM - 1;
-  if (pos >= USEQ_INS_NUM) pos = -1;
+  for (uint8_t n = 0; n <= USEQ_INS_NUM; n++) {
+    pos += d;
+    if (pos < -1) pos = USEQ_INS_NUM - 1;
+    if (pos >= USEQ_INS_NUM) pos = -1;
+    if (pos < 0 || !engine_useq_left_out(useq_ins_list[pos])) break;
+  }
   const int16_t v = pos < 0 ? -1 : (int16_t)useq_ins_list[pos];
   psManual_ = v;
   psRemember(pat(), v);                 // this pattern keeps it (AUTO forgets it)

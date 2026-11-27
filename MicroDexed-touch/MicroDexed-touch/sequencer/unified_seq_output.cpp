@@ -83,7 +83,10 @@ extern void  set_sample_pitch(uint8_t sample, float playbackspeed);
 // ---------------------------------------------------------------------------
 //  Destination -> MIDI channel + handleNoteOn device code
 // ---------------------------------------------------------------------------
-static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes) {
+// false: nothing to play (an engine not in this build or left out of the
+// setup: a track aimed at it is silent; noteOff: a left-out one still gets
+// its note-offs, a note held while it was left out ends)
+static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes, bool noteOff = false) {
   dev = 0;
   if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) {
 #ifdef MIDI_DEVICE_USB_HOST
@@ -107,6 +110,7 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
   // an internal instrument: its channel from the engine table (engines.h)
   const int8_t e = engine_by_useq(dest);
   if (e < 0) return false;   // none, or not in this build
+  if (!noteOff && !engine_enabled(e)) return false;   // left out of the setup
   ch = engine_channel(e);
   if (forNotes && dest == USEQ_INS_BRAIDS) dev = 4;
   return true;
@@ -172,7 +176,7 @@ namespace {   // local: all methods are plain functions in flash
 
     void noteOff(uint8_t dest, uint8_t note) override {
       uint8_t ch, dev;
-      if (!useq_resolve(dest, ch, dev, true)) return;
+      if (!useq_resolve(dest, ch, dev, true, true)) return;
       const uint8_t ins = useq_instrument(dest);
       handleNoteOff(ch, note, 0, ins != MIDI_INST_NONE ? MIDI_DEVICE_INSTRUMENT(ins) : dev);
     }

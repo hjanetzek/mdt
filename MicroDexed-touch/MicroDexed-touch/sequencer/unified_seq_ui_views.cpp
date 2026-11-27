@@ -16,6 +16,7 @@
 #include "sequencer/unified_seq_tools.h"
 #include "sequencer/unified_seq_input.h"
 #include "drums.h"
+#include "engines.h"
 #include <stdio.h>
 
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
@@ -56,6 +57,19 @@ USEQ_FLASHMEM static void fmtInstr(int16_t v, char* b) {
 }
 USEQ_FLASHMEM static int16_t insPos(uint8_t code) { const int8_t p = useq_ins_pos(code); return p < 0 ? 0 : p; }
 USEQ_FLASHMEM static uint8_t insCode(int16_t pos) { return (pos >= 0 && pos < USEQ_INS_NUM) ? useq_ins_list[pos] : (uint8_t)USEQ_INS_DX1; }
+// turning skips the engines left out of the setup (engines.h): v is the
+// editor's old position +- its step (clamped), on in that direction to the
+// next one in the setup; none up to the end: the last one before it, else
+// old (the editors clamp). A track aimed at a left-out one keeps it until turned.
+USEQ_FLASHMEM static int16_t insStep(int16_t old, int16_t v) {
+  if (v == old) return v;
+  const int16_t d = v > old ? 1 : -1;
+  for (int16_t p = v; p >= 0 && p < USEQ_INS_NUM; p += d)
+    if (!engine_useq_left_out(useq_ins_list[p])) return p;
+  for (int16_t p = v - d; p != old; p -= d)
+    if (!engine_useq_left_out(useq_ins_list[p])) return p;
+  return old;
+}
 USEQ_FLASHMEM static void fmtQuant(int16_t v, char* b) { strcpy(b, useq_quantize_name((uint8_t)v)); }
 USEQ_FLASHMEM static void fmtVel(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "AS PLAYED"); }
 USEQ_FLASHMEM static void fmtSigned(int16_t v, char* b) { sprintf(b, "%+d", v); }
@@ -127,7 +141,7 @@ USEQ_FLASHMEM static void fmtLiveLen(int16_t v, char* b) {
 USEQ_FLASHMEM static int16_t useq_kTrackItems_4() { return (int16_t)selTrack().device; }
 USEQ_FLASHMEM static void useq_kTrackItems_5(int16_t v) { selTrack().device = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_6() { return insPos(selTrack().instrument); }
-USEQ_FLASHMEM static void useq_kTrackItems_7(int16_t v) { selTrack().instrument = insCode(v); }
+USEQ_FLASHMEM static void useq_kTrackItems_7(int16_t v) { selTrack().instrument = insCode(insStep(insPos(selTrack().instrument), v)); }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_8() { return (int16_t)selTrack().channel; }
 USEQ_FLASHMEM static void useq_kTrackItems_9(int16_t v) { selTrack().channel = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_10() { return (int16_t)selTrack().harmonize; }
@@ -228,7 +242,7 @@ USEQ_FLASHMEM static void tapeQSet(int16_t v) { tapeCfg().quantize = (uint8_t)v;
 USEQ_FLASHMEM static int16_t tapeDevGet() { return (int16_t)tapeCfg().device; }
 USEQ_FLASHMEM static void tapeDevSet(int16_t v) { useq_input_all_off(); tapeCfg().device = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t tapeInsGet() { return insPos(tapeCfg().instrument); }
-USEQ_FLASHMEM static void tapeInsSet(int16_t v) { useq_input_all_off(); tapeCfg().instrument = insCode(v); }
+USEQ_FLASHMEM static void tapeInsSet(int16_t v) { useq_input_all_off(); tapeCfg().instrument = insCode(insStep(insPos(tapeCfg().instrument), v)); }
 USEQ_FLASHMEM static int16_t tapeChGet() { return (int16_t)tapeCfg().channel; }
 USEQ_FLASHMEM static void tapeChSet(int16_t v) { useq_input_all_off(); tapeCfg().channel = (uint8_t)v; }
 USEQ_FLASHMEM static void tapeClearMutes() {

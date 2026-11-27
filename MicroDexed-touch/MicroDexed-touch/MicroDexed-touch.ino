@@ -5117,11 +5117,13 @@ FLASHMEM static bool engine_control_change(uint8_t kind, uint8_t instance, byte 
   }
 }
 
-// the engine at routing position k if it is in this build (NULL: not), its index
-FLASHMEM static const mdt_engine* engine_routed(uint8_t k, uint8_t& index)
+// the engine at routing position k if it is in this build and in the setup
+// (NULL: not), its index; note_off: a left-out engine too (a note held while
+// it was left out ends)
+FLASHMEM static const mdt_engine* engine_routed(uint8_t k, uint8_t& index, bool note_off = false)
 {
   index = engine_route(k);
-  return engine_present(index) ? engine_get(index) : NULL;
+  return engine_present(index) && (note_off || engine_enabled(index)) ? engine_get(index) : NULL;
 }
 
 // a note-on for the engines at routing positions [from, to) that take it
@@ -5145,7 +5147,7 @@ FLASHMEM static void engines_note_off(uint8_t from, uint8_t to, byte inChannel, 
   for (uint8_t k = from; k < to; k++)
   {
     uint8_t i;
-    const mdt_engine* e = engine_routed(k, i);
+    const mdt_engine* e = engine_routed(k, i, true);
     if (e && ((device == 4 && e->kind == ENGINE_BRAIDS) || (device == 5 && e->kind == ENGINE_MULTISAMPLE)
       || midi_for(e->midi_inst, device == 0 && engine_on_channel(i, inChannel))))
     {
