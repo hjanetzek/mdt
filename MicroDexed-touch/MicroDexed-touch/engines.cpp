@@ -234,10 +234,14 @@ FLASHMEM bool engine_enabled(uint8_t index)
   return !(engines_out & (1ul << index));
 }
 
+extern void engine_release(uint8_t index);  // MicroDexed-touch.ino: sustain and notes off
+
 FLASHMEM bool engine_set_enabled(uint8_t index, bool on)
 {
   if (index >= ENGINE_COUNT || engines[index].kind == ENGINE_PLUGIN)
     return false;
+  if (!on && engine_enabled(index))
+    engine_release(index);  // before it stops getting CCs: a held pedal, hanging notes
   if (on)
     engines_out &= ~(1ul << index);
   else

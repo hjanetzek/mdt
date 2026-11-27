@@ -5117,6 +5117,21 @@ FLASHMEM static bool engine_control_change(uint8_t kind, uint8_t instance, byte 
   }
 }
 
+// an engine left out of the setup: its sustain released and its notes off
+// (it gets no CCs afterwards, so a pedal held now would never be let go).
+// Only the kinds that take CCs at all; not the LXR Drums (their CCs are sound
+// parameters)
+FLASHMEM void engine_release(uint8_t index)
+{
+  const mdt_engine* e = engine_get(index);
+  if (!e || !engine_present(index))
+    return;
+  if (e->kind == ENGINE_DEXED || e->kind == ENGINE_EPIANO || e->kind == ENGINE_PLUGIN) {
+    engine_control_change(e->kind, e->instance, 64, 0);   // sustain off
+    engine_control_change(e->kind, e->instance, 123, 0);  // all notes off
+  }
+}
+
 // the engine at routing position k if it is in this build and in the setup
 // (NULL: not), its index; note_off: a left-out engine too (a note held while
 // it was left out ends)
