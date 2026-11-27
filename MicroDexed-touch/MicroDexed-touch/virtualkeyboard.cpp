@@ -52,6 +52,7 @@ static inline bool vk_pad_instrument(uint8_t ins)
   return ins == VK_DRUMS;
 }
 
+#include "engines.h"
 extern config_t configuration;
 extern microsynth_t microsynth[NUM_MICROSYNTH];
 extern braids_t braids_osc;
@@ -78,7 +79,7 @@ extern bool useq_input_arranger_note(uint8_t note, uint8_t vel, bool on);
 //  instruments on the same MIDI channel stay silent and an instrument set to
 //  channel OFF is still playable here.
 // ---------------------------------------------------------------------------
-static uint8_t vk_instrument(void)
+FLASHMEM static uint8_t vk_instrument(void)
 {
   switch (ts.virtual_keyboard_instrument) {
   case VK_DEXED0:      return MIDI_INST_DEXED + 0;
@@ -530,64 +531,21 @@ extern granular_params_t granular_params;
 
 FLASHMEM void virtual_keyboard_print_current_instrument(bool drawName)
 {
-  // Update MIDI channel assignment (always runs)
+  // Update MIDI channel assignment (always runs): the instrument's channel,
+  // from the engine table (not in this build: unchanged)
   switch (ts.virtual_keyboard_instrument) {
   case VK_LIVESEQUENCER:
     ts.virtual_keyboard_midi_channel = 20;
     break;
-  case VK_GRANULAR:
-#ifdef GRANULAR
-    ts.virtual_keyboard_midi_channel = granular_params.midi_channel;
-#endif
-    break;
   case VK_CV1:
     ts.virtual_keyboard_midi_channel = configuration.sys.cv_midi_channel;
     break;
-  case VK_SYNTHDRUMS:
-    ts.virtual_keyboard_midi_channel = synth_drums_midi_channel;
+  default: { // an engine (the pitched samples, >9: the drums)
+    const int8_t engine = engine_by_midi_inst(vk_instrument());
+    if (engine >= 0)
+      ts.virtual_keyboard_midi_channel = engine_channel(engine);
     break;
-  case VK_DEXED0:
-    ts.virtual_keyboard_midi_channel = configuration.dexed[0].midi_channel;
-    break;
-  case VK_DEXED1:
-    ts.virtual_keyboard_midi_channel = configuration.dexed[1].midi_channel;
-    break;
-  case VK_DEXED2:
-    if (NUM_DEXED > 2) ts.virtual_keyboard_midi_channel = configuration.dexed[2].midi_channel;
-    break;
-  case VK_DEXED3:
-    if (NUM_DEXED > 2) ts.virtual_keyboard_midi_channel = configuration.dexed[3].midi_channel;
-    break;
-  case VK_MICROSYNTH0:
-    ts.virtual_keyboard_midi_channel = microsynth[0].midi_channel;
-    break;
-  case VK_MICROSYNTH1:
-    ts.virtual_keyboard_midi_channel = microsynth[1].midi_channel;
-    break;
-  case VK_EPIANO:
-    ts.virtual_keyboard_midi_channel = configuration.epiano.midi_channel;
-    break;
-  case VK_TRIO:
-    ts.virtual_keyboard_midi_channel = trio_osc[0].midi_channel;
-    break;
-  case VK_TRIO2:
-    ts.virtual_keyboard_midi_channel = trio_osc[1].midi_channel;
-    break;
-  case VK_ANALOG:
-    ts.virtual_keyboard_midi_channel = analog_osc[0].midi_channel;
-    break;
-  case VK_ANALOG2:
-    ts.virtual_keyboard_midi_channel = analog_osc[1].midi_channel;
-    break;
-  case VK_DRUMS:
-    ts.virtual_keyboard_midi_channel = drum_midi_channel;
-    break;
-  case VK_BRAIDS:
-    ts.virtual_keyboard_midi_channel = braids_osc.midi_channel;
-    break;
-  default: // >9
-    ts.virtual_keyboard_midi_channel = drum_midi_channel;
-    break;
+  }
   }
 
   if (drawName) {

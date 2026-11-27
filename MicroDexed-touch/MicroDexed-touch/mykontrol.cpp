@@ -81,6 +81,7 @@ extern bool synth_drums_kit_step(int8_t dir, char* name, size_t size); // synth_
 #include "lxr_drums/lxrdrums.h"   // the LXR Drums' note voice: channel, page, kit steps
 #include "plugins/plugins.h"       // the synth plugin slots: channel, page
 #endif
+#include "engines.h"               // the engine table: kinds, channels
 
 typedef MyKontrolProtocol MK;
 
@@ -165,55 +166,36 @@ struct target_t
 
 FLASHMEM static bool dest_target(uint8_t dest, target_t* t)
 {
-  static const char* const dexed_names[] = { "DX1", "DX2", "DX3", "DX4" };
-  switch (dest) {
-  case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
-    if (dest - USEQ_INS_DX1 >= NUM_DEXED)
-      return false;
-    *t = { TargetDexed, (uint8_t)(dest - USEQ_INS_DX1), dexed_names[dest - USEQ_INS_DX1],
-           configuration.dexed[dest - USEQ_INS_DX1].midi_channel };
-    return true;
-  case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2:
-    *t = { TargetMicrosynth, (uint8_t)(dest - USEQ_INS_MSYNTH1), dest == USEQ_INS_MSYNTH2 ? "MS2" : "MS1",
-           microsynth[dest - USEQ_INS_MSYNTH1].midi_channel };
-    return true;
-  case USEQ_INS_BRAIDS: *t = { TargetBraids, 0, "BRAIDS", braids_osc.midi_channel }; return true;
-  case USEQ_INS_EPIANO: *t = { TargetEPiano, 0, "EPIANO", configuration.epiano.midi_channel }; return true;
-  case USEQ_INS_DRUM: *t = { TargetDrums, 0, "DRUMS", drum_midi_channel }; return true;
-  case USEQ_INS_MSP1: case USEQ_INS_MSP2:
-    *t = { TargetMultisample, (uint8_t)(dest - USEQ_INS_MSP1), dest == USEQ_INS_MSP2 ? "MSP2" : "MSP1",
-           msp[dest - USEQ_INS_MSP1].midi_channel };
-    return true;
-  case USEQ_INS_SLICES: *t = { TargetSlices, 0, "SLICES", slices_midi_channel }; return true;
-#ifdef GRANULAR
-  case USEQ_INS_GRANULAR: *t = { TargetGranular, 0, "GRANULAR", granular_params.midi_channel }; return true;
-#endif
-  case USEQ_INS_TRIO: case USEQ_INS_TRIO2: {
-    const uint8_t i = dest == USEQ_INS_TRIO2 ? 1 : 0;
-    *t = { TargetTrio, i, i ? "TRIO2" : "TRIO1", trio_osc[i].midi_channel };
-    return true;
-  }
-  case USEQ_INS_ANALOG: case USEQ_INS_ANALOG2: {
-    const uint8_t i = dest == USEQ_INS_ANALOG2 ? 1 : 0;
-    *t = { TargetAnalog, i, i ? "ANALOG2" : "ANALOG1", analog_osc[i].midi_channel };
-    return true;
-  }
-  case USEQ_INS_SYNTHDRUMS: *t = { TargetSynthDrums, 0, "SYNTHDRUMS", synth_drums_midi_channel }; return true;
-#ifdef LXR_DRUMS
-  case USEQ_INS_LXRDRUMS: *t = { TargetLxrDrums, 0, "LXR", lxrdrums_note_midi_channel }; return true;
-#endif
-  default:
-#ifdef SYNTH_PLUGINS
-    if (useq_ins_plugin_slot(dest) >= 0) { // a synth plugin slot: the plugin's name
-      static const char* const slot_names[] = { "PLUGIN1", "PLUGIN2" };
-      const uint8_t slot = useq_ins_plugin_slot(dest);
-      const plugin_slot_t& ps = plugin_slot[slot];
-      *t = { TargetPlugin, slot, ps.desc ? ps.desc->name : slot_names[slot & 1], ps.midi_channel };
-      return true;
-    }
-#endif
+  const int8_t engine = engine_by_useq(dest);   // the engine table: in this build, its channel
+  if (engine < 0)
     return false;
+  const mdt_engine* e = engine_get(engine);
+  const uint8_t i = e->instance;
+  int kind;
+  const char* name;   // My Kontrol's own names
+  switch (e->kind) {
+  case ENGINE_DEXED: kind = TargetDexed; name = e->short_name; break;            // DX1..DX4
+  case ENGINE_MICROSYNTH: kind = TargetMicrosynth; name = e->short_name; break;  // MS1, MS2
+  case ENGINE_BRAIDS: kind = TargetBraids; name = "BRAIDS"; break;
+  case ENGINE_EPIANO: kind = TargetEPiano; name = "EPIANO"; break;
+  case ENGINE_DRUMS: kind = TargetDrums; name = "DRUMS"; break;
+  case ENGINE_MULTISAMPLE: kind = TargetMultisample; name = i ? "MSP2" : "MSP1"; break;
+  case ENGINE_SLICES: kind = TargetSlices; name = "SLICES"; break;
+  case ENGINE_GRANULAR: kind = TargetGranular; name = "GRANULAR"; break;
+  case ENGINE_TRIO: kind = TargetTrio; name = i ? "TRIO2" : "TRIO1"; break;
+  case ENGINE_ANALOG: kind = TargetAnalog; name = i ? "ANALOG2" : "ANALOG1"; break;
+  case ENGINE_SYNTHDRUMS: kind = TargetSynthDrums; name = "SYNTHDRUMS"; break;
+  case ENGINE_LXR_NOTE: kind = TargetLxrDrums; name = "LXR"; break;
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN: // a synth plugin slot: the plugin's name
+    kind = TargetPlugin;
+    name = plugin_slot[i].desc ? plugin_slot[i].desc->name : (i ? "PLUGIN2" : "PLUGIN1");
+    break;
+#endif
+  default: return false;
   }
+  *t = { kind, i, name, engine_channel(engine) };
+  return true;
 }
 
 // the destination the current page edits, like the on-screen keyboard's
