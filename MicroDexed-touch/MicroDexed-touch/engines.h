@@ -43,6 +43,7 @@ const mdt_engine* engine_get(uint8_t index);   // NULL: no such index
 bool engine_present(uint8_t index);            // in this build
 int8_t engine_by_useq(uint8_t useq);           // the index, -1: none (or absent)
 int8_t engine_by_useq_any(uint8_t useq);       // the same, absent ones too (their names)
+int8_t engine_by_midi_inst(uint8_t midi_inst); // by MidiInstrument: the index, -1: none (or absent)
 
 // the MIDI channel: 1..16, MIDI_CHANNEL_OMNI, MIDI_CHANNEL_OFF; MIDI_CHANNEL_ABSENT
 // for an absent instance (set: ignored)
@@ -54,7 +55,13 @@ void engine_set_channel(uint8_t index, uint8_t channel);
 typedef void (*engine_page_fn)(uint8_t param);
 engine_page_fn engine_page(uint8_t index);
 
-// test aid of the ports' control command "engines": [INDEX]
+// test aid: the messages each engine got from the routing (MicroDexed-touch.ino),
+// read and cleared by the control command "engines notes|offs|ccs [clear]"
+enum EngineMessage : uint8_t { ENGINE_MSG_NOTE_ON, ENGINE_MSG_NOTE_OFF, ENGINE_MSG_CC, ENGINE_MSG_KINDS };
+void engine_count_message(uint8_t message, int8_t index);  // index -1: ignored
+
+// test aid of the ports' control command "engines": [INDEX], notes / offs / ccs
+// [clear], clear, channel I CH, on CH N V [DEV], off CH N [DEV], cc CH C V [DEV]
 void engines_command(const char* args, char* reply, size_t size);
 
 #endif

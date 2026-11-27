@@ -184,6 +184,9 @@ uint8_t APC_MODE = APC_OFF;
 #endif
 
 #include "midi_routing.h"
+#include "engines.h"
+// test aid: a message the routing gave this instrument (engines.h)
+#define ENGINE_COUNTED(message, instrument) engine_count_message(message, engine_by_midi_inst(instrument))
 #include "sequencer/unified_seq_page.h"
 #include "sequencer/unified_seq_transport.h"
 #include "sequencer/unified_seq_record.h"
@@ -4343,23 +4346,38 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
 #endif
 
     if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))   // MIDI input by channel (the glue checks it), or a track aimed at the Synth Drums
+    {
+      if (midi_targeted() || (synth_drums_midi_channel != MIDI_CHANNEL_OFF && (synth_drums_midi_channel == MIDI_CHANNEL_OMNI || synth_drums_midi_channel == inChannel)))
+        ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_SYNTH_DRUMS);
       synth_drums_note_on(inChannel, inNumber, inVelocity, midi_targeted());
+    }
 #ifdef LXR_DRUMS
     // LXR Drums: General MIDI drum notes on their channel; the note voice
     // (MIDI input by channel, or a track aimed at USEQ_INS_LXRDRUMS)
     if (midi_for(MIDI_INST_LXR_DRUMS, device == 0 && (lxrdrums_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_midi_channel == inChannel)))
+    {
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_LXR_DRUMS);
       lxrdrums_gm_note_on(inNumber, inVelocity);
+    }
     if (midi_for(MIDI_INST_LXR_NOTE, device == 0 && (lxrdrums_note_midi_channel == MIDI_CHANNEL_OMNI || lxrdrums_note_midi_channel == inChannel)))
+    {
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_LXR_NOTE);
       lxrdrums_note_on(inNumber, inVelocity);
+    }
 #endif
 #ifdef SYNTH_PLUGINS
     // the synth plugin slots (MIDI input by channel, or a track aimed at
     // USEQ_INS_PLUGIN + slot); velocity 0: note-off
     for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
       if (midi_for(MIDI_INST_PLUGIN + s, device == 0 && plugin_on_channel(s, inChannel)))
+      {
+        ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_PLUGIN + s);
         plugin_note(s, inNumber, inVelocity);
+      }
 #endif
 
+    if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_BRAIDS);
     if ((device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel))) && inNumber < 119)
     {
       braids_slot++;
@@ -4408,6 +4426,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
       {
         if (midi_for(MIDI_INST_MSP + instance_id, msp[instance_id].midi_channel == MIDI_CHANNEL_OMNI || msp[instance_id].midi_channel == inChannel))
         {
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_MSP + instance_id);
           Multi_Sample_Player(inNumber, inVelocity, instance_id);
         }
       }
@@ -4423,6 +4442,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         {
           if (checkMidiChannelDexed(inChannel, instance_id))
           {
+            ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_DEXED + instance_id);
             if (inNumber >= configuration.dexed[instance_id].lowest_note && inNumber <= configuration.dexed[instance_id].highest_note)
             {
               if (configuration.dexed[instance_id].polyphony > 0)
@@ -4446,6 +4466,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           // hanging notes when playing notes manually with omni - noteoff issue not fixed for now
           if (midi_for(MIDI_INST_MSYNTH + instance_id, microsynth[instance_id].midi_channel == inChannel))
           {
+            ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_MSYNTH + instance_id);
             if (inNumber == MIDI_C8) // is noise only, mute osc
             {
               microsynth_mixer_l[instance_id].gain(1, mapfloat((microsynth[instance_id].noise_vol / 127.0) * inVelocity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0f, 0.25f));
@@ -4519,6 +4540,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         // Check for Drum
         if (midi_for(MIDI_INST_DRUMS, inChannel == drum_midi_channel || drum_midi_channel == MIDI_CHANNEL_OMNI))
         {
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_DRUMS);
           if (drum_counter >= NUM_DRUMS)
             drum_counter = 0;
 
@@ -4619,6 +4641,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
      // if (inChannel == slices_midi_channel || slices_midi_channel == MIDI_CHANNEL_OMNI)
         if (midi_for(MIDI_INST_SLICES, inChannel == slices_midi_channel))
         {
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_SLICES);
 
           if (drum_counter >= NUM_DRUMS)
             drum_counter = 0;
@@ -4706,6 +4729,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         //
         if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
         {
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_EPIANO);
           if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
           {
             ep.noteOn(inNumber + configuration.epiano.transpose - 24, inVelocity);
@@ -4719,6 +4743,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           trio_t& to = trio_osc[ti];
           if (!midi_for(MIDI_INST_TRIO_N(ti), to.midi_channel == MIDI_CHANNEL_OMNI || to.midi_channel == inChannel))
             continue;
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_TRIO_N(ti));
           int8_t slot = -1;
 
           // Pass 0: same note already assigned
@@ -4759,6 +4784,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
           analog_t& ao = analog_osc[ai];
           if (!midi_for(MIDI_INST_ANALOG_N(ai), ao.midi_channel == MIDI_CHANNEL_OMNI || ao.midi_channel == inChannel))
             continue;
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_ANALOG_N(ai));
           int8_t slot = -1;
 
           for (uint8_t s = 0; s < NUM_ANALOG; s++) {
@@ -4848,6 +4874,8 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         }
 
 #ifdef GRANULAR
+        if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel))
+          ENGINE_COUNTED(ENGINE_MSG_NOTE_ON, MIDI_INST_GRANULAR);
         if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel) && granular_params.active) {
           uint8_t selected_sample = granular_params.sample_note;
           if (selected_sample < NUM_DRUMSET_CONFIG && drum_config[selected_sample].drum_data != NULL) {
@@ -5073,10 +5101,15 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
   }
 
   if (midi_for(MIDI_INST_SYNTH_DRUMS, device == 0))
+  {
+    if (midi_targeted() || (synth_drums_midi_channel != MIDI_CHANNEL_OFF && (synth_drums_midi_channel == MIDI_CHANNEL_OMNI || synth_drums_midi_channel == inChannel)))
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_SYNTH_DRUMS);
     synth_drums_note_off(inChannel, inNumber, midi_targeted());
+  }
 
   if (device == 4 || midi_for(MIDI_INST_BRAIDS, device == 0 && (braids_osc.midi_channel == MIDI_CHANNEL_OMNI || braids_osc.midi_channel == inChannel)))
   {
+    ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_BRAIDS);
     for (uint8_t i = 0; i < NUM_BRAIDS; i++)
     {
       if (inNumber == braids_osc.note_buffer[i])
@@ -5091,6 +5124,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
   {
     if (device == 5 || midi_for(MIDI_INST_MSP + j, device == 0 && (msp[j].midi_channel == MIDI_CHANNEL_OMNI || msp[j].midi_channel == inChannel)))
     {
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_MSP + j);
       // if (device == 5 || msp[j].midi_channel == inChannel) {
       for (uint8_t i = 0; i < NUM_DRUMS; i++)  // Fixed: was hardcoded to 8
       {
@@ -5120,7 +5154,10 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 #ifdef SYNTH_PLUGINS
   for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
     if (midi_for(MIDI_INST_PLUGIN + s, device == 0 && plugin_on_channel(s, inChannel)))
+    {
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_PLUGIN + s);
       plugin_note(s, inNumber, 0);
+    }
 #endif
 
   // TRIO 1 / 2 note-off
@@ -5128,6 +5165,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     trio_t& to = trio_osc[ti];
     if (!midi_for(MIDI_INST_TRIO_N(ti), device == 0 && (to.midi_channel == MIDI_CHANNEL_OMNI || to.midi_channel == inChannel)))
       continue;
+    ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_TRIO_N(ti));
     for (uint8_t s = 0; s < NUM_TRIO; s++) {
       if (to.note_buffer[s] == inNumber) {
         synthTrio[ti][s]->noteOff();
@@ -5141,6 +5179,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     analog_t& ao = analog_osc[ai];
     if (!midi_for(MIDI_INST_ANALOG_N(ai), device == 0 && (ao.midi_channel == MIDI_CHANNEL_OMNI || ao.midi_channel == inChannel)))
       continue;
+    ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_ANALOG_N(ai));
     for (uint8_t s = 0; s < NUM_ANALOG; s++) {
       if (ao.note_buffer[s] == inNumber) {
         synthAnalog[ai][s]->noteOff();
@@ -5157,6 +5196,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
       // if (inChannel == microsynth[instance_id].midi_channel || (inChannel == MIDI_CHANNEL_OMNI && microsynth[instance_id].midi_channel==0)) {
       if (midi_for(MIDI_INST_MSYNTH + instance_id, inChannel == microsynth[instance_id].midi_channel))
       {
+        ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_MSYNTH + instance_id);
         microsynth_envelope_osc[instance_id].noteOff();
         if (inNumber == MIDI_C8 || microsynth[instance_id].trigger_noise_with_osc) // is noise only or is osc_with_noise
           microsynth_envelope_noise[instance_id].noteOff();
@@ -5167,6 +5207,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
     {
       if (checkMidiChannelDexed(inChannel, instance_id))
       {
+        ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_DEXED + instance_id);
         if (inNumber >= configuration.dexed[instance_id].lowest_note && inNumber <= configuration.dexed[instance_id].highest_note)
         {
           if (configuration.dexed[instance_id].polyphony > 0)
@@ -5178,6 +5219,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 
     if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
     {
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_EPIANO);
       if (inNumber >= configuration.epiano.lowest_note && inNumber <= configuration.epiano.highest_note)
       {
         ep.noteOff(inNumber + configuration.epiano.transpose - 24);
@@ -5219,6 +5261,7 @@ FLASHMEM void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte
 
 #ifdef GRANULAR
     if (midi_for(MIDI_INST_GRANULAR, inChannel == granular_params.midi_channel)) {
+      ENGINE_COUNTED(ENGINE_MSG_NOTE_OFF, MIDI_INST_GRANULAR);
       granularPoly.noteOff(inNumber);
     }
 #endif
@@ -5396,6 +5439,7 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
     // implementation (CC n: parameter n-1, NRPN n: parameter 128+n)
     if (midi_for(MIDI_INST_LXR_DRUMS, inChannel == lxrdrums_midi_channel))
     {
+      ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_LXR_DRUMS);
       lxrdrums_midi_cc(inCtrl, inValue);
       return;
     }
@@ -5404,7 +5448,10 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
     // the synth plugin slots on this channel get every CC (and MDT's own below)
     for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
       if (midi_for(MIDI_INST_PLUGIN + s, plugin_on_channel(s, inChannel)))
+      {
+        ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_PLUGIN + s);
         plugin_control(s, inCtrl, inValue);
+      }
 #endif
 
     // CC -> ANALOG / TRIO parameter: auto-learn on the Analog Synths page,
@@ -5469,6 +5516,7 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
     {
       if (checkMidiChannelDexed(inChannel, instance_id))
       {
+        ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_DEXED + instance_id);
 #ifdef DEBUG
         LOG.print(F("INSTANCE "));
         LOG.print(instance_id, DEC);
@@ -5672,7 +5720,10 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
   }
 
   if (midi_for(MIDI_INST_EPIANO, configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI || configuration.epiano.midi_channel == inChannel))
+  {
+    ENGINE_COUNTED(ENGINE_MSG_CC, MIDI_INST_EPIANO);
     ep.processMidiController(inCtrl, inValue);
+  }
 }
 
 FLASHMEM void handleAfterTouch(byte inChannel, byte inPressure)

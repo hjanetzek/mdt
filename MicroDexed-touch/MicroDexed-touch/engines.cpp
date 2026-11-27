@@ -179,6 +179,14 @@ FLASHMEM int8_t engine_by_useq_any(uint8_t useq)
   return -1;
 }
 
+FLASHMEM int8_t engine_by_midi_inst(uint8_t midi_inst)
+{
+  for (uint8_t i = 0; i < ENGINE_COUNT; i++)
+    if (engines[i].midi_inst == midi_inst)
+      return engine_present(i) ? (int8_t)i : -1;
+  return -1;
+}
+
 FLASHMEM uint8_t engine_channel(uint8_t index)
 {
   const uint8_t* p = index < ENGINE_COUNT ? channel_ptr(engines[index]) : NULL;
@@ -216,9 +224,110 @@ FLASHMEM engine_page_fn engine_page(uint8_t index)
   }
 }
 
-// "engines": all, SHORT=CHANNEL each ("-": absent); "engines I": that one in full
+// the test aid's counters (RAM2 on the Teensy: not cleared at boot there,
+// "engines clear" first)
+namespace {
+DMAMEM uint16_t engine_messages[ENGINE_MSG_KINDS][ENGINE_COUNT];
+
+FLASHMEM bool cmd_word(const char*& s, const char* w)
+{
+  while (*s == ' ')
+    s++;
+  const size_t n = strlen(w);
+  if (strncmp(s, w, n) != 0 || (s[n] != '\0' && s[n] != ' '))
+    return false;
+  s += n;
+  return true;
+}
+
+FLASHMEM bool cmd_number(const char*& s, long& v)
+{
+  char* end;
+  v = strtol(s, &end, 10);
+  if (end == s)
+    return false;
+  s = end;
+  return true;
+}
+
+// "hit=DX1,EP DX1=1 EP=1": the engines with a count ("hit=-": none)
+FLASHMEM void messages_reply(uint8_t message, char* reply, size_t size)
+{
+  size_t n = snprintf(reply, size, "hit=");
+  bool any = false;
+  for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++)
+    if (engine_messages[message][i]) {
+      n += snprintf(reply + n, size - n, "%s%s", any ? "," : "", engines[i].short_name);
+      any = true;
+    }
+  if (!any && n < size)
+    n += snprintf(reply + n, size - n, "-");
+  for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++)
+    if (engine_messages[message][i])
+      n += snprintf(reply + n, size - n, " %s=%u", engines[i].short_name, engine_messages[message][i]);
+}
+}  // namespace
+
+FLASHMEM void engine_count_message(uint8_t message, int8_t index)
+{
+  if (message < ENGINE_MSG_KINDS && index >= 0 && index < ENGINE_COUNT)
+    engine_messages[message][index]++;
+}
+
+extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValue, byte device);
+
+// "engines": all, SHORT=CHANNEL each ("-": absent); "engines I": that one in
+// full; "engines notes|offs|ccs [clear]": the messages each engine got;
+// "engines clear": all counters; "engines channel I CH"; "engines on CH N V
+// [DEV]", "off CH N [DEV]", "cc CH C V [DEV]": a message as from device DEV
+// (0: MIDI input, 32 + MidiInstrument: the sequencer's for one engine)
 FLASHMEM void engines_command(const char* args, char* reply, size_t size)
 {
+  static const char* const messages[ENGINE_MSG_KINDS] = { "notes", "offs", "ccs" };
+  for (uint8_t m = 0; m < ENGINE_MSG_KINDS; m++)
+    if (cmd_word(args, messages[m])) {
+      if (cmd_word(args, "clear")) {
+        memset(engine_messages[m], 0, sizeof engine_messages[m]);
+        snprintf(reply, size, "ok");
+      } else
+        messages_reply(m, reply, size);
+      return;
+    }
+  long a, b, c, d = 0;
+  if (cmd_word(args, "clear")) {
+    memset(engine_messages, 0, sizeof engine_messages);
+    snprintf(reply, size, "ok");
+    return;
+  }
+  if (cmd_word(args, "channel") && cmd_number(args, a) && cmd_number(args, b)) {
+    if (a < 0 || a >= ENGINE_COUNT || !engine_present(a))
+      snprintf(reply, size, "error=no engine %ld", a);
+    else {
+      engine_set_channel(a, b);
+      snprintf(reply, size, "channel=%u", engine_channel(a));
+    }
+    return;
+  }
+  if (cmd_word(args, "on") && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
+    cmd_number(args, d);
+    handleNoteOn(a, b, c, d);
+    snprintf(reply, size, "ok");
+    return;
+  }
+  if (cmd_word(args, "off") && cmd_number(args, a) && cmd_number(args, b)) {
+    cmd_number(args, d);
+    handleNoteOff(a, b, 0, d);
+    snprintf(reply, size, "ok");
+    return;
+  }
+  if (cmd_word(args, "cc") && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
+    cmd_number(args, d);
+    handleControlChangeDevice(a, b, c, d);
+    snprintf(reply, size, "ok");
+    return;
+  }
   while (*args == ' ')
     args++;
   char* end;
