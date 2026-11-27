@@ -72,7 +72,7 @@ int8_t engine_by_short_name(const char* short_name);  // -1: none
 bool engine_on_channel(uint8_t index, uint8_t inChannel);
 bool engine_cc_on_channel(uint8_t index, uint8_t inChannel);  // CCs: the LXR Drums their channel only
 // the engine's channel rule takes OMNI (false: MicroSynth, slices, granular,
-// which play their channel only; the MIDI by Channel page doesn't offer them
+// which play their channel only; the MIDI by Channel page greys them
 // on its OMNI row)
 bool engine_takes_omni(uint8_t index);
 // the order in which the handlers give the engines a message: the index at

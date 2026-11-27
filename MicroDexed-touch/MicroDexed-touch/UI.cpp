@@ -4017,7 +4017,7 @@ FLASHMEM void lcdml_menu_control(void)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)   // an engine in / out
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel)) {   // edit mode done
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel)) {   // its list: done
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
           LCDML.loop_menu();
@@ -4547,7 +4547,7 @@ FLASHMEM void lcdml_menu_control(void)
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) ||
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||   // an engine in / out
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel))   // edit mode done
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel))   // its list: done
     { // handle long press ENC_R
       LCDML.BT_enter();
       LCDML.OTHER_updateFunc();
@@ -17022,10 +17022,13 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 // A view onto the engines' channels (engines.h), inverted: a row per channel
 // (1..16, OMNI, OFF) with the short names of the engines in the setup on it
 // (a layer when several). Nothing of its own is saved: each engine keeps its
-// one channel. Right encoder: a row; push: edit it, the line below the list
-// shows an engine (turn: the next one); push: that engine on / off this row
-// (on: its channel becomes this row's; off: OFF; the OFF row only shows where
-// an engine is); long push: done.
+// one channel. Right encoder: a row; push: the row's list of all engines in
+// the setup, two columns of checkboxes ("[x] DX1": plays on this channel;
+// "[ ] MS1 (2)": its channel greyed). Turn: the highlight, push: toggle
+// (checked: its channel becomes this row's, moving it; unchecked: OFF). The
+// list closes on its [BACK] item (top right) or a long push. On the OMNI row
+// the engines that don't take OMNI are greyed and can only be unchecked; on
+// the OFF row checked = OFF, a push on an unchecked engine sets it OFF.
 
 #define MBC_ROWS 18       // channels 1..16, OMNI, OFF
 #define MBC_ROW_OMNI 16
@@ -17033,10 +17036,14 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #define MBC_Y0 2          // grid row of channel 1 (OFF on 19: above the back button)
 #define MBC_NAMES_X 7     // grid column of the names
 #define MBC_NAMES_W 45    // their characters (to column 51)
-#define MBC_EDIT_Y 21     // the edit line (and the OMNI warning), right of the back button
+#define MBC_HINT_Y 21     // the hints / OMNI warning line, right of the back button
+#define MBC_LIST_Y0 3     // the list's first grid row
+#define MBC_LIST_ROWS 11  // per column (22 engines at most)
+#define MBC_BACK_X 46     // [BACK], top right
 
 static uint8_t mbc_row;     // the selected row
-static uint8_t mbc_engine;  // in edit mode: the engine shown
+static uint8_t mbc_sel;     // the list's highlight: 0 [BACK], 1.. the engines
+static bool mbc_list;       // the list is open
 static uint32_t mbc_seen;   // mbc_state() when drawn
 
 static FLASHMEM uint8_t mbc_channel(uint8_t row)
@@ -17060,9 +17067,8 @@ static FLASHMEM bool mbc_on_row(uint8_t i, uint8_t row)
   return mbc_shown(i) && mbc_row_of(engine_channel(i)) == row;
 }
 
-// the engines' channels and setup flags, hashed: changed elsewhere (the MIDI
-// channels page is not open at the same time, but My Kontrol, MIDI, a loaded
-// performance) -> redraw
+// the engines' channels and setup flags, hashed: changed elsewhere (My
+// Kontrol, MIDI, a loaded performance) -> redraw
 static FLASHMEM uint32_t mbc_state(void)
 {
   uint32_t h = 2166136261u;
@@ -17071,32 +17077,21 @@ static FLASHMEM uint32_t mbc_state(void)
   return h;
 }
 
-// offered in a row's edit mode: on the OMNI row only the engines whose
-// channel rule takes OMNI (and one that is on it already, to take it off)
-static FLASHMEM bool mbc_offered(uint8_t i, uint8_t row)
+// can be checked on this row: on the OMNI row only an engine whose channel
+// rule takes OMNI
+static FLASHMEM bool mbc_checkable(uint8_t i, uint8_t row)
 {
-  return mbc_shown(i) && (row != MBC_ROW_OMNI || engine_takes_omni(i) || mbc_on_row(i, row));
+  return row != MBC_ROW_OMNI || engine_takes_omni(i);
 }
 
-// the next offered engine from "from" in direction dir (wraps); -1: none
-static FLASHMEM int8_t mbc_next(int8_t from, int8_t dir)
+// the list: its engines (those in the setup, table order); the count
+static FLASHMEM uint8_t mbc_list_engines(uint8_t* list)
 {
-  int8_t i = from;
-  for (uint8_t n = 0; n < ENGINE_COUNT; n++) {
-    i = (i + dir + ENGINE_COUNT) % ENGINE_COUNT;
-    if (mbc_offered(i, mbc_row))
-      return i;
-  }
-  return -1;
-}
-
-// edit mode starts on the row's first engine, else on the first one offered
-static FLASHMEM int8_t mbc_first(void)
-{
+  uint8_t n = 0;
   for (uint8_t i = 0; i < ENGINE_COUNT; i++)
-    if (mbc_on_row(i, mbc_row) && mbc_offered(i, mbc_row))
-      return i;
-  return mbc_next(ENGINE_COUNT - 1, 1);
+    if (mbc_shown(i))
+      list[n++] = i;
+  return n;
 }
 
 static FLASHMEM void mbc_print_channel(uint8_t channel)
@@ -17113,13 +17108,19 @@ static FLASHMEM void mbc_print_channel(uint8_t channel)
   }
 }
 
+static FLASHMEM void mbc_spaces(uint8_t col, uint8_t to)
+{
+  while (col++ < to)
+    display.print(F(" "));
+}
+
 static FLASHMEM void mbc_draw_row(uint8_t row)
 {
   const bool sel = row == mbc_row;
   display.setTextSize(1);
   setCursor_textGrid_small(1, MBC_Y0 + row);
   if (sel)
-    display.setTextColor(COLOR_BACKGROUND, global_edit_state ? RED : COLOR_SYSTEXT);
+    display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
   else
     display.setTextColor(row < 16 ? GREY2 : GREY1, COLOR_BACKGROUND);
   mbc_print_channel(mbc_channel(row));
@@ -17140,14 +17141,10 @@ static FLASHMEM void mbc_draw_row(uint8_t row)
     if (col + (col ? 1 : 0) + len + reserve > MBC_NAMES_W)
       break;
     if (col) {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display.print(F(" "));
       col++;
     }
-    if (sel && global_edit_state && i == mbc_engine)
-      display.setTextColor(COLOR_BACKGROUND, RED);  // the engine the edit line shows
-    else
-      display.setTextColor(sel ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND);
+    display.setTextColor(sel ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND);
     display.print(name);
     col += len;
     k++;
@@ -17159,31 +17156,28 @@ static FLASHMEM void mbc_draw_row(uint8_t row)
     display.print(more);
     col += strlen(more);
   }
-  while (col++ < MBC_NAMES_W)
-    display.print(F(" "));
+  mbc_spaces(col, MBC_NAMES_W);
 }
 
-// the line below the list: in edit mode the engine shown and where it is,
-// else the OMNI warning (as the MIDI channels page's)
-static FLASHMEM void mbc_draw_edit_line(void)
+// the line below the rows / the list: the list's hints, else the OMNI
+// warning (as the MIDI channels page's)
+static FLASHMEM void mbc_draw_hint_line(void)
 {
   display.setTextSize(1);
-  setCursor_textGrid_small(9, MBC_EDIT_Y);
+  setCursor_textGrid_small(9, MBC_HINT_Y);
   uint8_t col = 9;
-  if (global_edit_state) {
-    const mdt_engine* e = engine_get(mbc_engine);
+  if (mbc_list) {
+    display.setTextColor(GREY1, COLOR_BACKGROUND);
+    if (mbc_row == MBC_ROW_OFF) {
+      display.print(F("PUSH: SET OFF"));
+      col += 13;
+    } else {
+      display.print(F("PUSH: ON/OFF"));
+      col += 12;
+    }
     display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("ENGINE: "));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.print(e->label);
-    col += 8 + strlen(e->label);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F(" (NOW ON "));
-    display.setTextColor(engine_channel(mbc_engine) == mbc_channel(mbc_row) ? GREEN : COLOR_SYSTEXT, COLOR_BACKGROUND);
-    mbc_print_channel(engine_channel(mbc_engine));
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F(")"));
-    col += 9 + 4 + 1;
+    display.print(F("   [BACK] OR LONG PUSH: DONE"));
+    col += 28;
   } else {
     const uint8_t omni = count_omni();
     if (omni) {
@@ -17196,9 +17190,125 @@ static FLASHMEM void mbc_draw_edit_line(void)
     }
   }
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  while (col++ < 52)
-    display.print(F(" "));
-  helptext_r(global_edit_state ? (mbc_row == MBC_ROW_OFF ? F("LONG: DONE") : F("ON/OFF  LONG: DONE")) : F("EDIT"));
+  mbc_spaces(col, 53);
+  helptext_r(mbc_list ? (mbc_row == MBC_ROW_OFF ? F("SET OFF") : F("ON/OFF")) : F("OPEN"));
+}
+
+// the rows view or the list: everything above the back button
+static FLASHMEM void mbc_clear(void)
+{
+  checkWebRemote();
+  display.fillRect(0, 0, DISPLAY_WIDTH, MBC_HINT_Y * 10 - 6, COLOR_BACKGROUND);
+}
+
+static FLASHMEM void mbc_draw_rows(void)
+{
+  display.setTextSize(1);
+  display.setCursor(CHAR_width_small, 5);   // the header above row 2
+  display.setTextColor(RED, COLOR_BACKGROUND);
+  display.print(F("MIDI BY CHANNEL"));
+  display.setTextColor(GREY2, COLOR_BACKGROUND);
+  display.setCursor(MBC_NAMES_X * CHAR_width_small + 12 * CHAR_width_small, 5);
+  display.print(F("THE ENGINES ON EACH CHANNEL"));
+  for (uint8_t row = 0; row < MBC_ROWS; row++)
+    mbc_draw_row(row);
+}
+
+// one item of the list: "[x] DX1", "[ ] MS1 (2)"; k: its place (0..)
+static FLASHMEM void mbc_draw_item(uint8_t k, uint8_t i, uint8_t n)
+{
+  const uint8_t half = (n + 1) / 2;   // the left column's (column-major, as the rows)
+  const uint8_t x = k < half ? 1 : 27;
+  const uint8_t y = MBC_LIST_Y0 + (k < half ? k : k - half);
+  const bool checked = mbc_on_row(i, mbc_row);
+  const bool grey = !checked && !mbc_checkable(i, mbc_row);
+  const bool sel = mbc_sel == k + 1;
+  setCursor_textGrid_small(x, y);
+  if (sel)
+    display.setTextColor(COLOR_BACKGROUND, grey ? GREY2 : COLOR_SYSTEXT);
+  else
+    display.setTextColor(grey ? GREY3 : checked ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND);
+  display.print(checked ? F("[x] ") : F("[ ] "));
+  const char* name = engine_get(i)->short_name;
+  display.print(name);
+  uint8_t col = 4 + strlen(name);
+  display.setTextColor(grey ? GREY3 : GREY2, COLOR_BACKGROUND);
+  mbc_spaces(col, 8);   // the channels in a column
+  col = col < 8 ? 8 : col;
+  if (!checked) {   // where it plays now
+    const uint8_t ch = engine_channel(i);
+    char where[8];
+    if (ch == MIDI_CHANNEL_OMNI)
+      snprintf(where, sizeof where, PSTR("(OMN)"));
+    else if (ch >= MIDI_CHANNEL_OFF)
+      snprintf(where, sizeof where, PSTR("(OFF)"));
+    else
+      snprintf(where, sizeof where, PSTR("(%u)"), ch);
+    display.print(where);
+    col += strlen(where);
+  }
+  mbc_spaces(col, 24);
+}
+
+static FLASHMEM void mbc_draw_back(void)
+{
+  setCursor_textGrid_small(MBC_BACK_X, 1);
+  display.setTextColor(mbc_sel == 0 ? COLOR_BACKGROUND : COLOR_SYSTEXT, mbc_sel == 0 ? COLOR_SYSTEXT : DX_DARKCYAN);
+  display.print(F("[BACK]"));
+}
+
+static FLASHMEM void mbc_draw_list(void)
+{
+  display.setTextSize(1);
+  setCursor_textGrid_small(1, 1);
+  display.setTextColor(RED, COLOR_BACKGROUND);
+  mbc_print_channel(mbc_channel(mbc_row));
+  display.setTextColor(GREY2, COLOR_BACKGROUND);
+  display.print(mbc_row == MBC_ROW_OFF ? F("  [x]: SET TO OFF")
+                : mbc_row == MBC_ROW_OMNI ? F("  [x]: PLAYS ON OMNI  ")
+                : F("  [x]: PLAYS ON THIS CHANNEL"));
+  mbc_draw_back();
+  uint8_t list[ENGINE_COUNT];
+  const uint8_t n = mbc_list_engines(list);
+  for (uint8_t k = 0; k < n; k++)
+    mbc_draw_item(k, list[k], n);
+  // below: what grey means on the OMNI row
+  setCursor_textGrid_small(1, MBC_LIST_Y0 + MBC_LIST_ROWS + 1);
+  display.setTextColor(GREY2, COLOR_BACKGROUND);
+  if (mbc_row == MBC_ROW_OMNI)
+    display.print(F("GREY: PLAYS ITS OWN CHANNEL ONLY, NOT OMNI"));
+}
+
+static FLASHMEM void mbc_open_list(bool open)
+{
+  mbc_list = open;
+  mbc_sel = 1;   // the first engine
+  mbc_clear();
+  if (open)
+    mbc_draw_list();
+  else
+    mbc_draw_rows();
+  mbc_draw_hint_line();
+}
+
+// a push on the list's item: [BACK] closes, an engine toggles
+static FLASHMEM void mbc_push(void)
+{
+  if (mbc_sel == 0) {
+    mbc_open_list(false);
+    return;
+  }
+  uint8_t list[ENGINE_COUNT];
+  const uint8_t n = mbc_list_engines(list);
+  if (mbc_sel > n)
+    return;
+  const uint8_t i = list[mbc_sel - 1];
+  const uint8_t channel = mbc_channel(mbc_row);
+  if (mbc_on_row(i, mbc_row)) {
+    if (mbc_row != MBC_ROW_OFF)   // unchecked: OFF (on the OFF row it is OFF already)
+      engine_set_channel(i, MIDI_CHANNEL_OFF);
+  } else if (mbc_checkable(i, mbc_row))
+    engine_set_channel(i, channel);   // checked: it moves here
 }
 
 FLASHMEM void UI_func_midi_by_channel(uint8_t param)
@@ -17207,94 +17317,73 @@ FLASHMEM void UI_func_midi_by_channel(uint8_t param)
   {
     display.fillScreen(COLOR_BACKGROUND);
     encoderDir[ENC_R].reset();
-    global_edit_state = 0;
     mbc_row = 0;
-
-    display.setTextSize(1);
-    display.setCursor(CHAR_width_small, 5);   // the header above row 2
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("MIDI BY CHANNEL"));
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.setCursor(MBC_NAMES_X * CHAR_width_small + 12 * CHAR_width_small, 5);
-    display.print(F("THE ENGINES ON EACH CHANNEL"));
-
-    for (uint8_t row = 0; row < MBC_ROWS; row++)
-      mbc_draw_row(row);
-    mbc_draw_edit_line();
+    mbc_open_list(false);
     mbc_seen = mbc_state();
   }
 
   if (LCDML.FUNC_loop())
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
-    const uint8_t old_row = mbc_row;
-    bool all = false, row = false;   // redraw all rows / the selected one (and the edit line)
+    const uint8_t old_row = mbc_row, old_sel = mbc_sel;
+    const bool was_list = mbc_list;
 
-    if (e.turned) {
-      if (!global_edit_state)
+    if (!mbc_list) {
+      if (e.turned)
         mbc_row = constrain(mbc_row + e.dir, 0, MBC_ROWS - 1);
-      else {
-        const int8_t next = mbc_next(mbc_engine, e.dir);
-        if (next >= 0)
-          mbc_engine = next;
-      }
-      row = true;
-    }
-    if (e.longPressed) {
-      global_edit_state = 0;   // done
-      row = true;
-    }
-    else if (e.pressed) {
-      if (!global_edit_state) {
-        const int8_t first = mbc_first();
-        if (first >= 0) {
-          mbc_engine = first;
-          global_edit_state = 1;
-        }
-      }
-      else if (mbc_row != MBC_ROW_OFF && mbc_offered(mbc_engine, mbc_row)) {
-        // on: this row's channel (it leaves its old row); off: OFF
-        const uint8_t channel = mbc_channel(mbc_row);
-        engine_set_channel(mbc_engine, engine_channel(mbc_engine) == channel ? MIDI_CHANNEL_OFF : channel);
-        all = true;
-      }
-      row = true;
+      if (e.pressed && !e.longPressed)
+        mbc_open_list(true);
+    } else {
+      uint8_t list[ENGINE_COUNT];
+      const uint8_t n = mbc_list_engines(list);
+      if (e.turned)
+        mbc_sel = constrain(mbc_sel + e.dir, 0, n);
+      if (e.longPressed)
+        mbc_open_list(false);   // done
+      else if (e.pressed)
+        mbc_push();
     }
 
-    if (mbc_state() != mbc_seen) {   // changed here or elsewhere
-      mbc_seen = mbc_state();
-      all = true;
-      if (global_edit_state && !mbc_offered(mbc_engine, mbc_row)) {
-        // left out, or off the OMNI row that doesn't offer it: the next one
-        const int8_t next = mbc_next(mbc_engine, 1);
-        if (next >= 0)
-          mbc_engine = next;
-        else
-          global_edit_state = 0;
-      }
+    if (mbc_list != was_list) {
+      mbc_seen = mbc_state();   // drawn in full just now
+      return;
     }
-    if (all)
-      for (uint8_t r = 0; r < MBC_ROWS; r++)
-        mbc_draw_row(r);
-    else if (row) {
-      if (old_row != mbc_row)
-        mbc_draw_row(old_row);
+    if (mbc_state() != mbc_seen) {   // changed here or elsewhere: all again
+      mbc_seen = mbc_state();
+      if (mbc_list) {
+        uint8_t list[ENGINE_COUNT];
+        const uint8_t n = mbc_list_engines(list);
+        if (mbc_sel > n)
+          mbc_sel = n;
+        mbc_clear();   // the number of engines may have changed
+        mbc_draw_list();
+      } else
+        for (uint8_t r = 0; r < MBC_ROWS; r++)
+          mbc_draw_row(r);
+      mbc_draw_hint_line();
+    }
+    else if (!mbc_list && old_row != mbc_row) {
+      mbc_draw_row(old_row);
       mbc_draw_row(mbc_row);
     }
-    if (all || row)
-      mbc_draw_edit_line();
+    else if (mbc_list && old_sel != mbc_sel) {
+      uint8_t list[ENGINE_COUNT];
+      const uint8_t n = mbc_list_engines(list);
+      for (uint8_t k = 0; k < n; k++)
+        if (k + 1 == old_sel || k + 1 == mbc_sel)
+          mbc_draw_item(k, list[k], n);
+      mbc_draw_back();
+    }
   }
 
   if (LCDML.FUNC_close())
   {
-    global_edit_state = 0;
+    mbc_list = false;
     encoderDir[ENC_R].reset();
     helptext_r("");
     display.fillScreen(COLOR_BACKGROUND);
   }
 }
-
-
 
 FLASHMEM void _system_settings_long_help_texts()
 {
