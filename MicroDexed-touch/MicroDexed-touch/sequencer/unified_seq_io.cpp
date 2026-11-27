@@ -1058,6 +1058,7 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
 
   // ---------------------------------------------------------------- LSDJ ---
   memset(L, 0, sizeof(Lsdj));
+  L->liveSongMode = -1;                                // unknown until a file says it
   memset(L->chain, 99, sizeof(L->chain));
   memset(L->song, 99, sizeof(L->song));
   memset(L->fxi, 0xFF, sizeof(L->fxi));
@@ -1126,6 +1127,7 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
     if (b) {
       const char* e = b + sz;
       V->bars = jintKey(b, e, "num_bars", 4);
+      if (L->liveSongMode < 0) L->liveSongMode = jintKey(b, e, "isSongMode", -1);   // also here in some versions
       if (V->bars < 1 || V->bars > 8) V->bars = 4;
       if (jintKey(b, e, "hasTrackInstruments", 0)) {
         jbytes(b, e, "device", V->device, LIVE_TRACKS);
@@ -1657,6 +1659,15 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
       st.song().freeLen = (uint16_t)(steps > 65535 ? 65535 : steps);
     }
   }
+
+  // The Live Sequencer played its song recordings only in SONG mode (its
+  // event list took the song events of the playing song pattern only then);
+  // after loading it was in pattern mode: the loops alone. dexed_sd.cpp saved
+  // isSongMode only with song layers and loaded a missing key as false
+  // (pattern mode). Unless it says SONG, the recordings are kept but
+  // TAPE1-4 (their song layers) start muted, so the project sounds as the
+  // old Live Sequencer did; unmuting TAPE1-4 plays them.
+  if (!anyGrid && rep.tapeTracks > 0 && L->liveSongMode != 1) st.song().tapeMute = 0x0F;
 
   // tapes and song automation need a song that is long enough: repeat the last row
   uint32_t tapeSteps = st.songAutoEnd() / USEQ_TICKS_PER_STEP + 1;

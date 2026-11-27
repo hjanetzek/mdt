@@ -12565,8 +12565,13 @@ FLASHMEM void UI_refresh_bluetooth_status(void) {
 #endif
 
 
+extern AudioMultiBandCompressor MultiBandCompressor;
+
 FLASHMEM void mb_set_master()
 {
+  // the compressor only computes while it is heard
+  MultiBandCompressor.setBypass(!multiband_active);
+
   if (multiband_active)
   {
     finalized_mixer_l.gain(0, 0); // mute normal output

@@ -711,8 +711,12 @@ USEQ_FLASHMEM static bool startNow(uint8_t row) {
   return useq_start(row, useqRecorder.armed() ? useqRecorder.cfg.countInBars : 0);
 }
 
-USEQ_FLASHMEM bool useq_ui_start_song(uint8_t row) {
+// Start the song at startRow. recRow is the row where a recording goes
+// when REC is armed (a new pattern for an empty SONG cell): the cursor row,
+// also when playback itself starts elsewhere (top PLAY: start of the song).
+USEQ_FLASHMEM bool useq_ui_start_song_at(uint8_t recRow, uint8_t startRow) {
   const uint8_t t = useqSel.track;
+  const uint8_t row = recRow;
   if (useqRecorder.armed() && useqStore.track(t).mode == USEQ_TRACK_LIVE &&
     useqStore.liveEnsurePattern(t) == USEQ_NONE) {      // LIVE: the live pattern, no dialog
     useq_ui_message("NO FREE PATTERN");
@@ -723,7 +727,22 @@ USEQ_FLASHMEM bool useq_ui_start_song(uint8_t row) {
     if (!len) len = useqStore.song().liveDefaultLen ? useqStore.song().liveDefaultLen : 16;
     if (!createRecPattern(t, row, len)) return false;
   }
-  return startNow(row);
+  return startNow(startRow);
+}
+
+USEQ_FLASHMEM bool useq_ui_start_song(uint8_t row) { return useq_ui_start_song_at(row, row); }
+
+// The start of the song: its first row with a chain that has patterns (rows
+// above it are empty and would end the song). No such row: 0, the engine
+// then plays the LIVE tracks and tapes on their own.
+USEQ_FLASHMEM static uint8_t songStartRow() {
+  for (uint16_t r = 0; r < USEQ_SONG_ROWS; r++)
+    for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) {
+      if (useqStore.track(t).mode != USEQ_TRACK_PATTERN) continue;
+      const uint8_t c = useqStore.songCell((uint8_t)r, t);
+      if (c != USEQ_NONE && useqStore.chainLength(c) > 0) return (uint8_t)r;
+    }
+  return 0;
 }
 
 static bool s_keepInput = false;
@@ -744,9 +763,13 @@ USEQ_FLASHMEM int8_t useq_ui_track_tab_tape() {
   return (s_pageOpen && s_tab == USEQ_TAB_TRACK) ? useq_track_view_tape() : (int8_t)-1;
 }
 
+// The top PLAY (status bar), the hardware start buttons and MIDI start
+// (not slave): always the whole song from its start, loop points or not
+// (the loop applies once playback reaches the loop end). Where the cursor
+// is only matters for a recording (REC armed): see useq_ui_start_song_at.
 USEQ_FLASHMEM void useq_toggle_play(void) {
   if (useq_running()) useq_stop();
-  else useq_ui_start_song(useqSel.row);
+  else useq_ui_start_song_at(useqSel.row, songStartRow());
 }
 
 // ---------------------------------------------------------------------------

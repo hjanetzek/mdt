@@ -90,7 +90,7 @@ constexpr uint8_t scc_vt_of(const bool*) { return SCC_VT_BOOL; }
 FLASHMEM static void scc_ap_analog(const scc_param_t& p, uint8_t sub, int16_t v);
 FLASHMEM static void scc_ap_trio(const scc_param_t& p, uint8_t sub, int16_t v);
 FLASHMEM static void scc_ap_braids(const scc_param_t& p, uint8_t sub, int16_t v);
-FLASHMEM static void scc_ap_granular(const scc_param_t& p, uint8_t sub, int16_t v);
+FLASHMEM  void scc_ap_granular(const scc_param_t& p, uint8_t sub, int16_t v);
 FLASHMEM static void scc_ap_dexed(const scc_param_t& p, uint8_t sub, int16_t v);
 FLASHMEM static void scc_ap_epiano(const scc_param_t& p, uint8_t sub, int16_t v);
 FLASHMEM static void scc_ap_msynth(const scc_param_t& p, uint8_t sub, int16_t v);
@@ -329,7 +329,7 @@ FLASHMEM static void scc_ap_braids(const scc_param_t& p, uint8_t, int16_t)
   braids_update_setting(p.arg);
 }
 
-FLASHMEM static void scc_ap_granular(const scc_param_t& p, uint8_t, int16_t v)
+FLASHMEM  void scc_ap_granular(const scc_param_t& p, uint8_t, int16_t v)
 {
 #ifdef GRANULAR
   granular_set_param_value(p.arg, v);

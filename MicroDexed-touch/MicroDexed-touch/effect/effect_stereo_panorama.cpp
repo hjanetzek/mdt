@@ -209,6 +209,20 @@ void AudioEffectStereoPanorama::update(void)
   else
     silent_blocks = 0;
 
+  const float p = pan;
+
+  // centre: the output is the input (the float round trip was exact), so the
+  // blocks go on as they are (both inputs there: a missing one still becomes
+  // a silent block below, see SILENCE_HOLD_BLOCKS)
+  if (p == 0.0f && in[0] && in[1])
+  {
+    transmit(in[0], 0);
+    release(in[0]);
+    transmit(in[1], 1);
+    release(in[1]);
+    return;
+  }
+
   if (!in[0])
     in[0] = (audio_block_t *)&zeroblock;
   if (!in[1])
@@ -217,31 +231,29 @@ void AudioEffectStereoPanorama::update(void)
   out[0] = allocate();
   out[1] = allocate();
 
-  if (in[0] && in[1] && out[0] && out[1])
+  if (out[0] && out[1])
   {
     arm_q15_to_float(in[0]->data, in_f[0], AUDIO_BLOCK_SAMPLES);
     arm_q15_to_float(in[1]->data, in_f[1], AUDIO_BLOCK_SAMPLES);
 
-    for (uint16_t n = 0; n < AUDIO_BLOCK_SAMPLES; n++)
+    // the gains once per block, in float (were double, per sample)
+    if (p > 0.0f)
     {
-      if (pan != 0.0)
+      const float g = 1.0f - p;
+      for (uint16_t n = 0; n < AUDIO_BLOCK_SAMPLES; n++)
       {
-        if (pan > 0.0)
-        {
-          out_f[1][n] = (pan * in_f[0][n]) + ((1.0 - pan) * in_f[1][n]);
-          out_f[0][n] = (1.0 - pan) * in_f[0][n];
-        }
-        else
-        {
-          float _pan_ = fabs(pan);
-          out_f[0][n] = (_pan_ * in_f[1][n]) + ((1.0 - _pan_) * in_f[0][n]);
-          out_f[1][n] = (1.0 - _pan_) * in_f[1][n];
-        }
+        out_f[1][n] = (p * in_f[0][n]) + (g * in_f[1][n]);
+        out_f[0][n] = g * in_f[0][n];
       }
-      else
+    }
+    else
+    {
+      const float a = fabsf(p);
+      const float g = 1.0f - a;
+      for (uint16_t n = 0; n < AUDIO_BLOCK_SAMPLES; n++)
       {
-        out_f[0][n] = in_f[0][n];
-        out_f[1][n] = in_f[1][n];
+        out_f[0][n] = (a * in_f[1][n]) + (g * in_f[0][n]);
+        out_f[1][n] = g * in_f[1][n];
       }
     }
 
@@ -258,14 +270,13 @@ void AudioEffectStereoPanorama::update(void)
     release(in[1]);
   }
 
-  if (out[0])
+  if (out[0] && out[1])
   {
     transmit(out[0], 0);
-    release(out[0]);
-  }
-  if (out[1])
-  {
     transmit(out[1], 1);
-    release(out[1]);
   }
+  if (out[0])
+    release(out[0]);
+  if (out[1])
+    release(out[1]);
 }

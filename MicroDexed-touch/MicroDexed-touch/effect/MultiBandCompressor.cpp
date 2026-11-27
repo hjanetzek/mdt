@@ -255,6 +255,25 @@ void AudioMultiBandCompressor::process_band_ott(float32_t* bufL, float32_t* bufR
 void AudioMultiBandCompressor::update() {
     audio_block_t* blockL = receiveReadOnly(0);
     audio_block_t* blockR = receiveReadOnly(1);
+
+    // Off: no processing at all (the finalized mixer mutes this output)
+    if (_bypass) {
+        if (blockL) release(blockL);
+        if (blockR) release(blockR);
+        _wasBypassed = true;
+        return;
+    }
+    // Switched on again: start from a clean state (no stale filter samples
+    // or envelopes from before)
+    if (_wasBypassed) {
+        memset(state_lp1_l, 0, sizeof(state_lp1_l)); memset(state_lp2_l, 0, sizeof(state_lp2_l)); memset(state_lp3_l, 0, sizeof(state_lp3_l));
+        memset(state_hp1_l, 0, sizeof(state_hp1_l)); memset(state_hp2_l, 0, sizeof(state_hp2_l)); memset(state_hp3_l, 0, sizeof(state_hp3_l));
+        memset(state_lp1_r, 0, sizeof(state_lp1_r)); memset(state_lp2_r, 0, sizeof(state_lp2_r)); memset(state_lp3_r, 0, sizeof(state_lp3_r));
+        memset(state_hp1_r, 0, sizeof(state_hp1_r)); memset(state_hp2_r, 0, sizeof(state_hp2_r)); memset(state_hp3_r, 0, sizeof(state_hp3_r));
+        env1_l = env1_r = env2_l = env2_r = env3_l = env3_r = env4_l = env4_r = 0.0f;
+        _wasBypassed = false;
+    }
+
     if (!blockL || !blockR) {
         if (blockL) release(blockL);
         if (blockR) release(blockR);

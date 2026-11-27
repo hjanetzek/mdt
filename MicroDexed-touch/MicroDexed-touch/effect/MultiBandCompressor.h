@@ -99,6 +99,12 @@ public:
 
     bool getAndClearRedrawFlag();
 
+    // Off (bypassed): update() only takes its input blocks and returns,
+    // nothing is filtered or compressed. mb_set_master() sets it with
+    // multiband_active (while off, the finalized mixer mutes this output).
+    void setBypass(bool bypass) { _bypass = bypass; }
+    bool isBypassed() const { return _bypass; }
+
     // Public getters for crossover frequencies
     float32_t getCrossover1Hz() const { return params.crossover1_freq_hz; }
     float32_t getCrossover2Hz() const { return params.crossover2_freq_hz; }
@@ -114,6 +120,9 @@ private:
                          const BandParams& band);
                          
     bool _redrawRequired = false;
+
+    volatile bool _bypass = true;    // off until mb_set_master() switches it on
+    bool _wasBypassed = true;        // the audio thread's view: clear the state on switching on
 
     // Pre-computed band parameters for faster processing
     BandParams band_params[4];

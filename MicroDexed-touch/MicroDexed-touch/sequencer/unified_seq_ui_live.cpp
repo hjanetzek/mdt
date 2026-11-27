@@ -5,11 +5,14 @@
 //  Header (22 px buttons): TRK  MTX  PART  KEYS  + three context buttons
 //    TRK   16 track pads: tap = select (the track you play / record into),
 //          M / S; bottom row: layer action (MUTE MERGE DEL -CC -PB) + layers 1-4
-//    MTX   mute matrix: mutes switch NOW, at the NEXT PATTERN or NEXT ROW
+//    MTX   mute matrix of the 12 LIVE and the 12 SONG (chain) tracks:
+//          mutes switch NOW, at the NEXT PATTERN or NEXT ROW;
+//          UNMUT / MUTE: all 24 tracks (LIVE and SONG)
 //    PART  Song Arranger: 10 parts, tap = select + request; arranger on/off,
 //          switch mode, start / end = the row selected in SONG
 //    KEYS  on-screen keyboard, 2 octaves, plays and records like MIDI input
-//  Encoders: R = move, press = act (TRK: mute, MTX: request, PART: request),
+//  Encoders: R = move, press = act (TRK: mute, MTX: request, PART: request;
+//  MTX: L = a button row up / down),
 //  L = solo (TRK); R up past the first item = header, again = tabs.
 // ============================================================================
 #include "engines.h"
@@ -194,10 +197,10 @@ namespace {   // local: all methods are plain functions in flash
         }
         break;
       case SUB_MTX:
-        if (d) {
-          mtx_ = (uint8_t)clampi((int32_t)mtx_ + d, 0, USEQ_LIVE_TRACKS - 1);
-        }
-        if (r.pressed) toggleMute((uint8_t)(USEQ_LIVE_FIRST + mtx_), muteWhen_);
+        if (d) mtx_ = (uint8_t)clampi((int32_t)mtx_ + d, 0, MTX_N - 1);
+        if (l.turned) mtx_ = (uint8_t)clampi((int32_t)mtx_ + (int8_t)l.dir * MTX_COLS, 0, MTX_N - 1);
+        if (d || l.turned) { mtxFrame_ = true; mtxActing_ = false; }   // moving: the cursor shows
+        if (r.pressed) { toggleMute(mtxTrack(mtx_), muteWhen_); mtxFrame_ = mtxActing_ = true; }
         break;
       case SUB_PART:
         partEncoder(r, l);
@@ -245,13 +248,33 @@ namespace {   // local: all methods are plain functions in flash
 
   private:
     static constexpr uint16_t CI_N = 300;
-    // 12 tracks: MTX 4 x 3 buttons, CHORD HARMONIZE 2 x 6 buttons
-    static constexpr int16_t MTX_H = 56;
+    // MTX: 6 x 4 buttons, the 12 LIVE tracks (rows 1-2) above the 12 SONG
+    // tracks (rows 3-4), each block under a caption line.
+    // CHORD HARMONIZE: 2 x 6 buttons
+    static constexpr uint8_t MTX_COLS = 6, MTX_N = USEQ_LIVE_TRACKS + USEQ_SONG_TRACKS;
+    static constexpr int16_t MTX_CAP_H = 9;                                  // caption line
+    static constexpr int16_t MTX_H = (H - BODY_Y - 2 * MTX_CAP_H) / 4;       // 37 px per button row
+    static constexpr int16_t MTX_LIVE_Y = BODY_Y + MTX_CAP_H;
+    static constexpr int16_t MTX_SONG_CAP_Y = MTX_LIVE_Y + 2 * MTX_H;
+    static constexpr int16_t MTX_SONG_Y = MTX_SONG_CAP_Y + MTX_CAP_H;
+    // matrix index: 0-11 LIVE tracks, 12-23 SONG tracks
+    USEQ_FLASHMEM static uint8_t mtxTrack(uint8_t i) {
+      return i < USEQ_LIVE_TRACKS ? (uint8_t)(USEQ_LIVE_FIRST + i) : (uint8_t)(i - USEQ_LIVE_TRACKS);
+    }
+    USEQ_FLASHMEM static int16_t mtxX(uint8_t col) { return (int16_t)((int32_t)col * W / MTX_COLS); }
+    USEQ_FLASHMEM static int16_t mtxW(uint8_t col) { return (int16_t)(mtxX(col + 1) - mtxX(col) - 2); }
+    USEQ_FLASHMEM static int16_t mtxY(uint8_t i) {
+      const uint8_t r = (uint8_t)((i % USEQ_LIVE_TRACKS) / MTX_COLS);
+      return (int16_t)((i < USEQ_LIVE_TRACKS ? MTX_LIVE_Y : MTX_SONG_Y) + r * MTX_H);
+    }
     static constexpr uint16_t TAPE_LAYER_COLOR = DARKGREEN;   // TAPE1-4 playing (content, not muted): dark green
     static constexpr uint8_t HARM_COLS = USEQ_LIVE_TRACKS / 2;
     static constexpr int16_t HARM_W = W / HARM_COLS;
     UseqDrawCache cache_{ CI_N };              // keys in PSRAM
     uint8_t sub_ = SUB_TRK, hbtn_ = 0, mtx_ = 0, part_ = 0;
+    // MTX cursor frame: shown while moving with the encoder and while the
+    // requested mute / unmute waits; cleared when the switch is done
+    bool mtxFrame_ = false, mtxActing_ = false;
     bool hdrFocus_ = false, blink_ = false;
     uint8_t act_ = LA_MUTE, muteWhen_ = USEQ_MUTE_NEXT_PATTERN;
     uint32_t lastMs_ = 0;
@@ -336,7 +359,10 @@ namespace {   // local: all methods are plain functions in flash
         break;
       case SUB_MTX:
         if (c == 0) muteWhen_ = (uint8_t)((muteWhen_ + 1) % 3);
-        else for (uint8_t t = USEQ_LIVE_FIRST; t < USEQ_NUM_TRACKS; t++) useqEngine.requestMute(t, c == 2, muteWhen_);
+        else {                                     // all 24 tracks: LIVE and SONG
+          for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) useqEngine.requestMute(t, c == 2, muteWhen_);
+          useq_ui_message(c == 2 ? "ALL TRACKS: MUTE" : "ALL TRACKS: UNMUTE");
+        }
         break;
       case SUB_PART:
         if (c == 0) s.arranger = !s.arranger;
@@ -598,7 +624,10 @@ namespace {   // local: all methods are plain functions in flash
       const uint16_t rows = useqStore.songLength();
       for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) {
         const UseqTrack& tk = useqStore.track(t);
-        bool d = (tk.mode == USEQ_TRACK_TAPE && useqStore.tapeLengthSteps(t) > 0) ||
+        // a LIVE track can hold older song recordings in its tape (imported
+        // Live Sequencer song, played in song mode, muted by TAPE1-4)
+        songRec_[t] = tk.mode == USEQ_TRACK_LIVE && useqStore.tapeLengthSteps(t) > 0;
+        bool d = (tk.mode == USEQ_TRACK_TAPE && useqStore.tapeLengthSteps(t) > 0) || songRec_[t] ||
           (tk.mode == USEQ_TRACK_LIVE && tk.livePattern != USEQ_NONE && !useqStore.isPatternEmpty(tk.livePattern));
         if (tk.mode != USEQ_TRACK_PATTERN) { hasData_[t] = d; continue; }   // not in the song grid
         for (uint16_t r = 0; r < rows && !d; r++) {
@@ -610,6 +639,7 @@ namespace {   // local: all methods are plain functions in flash
         hasData_[t] = d;
       }
     }
+    bool songRec_[USEQ_NUM_TRACKS] = { false };   // LIVE track with song recordings (see refreshHasData)
     // line 2 of a track button: the last played note / drum, changed only by MIDI events
     uint8_t actSeen_[USEQ_NUM_TRACKS] = { 0 };
     char    noteLine_[USEQ_NUM_TRACKS][6] = { { 0 } };
@@ -648,6 +678,7 @@ namespace {   // local: all methods are plain functions in flash
         char num[10], ins[6];
         const bool tape = useqStore.track(t).mode == USEQ_TRACK_TAPE;      // a song (TAPE) track
         if (tape) snprintf(num, sizeof(num), all16_ ? "%uT" : "%u TAPE", t - USEQ_LIVE_FIRST + 1);
+        else if (songRec_[t]) snprintf(num, sizeof(num), all16_ ? "%uS" : "%u S", t - USEQ_LIVE_FIRST + 1);   // + song recordings
         else snprintf(num, sizeof(num), "%u", t - USEQ_LIVE_FIRST + 1);         // LIVE tracks 1-12
         destShort(useq_track_dest(useqStore.track(t)), ins);           // 3 letters fit in both views
         uint16_t fg, bg;
@@ -710,6 +741,11 @@ namespace {   // local: all methods are plain functions in flash
       const int8_t tl = useq_tape_input_layer();
       if (tl >= 0) {                                 // the input goes to a TAPE, not this track
         snprintf(tapeHelp, sizeof(tapeHelp), "INPUT: TAPE%u (SONG)  REC OFF: TRACKS", tl + 1);
+        help = tapeHelp;
+      }
+      else if (!useqRecorder.armed() && useqSel.track < USEQ_NUM_TRACKS && songRec_[useqSel.track]) {
+        snprintf(tapeHelp, sizeof(tapeHelp), useqStore.song().tapeMute == 0x0F
+          ? "S: TAPE REC (TAPE1-4 MUTED)  TAP HERE: EDIT" : "S: TAPE REC PLAYS  TAP HERE: EDIT");
         help = tapeHelp;
       }
       else if (!useqRecorder.armed()) help = "TAP SELECTED TRACK: INSTRUMENT  HOLD: EDITOR";
@@ -829,8 +865,27 @@ namespace {   // local: all methods are plain functions in flash
     // the editor that fits the track's pattern
     USEQ_FLASHMEM void openEditor(uint8_t t) {
       const uint8_t p = targetPatternOf(t);
+      // a LIVE track whose notes come only from its tape recording (an old
+      // Live Sequencer song recording): show that, so the notes can be found
+      if ((p == USEQ_NONE || useqStore.isPatternEmpty(p)) && t < USEQ_NUM_TRACKS && songRec_[t]) { openTapeRec(t); return; }
       if (p == USEQ_NONE) { useq_ui_message("NO PATTERN ON TRACK"); return; }
       useq_patt_open(t, p);
+    }
+    // the song track editor (PATT tab) on this LIVE track's tape recording,
+    // at the first TAPE layer that holds notes: notes can be edited / deleted
+    // there (the whole recording: TRACK tab, CLEAR TAPE)
+    USEQ_FLASHMEM void openTapeRec(uint8_t t) {
+      if (t != useqSel.track) selectTrack(t);
+      uint8_t used = 0;
+      for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS && used != 0x0F; sg++) {
+        const uint8_t sp = useqStore.tapeSegment(t, sg);
+        if (sp == USEQ_NONE) continue;
+        const UseqNote* n = useqStore.notes(sp);
+        for (uint16_t i = 0; i < useqStore.noteCount(sp); i++) used |= (uint8_t)(1 << n[i].layer());
+      }
+      uint8_t l = 0;
+      while (l < USEQ_NUM_LAYERS - 1 && !((used >> l) & 1)) l++;
+      useq_open_song_tape(l);
     }
 
     // the pattern a layer action works on: the playing one, else the first of
@@ -912,6 +967,9 @@ namespace {   // local: all methods are plain functions in flash
       if (t.pressed) {
         longDone_ = false;
         pressTrack_ = -1;
+        // the help line of a track with a tape recording: open it
+        if (t.y >= MODE_Y && !useqRecorder.armed() && useq_tape_input_layer() < 0 &&
+          useqSel.track < USEQ_NUM_TRACKS && songRec_[useqSel.track]) { openTapeRec(useqSel.track); return; }
         if (!trkHit(t.x, t.y, tr, ly)) return;
         if (ly >= 0) {                                      // touch: no encoder cursor
           curRow_ = 0;
@@ -955,39 +1013,66 @@ namespace {   // local: all methods are plain functions in flash
       useqEngine.requestMute(t, !muted, when);
     }
 
-    // ---- MTX: 4 x 4 ----
+    // ---- MTX: 6 x 4, LIVE 1-12 above SONG 1-12 ----
     USEQ_FLASHMEM void drawMatrix() {
       refreshHasData();
       refreshNotes();
-      for (uint8_t i = 0; i < USEQ_LIVE_TRACKS; i++) {           // the LIVE part, numbered 1-12
-        const uint8_t t = (uint8_t)(USEQ_LIVE_FIRST + i);
-        const int16_t x = (i % 4) * 80, y = BODY_Y + (i / 4) * MTX_H;
+      // captions (cache 90, 91)
+      ug_field(cache_, 90, 0, BODY_Y, W, MTX_CAP_H, "LIVE TRACKS", 2, 1, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 91, 0, MTX_SONG_CAP_Y, W, MTX_CAP_H, "SONG TRACKS (CHAINS)", 2, 1, GREY2, COLOR_BACKGROUND);
+      if (mtxActing_ && !useqEngine.mutePending(mtxTrack(mtx_))) mtxFrame_ = mtxActing_ = false;   // switched: frame off
+      const int16_t lh = (MTX_H - 2) / 2;
+      for (uint8_t i = 0; i < MTX_N; i++) {
+        const uint8_t t = mtxTrack(i);
+        if (t >= USEQ_NUM_TRACKS) continue;
+        const uint8_t col = (uint8_t)(i % MTX_COLS);
+        const int16_t x = mtxX(col), y = mtxY(i), w = mtxW(col);
         const UseqTrack& trk = useqStore.track(t);
-        const bool m = trk.flags & USEQ_TRK_MUTE, pend = useqEngine.mutePending(t), cur = i == mtx_ && !hdrFocus_;
+        const bool m = trk.flags & USEQ_TRK_MUTE, pend = useqEngine.mutePending(t), cur = i == mtx_ && !hdrFocus_ && mtxFrame_;
         char d[6], b[14];
         destShort(useq_track_dest(trk), d);
-        snprintf(b, sizeof(b), "%u %s", i + 1, d);
+        snprintf(b, sizeof(b), "%u %s", (unsigned)(i % USEQ_LIVE_TRACKS) + 1, d);
         uint16_t bg = m ? RED : (hasData_[t] ? C_PLAY : GREY4);
         if (pend) bg = blink_ ? C_CURSOR : GREY3;
         const uint16_t fg = (!m && !pend && !hasData_[t]) ? GREY2 : COLOR_SYSTEXT;
-        const int16_t lh = (MTX_H - 2) / 2;
-        ug_field_c(cache_, 10 + i * 2, x, y, 78, lh, b, fg, bg);                 // track and instrument
-        ug_field_c(cache_, 11 + i * 2, x, y + lh, 78, lh, noteLine_[t], fg, bg); // last note, only on MIDI events
-        // cursor: a frame drawn after the fields (redrawn with them)
-        if (cache_.changed(50 + i, (uint32_t)cur | ((uint32_t)bg << 1))) {
+        // fields 10-57 (2 per button), cursor state 60-83
+        // Cursor: a 2 px frame around the button. While the button has the
+        // cursor its two text fields are drawn inset by 2 px, so a new note /
+        // instrument (the fields redraw on every change) never paints over
+        // the frame. A change of cursor or colour redraws fields, then frame.
+        const bool frameChanged = cache_.changed(60 + i, (uint32_t)cur | ((uint32_t)bg << 1));
+        if (frameChanged) {                                   // geometry / colour changed: draw again
           cache_.forget(10 + i * 2);
           cache_.forget(11 + i * 2);
-          ug_field_c(cache_, 10 + i * 2, x, y, 78, lh, b, fg, bg);
-          ug_field_c(cache_, 11 + i * 2, x, y + lh, 78, lh, noteLine_[t], fg, bg);
-          if (cur) { ug_frame(x, y, 78, 2 * lh, COLOR_SYSTEXT); ug_frame(x + 1, y + 1, 76, 2 * lh - 2, COLOR_SYSTEXT); }
+          if (!cur) ug_fill(x, y, w, 2 * lh, bg);              // no cursor (any more): erase the frame
+        }
+        if (cur) {
+          ug_field_c(cache_, 10 + i * 2, x + 2, y + 2, w - 4, lh - 2, b, fg, bg);              // inside the frame
+          ug_field_c(cache_, 11 + i * 2, x + 2, y + lh, w - 4, lh - 2, noteLine_[t], fg, bg);
+        }
+        else {
+          ug_field_c(cache_, 10 + i * 2, x, y, w, lh, b, fg, bg);                  // track and instrument
+          ug_field_c(cache_, 11 + i * 2, x, y + lh, w, lh, noteLine_[t], fg, bg);  // last note, only on MIDI events
+        }
+        if (frameChanged && cur) {                            // after the fields
+          ug_frame(x, y, w, 2 * lh, COLOR_SYSTEXT);
+          ug_frame(x + 1, y + 1, w - 2, 2 * lh - 2, COLOR_SYSTEXT);
         }
       }
     }
     USEQ_FLASHMEM void matrixTouch(const UseqTouch& t) {
-      const uint8_t col = (uint8_t)(t.x / 80), row = (uint8_t)((t.y - BODY_Y) / MTX_H);
-      if (col > 3 || row >= USEQ_LIVE_TRACKS / 4) return;
-      mtx_ = (uint8_t)(row * 4 + col);
-      toggleMute((uint8_t)(USEQ_LIVE_FIRST + mtx_), muteWhen_);
+      int16_t base;
+      uint8_t first;
+      if (t.y >= MTX_LIVE_Y && t.y < MTX_LIVE_Y + 2 * MTX_H) { base = MTX_LIVE_Y; first = 0; }
+      else if (t.y >= MTX_SONG_Y && t.y < MTX_SONG_Y + 2 * MTX_H) { base = MTX_SONG_Y; first = USEQ_LIVE_TRACKS; }
+      else return;                                         // a caption line
+      const uint8_t col = (uint8_t)((int32_t)t.x * MTX_COLS / W), row = (uint8_t)((t.y - base) / MTX_H);
+      if (col >= MTX_COLS || row > 1) return;
+      const uint8_t i = (uint8_t)(first + row * MTX_COLS + col);
+      if (i >= MTX_N || mtxTrack(i) >= USEQ_NUM_TRACKS) return;
+      mtx_ = i;
+      toggleMute(mtxTrack(mtx_), muteWhen_);
+      mtxFrame_ = mtxActing_ = true;                          // until the switch is done
     }
 
     // ---- PART: the Song Arranger (as the old Song Arranger page) ----

@@ -577,6 +577,8 @@ void UseqEngine::advanceStep() {
         allNotesOff();
         return;
       }
+      applyPendingMutes(USEQ_MUTE_NEXT_ROW, -1);       // no rows here: the pass restart is the change
+      applyPendingMutes(USEQ_MUTE_NEXT_PATTERN, -1);
       rowStep_ = 0;
       songStep_ = 0;
       const uint32_t l = freeRunLen();
@@ -1429,7 +1431,11 @@ USEQ_FLASHMEM bool UseqEngine::tapePosition(uint8_t track, uint8_t& segment, uin
 USEQ_FLASHMEM void UseqEngine::requestMute(uint8_t t, bool mute, uint8_t when) {
   if (!st_ || t >= USEQ_NUM_TRACKS) return;
   UseqTrack& trk = st_->track(t);
-  if (when == USEQ_MUTE_NOW || !running_) {
+  // PATT on a track that has no pattern end coming (no pattern running in
+  // this row, or a TAPE / LIVE track that only plays its song recordings)
+  // would wait for the next row, or forever: it switches at once
+  const bool noPatternEnd = run_[t].pattern == USEQ_NONE || (mode_ == USEQ_PLAY_SONG && isTape(t));
+  if (when == USEQ_MUTE_NOW || !running_ || (when == USEQ_MUTE_NEXT_PATTERN && noPatternEnd)) {
     pendMute_[t] = 0;
     if (mute) trk.flags |= USEQ_TRK_MUTE;
     else trk.flags &= (uint8_t)~USEQ_TRK_MUTE;

@@ -191,7 +191,7 @@ namespace {
       const uint8_t oldPitch = curPitch_;
       bool page = false;
       if (d) {
-        curPitch_ = (uint8_t)clampi(curPitch_ + d, 0, 127);
+        curPitch_ = (uint8_t)clampi(curPitch_ - d, 0, 127);   // R clockwise = down, as the piano roll (rlPitch_ - r.dir)
         if (curPitch_ < pLow_) { pLow_ = curPitch_; page = true; }
         if (curPitch_ >= pLow_ + ROWS) { pLow_ = (uint8_t)(curPitch_ - ROWS + 1); page = true; }
       }

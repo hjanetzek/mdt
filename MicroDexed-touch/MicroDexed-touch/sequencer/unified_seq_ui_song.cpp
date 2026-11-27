@@ -11,6 +11,12 @@
 //  While editing: R = value, L = value in big steps, press = done.
 //  Touch: tap = select, tap again = edit; bottom bar - + EDIT.
 //  Tape tracks have no song cells (shown as ..).
+//
+//  Track mutes (SONG): the track number / note line above the grid.
+//    tap = mute / unmute the track at once (MUTE shown in the note line,
+//    the track's chain numbers dimmed). Encoder: R up past row 1 = the mute
+//    row (L = track, press R = mute / unmute), R up again = header.
+//    Mutes requested on LIVE > MTX at PATT / ROW blink until they switch.
 // ============================================================================
 #include "sequencer/unified_seq_config.h"
 extern bool global_edit_state;
@@ -19,6 +25,8 @@ extern bool global_edit_state;
 #include <stdio.h>
 
 using namespace UseqLayout;
+
+bool useq_ui_start_song_at(uint8_t recRow, uint8_t startRow);   // unified_seq_ui.cpp
 
 namespace {
 
@@ -56,14 +64,14 @@ namespace {
   constexpr int16_t BB_UP_X = 108, BB_DN_X = 152, BB_SCR_W = 42;     // page up / down
 
   USEQ_FLASHMEM void drawBottomBar(UseqDrawCache& c, uint16_t idx, const char* line1, const char* line2,
-    bool canChange, bool editing) {
+    bool canChange, bool editing, const char* editLabel = nullptr) {
     ug_field(c, idx + 0, 0, BAR_Y + 2, BB_UP_X - 4, 10, line1, 2, 1, GREY1, COLOR_BACKGROUND);
     ug_field(c, idx + 1, 0, BAR_Y + 12, BB_UP_X - 4, 10, line2, 2, 1, GREY2, COLOR_BACKGROUND);
     ug_field_c(c, idx + 5, BB_UP_X, BAR_Y + 1, BB_SCR_W, BUTTON_H, "UP", C_BTNTXT, C_BTN);
     ug_field_c(c, idx + 6, BB_DN_X, BAR_Y + 1, BB_SCR_W, BUTTON_H, "DN", C_BTNTXT, C_BTN);
     ug_field_c(c, idx + 2, BB_MINUS_X, BAR_Y + 1, BB_BTN_W, BUTTON_H, "-", canChange ? C_BTNTXT : GREY2, canChange ? C_BTN : GREY4);
     ug_field_c(c, idx + 3, BB_PLUS_X, BAR_Y + 1, BB_BTN_W, BUTTON_H, "+", canChange ? C_BTNTXT : GREY2, canChange ? C_BTN : GREY4);
-    ug_field_c(c, idx + 4, BB_EDIT_X, BAR_Y + 1, W - BB_EDIT_X, BUTTON_H, editing ? "DONE" : "EDIT",
+    ug_field_c(c, idx + 4, BB_EDIT_X, BAR_Y + 1, W - BB_EDIT_X, BUTTON_H, editLabel ? editLabel : (editing ? "DONE" : "EDIT"),
       COLOR_SYSTEXT, editing ? C_EDIT : C_BTN);
   }
 
@@ -95,12 +103,12 @@ namespace {   // local: all methods are plain functions in flash
   public:
     bool backToMenu() override {
       if (global_edit_state) { global_edit_state = false; dAll(); return true; }
-      if (!hdrFocus_) { hdrFocus_ = true;          dAll(); return true; }
+      if (!hdrFocus_) { hdrFocus_ = true; trkFocus_ = false; dAll(); return true; }
       return false;
     }
     USEQ_FLASHMEM const char* label() const override { return "SONG"; }
 
-    USEQ_FLASHMEM void enter() override { useq_ui_enter_part(false); global_edit_state = false; hdrFocus_ = false; dAll(); }
+    USEQ_FLASHMEM void enter() override { useq_ui_enter_part(false); global_edit_state = false; hdrFocus_ = false; trkFocus_ = false; dAll(); }
 
     USEQ_FLASHMEM void draw(bool full) override {
       if (full) {
@@ -115,7 +123,17 @@ namespace {   // local: all methods are plain functions in flash
     }
 
     USEQ_FLASHMEM void periodic() override {
-      if (!hdrFocus_ && !global_edit_state && useq_glow_due(1)) drawRow(useqSel.row);   // GLOW: the cursor cell
+      if (!hdrFocus_ && !trkFocus_ && !global_edit_state && useq_glow_due(1)) drawRow(useqSel.row);   // GLOW: the cursor cell
+      {                                                                    // track mutes (also set on LIVE > MTX / TRACK)
+        uint32_t mk = 0;
+        bool anyPend = false;
+        for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++) {
+          if (useqStore.track(t).flags & USEQ_TRK_MUTE) mk |= 1UL << t;
+          if (useqEngine.mutePending(t)) { mk |= 1UL << (t + 12); anyPend = true; }
+        }
+        if (anyPend && ((millis() / 300) & 1)) mk |= 1UL << 24;           // pending: blink
+        if (mk != muteKey_) { muteKey_ = mk; dGrid_ = dBar_ = true; }
+      }
       const uint16_t am = (uint16_t)(useq_ui_active_mask() & 0x0FFF);   // the SONG part
       if (am != actMask_) { actMask_ = am; dGrid_ = true; dirty = true; }   // cache: only changed numbers
       for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++)                       // a new note on a track
@@ -142,6 +160,7 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM UseqEncResult encoder(const EncoderEvents& r, const EncoderEvents& l) override {
       UseqEncResult res = USEQ_ENC_DONE;
       if (hdrFocus_) res = headerEncoder(r, l);
+      else if (trkFocus_) res = muteRowEncoder(r, l);
       else res = gridEncoder(r, l);
       if (dHeader_ || dGrid_ || dBar_) dirty = true;
       return res;
@@ -170,12 +189,24 @@ namespace {   // local: all methods are plain functions in flash
         dirty = true;
         return;
       }
-      if (t.y < GRID_Y) return;
+      if (t.y < GRID_Y) {                         // track number / note line: mute / unmute
+        if (t.x < COL_X) return;
+        const uint8_t trk = (uint8_t)((t.x - COL_X) / COL_W);
+        if (trk >= USEQ_SONG_TRACKS) return;
+        if (global_edit_state) global_edit_state = false;
+        hdrFocus_ = false;
+        trkFocus_ = true;
+        select(useqSel.row, trk);
+        toggleMute(trk);
+        dirty = true;
+        return;
+      }
       const uint8_t row = (uint8_t)(top_ + (t.y - GRID_Y) / ROW_H);
       if (row >= top_ + ROWS || t.x < COL_X) return;
       const uint8_t trk = (uint8_t)((t.x - COL_X) / COL_W);
       if (trk >= USEQ_SONG_TRACKS) return;
       hdrFocus_ = false;
+      trkFocus_ = false;
       if (row == useqSel.row && trk == useqSel.track) {
         press();
       }
@@ -201,6 +232,8 @@ namespace {   // local: all methods are plain functions in flash
 
     uint8_t top_ = 0;
     bool    hdrFocus_ = false;
+    bool    trkFocus_ = false;           // the mute row (track numbers) has the cursor
+    uint32_t muteKey_ = 0xFFFFFFFF;      // mute / pending / blink state last drawn
     uint8_t hbtn_ = HB_PLAY;
     int16_t playRow_ = -1;
     bool    running_ = false;
@@ -222,6 +255,33 @@ namespace {   // local: all methods are plain functions in flash
     int16_t mark_ = -1;              // COPY: first press marks, second copies
 
     USEQ_FLASHMEM void dAll() { dHeader_ = dGrid_ = dBar_ = true; dirty = true; }
+
+    // ---- track mutes ----
+    USEQ_FLASHMEM bool isMuted(uint8_t t) const { return useqStore.track(t).flags & USEQ_TRK_MUTE; }
+    USEQ_FLASHMEM void toggleMute(uint8_t t) {
+      if (t >= USEQ_SONG_TRACKS) return;
+      const bool m = !isMuted(t);
+      useqEngine.requestMute(t, m, USEQ_MUTE_NOW);   // on this page: at once
+      char b[20];
+      snprintf(b, sizeof(b), "T%u %s", t + 1, m ? "MUTED" : "PLAYS");
+      useq_ui_message(b);
+      dGrid_ = dBar_ = true;
+    }
+
+    // the mute row: L = track, press R = mute / unmute, R down = grid, R up = header
+    USEQ_FLASHMEM UseqEncResult muteRowEncoder(const EncoderEvents& r, const EncoderEvents& l) {
+      if (r.pressed) toggleMute(useqSel.track);
+      if (l.turned) {
+        const uint8_t t = (uint8_t)clampi((int32_t)useqSel.track + (int8_t)l.dir, 0, USEQ_SONG_TRACKS - 1);
+        if (t != useqSel.track) select(useqSel.row, t);
+      }
+      if (r.turned) {
+        trkFocus_ = false;
+        if ((int8_t)r.dir < 0) hdrFocus_ = true;
+        dHeader_ = dGrid_ = dBar_ = true;
+      }
+      return USEQ_ENC_DONE;
+    }
     // TAPE and LIVE tracks are not in the song grid (their columns are locked)
     USEQ_FLASHMEM bool isTape(uint8_t t) const { return useqStore.track(t).mode != USEQ_TRACK_PATTERN; }
     USEQ_FLASHMEM const char* offGridMsg(uint8_t t) const { return useqStore.track(t).mode == USEQ_TRACK_LIVE ? "LIVE TRACK" : "TAPE TRACK"; }
@@ -230,6 +290,7 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM void pageBy(int8_t d) {
       global_edit_state = false;
       hdrFocus_ = false;
+      trkFocus_ = false;
       select((uint8_t)clampi((int32_t)useqSel.row + d * ROWS, 0, USEQ_SONG_ROWS - 1), useqSel.track);
       dHeader_ = dBar_ = true;
     }
@@ -257,7 +318,10 @@ namespace {   // local: all methods are plain functions in flash
         const char* a1 = l1[i];
         const char* a2 = l2[i];
         bool active = false, enabled = true;
-        if (i == HB_PLAY && useq_running()) { a1 = "STOP"; active = true; }
+        if (i == HB_PLAY) {                     // PLAY ROW / PLAY LOOP: says where it starts
+          if (useq_running()) { a1 = "STOP"; a2 = ""; active = true; }
+          else a2 = s.loopStart != USEQ_NONE ? "LOOP" : "ROW";
+        }
         if (i == HB_COPY && mark_ >= 0) { a2 = "HERE"; active = true; }   // marked: the last row next
         if (i == HB_PASTE) enabled = clipRows_ > 0;
         if (i == HB_NOLOOP) enabled = s.loopStart != USEQ_NONE || s.loopEnd != USEQ_NONE;
@@ -312,9 +376,12 @@ namespace {   // local: all methods are plain functions in flash
       UseqSong& s = useqStore.song();
       const uint8_t row = useqSel.row;
       switch (b) {
-      case HB_PLAY:
+      case HB_PLAY:                             // the selected row, or the loop start if a loop is set
         if (useq_running()) useq_stop();
-        else if (!useq_ui_start_song(row) && !useq_running()) useq_ui_message("SONG IS EMPTY");
+        else {
+          const uint8_t from = s.loopStart != USEQ_NONE ? s.loopStart : row;
+          if (!useq_ui_start_song_at(row, from) && !useq_running()) useq_ui_message("SONG IS EMPTY");
+        }
         break;
       case HB_LOOPS:
         s.loopStart = row;
@@ -385,7 +452,8 @@ namespace {   // local: all methods are plain functions in flash
       }
       if (r.turned && (int8_t)r.dir > 0) {
         hdrFocus_ = false;
-        dHeader_ = dGrid_ = dBar_ = true;      // was: dHeader_ = dRows_ = dBar_ = true;
+        trkFocus_ = true;                      // the mute row first, then the grid
+        dHeader_ = dGrid_ = dBar_ = true;
       }
       return USEQ_ENC_DONE;
     }
@@ -400,7 +468,7 @@ namespace {   // local: all methods are plain functions in flash
       const bool playing = row == playRow_;
       const bool inLoop = s.loopStart != USEQ_NONE && row >= s.loopStart &&
         row <= (s.loopEnd == USEQ_NONE ? USEQ_SONG_ROWS - 1 : s.loopEnd);
-      const bool selRow = row == useqSel.row && !hdrFocus_;
+      const bool selRow = row == useqSel.row && !hdrFocus_ && !trkFocus_;
       const uint16_t nbg = playing ? C_PLAY : COLOR_BACKGROUND;
       char b[8];
       ug_field(cache_, ci, 0, y, 2, ROW_H, "", 0, 0, COLOR_BACKGROUND, inLoop ? RED : nbg);   // loop range
@@ -423,6 +491,7 @@ namespace {   // local: all methods are plain functions in flash
         else {
           snprintf(b, sizeof(b), "%3u", c);
           if (!cur && useqStore.chainLength(c) == 0) fg = RED;  // warning: chain without patterns
+          else if (!cur && isMuted(t)) fg = GREY2;              // a muted track: dimmed
         }
         if (glow) fg = COLOR_BACKGROUND;
         ug_field(cache_, ci + 2 + t, COL_X + t * COL_W, y, COL_W, ROW_H, b, tdx, 3, fg, bg);
@@ -437,8 +506,11 @@ namespace {   // local: all methods are plain functions in flash
         if (tape) strcpy(b, useqStore.track(t).mode == USEQ_TRACK_LIVE ? "LV" : "TP");
         else snprintf(b, sizeof(b), "%2u", t + 1);
         const bool act = (actMask_ >> t) & 1;          // MIDI activity: red flash
-        ug_field(cache_, CI_TRK + t, COL_X + t * COL_W, BODY_Y, COL_W, GRID_Y - BODY_Y, b, 3, 1,
-          act || cur ? COLOR_SYSTEXT : (tape ? COLOR_ARP : GREY2), act ? RED : COLOR_BACKGROUND);
+        const bool focus = cur && trkFocus_;          // the mute row cursor
+        uint16_t fg = act || cur ? COLOR_SYSTEXT : (tape ? COLOR_ARP : GREY2);
+        uint16_t bg = act ? RED : COLOR_BACKGROUND;
+        if (focus) { fg = COLOR_SYSTEXT; bg = C_CURSOR; }
+        ug_field(cache_, CI_TRK + t, COL_X + t * COL_W, BODY_Y, COL_W, NOTE_Y - BODY_Y, b, 3, 1, fg, bg);
       }
       if (useqSel.row < top_) top_ = useqSel.row;
       if (useqSel.row >= top_ + ROWS) top_ = useqSel.row - ROWS + 1;
@@ -448,12 +520,26 @@ namespace {   // local: all methods are plain functions in flash
 
     // the note (note name) or drum (short sample name) each track played last;
     // while the song plays, blank when stopped
+    // A muted track shows MUTE (red) instead of the note; a mute waiting for
+    // its pattern end / row (set on LIVE > MTX) blinks
     USEQ_FLASHMEM void drawNote(uint8_t t) {
       char b[8] = "";
-      if (useq_running() && useq_ui_note_on_count(t)) useq_ui_last_note_label(t, b);
-      const bool act = (actMask_ >> t) & 1;
-      ug_field(cache_, CI_NOTE + t, COL_X + t * COL_W, NOTE_Y, COL_W, NOTE_H, b, 2, 1,
-        act ? COLOR_SYSTEXT : GREY1, act ? DX_DARKCYAN : COLOR_BACKGROUND);
+      const bool muted = isMuted(t), pend = useqEngine.mutePending(t);
+      const bool blink = (muteKey_ >> 24) & 1;
+      uint16_t fg, bg;
+      if (muted || pend) {
+        strcpy(b, "MUTE");
+        fg = COLOR_SYSTEXT;
+        bg = pend ? (blink ? C_CURSOR : GREY3) : RED;
+      }
+      else {
+        if (useq_running() && useq_ui_note_on_count(t)) useq_ui_last_note_label(t, b);
+        const bool act = (actMask_ >> t) & 1;
+        fg = act ? COLOR_SYSTEXT : GREY1;
+        bg = act ? DX_DARKCYAN : COLOR_BACKGROUND;
+      }
+      if (trkFocus_ && t == useqSel.track && !muted && !pend) bg = C_CURSOR;   // cursor over both lines
+      ug_field(cache_, CI_NOTE + t, COL_X + t * COL_W, NOTE_Y, COL_W, NOTE_H, b, (muted || pend) ? 0 : 2, 1, fg, bg);   // MUTE: 4 x 6 px
     }
     USEQ_FLASHMEM void drawNotes() {
       for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++) { noteSeen_[t] = useq_ui_note_on_count(t); drawNote(t); }
@@ -465,11 +551,19 @@ namespace {   // local: all methods are plain functions in flash
       const uint8_t c = useqStore.songCell(row, t);
       if (hdrFocus_) {
         static const char* const h[HB_COUNT] = {
-          "PLAY FROM ROW", "LOOP START HERE", "LOOP END HERE", "PLAY WHOLE SONG",      // 17 chars fit
+          "", "LOOP START HERE", "LOOP END HERE", "PLAY WHOLE SONG",      // 17 chars fit
           "INSERT EMPTY ROW", "DELETE THIS ROW", "MARK FIRST, LAST", "PASTE ROWS HERE",
           "NEW EMPTY CHAIN", "COPY CHAIN+PATTS" };
-        snprintf(a, sizeof(a), "%s", h[hbtn_]);
+        if (hbtn_ == HB_PLAY)
+          snprintf(a, sizeof(a), "%s", useqStore.song().loopStart != USEQ_NONE ? "PLAY FROM LOOP" : "PLAY FROM ROW");
+        else snprintf(a, sizeof(a), "%s", h[hbtn_]);
         snprintf(b, sizeof(b), "SONG: %u ROWS", useqStore.songLength());
+      }
+      else if (trkFocus_) {
+        snprintf(a, sizeof(a), "T%u: %s", t + 1, useqEngine.mutePending(t) ? "PENDING" : (isMuted(t) ? "MUTED" : "PLAYS"));
+        snprintf(b, sizeof(b), "R PUSH: (UN)MUTE");   // 17 chars fit
+        drawBottomBar(cache_, CI_BAR, a, b, false, false, isMuted(t) ? "UNMUT" : "MUTE");
+        return;
       }
       else if (isTape(t)) {
         snprintf(a, sizeof(a), "T%u: TAPE TRACK", t + 1);
@@ -489,6 +583,7 @@ namespace {   // local: all methods are plain functions in flash
 
     USEQ_FLASHMEM void press() {
       if (hdrFocus_) { action(hbtn_); return; }
+      if (trkFocus_) { toggleMute(useqSel.track); return; }
       const uint8_t row = useqSel.row, t = useqSel.track;
       if (isTape(t)) { useq_ui_message(offGridMsg(t)); return; }
       if (!global_edit_state && useqStore.songCell(row, t) == USEQ_NONE) {
@@ -523,6 +618,11 @@ namespace {   // local: all methods are plain functions in flash
         return USEQ_ENC_DONE;
       }
       if (r.turned) {
+        if ((int8_t)r.dir < 0 && useqSel.row == 0) {          // up past row 1: the mute row
+          trkFocus_ = true;
+          dHeader_ = dGrid_ = dBar_ = true;
+          return USEQ_ENC_DONE;
+        }
         select((uint8_t)clampi((int32_t)useqSel.row + (int8_t)r.dir, 0, USEQ_SONG_ROWS - 1), useqSel.track);
       }
       if (l.turned) {
