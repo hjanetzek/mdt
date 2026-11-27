@@ -91,6 +91,7 @@ upstream `main` at 259129e3 (2.0.13), one commit per fix:
 | 4 | 359f86e2 | SD loaders: no AudioNoInterrupts() around the file I/O and JSON parsing |
 | 5 | e9c2ab37 | SD savers: no AudioNoInterrupts() around writing the files |
 | 6 | 61be9c1d | load_sd_braids_json(n, 0): Braids preset slot 0 written only when its content changes |
+| 7 | 4b6f2fbc | nm_preview_free(): the preview player stopped before the noise preview is freed |
 
 Each commit applies on `main` alone, so they can be picked one by one
 (6 saves without the lock only together with 5).
@@ -162,6 +163,12 @@ preset slot 0 ("FROM PERF", /BRAIDS/pb00.json) on every performance load.
 That's a 15 ms SD write, and wear on the card. Now it's written only when the
 content changed (a hash of the written fields), or when the file is
 missing, and without the lock.
+
+### 7. Crash: the noise preview freed while it plays
+
+`nm_preview_alloc()` frees the previous noise preview (`nm_preview_free()`)
+while `WAV_preview_PSRAM` may still be playing it (`playRaw()`). It's the same
+bug as fix 2, so `nm_preview_free()` calls `sample_release()` first.
 
 ## Testing
 
