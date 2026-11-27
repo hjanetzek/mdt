@@ -50,6 +50,21 @@ int8_t engine_by_midi_inst(uint8_t midi_inst); // by MidiInstrument: the index, 
 uint8_t engine_channel(uint8_t index);
 void engine_set_channel(uint8_t index, uint8_t channel);
 
+// in the setup (enabled) or left out, per performance (engines.json, saved
+// and loaded by dexed_sd.cpp): a left-out engine gets no MIDI (note-offs
+// still, so no note hangs), the sequencer doesn't play it, the instrument
+// lists, the MIDI channels checks, My Kontrol and the on-screen keyboard
+// skip it; its page still opens. Default: all enabled. A plugin slot is
+// enabled while it holds a plugin (derived: engine_set_enabled() refuses it).
+// An engine not in this build keeps its flag (a performance from another
+// build keeps it when saved again).
+bool engine_enabled(uint8_t index);
+bool engine_set_enabled(uint8_t index, bool on);  // false: a plugin slot, no such index
+bool engine_left_out(uint8_t index);              // in this build and not enabled
+bool engine_useq_left_out(uint8_t useq);          // the same by sequencer code (false: none)
+void engines_enable_all(void);                    // a performance without engines.json
+int8_t engine_by_short_name(const char* short_name);  // -1: none
+
 // the routing (the MIDI handlers, MicroDexed-touch.ino): the engine takes a
 // message on MIDI channel inChannel by its channel rule: its channel or OMNI;
 // MicroSynth, slices, granular: their channel only (not OMNI); Synth Drums

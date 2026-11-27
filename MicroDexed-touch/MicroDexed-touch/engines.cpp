@@ -215,6 +215,59 @@ FLASHMEM void engine_set_channel(uint8_t index, uint8_t channel)
     *p = channel;
 }
 
+// the engines left out of the setup, a bit per row (0: all enabled)
+namespace {
+static_assert(ENGINE_COUNT <= 32, "a bit per engine");
+uint32_t engines_out = 0;
+}
+
+FLASHMEM bool engine_enabled(uint8_t index)
+{
+  if (index >= ENGINE_COUNT)
+    return false;
+#ifdef SYNTH_PLUGINS
+  const mdt_engine& e = engines[index];
+  if (e.kind == ENGINE_PLUGIN)
+    return e.instance < NUM_PLUGIN_SLOTS && plugin_slot[e.instance].desc != NULL;
+#endif
+  return !(engines_out & (1ul << index));
+}
+
+FLASHMEM bool engine_set_enabled(uint8_t index, bool on)
+{
+  if (index >= ENGINE_COUNT || engines[index].kind == ENGINE_PLUGIN)
+    return false;
+  if (on)
+    engines_out &= ~(1ul << index);
+  else
+    engines_out |= 1ul << index;
+  return true;
+}
+
+FLASHMEM bool engine_left_out(uint8_t index)
+{
+  return engine_present(index) && !engine_enabled(index);
+}
+
+FLASHMEM bool engine_useq_left_out(uint8_t useq)
+{
+  const int8_t i = engine_by_useq(useq);
+  return i >= 0 && !engine_enabled(i);
+}
+
+FLASHMEM void engines_enable_all(void)
+{
+  engines_out = 0;
+}
+
+FLASHMEM int8_t engine_by_short_name(const char* short_name)
+{
+  for (uint8_t i = 0; short_name && i < ENGINE_COUNT; i++)
+    if (strcmp(engines[i].short_name, short_name) == 0)
+      return (int8_t)i;
+  return -1;
+}
+
 FLASHMEM bool engine_on_channel(uint8_t index, uint8_t inChannel)
 {
   const uint8_t channel = engine_channel(index);

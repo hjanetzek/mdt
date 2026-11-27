@@ -3431,6 +3431,59 @@ FLASHMEM bool save_sd_lxrdrums_slot(int16_t kit)
 }
 #endif
 
+#include "engines.h"
+
+FLASHMEM bool load_sd_engines_json(uint8_t number)
+{
+  engines_enable_all();
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, ENGINES_CONFIG_NAME);
+
+  // the file without the audio lock (as the other loaders)
+  auto& data_json = g_json_doc; data_json.clear();
+  bool found = false;
+  if (SD.exists(filename)) {
+    json = SD.open(filename);
+    if (json) {
+      found = !deserializeJson(data_json, json);
+      json.close();
+    }
+  }
+  if (!found)
+    return false;
+  JsonArray disabled = data_json["disabled"];
+  for (JsonVariant v : disabled) {
+    const int8_t i = engine_by_short_name(v | "");
+    if (i >= 0)
+      engine_set_enabled(i, false);  // unknown names (another build's table): ignored
+  }
+  return true;
+}
+
+FLASHMEM bool save_sd_engines_json(uint8_t number)
+{
+  if (sd_card_internal <= 0) return false;
+
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, ENGINES_CONFIG_NAME);
+
+  auto& data_json = g_json_doc; data_json.clear();
+  JsonArray disabled = data_json.createNestedArray("disabled");
+  for (uint8_t i = 0; i < engine_count(); i++)
+    if (engine_get(i)->kind != ENGINE_PLUGIN && !engine_enabled(i))  // a plugin slot: plugins.json
+      disabled.add(engine_get(i)->short_name);
+
+  if (!check_performance_directory(number)) return false;
+  SD.remove(filename);
+  json = SD.open(filename, FILE_WRITE);
+  if (!json) return false;
+  serializeJsonPretty(data_json, json);  // (the plain serializer would be more RAM1 code on the Teensy)
+  json.close();
+  return true;
+}
+
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
 
@@ -4245,6 +4298,7 @@ FLASHMEM bool save_sd_performance_json(uint8_t number)
   LOG.println(number);
 #endif
 
+  save_sd_engines_json(number);
 save_sd_trio_json(number);
 save_sd_analog_json(number);
 
@@ -4471,6 +4525,7 @@ FLASHMEM bool load_sd_performance_json(uint8_t number)
   dac_mute();
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
 
+  load_sd_engines_json(number);   // first, before the engines' own files; none: all enabled
 if (bitRead(perf_load_options, perf_trio))   load_sd_trio_json(number);
 if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 

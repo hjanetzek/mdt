@@ -556,6 +556,7 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define SYNTH_DRUMS_CONFIG_NAME "synthdrm"
 #define SYNTH_DRUMS_PRESET_PATH "/SYNTHDRUMS" // global kits: pb00.json .. pb99.json
 #define PLUGINS_CONFIG_NAME "plugins"         // synth plugin slots (SYNTH_PLUGINS)
+#define ENGINES_CONFIG_NAME "engines"         // the engines left out of the setup (engines.h)
 #define LXR_DRUMS_CONFIG_NAME "lxrdrums"       // LXR Drums (LXR_DRUMS): the performance's kit
 #define LXR_DRUMS_OLD_CONFIG_NAME "synthdrums" // its name before 2.0.13 (read when there is no lxrdrums.json)
 #define LXR_DRUMS_KIT_PATH "/LXRKITS"          // LXR Drums: kit banks (LXR kit files NN-NAME.snd)
