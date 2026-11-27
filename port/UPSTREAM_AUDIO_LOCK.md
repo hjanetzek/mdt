@@ -27,6 +27,17 @@ included. All of this applies to the Teensy builds as well.
   sections in dexed_sd.cpp by 2.0.13, plus `PsramLoader::loadSample()`.
   Several now cover whole file reads and JSON parsing.
 
+**Not an attempt at the freed-sample crash (fix 5 below)?** Probably not.
+The sample loader's lock (e2f52467, 2024-09) and the custom-sample loaders
+(1ba2d44a, f7d6e1c7, 2024-08) date from when `WAV_preview_SD` still read the
+SD card in the audio interrupt, and they follow the existing JSON pattern.
+In `loadSampleToDrums()` the old sample is freed *before* the locked section,
+so the lock never covered the free. On the Teensy a player reading freed
+PSRAM plays garbage but doesn't crash. The crash fixes in the loader's history
+(b8f50e56, ea8d8f2b, fc87f831, 8180da90) are about loading order, double
+frees, memory shortage and a lock left held, not about playback of freed
+samples.
+
 **DMA?** On the Teensy 4.1 there is no hardware reason for the lock. The
 built-in SD card runs over SDIO, its own controller; Teensyduino's default
 mode polls the controller's FIFO from the CPU. Audio output uses I2S with
