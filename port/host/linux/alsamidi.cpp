@@ -21,6 +21,7 @@ static std::mutex s_SeqLock;
 static int s_nInPort = -1;
 static int s_nOutPort = -1;
 static std::vector<std::string> s_ConnectPatterns;
+static bool s_bConnectHardware = true;		// --midi-connect none: no client connected by MDT
 static volatile bool s_bRescan = true;
 
 class CALSAMIDIDevice : public CHostMIDIDevice
@@ -40,6 +41,7 @@ public:
 
 	// ports in cable order
 	std::vector<int> m_InPorts;		// readable (from the device)
+	bool m_bByHand = false;			// connected to our input by the client or aconnect, not by a scan
 	std::vector<int> m_OutPorts;		// writable (to the device)
 
 	// on the sequencer input thread (s_SeqLock held)
@@ -157,7 +159,7 @@ static bool WantClient (snd_seq_client_info_t *pInfo)
 		}
 	}
 
-	return snd_seq_client_info_get_card (pInfo) >= 0;		// hardware
+	return s_bConnectHardware && snd_seq_client_info_get_card (pInfo) >= 0;		// hardware
 }
 
 // connect new clients, forget the ones that went away (s_SeqLock held)
@@ -258,6 +260,16 @@ static void ScanALSA (void)
 		if (   pALSA && pALSA->IsConnected ()
 		    && std::find (Present.begin (), Present.end (), pALSA->GetClient ()) == Present.end ())
 		{
+			// connected by hand (VMPK connects itself): not one a scan
+			// takes, so it stays while its client is there
+			snd_seq_client_info_t *pInfo;
+			snd_seq_client_info_alloca (&pInfo);
+			if (   pALSA->m_bByHand
+			    && snd_seq_get_any_client_info (s_pSeq, pALSA->GetClient (), pInfo) >= 0)
+			{
+				continue;
+			}
+
 			pALSA->SetConnected (false);
 			LOGNOTE ("ALSA client %d \"%s\" gone", pALSA->GetClient (), pALSA->GetName ());
 		}
@@ -323,9 +335,11 @@ static void InputThread (void)
 						CALSAMIDIDevice *pNew = new CALSAMIDIDevice (snd_seq_client_info_get_name (pInfo),
 											     pEvent->source.client);
 						pNew->m_InPorts.push_back (pEvent->source.port);
+						pNew->m_bByHand = true;
 						g_HostMIDIDevices.push_back (pNew);
 						LOGNOTE ("ALSA client %d \"%s\" (connected by hand)", pEvent->source.client,
 							 pNew->GetName ());
+						pNew->Receive (pEvent);		// its first message too
 					}
 				}
 				break;
@@ -336,7 +350,11 @@ static void InputThread (void)
 
 bool host_midi_start (const char *pConnect)
 {
-	if (pConnect)
+	if (pConnect && strcmp (pConnect, "none") == 0)
+	{
+		s_bConnectHardware = false;	// only what is connected by hand (aconnect, the client itself)
+	}
+	else if (pConnect)
 	{
 		std::string Patterns = pConnect;
 		size_t nPos = 0;
