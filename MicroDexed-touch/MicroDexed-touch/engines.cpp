@@ -209,11 +209,16 @@ FLASHMEM uint8_t engine_channel(uint8_t index)
   return p ? *p : MIDI_CHANNEL_ABSENT;
 }
 
+extern void engine_release(uint8_t index);  // MicroDexed-touch.ino: sustain and notes off
+
 FLASHMEM void engine_set_channel(uint8_t index, uint8_t channel)
 {
   uint8_t* p = index < ENGINE_COUNT ? channel_ptr(engines[index]) : NULL;
-  if (p)
-    *p = channel;
+  if (!p)
+    return;
+  if (*p != channel)
+    engine_release(index);  // the note-offs would arrive on the old channel: notes held now would hang
+  *p = channel;
 }
 
 // the engines left out of the setup, a bit per row (0: all enabled)
@@ -233,8 +238,6 @@ FLASHMEM bool engine_enabled(uint8_t index)
 #endif
   return !(engines_out & (1ul << index));
 }
-
-extern void engine_release(uint8_t index);  // MicroDexed-touch.ino: sustain and notes off
 
 FLASHMEM bool engine_set_enabled(uint8_t index, bool on)
 {
