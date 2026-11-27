@@ -16,6 +16,7 @@
 #include "synth_drums/synth_drums_glue.h"
 #include "lxr_drums/lxrdrums.h"
 #include "plugins/plugins.h"
+#include "sequencer/unified_seq_output.h"
 #include "analog/trio.h"
 #include "analog/analog.h"
 #include "granular.h"
@@ -384,7 +385,10 @@ extern void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValue,
 // full; "engines notes|offs|ccs [clear]": the messages each engine got;
 // "engines clear": all counters; "engines channel I CH"; "engines on CH N V
 // [DEV]", "off CH N [DEV]", "cc CH C V [DEV]": a message as from device DEV
-// (0: MIDI input, 32 + MidiInstrument: the sequencer's for one engine)
+// (0: MIDI input, 32 + MidiInstrument: the sequencer's for one engine); in the
+// listing "-out": left out of the setup; "engines enable|disable I"; "engines
+// save|load N": engines.json; "engines perf save|load N": the performance;
+// "engines seq on DEST N V", "seq off DEST N": the sequencer's output
 FLASHMEM void engines_command(const char* args, char* reply, size_t size)
 {
   static const char* const messages[ENGINE_MSG_KINDS] = { "notes", "offs", "ccs" };
@@ -410,6 +414,42 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
       engine_set_channel(a, b);
       snprintf(reply, size, "channel=%u", engine_channel(a));
     }
+    return;
+  }
+  const bool enable = cmd_word(args, PSTR("enable"));
+  if ((enable || cmd_word(args, PSTR("disable"))) && cmd_number(args, a)) {
+    if (a < 0 || a >= ENGINE_COUNT || !engine_set_enabled(a, enable))
+      snprintf(reply, size, PSTR("error=not settable %ld"), a);
+    else
+      snprintf(reply, size, PSTR("enabled=%u"), engine_enabled(a) ? 1 : 0);
+    return;
+  }
+  if (cmd_word(args, PSTR("save")) && cmd_number(args, a)) {
+    snprintf(reply, size, PSTR("saved=%u"), save_sd_engines_json(a) ? 1 : 0);
+    return;
+  }
+  if (cmd_word(args, PSTR("load")) && cmd_number(args, a)) {  // no engines.json: all enabled, loaded=0
+    snprintf(reply, size, PSTR("loaded=%u"), load_sd_engines_json(a) ? 1 : 0);
+    return;
+  }
+  if (cmd_word(args, PSTR("perf"))) {  // the whole performance (engines.json first when loaded)
+    if (cmd_word(args, PSTR("save")) && cmd_number(args, a))
+      snprintf(reply, size, PSTR("saved=%u"), save_sd_performance_json(a) ? 1 : 0);
+    else if (cmd_word(args, PSTR("load")) && cmd_number(args, a))
+      snprintf(reply, size, PSTR("loaded=%u"), load_sd_performance_json(a) ? 1 : 0);
+    else
+      snprintf(reply, size, PSTR("error=perf save N | perf load N"));
+    return;
+  }
+  if (cmd_word(args, PSTR("seq"))) {  // the sequencer's output to a destination (UseqInstrument)
+    if (cmd_word(args, PSTR("on")) && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
+      useq_firmware_output()->noteOn(a, b, c);
+      snprintf(reply, size, PSTR("ok"));
+    } else if (cmd_word(args, PSTR("off")) && cmd_number(args, a) && cmd_number(args, b)) {
+      useq_firmware_output()->noteOff(a, b);
+      snprintf(reply, size, PSTR("ok"));
+    } else
+      snprintf(reply, size, PSTR("error=seq on DEST N V | seq off DEST N"));
     return;
   }
   if (cmd_word(args, "on") && cmd_number(args, a) && cmd_number(args, b) && cmd_number(args, c)) {
@@ -438,7 +478,8 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
     size_t n = snprintf(reply, size, "count=%u", ENGINE_COUNT);
     for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++) {
       if (engine_present(i))
-        n += snprintf(reply + n, size - n, " %s=%u", engines[i].short_name, engine_channel(i));
+        n += snprintf(reply + n, size - n, PSTR(" %s=%u%s"), engines[i].short_name, engine_channel(i),
+                      engine_enabled(i) ? "" : PSTR("-out"));
       else
         n += snprintf(reply + n, size - n, " %s=-", engines[i].short_name);
     }
@@ -449,7 +490,7 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
     return;
   }
   const mdt_engine& e = engines[one];
-  snprintf(reply, size, "index=%ld present=%u kind=%u instance=%u useq=%u midi_inst=%u channel=%u name=%s short=%s label=%s",
-           one, engine_present(one) ? 1 : 0, e.kind, e.instance, e.useq, e.midi_inst,
+  snprintf(reply, size, PSTR("index=%ld present=%u enabled=%u kind=%u instance=%u useq=%u midi_inst=%u channel=%u name=%s short=%s label=%s"),
+           one, engine_present(one) ? 1 : 0, engine_enabled(one) ? 1 : 0, e.kind, e.instance, e.useq, e.midi_inst,
            engine_channel(one), e.name, e.short_name, e.label);
 }

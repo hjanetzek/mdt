@@ -88,7 +88,10 @@ enum EngineMessage : uint8_t { ENGINE_MSG_NOTE_ON, ENGINE_MSG_NOTE_OFF, ENGINE_M
 void engine_count_message(uint8_t message, int8_t index);  // index -1: ignored
 
 // test aid of the ports' control command "engines": [INDEX], notes / offs / ccs
-// [clear], clear, channel I CH, on CH N V [DEV], off CH N [DEV], cc CH C V [DEV]
+// [clear], clear, channel I CH, on CH N V [DEV], off CH N [DEV], cc CH C V [DEV],
+// enable I, disable I, save N, load N (engines.json alone), perf save N,
+// perf load N (the whole performance), seq on DEST N V, seq off DEST N (the
+// sequencer's output)
 void engines_command(const char* args, char* reply, size_t size);
 
 #endif
