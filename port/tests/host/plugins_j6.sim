@@ -1,0 +1,55 @@
+# simulator: jam_sim.py
+# Synth plugin J6 (PicoVintageSynthCollection's Juno-60, third-party/Synth_J6):
+# registered, its parameters from the engine's panel table, programs, notes,
+# six voices, CCs through the engine's own map, silence after the release
+expect control "plugin list" 2 J6
+expect control "plugin select 0 J6" plugin J6
+expect control "plugin params 0" count 36
+expect control "plugin params 0" Program 0
+expect control "plugin get 0 6" text LFO
+expect control "plugin get 0 25" text I
+expect control "plugin params 0" Master 127
+# a note sounds
+mdt plugin note 0 60 100
+wait 0.5
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 3..30
+# a chord of six is louder
+mdt plugin note 0 64 100
+mdt plugin note 0 67 100
+mdt plugin note 0 71 100
+mdt plugin note 0 74 100
+mdt plugin note 0 77 100
+wait 0.5
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 10..100
+mdt plugin note 0 60 0
+mdt plugin note 0 64 0
+mdt plugin note 0 67 0
+mdt plugin note 0 71 0
+mdt plugin note 0 74 0
+mdt plugin note 0 77 0
+# the release and a second later: silent (render() skips the engine)
+wait 3
+mdt plugin peak 0
+wait 0.5
+expect control "plugin peak 0" peak 0
+# a program writes the patch (program 10: pulse on, sub level full, chorus off)
+expect control "plugin set 0 0 10" value 10
+expect control "plugin get 0 8" text On
+expect control "plugin get 0 10" text 127
+expect control "plugin get 0 25" text Off
+# CC 74 (the engine's map: VCF Freq) on the slot's MIDI channel (15)
+mdt plugin cc 15 74 0
+wait 0.3
+expect control "plugin get 0 13" text 0
+# a parameter by name, and plugins.json keeps J6 and its values
+expect control "plugin param 0 Chorus 3" Chorus 3
+expect control "plugin save 8" saved 1
+mdt plugin select 0 none
+expect control "plugin load 8" loaded 1
+expect control "plugin 0" plugin J6
+expect control "plugin get 0 25" text I+II
+expect control "plugin get 0 13" text 0

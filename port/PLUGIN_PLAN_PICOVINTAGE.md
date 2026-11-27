@@ -114,6 +114,10 @@ One C++ template shim, `pv_shim.h` in `MicroDexed-touch/plugins/`, plus one smal
 - **A moving upstream.** The project releases often (v1.26.0 on 2026-11-15, an instrument a week in November) and is largely written by an AI agent. We would copy engine sources at a commit into `MicroDexed-touch/plugins/<name>/`, like `lv2/` does, with the commit recorded, and accept drift. Their host tests (`tools/host_tests/`) are worth porting as `.sim` checks.
 - **Unverified here:** ARM timings (all scaled), CM, M1, JV, RD and D5 with real ROMs (synthetic data or none), RD pack sizes, D5's chorus at 44.1 kHz, DX's `.time_critical` placement on the Teensy, and whether the munt copy matches upstream 2.8.6.
 
+## Done
+
+- **J6** (2026-11-27): `MicroDexed-touch/third-party/Synth_J6` (the engine at 26260b2, one `MDT:` change: `JUNO_HOST_BUILD` always), the plugin `MicroDexed-touch/plugins/plugin_j6.cpp` (`PLUGIN_J6`). No shim template yet: the adapter is direct (about 200 lines); the template comes with the second engine. Parameters: Program (numbers; names need the custom draw function), then the engine's 35 with unique names of our own (the engine's repeat LFO, Rate, Mode, Range), continuous 0..127, switches Off / On, the engine's labels (all fit 6 characters; Polarity and Bend shown as numbers: their labels are static in `juno_params.cpp`), Tune -50..50 ct. Silence: `activeVoices()` 0 and the arpeggiator off for a second. Desktop: six held voices 31-33 us per 128-frame block (one slot; a second slot renders on another core). `tests/host/plugins_j6.sim`. Teensy (with `-D SYNTH_PLUGINS`, psram-capacitive): RAM1 variables +15 KB, code +14 KB against no plugins (65984 free for local variables instead of 113856): the engine's const tables (presets, parameters) need `PROGMEM`, its code `FLASHMEM`; not done (the Teensy builds don't enable the plugin slots).
+
 ## If we do it
 
 1. J6 through the shim: parameter table, presets, CC, silence, a `.sim` test (level, voices, a preset), then the Teensy build and its RAM1/flash cost. The shim's first version comes out of this.

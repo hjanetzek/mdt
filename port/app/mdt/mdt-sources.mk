@@ -37,7 +37,9 @@ MDT_OBJS += d909.o digisophie.o loom_drumline.o synth_drums.o synth_drums_glue.o
 # LXR Drums (LXR_DRUMS): MDT's glue, the engine (third-party/Synth_LXR)
 MDT_OBJS += lxrdrums.o lxr_engine.o synth_lxr.o
 # synth plugins (SYNTH_PLUGINS): the slots, the shared DSP library, the plugins
-MDT_OBJS += plugins.o plugin_dsp.o plugin_testsine.o plugin_minisub.o
+MDT_OBJS += plugins.o plugin_dsp.o plugin_testsine.o plugin_minisub.o plugin_j6.o
+# the J6 plugin's engine (third-party/Synth_J6: PicoVintageSynthCollection's Juno-60)
+MDT_OBJS += juno.o juno_fx.o juno_params.o juno_presets.o
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -48,7 +50,8 @@ MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
 MDT_VPATH = $(MDTSRC) $(MDTSRC)/ambient $(MDTSRC)/analog $(MDTSRC)/display $(MDTSRC)/effect \
 	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums $(MDTSRC)/lxr_drums $(MDTSRC)/plugins \
 	  $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/src $(TP)/Regexp/src \
-	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids $(TP)/Synth_LXR/src
+	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids $(TP)/Synth_LXR/src \
+	  $(TP)/Synth_J6/src/juno
 
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
@@ -59,7 +62,7 @@ MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensyco
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \
 	   -I $(MDTSRC) -I $(TP)/Synth_Dexed/src -I $(TP)/Synth_MDA_EPiano/src -I $(TP)/Synth_Braids \
 	   -I $(TP)/LCDMenuLib2/src -I $(TP)/ArduinoJson/src -I $(TP)/Regexp/src -I $(TP)/Bounce2/src \
-	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(TP)/Synth_LXR/src
+	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(TP)/Synth_LXR/src -I $(TP)/Synth_J6/include
 
 # the LXR voice sources, only for lxr_engine.o (they bring their own config.h,
 # random.h, mixer.h, ...)
