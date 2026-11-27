@@ -71,6 +71,8 @@ void nm_psram_free(void* ptr) {
 
 FLASHMEM  void nm_preview_free() {
   if (nm_preview_data) {
+    // the preview player may still play it (WAV_preview_PSRAM.playRaw())
+    sample_release(nm_preview_data, (nm_preview_len + 1) * sizeof(int16_t));
     nm_psram_free(nm_preview_data);
     nm_preview_data = nullptr;
   }
