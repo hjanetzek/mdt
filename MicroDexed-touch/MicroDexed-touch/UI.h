@@ -224,6 +224,7 @@ void UI_func_trio(uint8_t param);
 void UI_func_analog(uint8_t param);
 void UI_func_analog_synths(uint8_t param);
 void UI_func_lxr_drums(uint8_t param);      // LXR Drums (LXR_DRUMS; lxr_drums/lxrdrums_page.h)
+void UI_func_plugins(uint8_t param);        // Synth Plugins (SYNTH_PLUGINS; plugins/plugins_page.h)
 void UI_func_lxr_kits(uint8_t param);
 void UI_func_save_lxr_kit(uint8_t param);
 // Seed TRIO/ANALOG with a default preset when the oscillator struct is still

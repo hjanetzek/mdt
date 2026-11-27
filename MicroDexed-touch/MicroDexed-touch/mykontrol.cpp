@@ -79,6 +79,7 @@ extern const char* as_preset_step(uint8_t inst, bool trio, int dir); // UI.cpp
 extern bool synth_drums_kit_step(int8_t dir, char* name, size_t size); // synth_drums_page.h
 #ifdef LXR_DRUMS
 #include "lxr_drums/lxrdrums.h"   // the LXR Drums' note voice: channel, page, kit steps
+#include "plugins/plugins.h"       // the synth plugin slots: channel, page
 #endif
 
 typedef MyKontrolProtocol MK;
@@ -139,7 +140,7 @@ static int shown_tempo = -1;
 
 // the kind of instrument follow_target() found last
 enum { TargetDexed, TargetMicrosynth, TargetBraids, TargetEPiano, TargetDrums, TargetMultisample,
-       TargetSlices, TargetGranular, TargetTrio, TargetAnalog, TargetSynthDrums, TargetLxrDrums, TargetOther };
+       TargetSlices, TargetGranular, TargetTrio, TargetAnalog, TargetSynthDrums, TargetLxrDrums, TargetPlugin, TargetOther };
 static int target_kind = TargetDexed;
 static uint8_t target_instance; // of a Dexed, microsynth, multisample, trio or analog target
 
@@ -201,7 +202,17 @@ FLASHMEM static bool dest_target(uint8_t dest, target_t* t)
 #ifdef LXR_DRUMS
   case USEQ_INS_LXRDRUMS: *t = { TargetLxrDrums, 0, "LXR", lxrdrums_note_midi_channel }; return true;
 #endif
-  default: return false;
+  default:
+#ifdef SYNTH_PLUGINS
+    if (useq_ins_plugin_slot(dest) >= 0) { // a synth plugin slot: the plugin's name
+      static const char* const slot_names[] = { "PLUGIN1", "PLUGIN2" };
+      const uint8_t slot = useq_ins_plugin_slot(dest);
+      const plugin_slot_t& ps = plugin_slot[slot];
+      *t = { TargetPlugin, slot, ps.desc ? ps.desc->name : slot_names[slot & 1], ps.midi_channel };
+      return true;
+    }
+#endif
+    return false;
   }
 }
 
@@ -240,6 +251,10 @@ FLASHMEM static int page_dest(void)
 #ifdef LXR_DRUMS
   if (is_page(UI_func_lxr_drums))
     return USEQ_INS_LXRDRUMS;
+#endif
+#ifdef SYNTH_PLUGINS
+  if (is_page(UI_func_plugins))
+    return USEQ_INS_PLUGIN + plugin_page_slot;
 #endif
   if (is_page(UI_func_unified_sequencer)) // all tabs: the selected track's instrument
     return useq_track_dest(useqStore.track(useqSel.track));
