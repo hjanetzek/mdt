@@ -1,0 +1,60 @@
+/*
+   MicroDexed-touch: the synth engines (port/ENGINES_PLAN.md).
+
+   One table of the engine instances a setup can play: the built-in engines'
+   fixed instances (Dexed 1-4, ePiano, MicroSynth 1-2, Braids, multisample
+   1-2, drums, slices, granular, Trio 1-2, Analog 1-2, Synth Drums, the LXR
+   Drums' drum channel and note voice) and the synth plugin slots. Per
+   instance: its sequencer code (UseqInstrument), its routing target
+   (MidiInstrument), names, its MIDI channel (over the variable it has always
+   had: saved where it was saved) and its page. The rows are in the MIDI
+   channels page's order; an instance not in this build (Dexed 3 / 4 with
+   two Dexed, granular, LXR, plugin slots) is absent, not removed, so the
+   indices are the same in every build.
+*/
+#ifndef ENGINES_H_
+#define ENGINES_H_
+
+#include <stdint.h>
+#include <stddef.h>
+
+enum EngineKind : uint8_t {
+  ENGINE_DEXED, ENGINE_GRANULAR, ENGINE_EPIANO, ENGINE_TRIO, ENGINE_ANALOG,
+  ENGINE_MICROSYNTH, ENGINE_BRAIDS, ENGINE_MULTISAMPLE, ENGINE_DRUMS, ENGINE_SLICES,
+  ENGINE_SYNTHDRUMS, ENGINE_LXR_DRUMS, ENGINE_LXR_NOTE, ENGINE_PLUGIN
+};
+
+#define ENGINE_NO_USEQ 0xFF  // no sequencer code (the LXR Drums' drum channel: their drums are drum table entries)
+
+struct mdt_engine {
+  uint8_t kind;          // EngineKind
+  uint8_t instance;      // of its kind: Dexed 0..3, Trio 0..1, plugin slot 0..1, ...
+  uint8_t useq;          // UseqInstrument, ENGINE_NO_USEQ: none
+  uint8_t midi_inst;     // MidiInstrument (the routing target of the sequencer's notes)
+  const char* label;     // the MIDI channels page, up to 15 characters: "DEXED INST #1"
+  const char* name;      // the sequencer, up to 8: "DEXED 1"
+  const char* short_name;  // track lists, up to 3: "DX1"
+};
+
+#define ENGINE_COUNT 22
+
+uint8_t engine_count(void);                    // ENGINE_COUNT
+const mdt_engine* engine_get(uint8_t index);   // NULL: no such index
+bool engine_present(uint8_t index);            // in this build
+int8_t engine_by_useq(uint8_t useq);           // the index, -1: none (or absent)
+int8_t engine_by_useq_any(uint8_t useq);       // the same, absent ones too (their names)
+
+// the MIDI channel: 1..16, MIDI_CHANNEL_OMNI, MIDI_CHANNEL_OFF; MIDI_CHANNEL_ABSENT
+// for an absent instance (set: ignored)
+uint8_t engine_channel(uint8_t index);
+void engine_set_channel(uint8_t index, uint8_t channel);
+
+// the engine's page; sets the selection that page shows (the Dexed, the
+// MicroSynth, the multisample, the ANALOG / TRIO instance, the plugin slot)
+typedef void (*engine_page_fn)(uint8_t param);
+engine_page_fn engine_page(uint8_t index);
+
+// test aid of the ports' control command "engines": [INDEX]
+void engines_command(const char* args, char* reply, size_t size);
+
+#endif

@@ -14,6 +14,7 @@
 #include "UI.h"
 #include "LCDMenuLib2.h"
 #include "virtual_input.h"
+#include "engines.h"
 #include "sequencer.h"
 #include "sequencer/unified_sequencer.h" // useq_open_page(), useq_open_live()
 #include "sequencer/unified_seq_engine.h" // UseqInstrument, USEQ_DEST_CV
@@ -94,37 +95,13 @@ FLASHMEM void virtual_input_jump_live(uint8_t mode)
 
 FLASHMEM LCDML_FuncPtr_pu8 virtual_input_instrument_page(uint8_t dest)
 {
-  switch (dest)
-  {
-  case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
-    selected_instance_id = dest - USEQ_INS_DX1;
-    return UI_func_voice_select;
-  case USEQ_INS_EPIANO: return UI_func_epiano;
-  case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2:
-    microsynth_selected_instance = dest - USEQ_INS_MSYNTH1;
-    return UI_func_microsynth;
-  case USEQ_INS_BRAIDS: return UI_func_braids;
-  case USEQ_INS_MSP1: case USEQ_INS_MSP2:
-    seq.active_multisample = dest - USEQ_INS_MSP1;
-    return UI_func_MultiSamplePlay;
-  case USEQ_INS_SLICES: return UI_func_slice_editor;
-  case USEQ_INS_GRANULAR: return UI_func_granular;
-  case USEQ_INS_TRIO: case USEQ_INS_ANALOG: case USEQ_INS_TRIO2: case USEQ_INS_ANALOG2:
-    as_inst = dest == USEQ_INS_TRIO2 || dest == USEQ_INS_ANALOG2 ? 1 : 0; // the page shows that instance
-    return UI_func_analog_synths;
-  case USEQ_INS_DRUM: return UI_func_drums;
-  case USEQ_INS_SYNTHDRUMS: return UI_func_synth_drums;
-  case USEQ_INS_LXRDRUMS: return UI_func_lxr_drums;
-  case USEQ_DEST_CV: return UI_func_cv_page;
-  default:
-#ifdef SYNTH_PLUGINS
-    if (useq_ins_plugin_slot(dest) >= 0) { // the Synth Plugins page on that slot
-      plugin_page_slot = useq_ins_plugin_slot(dest);
-      return UI_func_plugins;
-    }
-#endif
-    return UI_func_midi_channels; // external MIDI
-  }
+  if (dest == USEQ_DEST_CV)
+    return UI_func_cv_page;
+  // an internal instrument: its page from the engine table (engines.h), which
+  // also selects the instance the page shows; else external MIDI
+  const int8_t e = engine_by_useq(dest);
+  const engine_page_fn page = e >= 0 ? engine_page(e) : NULL;
+  return page ? page : UI_func_midi_channels;
 }
 
 FLASHMEM void virtual_input_shortcut(uint8_t button)

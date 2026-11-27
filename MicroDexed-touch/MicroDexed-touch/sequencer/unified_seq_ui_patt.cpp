@@ -19,6 +19,7 @@
 //  Colors (live sequencer): dark cyan = cursor, red = editing,
 //  green = playing.
 // ============================================================================
+#include "engines.h"
 #include "sequencer/unified_seq_config.h"
 #include "sequencer/unified_seq_ui.h"
 #include "sequencer/unified_seq_record.h"
@@ -171,13 +172,8 @@ namespace {
   }
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
-    static const char n[USEQ_INS_COUNT][4] PROGMEM = {   // (flash, not RAM1)
-      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TR1", "AN1", "SDR" };
-    if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
-    else if (dest == USEQ_INS_TRIO2) strcpy(out, "TR2");
-    else if (dest == USEQ_INS_ANALOG2) strcpy(out, "AN2");
-    else if (dest == USEQ_INS_LXRDRUMS) strcpy(out, "LXR");
-    else if (useq_ins_plugin_slot(dest) >= 0) sprintf(out, "PL%d", useq_ins_plugin_slot(dest) + 1);
+    const int8_t e = engine_by_useq_any(dest);   // an internal instrument: the engine table (engines.h)
+    if (e >= 0) strcpy(out, engine_get(e)->short_name);
     else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, "U%u", dest - USEQ_DEST_USB_BASE + 1);
     else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, "D%u", dest - USEQ_DEST_DIN_BASE + 1);
     else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, "I%u", dest - USEQ_DEST_INT_BASE + 1);

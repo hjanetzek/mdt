@@ -20,6 +20,7 @@
 #include "synth_drums/synth_drums_glue.h"
 #include "lxr_drums/lxrdrums.h"
 #include "plugins/plugins.h"
+#include "engines.h"
 #include "dexed_sd.h"
 #include "template_mixer.hpp"
 #include "effect/effect_mono_stereo.h"
@@ -103,40 +104,12 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
   }
   if (dest == USEQ_DEST_CV) { ch = 21; return true; }   // as the old sequencer
 
-  switch (dest) {
-  case USEQ_INS_DRUM:    ch = drum_midi_channel; return true;
-  case USEQ_INS_SLICES:  ch = slices_midi_channel; return true;
-  case USEQ_INS_DX1:     ch = configuration.dexed[0].midi_channel; return true;
-  case USEQ_INS_DX2:     ch = configuration.dexed[1].midi_channel; return true;
-#if NUM_DEXED > 2
-  case USEQ_INS_DX3:     ch = configuration.dexed[2].midi_channel; return true;
-#endif
-#if NUM_DEXED > 3
-  case USEQ_INS_DX4:     ch = configuration.dexed[3].midi_channel; return true;
-#endif
-  case USEQ_INS_EPIANO:  ch = configuration.epiano.midi_channel; return true;
-  case USEQ_INS_MSYNTH1: ch = microsynth[0].midi_channel; return true;
-  case USEQ_INS_MSYNTH2: ch = microsynth[1].midi_channel; return true;
-  case USEQ_INS_BRAIDS:  ch = braids_osc.midi_channel; if (forNotes) dev = 4; return true;
-  case USEQ_INS_MSP1:    ch = msp[0].midi_channel; return true;
-  case USEQ_INS_MSP2:    ch = msp[1].midi_channel; return true;
-#ifdef GRANULAR
-  case USEQ_INS_GRANULAR: ch = granular_params.midi_channel; return true;
-#endif
-  case USEQ_INS_TRIO:    ch = trio_osc[0].midi_channel; return true;
-  case USEQ_INS_TRIO2:   ch = trio_osc[1].midi_channel; return true;
-  case USEQ_INS_ANALOG:  ch = analog_osc[0].midi_channel; return true;
-  case USEQ_INS_ANALOG2: ch = analog_osc[1].midi_channel; return true;
-  case USEQ_INS_SYNTHDRUMS: ch = synth_drums_midi_channel; return true;
-#ifdef LXR_DRUMS
-  case USEQ_INS_LXRDRUMS: ch = lxrdrums_note_midi_channel; return true;
-#endif
-  default:
-#ifdef SYNTH_PLUGINS
-    if (useq_ins_plugin_slot(dest) >= 0) { ch = plugin_slot[useq_ins_plugin_slot(dest)].midi_channel; return true; }
-#endif
-    return false;
-  }
+  // an internal instrument: its channel from the engine table (engines.h)
+  const int8_t e = engine_by_useq(dest);
+  if (e < 0) return false;   // none, or not in this build
+  ch = engine_channel(e);
+  if (forNotes && dest == USEQ_INS_BRAIDS) dev = 4;
+  return true;
 }
 
 // internal instrument of a destination (MidiInstrument, config.h), or
@@ -144,41 +117,9 @@ static bool useq_resolve(uint8_t dest, uint8_t& ch, uint8_t& dev, bool forNotes)
 // through its virtual device: only that instrument sounds, whatever MIDI
 // channels the instruments listen to (several may share one, or be OMNI / OFF).
 static uint8_t useq_instrument(uint8_t dest) {
-  switch (dest) {
-  case USEQ_INS_DRUM:    return MIDI_INST_DRUMS;
-  case USEQ_INS_SLICES:  return MIDI_INST_SLICES;
-  case USEQ_INS_DX1:     return MIDI_INST_DEXED + 0;
-  case USEQ_INS_DX2:     return MIDI_INST_DEXED + 1;
-#if NUM_DEXED > 2
-  case USEQ_INS_DX3:     return MIDI_INST_DEXED + 2;
-#endif
-#if NUM_DEXED > 3
-  case USEQ_INS_DX4:     return MIDI_INST_DEXED + 3;
-#endif
-  case USEQ_INS_EPIANO:  return MIDI_INST_EPIANO;
-  case USEQ_INS_MSYNTH1: return MIDI_INST_MSYNTH + 0;
-  case USEQ_INS_MSYNTH2: return MIDI_INST_MSYNTH + 1;
-  case USEQ_INS_BRAIDS:  return MIDI_INST_BRAIDS;
-  case USEQ_INS_MSP1:    return MIDI_INST_MSP + 0;
-  case USEQ_INS_MSP2:    return MIDI_INST_MSP + 1;
-#ifdef GRANULAR
-  case USEQ_INS_GRANULAR: return MIDI_INST_GRANULAR;
-#endif
-  case USEQ_INS_TRIO:    return MIDI_INST_TRIO;
-  case USEQ_INS_TRIO2:   return MIDI_INST_TRIO2;
-  case USEQ_INS_ANALOG:  return MIDI_INST_ANALOG;
-  case USEQ_INS_ANALOG2: return MIDI_INST_ANALOG2;
-  case USEQ_INS_SYNTHDRUMS: return MIDI_INST_SYNTH_DRUMS;
-#ifdef LXR_DRUMS
-  case USEQ_INS_LXRDRUMS: return MIDI_INST_LXR_NOTE;
-#endif
-  case USEQ_DEST_CV:     return MIDI_INST_CV;
-  default:
-#ifdef SYNTH_PLUGINS
-    if (useq_ins_plugin_slot(dest) >= 0) return MIDI_INST_PLUGIN + useq_ins_plugin_slot(dest);
-#endif
-    return MIDI_INST_NONE;
-  }
+  if (dest == USEQ_DEST_CV) return MIDI_INST_CV;
+  const int8_t e = engine_by_useq(dest);   // the engine table (engines.h)
+  return e >= 0 ? engine_get(e)->midi_inst : (uint8_t)MIDI_INST_NONE;
 }
 
 static int8_t useq_dexed_index(uint8_t dest) {

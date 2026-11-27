@@ -319,6 +319,7 @@ extern uint8_t slices_midi_channel;
 extern uint8_t synth_drums_midi_channel;
 #include "lxr_drums/lxrdrums.h"   // LXR Drums (LXR_DRUMS): channels, mixer, page state
 #include "plugins/plugins.h"       // synth plugin slots (SYNTH_PLUGINS): channels, page state
+#include "engines.h"               // the synth engines: names, channels, pages (port/ENGINES_PLAN.md)
 extern drum_config_t drum_config[NUM_DRUMSET_CONFIG];
 #endif
 
@@ -10899,60 +10900,9 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
 FLASHMEM uint8_t count_omni()
 {
   uint8_t count = 0;
-
-  if (configuration.dexed[0].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (configuration.dexed[1].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-#if (NUM_DEXED>2)
-  if (configuration.dexed[2].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (configuration.dexed[3].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-#endif
-
-#ifdef GRANULAR
-  if (granular_params.midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-#endif
-
-  if (configuration.epiano.midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-
-  for (uint8_t i = 0; i < NUM_TRIO_INST; i++)
-    if (trio_osc[i].midi_channel == MIDI_CHANNEL_OMNI)
+  for (uint8_t i = 0; i < engine_count(); i++)   // the engine table (engines.h)
+    if (engine_present(i) && engine_channel(i) == MIDI_CHANNEL_OMNI)
       count++;
-  for (uint8_t i = 0; i < NUM_ANALOG_INST; i++)
-    if (analog_osc[i].midi_channel == MIDI_CHANNEL_OMNI)
-      count++;
-
-  if (microsynth[0].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (microsynth[1].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (braids_osc.midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (msp[0].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (msp[1].midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (drum_midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (slices_midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (synth_drums_midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-#ifdef LXR_DRUMS
-  if (lxrdrums_midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-  if (lxrdrums_note_midi_channel == MIDI_CHANNEL_OMNI)
-    count++;
-#endif
-#ifdef SYNTH_PLUGINS
-  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++)
-    if (plugin_slot[i].midi_channel == MIDI_CHANNEL_OMNI)
-      count++;
-#endif
 
   if (count != 0)
     check_and_confirm_midi_channels = true;
@@ -10964,44 +10914,15 @@ FLASHMEM uint8_t count_midi_channel_duplicates(bool find_first)
   uint8_t count = 0;
   uint8_t midi_ch[17] = { 0 };
 
-  uint8_t ins[] = {
-    configuration.dexed[0].midi_channel,
-    configuration.dexed[1].midi_channel,
-#if (NUM_DEXED > 2)
-    configuration.dexed[2].midi_channel,
-    configuration.dexed[3].midi_channel,
-#endif
-#ifdef GRANULAR
-    granular_params.midi_channel,
-#endif
-    configuration.epiano.midi_channel,
-    trio_osc[0].midi_channel,
-    trio_osc[1].midi_channel,
-    analog_osc[0].midi_channel,
-    analog_osc[1].midi_channel,
-    microsynth[0].midi_channel,
-    microsynth[1].midi_channel,
-    braids_osc.midi_channel,
-    msp[0].midi_channel,
-    msp[1].midi_channel,
-    drum_midi_channel,
-    slices_midi_channel,
-    synth_drums_midi_channel,
-#ifdef LXR_DRUMS
-    lxrdrums_midi_channel,
-    lxrdrums_note_midi_channel,
-#endif
-#ifdef SYNTH_PLUGINS
-    plugin_slot[0].midi_channel,
-#if NUM_PLUGIN_SLOTS > 1
-    plugin_slot[1].midi_channel,
-#endif
-#endif
-  };
+  uint8_t ins[ENGINE_COUNT];   // the present engines' channels (engines.h)
+  uint8_t num_ins = 0;
+  for (uint8_t i = 0; i < engine_count(); i++)
+    if (engine_present(i))
+      ins[num_ins++] = engine_channel(i);
 
   for (uint8_t i = 1; i < 17; i++)
   {
-    for (uint8_t j = 0; j < sizeof(ins) / sizeof(ins[0]); j++)
+    for (uint8_t j = 0; j < num_ins; j++)
     {
       if (ins[j] == i)
         midi_ch[i]++;
@@ -16831,17 +16752,13 @@ static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos
 // visual group spacers. (The rows 14/15/17/18 of TRIO / ANALOG are also used
 // by the activity display in MicroDexed-touch.ino.)
 
-#define MIDI_CH_ROWS 22   // 18, 19: LXR Drums (LXR_DRUMS; without: no rows); 20, 21: synth plugin slots (SYNTH_PLUGINS: NUM_PLUGIN_SLOTS rows)
+#define MIDI_CH_ROWS 22   // the engine table's rows (engines.h), in its order
+static_assert(MIDI_CH_ROWS == ENGINE_COUNT, "a MIDI channels page row per engine");
 // a row of an instrument that isn't compiled in
-static constexpr bool midi_ch_row_absent(uint8_t i)
+static FLASHMEM bool midi_ch_row_absent(uint8_t i)
 {
-  return
-#if !defined(LXR_DRUMS)
-    (i == 18 || i == 19) ||
-#endif
-    (i >= 20 && i >= 20 + NUM_PLUGIN_SLOTS);
+  return !engine_present(i);
 }
-
 static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flash, not RAM1)
   // LEFT column (col 0)
   /* 0 DEXED#1   */ {0,  5},
@@ -16870,66 +16787,16 @@ static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flas
   /*21 PLUGIN#2  */ {0, 21},
 };
 
-static const char midi_channel_labels[MIDI_CH_ROWS][16] PROGMEM = {     // (flash, not RAM1)
-  "DEXED INST #1", "DEXED INST #2", "DEXED INST #3", "DEXED INST #4",
-  "GRANULAR SYNTH", "MDA EPIANO", "TRIO SYNTH #1", "TRIO SYNTH #2",
-  "ANALOG SYNTH #1", "ANALOG SYNTH #2",
-  "MICROSYNTH #1", "MICROSYNTH #2", "BRAIDS SYNTH",
-  "MULTISAMPLE #1", "MULTISAMPLE #2", "DRUMS / SAMPLES", "DRUM SLICES" , "SYNTH DRUMS",
-  "LXR DRUMS", "LXR NOTE",
-  "SYNTH PLUGIN #1", "SYNTH PLUGIN #2"
-};
 
 static constexpr uint8_t MIDI_CH_LABEL_X(uint8_t col) { return (col == 0) ? 1 : 31; }
 static constexpr uint8_t MIDI_CH_VALUE_X(uint8_t col) { return (col == 0) ? 18 : 49; }
 
 // the MIDI channel setting of a row (NULL: not compiled / not present)
-static FLASHMEM uint8_t* midi_channel_ptr(uint8_t idx)
-{
-  switch (idx) {
-  case 0:  return &configuration.dexed[0].midi_channel;
-  case 1:  return &configuration.dexed[1].midi_channel;
-#if (NUM_DEXED > 2)
-  case 2:  return &configuration.dexed[2].midi_channel;
-  case 3:  return &configuration.dexed[3].midi_channel;
-#endif
-  // (4 GRANULAR: its own case below, the field's type is the granular engine's)
-  case 5:  return &configuration.epiano.midi_channel;
-  case 6:  return &trio_osc[0].midi_channel;
-  case 7:  return &trio_osc[1].midi_channel;
-  case 8:  return &analog_osc[0].midi_channel;
-  case 9:  return &analog_osc[1].midi_channel;
-  case 10: return &microsynth[0].midi_channel;
-  case 11: return &microsynth[1].midi_channel;
-  case 12: return &braids_osc.midi_channel;
-  case 13: return &msp[0].midi_channel;
-  case 14: return &msp[1].midi_channel;
-  case 15: return &drum_midi_channel;
-  case 16: return &slices_midi_channel;
-  case 17: return &synth_drums_midi_channel;
-#ifdef LXR_DRUMS
-  case 18: return &lxrdrums_midi_channel;
-  case 19: return &lxrdrums_note_midi_channel;
-#endif
-#ifdef SYNTH_PLUGINS
-  case 20: return &plugin_slot[0].midi_channel;
-#if NUM_PLUGIN_SLOTS > 1
-  case 21: return &plugin_slot[1].midi_channel;
-#endif
-#endif
-  default: return NULL;
-  }
-}
 
 static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
 {
-#ifdef GRANULAR
-  if (idx == 4) return granular_params.midi_channel;
-#endif
-  const uint8_t* p = midi_channel_ptr(idx);
-  return p ? *p : MIDI_CHANNEL_ABSENT;
+  return engine_channel(idx);   // MIDI_CHANNEL_ABSENT: not in this build
 }
-
 
 
 FLASHMEM void UI_func_midi_channels(uint8_t param)
@@ -16954,10 +16821,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     /* 2-column layout — spacers are the missing rows in midi_channel_layout */
     for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
     {
-#if !defined(GRANULAR)
-      if (i == 4) continue;    // GRANULAR not compiled → no row at all
-#endif
-      if (midi_ch_row_absent(i)) continue;   // LXR Drums, plugin slots not compiled
+      if (midi_ch_row_absent(i)) continue;   // not in this build: no row
       const uint8_t col = midi_channel_layout[i][0];
       const uint8_t row = midi_channel_layout[i][1];
       const uint8_t lx = MIDI_CH_LABEL_X(col);
@@ -16971,7 +16835,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
       // Label (plain text, no glow)
       setCursor_textGrid_small(lx, row);
       display.setTextColor(GREY1);
-      display.print(midi_channel_labels[i]);
+      display.print(engine_get(i)->label);
 
       // Value + glow, no leading zeros
       print_small_scaled_bar(vx, row, val, 0, 100, i, 0, zn, false);
@@ -16987,17 +16851,10 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
     if (e.turned) {
       if (global_edit_state == 0)
       {
-        uint32_t valid = ((1u << MIDI_CH_ROWS) - 1)
-#if (NUM_DEXED<=2)
-          & ~(3 << 2)   // eliminate two Dexed instances
-#endif
-#if !defined(GRANULAR)
-          & ~(1 << 4)   // eliminate Granular
-#endif
-          ;
+        uint32_t valid = 0;
         for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
-          if (midi_ch_row_absent(i))
-            valid &= ~(1u << i);   // LXR Drums, plugin slots not compiled
+          if (!midi_ch_row_absent(i))
+            valid |= 1u << i;   // the rows of this build's engines
 
         // the next present row in the turn's direction; none: stay
         int16_t next = generic_temp_select_menu;
@@ -17013,14 +16870,9 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 
         generic_temp_select_menu = new_menu;
       }
-#ifdef GRANULAR
-      else if (generic_temp_select_menu == 4)
-        granular_params.midi_channel = constrain(granular_params.midi_channel + e.dir, 0, 17);
-#endif
-      else {
-        uint8_t* p = midi_channel_ptr(generic_temp_select_menu);
-        if (p) *p = constrain(*p + e.dir, 0, 17);
-      }
+      else if (!midi_ch_row_absent(generic_temp_select_menu))
+        engine_set_channel(generic_temp_select_menu,
+                           constrain(engine_channel(generic_temp_select_menu) + e.dir, 0, 17));
     }
 
     if (e.pressed)

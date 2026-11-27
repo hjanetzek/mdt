@@ -12,6 +12,7 @@
 //  Encoders: R = move, press = act (TRK: mute, MTX: request, PART: request),
 //  L = solo (TRK); R up past the first item = header, again = tabs.
 // ============================================================================
+#include "engines.h"
 #include "sequencer/unified_seq_config.h"
 #include "sequencer/unified_seq_ui.h"
 #include "sequencer/unified_seq_tools.h"
@@ -66,13 +67,8 @@ namespace {   // local: all methods are plain functions in flash
 
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
-    static const char n[USEQ_INS_COUNT][4] PROGMEM = {   // (flash, not RAM1)
-      "DRM", "DX1", "DX2", "DX3", "DX4", "EP", "MS1", "MS2", "BRD", "MP1", "MP2", "SLC", "GRN", "TR1", "AN1", "SDR" };
-    if (dest < USEQ_INS_COUNT) strcpy(out, n[dest]);
-    else if (dest == USEQ_INS_TRIO2) strcpy(out, "TR2");
-    else if (dest == USEQ_INS_ANALOG2) strcpy(out, "AN2");
-    else if (dest == USEQ_INS_LXRDRUMS) strcpy(out, "LXR");
-    else if (useq_ins_plugin_slot(dest) >= 0) sprintf(out, "PL%d", useq_ins_plugin_slot(dest) + 1);
+    const int8_t e = engine_by_useq_any(dest);   // an internal instrument: the engine table (engines.h)
+    if (e >= 0) strcpy(out, engine_get(e)->short_name);
     else if (dest == USEQ_DEST_CV) strcpy(out, "CV");
     else sprintf(out, "%c%u", dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
       (dest - USEQ_DEST_USB_BASE) % 16 + 1);
@@ -822,32 +818,12 @@ namespace {   // local: all methods are plain functions in flash
       // and MIDI input keeps playing / recording the track meanwhile
       LCDML.FUNC_setGBAToLastFunc();
       useq_ui_keep_input_while_away();
-      switch (d) {
-      case USEQ_INS_DX1: case USEQ_INS_DX2: case USEQ_INS_DX3: case USEQ_INS_DX4:
-        selected_instance_id = (uint8_t)(d - USEQ_INS_DX1);
-        LCDML.OTHER_jumpToFunc(UI_func_voice_select); break;
-      case USEQ_INS_EPIANO:   LCDML.OTHER_jumpToFunc(UI_func_epiano); break;
-      case USEQ_INS_MSYNTH1: case USEQ_INS_MSYNTH2: LCDML.OTHER_jumpToFunc(UI_func_microsynth); break;
-      case USEQ_INS_BRAIDS:   LCDML.OTHER_jumpToFunc(UI_func_braids); break;
-      case USEQ_INS_MSP1: case USEQ_INS_MSP2: LCDML.OTHER_jumpToFunc(UI_func_MultiSamplePlay); break;
-      case USEQ_INS_SLICES:   LCDML.OTHER_jumpToFunc(UI_func_slice_editor); break;
-      case USEQ_INS_GRANULAR: LCDML.OTHER_jumpToFunc(UI_func_granular); break;
-      case USEQ_INS_TRIO: case USEQ_INS_ANALOG: case USEQ_INS_TRIO2: case USEQ_INS_ANALOG2:
-        as_inst = (d == USEQ_INS_TRIO2 || d == USEQ_INS_ANALOG2) ? 1 : 0;   // the page shows that instance
-        LCDML.OTHER_jumpToFunc(UI_func_analog_synths); break;
-      case USEQ_INS_DRUM:     LCDML.OTHER_jumpToFunc(UI_func_drums); break;
-      case USEQ_INS_SYNTHDRUMS: LCDML.OTHER_jumpToFunc(UI_func_synth_drums); break;
-      case USEQ_INS_LXRDRUMS: LCDML.OTHER_jumpToFunc(UI_func_lxr_drums); break;
-      case USEQ_DEST_CV:      LCDML.OTHER_jumpToFunc(UI_func_cv_page); break;
-      default:
-#ifdef SYNTH_PLUGINS
-        if (useq_ins_plugin_slot(d) >= 0) {   // the Synth Plugins page on that slot
-          plugin_page_slot = useq_ins_plugin_slot(d);
-          LCDML.OTHER_jumpToFunc(UI_func_plugins); break;
-        }
-#endif
-        LCDML.OTHER_jumpToFunc(UI_func_midi_channels); break;   // external MIDI
-      }
+      if (d == USEQ_DEST_CV) { LCDML.OTHER_jumpToFunc(UI_func_cv_page); return; }
+      // an internal instrument: its page from the engine table (engines.h), with
+      // the instance the page shows; else external MIDI
+      const int8_t e = engine_by_useq(d);
+      const engine_page_fn page = e >= 0 ? engine_page(e) : NULL;
+      LCDML.OTHER_jumpToFunc(page ? page : UI_func_midi_channels);
     }
 
     // the editor that fits the track's pattern

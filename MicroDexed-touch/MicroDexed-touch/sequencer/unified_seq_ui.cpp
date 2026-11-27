@@ -22,6 +22,7 @@ extern LCDMenuLib2 LCDML;
 extern bool global_edit_state;
 
 #include "sequencer/unified_seq_ui.h"
+#include "engines.h"
 #include <math.h>
 #include <ctype.h>
 #if defined APC
@@ -250,16 +251,8 @@ USEQ_FLASHMEM void ug_note_name(uint8_t note, char* out) {
 }
 
 USEQ_FLASHMEM const char* useq_instrument_name(uint8_t ins) {
-  static const char n[USEQ_INS_COUNT][9] PROGMEM = {      // (flash, not RAM1)
-    "DRUMS", "DEXED 1", "DEXED 2", "DEXED 3", "DEXED 4", "E-PIANO", "MSYNTH 1", "MSYNTH 2",
-    "BRAIDS", "MSP 1", "MSP 2", "SLICES", "GRANULAR", "TRIO 1", "ANALOG 1", "SYNTHDR"
-  };
-  if (ins == USEQ_INS_TRIO2) return "TRIO 2";
-  if (ins == USEQ_INS_ANALOG2) return "ANALOG 2";
-  if (ins == USEQ_INS_LXRDRUMS) return "LXR NOTE";
-  if (ins == USEQ_INS_PLUGIN) return "PLUGIN 1";
-  if (ins == USEQ_INS_PLUGIN + 1) return "PLUGIN 2";
-  return ins < USEQ_INS_COUNT ? n[ins] : "?";
+  const int8_t e = engine_by_useq_any(ins);   // the engine table (engines.h)
+  return e >= 0 ? engine_get(e)->name : "?";
 }
 
 USEQ_FLASHMEM const char* useq_device_name(uint8_t dev) {

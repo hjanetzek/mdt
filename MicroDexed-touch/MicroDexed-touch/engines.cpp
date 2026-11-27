@@ -1,0 +1,244 @@
+/*
+   MicroDexed-touch: the synth engines (engines.h, port/ENGINES_PLAN.md).
+*/
+#include "config.h"
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "engines.h"
+#include "sequencer/unified_seq_types.h"
+#include "sequencer.h"
+#include "synth_dexed.h"
+#include "microsynth.h"
+#include "braids.h"
+#include "drums.h"
+#include "dexed_sd.h"
+#include "synth_drums/synth_drums_glue.h"
+#include "lxr_drums/lxrdrums.h"
+#include "plugins/plugins.h"
+#include "analog/trio.h"
+#include "analog/analog.h"
+#include "granular.h"
+#include <midi_Defs.h>  // MIDI_CHANNEL_OMNI
+
+extern config_t configuration;
+extern microsynth_t microsynth[NUM_MICROSYNTH];
+extern braids_t braids_osc;
+extern multisample_t msp[NUM_MULTISAMPLES];
+extern trio_t trio_osc[NUM_TRIO_INST];
+extern analog_t analog_osc[NUM_ANALOG_INST];
+extern uint8_t drum_midi_channel;
+extern uint8_t slices_midi_channel;
+#ifdef GRANULAR
+extern granular_params_t granular_params;
+#endif
+
+// the pages and the selections they show
+extern void UI_func_voice_select(uint8_t param);
+extern void UI_func_epiano(uint8_t param);
+extern void UI_func_microsynth(uint8_t param);
+extern void UI_func_braids(uint8_t param);
+extern void UI_func_MultiSamplePlay(uint8_t param);
+extern void UI_func_slice_editor(uint8_t param);
+extern void UI_func_granular(uint8_t param);
+extern void UI_func_analog_synths(uint8_t param);
+extern void UI_func_drums(uint8_t param);
+extern void UI_func_synth_drums(uint8_t param);
+extern void UI_func_lxr_drums(uint8_t param);
+extern void UI_func_plugins(uint8_t param);
+extern uint8_t selected_instance_id;
+extern uint8_t microsynth_selected_instance;
+extern uint8_t as_inst;
+extern uint8_t plugin_page_slot;
+extern sequencer_t seq;
+
+#ifndef MIDI_CHANNEL_ABSENT
+#define MIDI_CHANNEL_ABSENT 0xFF
+#endif
+
+namespace {
+
+// the names in flash (const data without PROGMEM is RAM1 on the Teensy)
+#define ENGINE_NAMES(id, label, name, short_name) \
+  const char id##_l[] PROGMEM = label; \
+  const char id##_n[] PROGMEM = name; \
+  const char id##_s[] PROGMEM = short_name;
+ENGINE_NAMES(dx1, "DEXED INST #1", "DEXED 1", "DX1")
+ENGINE_NAMES(dx2, "DEXED INST #2", "DEXED 2", "DX2")
+ENGINE_NAMES(dx3, "DEXED INST #3", "DEXED 3", "DX3")
+ENGINE_NAMES(dx4, "DEXED INST #4", "DEXED 4", "DX4")
+ENGINE_NAMES(grn, "GRANULAR SYNTH", "GRANULAR", "GRN")
+ENGINE_NAMES(ep, "MDA EPIANO", "E-PIANO", "EP")
+ENGINE_NAMES(tr1, "TRIO SYNTH #1", "TRIO 1", "TR1")
+ENGINE_NAMES(tr2, "TRIO SYNTH #2", "TRIO 2", "TR2")
+ENGINE_NAMES(an1, "ANALOG SYNTH #1", "ANALOG 1", "AN1")
+ENGINE_NAMES(an2, "ANALOG SYNTH #2", "ANALOG 2", "AN2")
+ENGINE_NAMES(ms1, "MICROSYNTH #1", "MSYNTH 1", "MS1")
+ENGINE_NAMES(ms2, "MICROSYNTH #2", "MSYNTH 2", "MS2")
+ENGINE_NAMES(brd, "BRAIDS SYNTH", "BRAIDS", "BRD")
+ENGINE_NAMES(mp1, "MULTISAMPLE #1", "MSP 1", "MP1")
+ENGINE_NAMES(mp2, "MULTISAMPLE #2", "MSP 2", "MP2")
+ENGINE_NAMES(drm, "DRUMS / SAMPLES", "DRUMS", "DRM")
+ENGINE_NAMES(slc, "DRUM SLICES", "SLICES", "SLC")
+ENGINE_NAMES(sdr, "SYNTH DRUMS", "SYNTHDR", "SDR")
+ENGINE_NAMES(lxd, "LXR DRUMS", "LXR DRUM", "LXD")
+ENGINE_NAMES(lxn, "LXR NOTE", "LXR NOTE", "LXR")
+ENGINE_NAMES(pl1, "SYNTH PLUGIN #1", "PLUGIN 1", "PL1")
+ENGINE_NAMES(pl2, "SYNTH PLUGIN #2", "PLUGIN 2", "PL2")
+
+#define ENGINE_ROW(id, kind, instance, useq, midi_inst) \
+  { kind, instance, (uint8_t)(useq), (uint8_t)(midi_inst), id##_l, id##_n, id##_s }
+
+// the MIDI channels page's order (its rows, UI.cpp)
+const mdt_engine engines[ENGINE_COUNT] PROGMEM = {
+  ENGINE_ROW(dx1, ENGINE_DEXED, 0, USEQ_INS_DX1, MIDI_INST_DEXED + 0),
+  ENGINE_ROW(dx2, ENGINE_DEXED, 1, USEQ_INS_DX2, MIDI_INST_DEXED + 1),
+  ENGINE_ROW(dx3, ENGINE_DEXED, 2, USEQ_INS_DX3, MIDI_INST_DEXED + 2),
+  ENGINE_ROW(dx4, ENGINE_DEXED, 3, USEQ_INS_DX4, MIDI_INST_DEXED + 3),
+  ENGINE_ROW(grn, ENGINE_GRANULAR, 0, USEQ_INS_GRANULAR, MIDI_INST_GRANULAR),
+  ENGINE_ROW(ep, ENGINE_EPIANO, 0, USEQ_INS_EPIANO, MIDI_INST_EPIANO),
+  ENGINE_ROW(tr1, ENGINE_TRIO, 0, USEQ_INS_TRIO, MIDI_INST_TRIO),
+  ENGINE_ROW(tr2, ENGINE_TRIO, 1, USEQ_INS_TRIO2, MIDI_INST_TRIO2),
+  ENGINE_ROW(an1, ENGINE_ANALOG, 0, USEQ_INS_ANALOG, MIDI_INST_ANALOG),
+  ENGINE_ROW(an2, ENGINE_ANALOG, 1, USEQ_INS_ANALOG2, MIDI_INST_ANALOG2),
+  ENGINE_ROW(ms1, ENGINE_MICROSYNTH, 0, USEQ_INS_MSYNTH1, MIDI_INST_MSYNTH + 0),
+  ENGINE_ROW(ms2, ENGINE_MICROSYNTH, 1, USEQ_INS_MSYNTH2, MIDI_INST_MSYNTH + 1),
+  ENGINE_ROW(brd, ENGINE_BRAIDS, 0, USEQ_INS_BRAIDS, MIDI_INST_BRAIDS),
+  ENGINE_ROW(mp1, ENGINE_MULTISAMPLE, 0, USEQ_INS_MSP1, MIDI_INST_MSP + 0),
+  ENGINE_ROW(mp2, ENGINE_MULTISAMPLE, 1, USEQ_INS_MSP2, MIDI_INST_MSP + 1),
+  ENGINE_ROW(drm, ENGINE_DRUMS, 0, USEQ_INS_DRUM, MIDI_INST_DRUMS),
+  ENGINE_ROW(slc, ENGINE_SLICES, 0, USEQ_INS_SLICES, MIDI_INST_SLICES),
+  ENGINE_ROW(sdr, ENGINE_SYNTHDRUMS, 0, USEQ_INS_SYNTHDRUMS, MIDI_INST_SYNTH_DRUMS),
+  ENGINE_ROW(lxd, ENGINE_LXR_DRUMS, 0, ENGINE_NO_USEQ, MIDI_INST_LXR_DRUMS),
+  ENGINE_ROW(lxn, ENGINE_LXR_NOTE, 0, USEQ_INS_LXRDRUMS, MIDI_INST_LXR_NOTE),
+  ENGINE_ROW(pl1, ENGINE_PLUGIN, 0, USEQ_INS_PLUGIN + 0, MIDI_INST_PLUGIN + 0),
+  ENGINE_ROW(pl2, ENGINE_PLUGIN, 1, USEQ_INS_PLUGIN + 1, MIDI_INST_PLUGIN + 1),
+};
+
+// the channel variable of an instance (NULL: absent)
+FLASHMEM uint8_t* channel_ptr(const mdt_engine& e)
+{
+  switch (e.kind) {
+    case ENGINE_DEXED: return e.instance < NUM_DEXED ? &configuration.dexed[e.instance].midi_channel : NULL;
+#ifdef GRANULAR
+    case ENGINE_GRANULAR: return &granular_params.midi_channel;
+#endif
+    case ENGINE_EPIANO: return &configuration.epiano.midi_channel;
+    case ENGINE_TRIO: return &trio_osc[e.instance].midi_channel;
+    case ENGINE_ANALOG: return &analog_osc[e.instance].midi_channel;
+    case ENGINE_MICROSYNTH: return &microsynth[e.instance].midi_channel;
+    case ENGINE_BRAIDS: return &braids_osc.midi_channel;
+    case ENGINE_MULTISAMPLE: return &msp[e.instance].midi_channel;
+    case ENGINE_DRUMS: return &drum_midi_channel;
+    case ENGINE_SLICES: return &slices_midi_channel;
+    case ENGINE_SYNTHDRUMS: return &synth_drums_midi_channel;
+#ifdef LXR_DRUMS
+    case ENGINE_LXR_DRUMS: return &lxrdrums_midi_channel;
+    case ENGINE_LXR_NOTE: return &lxrdrums_note_midi_channel;
+#endif
+#ifdef SYNTH_PLUGINS
+    case ENGINE_PLUGIN: return e.instance < NUM_PLUGIN_SLOTS ? &plugin_slot[e.instance].midi_channel : NULL;
+#endif
+    default: return NULL;
+  }
+}
+}  // namespace
+
+FLASHMEM uint8_t engine_count(void)
+{
+  return ENGINE_COUNT;
+}
+
+FLASHMEM const mdt_engine* engine_get(uint8_t index)
+{
+  return index < ENGINE_COUNT ? &engines[index] : NULL;
+}
+
+FLASHMEM bool engine_present(uint8_t index)
+{
+  return index < ENGINE_COUNT && channel_ptr(engines[index]) != NULL;
+}
+
+FLASHMEM int8_t engine_by_useq(uint8_t useq)
+{
+  if (useq == ENGINE_NO_USEQ)
+    return -1;
+  for (uint8_t i = 0; i < ENGINE_COUNT; i++)
+    if (engines[i].useq == useq)
+      return engine_present(i) ? (int8_t)i : -1;
+  return -1;
+}
+
+FLASHMEM int8_t engine_by_useq_any(uint8_t useq)
+{
+  if (useq == ENGINE_NO_USEQ)
+    return -1;
+  for (uint8_t i = 0; i < ENGINE_COUNT; i++)
+    if (engines[i].useq == useq)
+      return (int8_t)i;
+  return -1;
+}
+
+FLASHMEM uint8_t engine_channel(uint8_t index)
+{
+  const uint8_t* p = index < ENGINE_COUNT ? channel_ptr(engines[index]) : NULL;
+  return p ? *p : MIDI_CHANNEL_ABSENT;
+}
+
+FLASHMEM void engine_set_channel(uint8_t index, uint8_t channel)
+{
+  uint8_t* p = index < ENGINE_COUNT ? channel_ptr(engines[index]) : NULL;
+  if (p)
+    *p = channel;
+}
+
+FLASHMEM engine_page_fn engine_page(uint8_t index)
+{
+  if (!engine_present(index))
+    return NULL;
+  const mdt_engine& e = engines[index];
+  switch (e.kind) {
+    case ENGINE_DEXED: selected_instance_id = e.instance; return UI_func_voice_select;
+    case ENGINE_GRANULAR: return UI_func_granular;
+    case ENGINE_EPIANO: return UI_func_epiano;
+    case ENGINE_TRIO: case ENGINE_ANALOG: as_inst = e.instance; return UI_func_analog_synths;  // the page shows that instance
+    case ENGINE_MICROSYNTH: microsynth_selected_instance = e.instance; return UI_func_microsynth;
+    case ENGINE_BRAIDS: return UI_func_braids;
+    case ENGINE_MULTISAMPLE: seq.active_multisample = e.instance; return UI_func_MultiSamplePlay;
+    case ENGINE_DRUMS: return UI_func_drums;
+    case ENGINE_SLICES: return UI_func_slice_editor;
+    case ENGINE_SYNTHDRUMS: return UI_func_synth_drums;
+    case ENGINE_LXR_DRUMS: case ENGINE_LXR_NOTE: return UI_func_lxr_drums;
+#ifdef SYNTH_PLUGINS
+    case ENGINE_PLUGIN: plugin_page_slot = e.instance; return UI_func_plugins;
+#endif
+    default: return NULL;
+  }
+}
+
+// "engines": all, SHORT=CHANNEL each ("-": absent); "engines I": that one in full
+FLASHMEM void engines_command(const char* args, char* reply, size_t size)
+{
+  while (*args == ' ')
+    args++;
+  char* end;
+  const long one = strtol(args, &end, 10);
+  if (end == args) {
+    size_t n = snprintf(reply, size, "count=%u", ENGINE_COUNT);
+    for (uint8_t i = 0; i < ENGINE_COUNT && n < size; i++) {
+      if (engine_present(i))
+        n += snprintf(reply + n, size - n, " %s=%u", engines[i].short_name, engine_channel(i));
+      else
+        n += snprintf(reply + n, size - n, " %s=-", engines[i].short_name);
+    }
+    return;
+  }
+  if (one < 0 || one >= ENGINE_COUNT) {
+    snprintf(reply, size, "error=no engine %ld", one);
+    return;
+  }
+  const mdt_engine& e = engines[one];
+  snprintf(reply, size, "index=%ld present=%u kind=%u instance=%u useq=%u midi_inst=%u channel=%u name=%s short=%s label=%s",
+           one, engine_present(one) ? 1 : 0, e.kind, e.instance, e.useq, e.midi_inst,
+           engine_channel(one), e.name, e.short_name, e.label);
+}
