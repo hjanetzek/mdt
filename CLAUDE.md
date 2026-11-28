@@ -47,6 +47,7 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 - `port/NI_CONTROLLERS_PLAN.md`: NI controllers on the port.
 - `port/UI_NATIVE_PLAN.md`: native 480×320 UI.
 - `port/ESP32_DISPLAY_ANALYSIS.md`: whether MDT's ESP32 display mode is worth switching to.
+- `port/LINUX_SPI_DISPLAY_PLAN.md`: the Teensy MDT display (ILI9341 + FT6206) on the Linux build from user space (spidev, gpiochip, i2c-dev), Odroid N2 first, then the Pi; wiring and the N2 dts patch.
 - `port/ANDROID_PORT_PLAN.md`: a lean Android (NDK) port.
 - `port/SAMPLE_MEMORY_PLAN.md`: more RAM for samples on the Pi (budget, high heap, MDT limits).
 - `port/LXR_DRUMS_PLAN.md`: the LXR V2 drum synth as an MDT drum engine.
