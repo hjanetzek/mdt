@@ -3,7 +3,7 @@
 # step 3): a left-out engine gets no notes or CCs (the test aid's counters;
 # its note-offs still, so no note hangs), the sequencer doesn't play it,
 # engines.json with the performance (without it: all enabled), the MIDI
-# channels page's long push toggles an engine in / out
+# channels page's list: a long push toggles an engine in / out
 # all enabled by default
 expect control "engines 0" enabled 1
 expect control "engines" DX1 6
@@ -96,30 +96,29 @@ expect control "engines 5" enabled 0
 expect control "engines 0" enabled 1
 expect control "engines load 6" loaded 0
 expect control "engines 5" enabled 1
-# the MIDI channels page: a long push on a row toggles its engine
+# the MIDI channels page: in channel 1's list a long push toggles the
+# engine (DX1, on 3)
 mdt go UI_func_midi_channels
 expect mdtpage UI_func_midi_channels
+wait 0.3
+mdt inject push r
 wait 0.3
 mdt inject push r long
 wait 2
 expect control "engines 0" enabled 0
 expect mdtpage UI_func_midi_channels
-# a left-out row: a push doesn't edit its channel (the turn moves on to DX2)
+# left out: a push doesn't check it (its channel stays)
 mdt inject push r
-wait 0.3
-mdt inject enc r 1
 wait 0.3
 expect control "engines 0" channel 3
 expect control "engines 1" channel 3
-# DX2 is still editable
-mdt inject push r
-wait 0.3
-mdt inject enc r -1
+# DX2 can be checked
+mdt inject enc r 1
 wait 0.3
 mdt inject push r
 wait 0.3
-expect control "engines 1" channel 2
-# back on DX1, a long push: in again
+expect control "engines 1" channel 1
+# back on DX1, a long push: in again; now a push checks it
 mdt inject enc r -1
 wait 0.3
 mdt inject push r long
@@ -127,8 +126,13 @@ wait 2
 expect control "engines 0" enabled 1
 mdt inject push r
 wait 0.3
-mdt inject enc r 1
+expect control "engines 0" channel 1
+# a plugin slot: its plugin decides (listed while it holds one)
+expect control "plugin select 0 TestSine" plugin TestSine
+wait 0.5
+mdt inject enc r 20
 wait 0.3
-mdt inject push r
-wait 0.3
-expect control "engines 0" channel 4
+mdt inject push r long
+wait 2
+expect control "engines 20" enabled 1
+mdt plugin select 0 none
