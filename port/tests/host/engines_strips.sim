@@ -3,8 +3,9 @@
 # port/ENGINES_PLAN.md step 5): a plugin slot holding a plugin uses a strip
 # (its own, else one of an engine left out of the setup); "engines strips"
 # lists OWNER=USER (the slot using it, the owner while it is in the setup,
-# "-": free), "engines strip I" one strip, "engines master" the master's peak
-# since the last read
+# "-": free), "engines strip I" one strip (gain=, rgain=: its master and
+# reverb gains x 100), "engines master" the master's peak since the last
+# read. 8 slots, 13 strips (2 own, 11 of engines)
 # the pool: the slots' own strips free, every engine's its own
 expect control "engines strips" strips 13
 expect control "engines strips" PL1 -
@@ -58,3 +59,127 @@ expect control "plugin select 0 none" strip -
 expect control "engines strips" PL1 -
 expect control "plugin select 1 none" strip -
 expect control "engines strips" PL2 -
+# more plugin slots (8) than own strips (2): the others use strips of
+# engines left out of the setup. AN2, TR2, AN1 out: slots 2, 3, 4 take
+# their strips (the pool's order after the own strips: DX4, DX3, AN2, TR2,
+# AN1, TR1, ...; DX4 and DX3 are in the setup)
+expect control "engines" count 28
+expect control "engines 27" short PL8
+expect control "engines 27" useq 75
+expect control "engines 27" midi_inst 28
+expect control "engines disable 9" enabled 0
+expect control "engines disable 7" enabled 0
+expect control "engines disable 8" enabled 0
+expect control "plugin select 0 TestSine" strip PL1
+expect control "plugin select 1 MiniSub" strip PL2
+expect control "plugin select 2 TestSine" strip AN2
+expect control "plugin select 3 J6" strip TR2
+expect control "plugin select 4 TestSine" strip AN1
+expect control "engines strips" AN2 PL3
+expect control "engines strips" TR2 PL4
+expect control "engines strips" AN1 PL5
+expect control "engines strips" TR1 TR1
+expect control "engines 22" enabled 1
+# no strip free: slot 5 refuses its plugin
+expect control "plugin select 5 TestSine" error refused
+expect control "plugin message" message TestSine:
+expect control "plugin 5" plugin none
+# three plugins at once on the engines' strips, each heard on the master
+# (the others silent)
+mdt engines master
+mdt plugin note 2 60 100
+expect control "plugin meter 2" meter 40..50
+expect control "engines master" master 30..60
+mdt plugin note 2 60 0
+mdt plugin note 4 67 100
+expect control "plugin meter 4" meter 40..50
+expect control "engines master" master 30..60
+mdt plugin note 4 67 0
+mdt plugin note 3 64 100
+expect control "plugin meter 3" meter 5..100
+expect control "engines master" master 5..100
+mdt plugin note 3 64 0
+# together
+mdt plugin note 2 60 100
+mdt plugin note 3 64 100
+mdt plugin note 4 67 100
+expect control "plugin peak 2" peak 40..50
+expect control "plugin peak 4" peak 40..50
+expect control "engines master" master 30..100
+mdt plugin note 2 60 0
+mdt plugin note 3 64 0
+mdt plugin note 4 67 0
+# a strip with a mono delay input (AN2's): the slot's mono sum, heard
+# through the delays' returns; the reverb send through AN2's reverb inputs
+mdt plugin volume 2 0
+mdt plugin sends 2 0 100 100
+wait 1
+mdt engines master
+mdt plugin note 2 62 100
+expect control "engines master" master 5..100
+mdt plugin note 2 62 0
+mdt plugin sends 2 100 0 0
+wait 2
+mdt lxr sends
+mdt plugin note 2 64 100
+expect control "lxr sends" revpeak 2..100
+mdt plugin note 2 64 0
+mdt plugin sends 2 0 0 0
+# the slot's volume on the strip: 50 -> (0.5 * 0.98)^2 (the drums' curve)
+mdt plugin volume 2 50
+expect control "engines strip 4" user PL3
+expect control "engines strip 4" gain 24
+expect control "engines strip 4" rgain 0
+# re-enabling an engine whose strip a slot uses: refused
+expect control "engines enable 9" error strip
+expect control "engines 9" enabled 0
+# ... also by the MIDI channels page's long push (AN2: the 10th in channel 1's list)
+mdt go UI_func_midi_channels
+wait 0.5
+mdt inject push r
+wait 0.3
+mdt inject enc r 9
+wait 0.3
+mdt inject push r long
+wait 2
+expect control "engines 9" enabled 0
+mdt inject enc r -10
+wait 0.3
+mdt inject push r
+wait 0.3
+# saved with the performance (engines.json: AN2, TR2, AN1 out; plugins.json: all slots)
+expect control "engines perf save 7" saved 1
+# a performance without engines.json: all in, the slots on the engines'
+# strips have none free: emptied
+expect control "engines load 6" loaded 0
+expect control "engines 9" enabled 1
+expect control "plugin 2" plugin none
+expect control "plugin 3" plugin none
+expect control "plugin 4" plugin none
+expect control "plugin 0" strip PL1
+expect control "engines strips" AN2 AN2
+# the engine's gains back on its strip (not the slot's 24)
+expect control "engines strip 4" user AN2
+expect control "engines strip 4" gain 98
+# loaded again: the same strips, the slot's gain held while the engines'
+# files are loaded
+expect control "engines perf load 7" loaded 1
+expect control "engines 9" enabled 0
+expect control "plugin 2" strip AN2
+expect control "plugin 3" strip TR2
+expect control "plugin 4" strip AN1
+expect control "plugin 2" volume 50
+expect control "engines strip 4" gain 24
+mdt plugin note 4 60 100
+expect control "plugin meter 4" meter 40..50
+expect control "engines master" master 30..60
+mdt plugin note 4 60 0
+# a slot emptied: its strip back to the engine, which can be enabled again
+expect control "plugin select 2 none" strip -
+expect control "engines strips" AN2 -
+expect control "engines enable 9" enabled 1
+expect control "engines strips" AN2 AN2
+# a strip freed: slot 5 takes it (AN2 out again)
+expect control "engines disable 9" enabled 0
+expect control "plugin select 5 TestSine" strip AN2
+expect control "engines strips" AN2 PL6

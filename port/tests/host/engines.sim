@@ -2,7 +2,7 @@
 # The engine table (engines.h, port/ENGINES_PLAN.md): its rows and channels,
 # the MIDI channels page built from it (an engine's channel edited there), the
 # sequencer's names from it
-expect control "engines" count 22
+expect control "engines" count 28
 expect control "engines" DX1 6
 expect control "engines" EP 1
 expect control "engines" BRD 15
