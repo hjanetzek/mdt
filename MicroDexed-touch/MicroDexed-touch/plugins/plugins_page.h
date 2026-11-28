@@ -179,8 +179,10 @@ FLASHMEM static void pl_build_page(void)
   if (strip != STRIP_NONE) {
     char text[16];
     snprintf(text, sizeof text, "MIXER: %s", mixer_strip_name(strip));
-    ui.setCursor(27, 5);
-    ui.print(text, GREY1);
+    display.setTextSize(1);
+    setCursor_textGrid_small(27, 5);
+    display.setTextColor(GREY1, COLOR_BACKGROUND);
+    display.print(text);
   }
   ui.setCursor(1, 5);
   ui.printLn(s.desc->name);
