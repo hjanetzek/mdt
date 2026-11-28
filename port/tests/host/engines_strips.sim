@@ -1,0 +1,60 @@
+# simulator: jam_sim.py
+# The pool of mixer strips used by the active synth instances (mixer_strips.h,
+# port/ENGINES_PLAN.md step 5): a plugin slot holding a plugin uses a strip
+# (its own, else one of an engine left out of the setup); "engines strips"
+# lists OWNER=USER (the slot using it, the owner while it is in the setup,
+# "-": free), "engines strip I" one strip, "engines master" the master's peak
+# since the last read
+# the pool: the slots' own strips free, every engine's its own
+expect control "engines strips" strips 13
+expect control "engines strips" PL1 -
+expect control "engines strips" PL2 -
+expect control "engines strips" TR1 TR1
+expect control "engines strip 7" kind mono
+expect control "engines strip 7" cords 8
+expect control "engines strip 0" kind stereo
+# TR1 left out: its strip free, nobody uses it
+expect control "engines disable 6" enabled 0
+expect control "engines strips" TR1 -
+# a plugin in slot 0 uses its own strip
+expect control "plugin select 0 TestSine" strip PL1
+expect control "engines strips" PL1 PL1
+expect control "engines strips" TR1 -
+# slot 1 filled: its own too
+expect control "plugin select 1 MiniSub" strip PL2
+expect control "engines strips" PL2 PL2
+# TR1 back in the setup: no slot uses its strip
+expect control "engines enable 6" enabled 1
+expect control "engines strips" TR1 TR1
+# the slot's audio reaches the master (TestSine on channel 15)
+mdt plugin channel 1 17
+mdt engines master
+mdt plugin note 0 60 100
+expect control "plugin meter 0" meter 40..50
+expect control "engines master" master 35..50
+mdt plugin note 0 60 0
+# silent at volume 0 ...
+mdt plugin volume 0 0
+mdt plugin note 0 62 100
+mdt engines master
+expect control "engines master" master 0
+mdt plugin note 0 62 0
+# ... the reverb send: the reverb return
+mdt plugin sends 0 100 0 0
+mdt lxr sends
+mdt plugin note 0 64 100
+expect control "lxr sends" revpeak 2..100
+mdt plugin note 0 64 0
+mdt plugin sends 0 0 0 0
+# the delays (their returns into the master)
+mdt plugin sends 0 0 100 100
+mdt plugin note 0 65 100
+expect control "engines master" master 5..100
+mdt plugin note 0 65 0
+mdt plugin sends 0 0 0 0
+mdt plugin volume 0 100
+# emptied: its strip free again
+expect control "plugin select 0 none" strip -
+expect control "engines strips" PL1 -
+expect control "plugin select 1 none" strip -
+expect control "engines strips" PL2 -
