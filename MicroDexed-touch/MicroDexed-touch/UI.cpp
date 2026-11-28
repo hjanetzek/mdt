@@ -17086,6 +17086,7 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
   {
     display.fillScreen(COLOR_BACKGROUND);
     encoderDir[ENC_R].reset();
+    LCDML.FUNC_setLoopInterval(100);  // the loop also without input: changes made elsewhere redrawn
     mbc_row = 0;
     mbc_open_list(false);
     mbc_seen = mbc_state();
