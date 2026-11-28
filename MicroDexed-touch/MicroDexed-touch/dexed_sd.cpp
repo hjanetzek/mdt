@@ -3522,7 +3522,7 @@ FLASHMEM bool load_sd_plugins_json(uint8_t number)
   for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS && i < slots.size(); i++) {
     JsonObject entry = slots[i];
     plugin_slot_t& s = plugin_slot[i];
-    s.midi_channel = min((uint8_t)(entry["midi"] | (uint8_t)(DEFAULT_PLUGIN_MIDI_CHANNEL + i)), (uint8_t)MIDI_CHANNEL_OFF);
+    s.midi_channel = min((uint8_t)(entry["midi"] | DEFAULT_PLUGIN_SLOT_MIDI_CHANNEL(i)), (uint8_t)MIDI_CHANNEL_OFF);
     s.volume = min((uint8_t)(entry["volume"] | 100), (uint8_t)100);
     s.reverb_send = min((uint8_t)(entry["reverb"] | 0), (uint8_t)100);
     s.delay_send[0] = min((uint8_t)(entry["delay1"] | 0), (uint8_t)100);

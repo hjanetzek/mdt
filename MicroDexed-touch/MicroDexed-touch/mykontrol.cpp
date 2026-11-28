@@ -189,7 +189,7 @@ FLASHMEM static bool dest_target(uint8_t dest, target_t* t)
 #ifdef SYNTH_PLUGINS
   case ENGINE_PLUGIN: // a synth plugin slot: the plugin's name
     kind = TargetPlugin;
-    name = plugin_slot[i].desc ? plugin_slot[i].desc->name : (i ? "PLUGIN2" : "PLUGIN1");
+    name = plugin_slot[i].desc ? plugin_slot[i].desc->name : engine_get(engine)->name;
     break;
 #endif
   default: return false;

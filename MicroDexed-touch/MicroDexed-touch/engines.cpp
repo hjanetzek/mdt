@@ -88,6 +88,12 @@ ENGINE_NAMES(lxd, "LXR DRUMS", "LXR DRUM", "LXD")
 ENGINE_NAMES(lxn, "LXR NOTE", "LXR NOTE", "LXR")
 ENGINE_NAMES(pl1, "SYNTH PLUGIN #1", "PLUGIN 1", "PL1")
 ENGINE_NAMES(pl2, "SYNTH PLUGIN #2", "PLUGIN 2", "PL2")
+ENGINE_NAMES(pl3, "SYNTH PLUGIN #3", "PLUGIN 3", "PL3")
+ENGINE_NAMES(pl4, "SYNTH PLUGIN #4", "PLUGIN 4", "PL4")
+ENGINE_NAMES(pl5, "SYNTH PLUGIN #5", "PLUGIN 5", "PL5")
+ENGINE_NAMES(pl6, "SYNTH PLUGIN #6", "PLUGIN 6", "PL6")
+ENGINE_NAMES(pl7, "SYNTH PLUGIN #7", "PLUGIN 7", "PL7")
+ENGINE_NAMES(pl8, "SYNTH PLUGIN #8", "PLUGIN 8", "PL8")
 
 #define ENGINE_ROW(id, kind, instance, useq, midi_inst) \
   { kind, instance, (uint8_t)(useq), (uint8_t)(midi_inst), id##_l, id##_n, id##_s }
@@ -116,6 +122,13 @@ const mdt_engine engines[ENGINE_COUNT] PROGMEM = {
   ENGINE_ROW(lxn, ENGINE_LXR_NOTE, 0, USEQ_INS_LXRDRUMS, MIDI_INST_LXR_NOTE),
   ENGINE_ROW(pl1, ENGINE_PLUGIN, 0, USEQ_INS_PLUGIN + 0, MIDI_INST_PLUGIN + 0),
   ENGINE_ROW(pl2, ENGINE_PLUGIN, 1, USEQ_INS_PLUGIN + 1, MIDI_INST_PLUGIN + 1),
+  // the slots beyond the first two (absent while NUM_PLUGIN_SLOTS is smaller)
+  ENGINE_ROW(pl3, ENGINE_PLUGIN, 2, USEQ_INS_PLUGIN + 2, MIDI_INST_PLUGIN + 2),
+  ENGINE_ROW(pl4, ENGINE_PLUGIN, 3, USEQ_INS_PLUGIN + 3, MIDI_INST_PLUGIN + 3),
+  ENGINE_ROW(pl5, ENGINE_PLUGIN, 4, USEQ_INS_PLUGIN + 4, MIDI_INST_PLUGIN + 4),
+  ENGINE_ROW(pl6, ENGINE_PLUGIN, 5, USEQ_INS_PLUGIN + 5, MIDI_INST_PLUGIN + 5),
+  ENGINE_ROW(pl7, ENGINE_PLUGIN, 6, USEQ_INS_PLUGIN + 6, MIDI_INST_PLUGIN + 6),
+  ENGINE_ROW(pl8, ENGINE_PLUGIN, 7, USEQ_INS_PLUGIN + 7, MIDI_INST_PLUGIN + 7),
 };
 
 static_assert(ENGINE_ROW_PL1 == 20 && ENGINE_ROW_LXN == 19 && ENGINE_ROW_SDR == 17 && ENGINE_ROW_BRD == 12
@@ -126,7 +139,9 @@ static_assert(ENGINE_ROW_PL1 == 20 && ENGINE_ROW_LXN == 19 && ENGINE_ROW_SDR == 
 // sample voices; the LXR Drums' drum channel, note voice and the drums' LXR
 // entries share the LXR voices)
 const uint8_t route[ENGINE_COUNT] PROGMEM = {
-  17, 18, 19, 20, 21, 12,  // before the MIDI out: SDR, LXD, LXR, PL1, PL2, BRD
+  17, 18, 19, 20, 21,      // before the MIDI out: SDR, LXD, LXR, PL1, PL2,
+  22, 23, 24, 25, 26, 27,  // PL3..PL8,
+  12,                      // BRD
   13, 14,                  // MP1, MP2
   0, 1, 2, 3,              // DX1..DX4
   10, 11,                  // MS1, MS2

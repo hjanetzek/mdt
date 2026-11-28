@@ -36,7 +36,7 @@ struct mdt_engine {
   const char* short_name;  // track lists, up to 3: "DX1"
 };
 
-#define ENGINE_COUNT 22
+#define ENGINE_COUNT 28  // (engines_out: a bit each, at most 32)
 
 // the rows (engines.cpp's table order)
 enum EngineRow : uint8_t {
@@ -90,9 +90,9 @@ bool engine_cc_on_channel(uint8_t index, uint8_t inChannel);  // CCs: the LXR Dr
 bool engine_takes_omni(uint8_t index);
 // the order in which the handlers give the engines a message: the index at
 // position k (0..ENGINE_COUNT-1); the first ENGINE_ROUTE_FIRST before the
-// handlers' MIDI out (Synth Drums, LXR Drums, the plugin slots, Braids)
+// handlers' MIDI out (Synth Drums, LXR Drums, the plugin slots 1-8, Braids)
 uint8_t engine_route(uint8_t k);
-#define ENGINE_ROUTE_FIRST 6
+#define ENGINE_ROUTE_FIRST 12
 
 // the engine's page; sets the selection that page shows (the Dexed, the
 // MicroSynth, the multisample, the ANALOG / TRIO instance, the plugin slot)

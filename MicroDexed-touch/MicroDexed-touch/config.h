@@ -62,7 +62,7 @@ enum MidiInstrument : uint8_t {
   MIDI_INST_LXR_DRUMS = 19,   // LXR Drums (LXR_DRUMS): General MIDI drum notes, the LXR's CC / NRPN
   MIDI_INST_LXR_NOTE = 20,    // LXR Drums: a voice played chromatically
   MIDI_INST_PLUGIN = 21,      // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1
-  MIDI_INST_PLUGIN_LAST = 22, // (room for 2 slots)
+  MIDI_INST_PLUGIN_LAST = 28, // (room for 8 slots; the device byte 32 + 28 = 60, MIDI_DEVICE_INSTRUMENT)
   MIDI_INST_COUNT,
   MIDI_INST_NONE = 0xFF       // by MIDI channel
 };
@@ -257,13 +257,16 @@ extern bool esp_draw;
 // SYNTH PLUGINS (SYNTH_PLUGINS, plugins/plugins.h): synths compiled into MDT,
 // selected at runtime into slots. Slot s is sequencer instrument
 // USEQ_INS_PLUGIN + s, MIDI instrument MIDI_INST_PLUGIN + s, on its MIDI
-// channel (default DEFAULT_PLUGIN_MIDI_CHANNEL + s, saved with the performance)
+// channel (default DEFAULT_PLUGIN_MIDI_CHANNEL + s for the first two, then
+// OFF; saved with the performance). Up to 8 slots (the engine table's rows,
+// MIDI_INST_PLUGIN_LAST); a slot holding a plugin uses a mixer strip
 #ifdef SYNTH_PLUGINS
-#define NUM_PLUGIN_SLOTS 2
+#define NUM_PLUGIN_SLOTS 8
 // the slots' own mixer strips (the first slots'; the others use strips of
 // engines left out of the setup: mixer_strips.h)
 #define PLUGIN_OWN_STRIPS 2
 #define DEFAULT_PLUGIN_MIDI_CHANNEL 15
+#define DEFAULT_PLUGIN_SLOT_MIDI_CHANNEL(s) ((uint8_t)((s) < 2 ? DEFAULT_PLUGIN_MIDI_CHANNEL + (s) : MIDI_CHANNEL_OFF))
 // the plugins compiled in, each behind its flag
 #define PLUGIN_TESTSINE  // a sine with an envelope (the slots' test plugin)
 #define PLUGIN_MINISUB   // a small subtractive synth (2 oscillators, SVF, 2 envelopes, 8 voices)
@@ -271,6 +274,9 @@ extern bool esp_draw;
 #else
 #define NUM_PLUGIN_SLOTS 0
 #define PLUGIN_OWN_STRIPS 0
+#endif
+#if NUM_PLUGIN_SLOTS > 8
+#error "at most 8 plugin slots (the engine table's rows, MIDI_INST_PLUGIN_LAST)"
 #endif
 
 // NUMBER OF SAMPLES IN DRUMSET

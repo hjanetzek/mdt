@@ -353,7 +353,7 @@ FLASHMEM void plugins_reset(void)
   for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++) {
     plugin_select(i, -1);
     plugin_slot_t& s = plugin_slot[i];
-    s.midi_channel = DEFAULT_PLUGIN_MIDI_CHANNEL + i;
+    s.midi_channel = DEFAULT_PLUGIN_SLOT_MIDI_CHANNEL(i);
     s.volume = 100;
     s.reverb_send = s.delay_send[0] = s.delay_send[1] = 0;
   }

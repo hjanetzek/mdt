@@ -379,7 +379,9 @@ FLASHMEM void mixer_strips_command(const char* args, char* reply, size_t size)
   uint8_t n_cords = 0;
   for (uint8_t c = 0; c < cord_count; c++)
     n_cords += cords[c].strip == i;
-  snprintf(reply, size, PSTR("strip=%ld owner=%s user=%s master=%u reverb=%u delay=%u kind=%s cords=%u"),
-           i, mixer_strip_name(i), user_name(i), s.master, s.reverb, s.delay, kind, n_cords);
+  // gain, rgain: its master and reverb inputs' gains (x 100) now
+  snprintf(reply, size, PSTR("strip=%ld owner=%s user=%s master=%u reverb=%u delay=%u kind=%s cords=%u gain=%d rgain=%d"),
+           i, mixer_strip_name(i), user_name(i), s.master, s.reverb, s.delay, kind, n_cords,
+           (int)(input_get_gain(s, 0) * 100 + 0.5f), (int)(input_get_gain(s, 2) * 100 + 0.5f));
 }
 #endif

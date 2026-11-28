@@ -316,7 +316,7 @@ enum UseqInstrument : uint8_t {
   USEQ_INS_ANALOG2 = 66,
   USEQ_INS_LXRDRUMS = 67,  // LXR Drums (LXR_DRUMS): a voice played chromatically
                            // (their drums are drum table entries: USEQ_INS_DRUM)
-  USEQ_INS_PLUGIN = 68     // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1
+  USEQ_INS_PLUGIN = 68     // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1 (68..75)
 };
 // a synth plugin slot's code: its slot, else -1
 inline int8_t useq_ins_plugin_slot(uint8_t c) {
@@ -337,6 +337,24 @@ static constexpr uint8_t useq_ins_list[] = {
   USEQ_INS_PLUGIN,
 #if NUM_PLUGIN_SLOTS > 1
   USEQ_INS_PLUGIN + 1,
+#endif
+#if NUM_PLUGIN_SLOTS > 2
+  USEQ_INS_PLUGIN + 2,
+#endif
+#if NUM_PLUGIN_SLOTS > 3
+  USEQ_INS_PLUGIN + 3,
+#endif
+#if NUM_PLUGIN_SLOTS > 4
+  USEQ_INS_PLUGIN + 4,
+#endif
+#if NUM_PLUGIN_SLOTS > 5
+  USEQ_INS_PLUGIN + 5,
+#endif
+#if NUM_PLUGIN_SLOTS > 6
+  USEQ_INS_PLUGIN + 6,
+#endif
+#if NUM_PLUGIN_SLOTS > 7
+  USEQ_INS_PLUGIN + 7,
 #endif
 #endif
   USEQ_INS_SLICES, USEQ_INS_MSP1, USEQ_INS_MSP2
