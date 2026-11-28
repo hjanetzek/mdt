@@ -3,9 +3,10 @@
 
    Synths compiled into MDT (the registry, each plugin behind its flag),
    selected at runtime into slots. Each slot is an MDT instrument: sequencer
-   instrument USEQ_INS_PLUGIN + slot (MIDI_INST_PLUGIN + slot), its MIDI channel, a master mixer
-   channel (MASTER_MIX_CH_PLUGIN + slot, the volume on the mixer page),
-   reverb and delay sends; plugins.json in the performance holds the plugin
+   instrument USEQ_INS_PLUGIN + slot (MIDI_INST_PLUGIN + slot), its MIDI
+   channel, a mixer strip while it holds a plugin (mixer_strips.h: its own
+   for the first PLUGIN_OWN_STRIPS slots, else one of an engine left out of
+   the setup) with its volume, reverb and delay sends; plugins.json in the performance holds the plugin
    and its parameters by name. Only a slot's plugin uses RAM (its instance).
    The API for plugins: plugin_api.h, their DSP library: plugin_dsp.h.
 */
@@ -40,17 +41,21 @@ extern char plugin_message[40];  // why the last selection failed ("" none)
 extern uint8_t plugin_page_slot;  // the slot the Synth Plugins page shows
 
 // a slot's audio: calls the plugin's render(); nothing transmitted (silence)
-// while empty or while render() reports silence
+// while empty or while render() reports silence. Outputs 0, 1: left, right;
+// 2: the mono sum (L + R) / 2, only while set_mono() (a strip with a mono
+// delay input, mixer_strips.h)
 class AudioPluginSlot : public AudioStream {
 public:
   AudioPluginSlot() : AudioStream(0, NULL) {}
   void update(void) override;
+  void set_mono(bool on) { mono = on; }
   // the left output since the last read (test aid): the peak (0..1) and the
   // brightness (the energy of the sample differences over the signal's)
   void read_stats(float* peak, float* bright);
 private:
   float stat_peak = 0, stat_diff = 0, stat_energy = 0;
   int16_t last = 0;
+  volatile bool mono = false;
 };
 extern AudioPluginSlot plugin_audio[NUM_PLUGIN_SLOTS];
 extern AudioAnalyzePeak plugin_peak[NUM_PLUGIN_SLOTS][2];  // the mixer page's meters

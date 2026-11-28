@@ -9,13 +9,10 @@
 #include "sequencer/unified_seq_store.h"
 #include "dexed_sd.h"
 #include "template_mixer.hpp"
+#include "mixer_strips.h"
+#include "engines.h"
 #include <midi_Defs.h>  // MIDI_CHANNEL_OMNI
 
-extern AudioMixer<MASTER_MIX_CH_MAX> master_mixer_r;
-extern AudioMixer<MASTER_MIX_CH_MAX> master_mixer_l;
-extern AudioMixer<REVERB_MIX_CH_MAX> reverb_mixer_r;
-extern AudioMixer<REVERB_MIX_CH_MAX> reverb_mixer_l;
-extern AudioMixer<DELAY_MIX_CH_MAX>* global_delay_in_mixer[2];
 extern float volume_transform(float amp);
 extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
 extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
@@ -140,6 +137,15 @@ void AudioPluginSlot::update(void)
 
   transmit(left, 0);
   transmit(right, 1);
+  if (mono) {
+    audio_block_t* sum = allocate();
+    if (sum) {
+      for (uint16_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+        sum->data[i] = (int16_t)(((int32_t)left->data[i] + right->data[i]) >> 1);
+      transmit(sum, 2);
+      release(sum);
+    }
+  }
   release(left);
   release(right);
 }
@@ -177,6 +183,14 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     return false;
   }
 
+  // a mixer strip for it (mixer_strips.h): the one it uses, else a free one
+  const uint8_t strip = desc ? mixer_strip_find(slot) : STRIP_NONE;
+  if (desc && strip == STRIP_NONE) {
+    snprintf(plugin_message, sizeof plugin_message, "%s: NO FREE MIXER STRIP", desc->name);
+    host_log(plugin_message);
+    return false;
+  }
+
   // the new instance first: when it doesn't fit, the old plugin stays
   void* mem = NULL;
   void* inst = NULL;
@@ -198,6 +212,14 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     }
   }
 
+  // the strip connected while the slot is silent (empty: nothing rendered;
+  // a plugin already there keeps its strip), then the gains
+  if (desc && mixer_strip_of_slot(slot) == STRIP_NONE) {
+    mixer_strip_take(slot, strip);
+    plugin_update_volume();
+    plugin_update_sends();
+  }
+
   // notes off, then the swap with the audio update held off
   plugin_notes_off(slot);
   const mdt_plugin_desc* old_desc = s.desc;
@@ -216,6 +238,8 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     old_desc->destroy(old_inst);
     extmem_free(old_mem);
   }
+  if (!desc)
+    mixer_strip_free(slot);  // silent now: the strip back to its engine
   return true;
 }
 
@@ -289,56 +313,39 @@ FLASHMEM void plugin_control(uint8_t slot, uint8_t cc, uint8_t value)
   s.desc->control(s.inst, cc & 0x7f, value & 0x7f);
 }
 
-// as lxrdrums_setup(): the left output into the _r mixers (MDT's _l mixers
-// feed the right output)
+// the meters; the mixer connections are made by the strip a slot uses
+// (mixer_strips.h)
 FLASHMEM void plugins_setup(void)
 {
+  mixer_strips_setup();
   for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++) {
-    new AudioConnection(plugin_audio[i], 0, master_mixer_r, MASTER_MIX_CH_PLUGIN + i);
-    new AudioConnection(plugin_audio[i], 1, master_mixer_l, MASTER_MIX_CH_PLUGIN + i);
-    new AudioConnection(plugin_audio[i], 0, reverb_mixer_r, REVERB_MIX_CH_PLUGIN + i);
-    new AudioConnection(plugin_audio[i], 1, reverb_mixer_l, REVERB_MIX_CH_PLUGIN + i);
     new AudioConnection(plugin_audio[i], 0, plugin_peak[i][0], 0);
     new AudioConnection(plugin_audio[i], 1, plugin_peak[i][1], 0);
-#if DELAY_MIX_CH_MAX > PLUGIN_DELAY_SLOT + 2 * NUM_PLUGIN_SLOTS - 1
-    for (uint8_t d = 0; d < 2; d++)
-      if (global_delay_in_mixer[d]) {
-        new AudioConnection(plugin_audio[i], 0, *global_delay_in_mixer[d], PLUGIN_DELAY_SLOT + 2 * i);
-        new AudioConnection(plugin_audio[i], 1, *global_delay_in_mixer[d], PLUGIN_DELAY_SLOT + 2 * i + 1);
-      }
-#endif
   }
   plugins_reset();
 }
 
-// the curve of the mixer page's synthesized drums
-FLASHMEM void plugin_update_volume(void)
+// the curve of the mixer page's synthesized drums; the sends: the curves of
+// TRIO and ANALOG (the delay's input is mono: half of each side). On the
+// slot's strip (none: nothing to set)
+FLASHMEM static void slot_update_gains(uint8_t i)
 {
-  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++) {
-    const float gain = volume_transform(mapfloat(min(plugin_slot[i].volume, (uint8_t)100), 0, 100, 0.0, VOL_MAX_FLOAT));
-    master_mixer_r.gain(MASTER_MIX_CH_PLUGIN + i, gain);
-    master_mixer_l.gain(MASTER_MIX_CH_PLUGIN + i, gain);
-  }
+  const plugin_slot_t& s = plugin_slot[i];
+  const float gain = volume_transform(mapfloat(min(s.volume, (uint8_t)100), 0, 100, 0.0, VOL_MAX_FLOAT));
+  mixer_strip_gains(i, gain, mapfloat(s.reverb_send, 0, 100, 0.0, 1.0), mapfloat(s.delay_send[0], 0, 100, 0.0, 0.9),
+                    mapfloat(s.delay_send[1], 0, 100, 0.0, 0.9));
 }
 
-// the curves of TRIO and ANALOG; the delay's input is mono: half of each side
+FLASHMEM void plugin_update_volume(void)
+{
+  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++)
+    slot_update_gains(i);
+}
+
 FLASHMEM void plugin_update_sends(void)
 {
-  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++) {
-    const plugin_slot_t& s = plugin_slot[i];
-    const float reverb = mapfloat(s.reverb_send, 0, 100, 0.0, 1.0);
-    reverb_mixer_r.gain(REVERB_MIX_CH_PLUGIN + i, reverb);
-    reverb_mixer_l.gain(REVERB_MIX_CH_PLUGIN + i, reverb);
-#if DELAY_MIX_CH_MAX > PLUGIN_DELAY_SLOT + 2 * NUM_PLUGIN_SLOTS - 1
-    for (uint8_t d = 0; d < 2; d++) {
-      if (!global_delay_in_mixer[d])
-        continue;
-      const float delay = mapfloat(s.delay_send[d], 0, 100, 0.0, 0.9) / 2;
-      global_delay_in_mixer[d]->gain(PLUGIN_DELAY_SLOT + 2 * i, delay);
-      global_delay_in_mixer[d]->gain(PLUGIN_DELAY_SLOT + 2 * i + 1, delay);
-    }
-#endif
-  }
+  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++)
+    slot_update_gains(i);
 }
 
 FLASHMEM void plugins_reset(void)
@@ -359,9 +366,10 @@ FLASHMEM void plugins_reset(void)
 FLASHMEM static void slot_status(uint8_t slot, char* reply, size_t size)
 {
   const plugin_slot_t& s = plugin_slot[slot];
-  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u", slot,
+  const uint8_t strip = mixer_strip_of_slot(slot);
+  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s", slot,
            s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
-           s.reverb_send, s.delay_send[0], s.delay_send[1]);
+           s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip));
 }
 
 namespace {

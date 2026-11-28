@@ -164,6 +164,13 @@ public:
    * @param gain
    */
   void gain(unsigned int channel, float gain);
+#ifdef SYNTH_PLUGINS
+  // the pool of mixer strips (mixer_strips.h): while a plugin slot uses an
+  // input of the shared mixers, gain() from the engine whose strip it is
+  // is remembered there, not applied; the slot's gains take set_gain()
+  void set_gain(unsigned int channel, float gain);
+  float get_gain(unsigned int channel) const { return channel < NN ? multiplier[channel] / MULTI_UNITYGAIN_F : 0.0f; }
+#endif
   /**
    * set all channels to specified gain
    * @param gain
@@ -184,8 +191,26 @@ static inline int32_t signed_saturate_rshift(int32_t val, int bits, int rshift);
 static inline uint32_t pack_16b_16b(int32_t a, int32_t b);
 static inline uint32_t signed_add_16_and_16(uint32_t a, uint32_t b);
 
+#ifdef SYNTH_PLUGINS
+// mixer_strips.cpp: nonzero while a slot uses a strip; true: the input is
+// held by a slot (the gain is remembered for the engine)
+extern uint8_t mixer_inputs_held;
+bool mixer_input_held(const AudioStream* mixer, unsigned int channel, float gain);
+
 template <int NN>
 void AudioMixer<NN>::gain(unsigned int channel, float gain)
+{
+  if (mixer_inputs_held && mixer_input_held(this, channel, gain))
+    return;
+  set_gain(channel, gain);
+}
+
+template <int NN>
+void AudioMixer<NN>::set_gain(unsigned int channel, float gain)
+#else
+template <int NN>
+void AudioMixer<NN>::gain(unsigned int channel, float gain)
+#endif
 {
   if (channel >= NN)
     return;
@@ -201,6 +226,10 @@ void AudioMixer<NN>::gain(float gain)
 {
   for (int i = 0; i < NN; i++)
   {
+#ifdef SYNTH_PLUGINS
+    if (mixer_inputs_held && mixer_input_held(this, i, gain))
+      continue;
+#endif
     if (gain > MAX_GAIN)
       gain = MAX_GAIN;
     else if (gain < MIN_GAIN)

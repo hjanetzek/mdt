@@ -38,6 +38,15 @@ struct mdt_engine {
 
 #define ENGINE_COUNT 22
 
+// the rows (engines.cpp's table order)
+enum EngineRow : uint8_t {
+  ENGINE_ROW_DX1, ENGINE_ROW_DX2, ENGINE_ROW_DX3, ENGINE_ROW_DX4, ENGINE_ROW_GRN, ENGINE_ROW_EP,
+  ENGINE_ROW_TR1, ENGINE_ROW_TR2, ENGINE_ROW_AN1, ENGINE_ROW_AN2, ENGINE_ROW_MS1, ENGINE_ROW_MS2,
+  ENGINE_ROW_BRD, ENGINE_ROW_MP1, ENGINE_ROW_MP2, ENGINE_ROW_DRM, ENGINE_ROW_SLC, ENGINE_ROW_SDR,
+  ENGINE_ROW_LXD, ENGINE_ROW_LXN, ENGINE_ROW_PL1
+};
+#define ENGINE_NO_ROW 0xFF
+
 uint8_t engine_count(void);                    // ENGINE_COUNT
 const mdt_engine* engine_get(uint8_t index);   // NULL: no such index
 bool engine_present(uint8_t index);            // in this build
@@ -61,6 +70,10 @@ void engine_set_channel(uint8_t index, uint8_t channel);
 bool engine_enabled(uint8_t index);
 bool engine_set_enabled(uint8_t index, bool on);  // false: a plugin slot, no such index
 bool engine_left_out(uint8_t index);              // in this build and not enabled
+// the plugin slot using the left-out engine's mixer strip (mixer_strips.h),
+// -1: none. Such an engine can't be enabled (engine_set_enabled() false)
+// until that slot is emptied: the slot isn't emptied behind the user's back
+int8_t engine_strip_user(uint8_t index);
 bool engine_useq_left_out(uint8_t useq);          // the same by sequencer code (false: none)
 void engines_enable_all(void);                    // a performance without engines.json
 int8_t engine_by_short_name(const char* short_name);  // -1: none

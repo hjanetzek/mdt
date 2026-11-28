@@ -2,6 +2,7 @@
    MicroDexed-touch: the synth engines (engines.h, port/ENGINES_PLAN.md).
 */
 #include "config.h"
+#include <Audio.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +21,7 @@
 #include "analog/trio.h"
 #include "analog/analog.h"
 #include "granular.h"
+#include "mixer_strips.h"
 #include <midi_Defs.h>  // MIDI_CHANNEL_OMNI
 
 extern config_t configuration;
@@ -115,6 +117,9 @@ const mdt_engine engines[ENGINE_COUNT] PROGMEM = {
   ENGINE_ROW(pl1, ENGINE_PLUGIN, 0, USEQ_INS_PLUGIN + 0, MIDI_INST_PLUGIN + 0),
   ENGINE_ROW(pl2, ENGINE_PLUGIN, 1, USEQ_INS_PLUGIN + 1, MIDI_INST_PLUGIN + 1),
 };
+
+static_assert(ENGINE_ROW_PL1 == 20 && ENGINE_ROW_LXN == 19 && ENGINE_ROW_SDR == 17 && ENGINE_ROW_BRD == 12
+              && ENGINE_ROW_TR1 == 6 && ENGINE_ROW_AN2 == 9, "EngineRow (engines.h) as the table");
 
 // the routing order (engine_route()): the order the MIDI handlers have always
 // given the engines a note (the drums, slices and multisamples share the
@@ -243,6 +248,10 @@ FLASHMEM bool engine_set_enabled(uint8_t index, bool on)
 {
   if (index >= ENGINE_COUNT || engines[index].kind == ENGINE_PLUGIN)
     return false;
+#ifdef SYNTH_PLUGINS
+  if (on && !engine_enabled(index) && mixer_strip_engine_user(index) != STRIP_NONE)
+    return false;  // a plugin slot uses its mixer strip: that slot emptied first (engine_strip_user())
+#endif
   if (!on && engine_enabled(index))
     engine_release(index);  // before it stops getting CCs: a held pedal, hanging notes
   if (on)
@@ -250,6 +259,16 @@ FLASHMEM bool engine_set_enabled(uint8_t index, bool on)
   else
     engines_out |= 1ul << index;
   return true;
+}
+
+FLASHMEM int8_t engine_strip_user(uint8_t index)
+{
+#ifdef SYNTH_PLUGINS
+  const uint8_t slot = mixer_strip_engine_user(index);
+  return slot == STRIP_NONE ? -1 : (int8_t)slot;
+#else
+  return -1;
+#endif
 }
 
 FLASHMEM bool engine_left_out(uint8_t index)
@@ -436,9 +455,23 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
     }
     return;
   }
+  if (cmd_word(args, PSTR("master"))) {  // the master mixer's peak since the last read (0..100)
+    extern AudioAnalyzePeak master_peak_l, master_peak_r;
+    const float l = master_peak_l.read(), r = master_peak_r.read();
+    snprintf(reply, size, PSTR("master=%d"), (int)((l > r ? l : r) * 100 + 0.5f));
+    return;
+  }
+#ifdef SYNTH_PLUGINS
+  if (cmd_word(args, PSTR("strips")) || cmd_word(args, PSTR("strip"))) {
+    mixer_strips_command(args, reply, size);
+    return;
+  }
+#endif
   const bool enable = cmd_word(args, PSTR("enable"));
   if ((enable || cmd_word(args, PSTR("disable"))) && cmd_number(args, a)) {
-    if (a < 0 || a >= ENGINE_COUNT || !engine_set_enabled(a, enable))
+    if (a >= 0 && a < ENGINE_COUNT && enable && engine_strip_user(a) >= 0 && !engine_enabled(a))
+      snprintf(reply, size, PSTR("error=strip used by %s"), engines[ENGINE_ROW_PL1 + engine_strip_user(a)].short_name);
+    else if (a < 0 || a >= ENGINE_COUNT || !engine_set_enabled(a, enable))
       snprintf(reply, size, PSTR("error=not settable %ld"), a);
     else
       snprintf(reply, size, PSTR("enabled=%u"), engine_enabled(a) ? 1 : 0);

@@ -3432,8 +3432,9 @@ FLASHMEM bool save_sd_lxrdrums_slot(int16_t kit)
 #endif
 
 #include "engines.h"
+#include "mixer_strips.h"
 
-FLASHMEM bool load_sd_engines_json(uint8_t number)
+FLASHMEM static bool load_engines_json(uint8_t number)
 {
   engines_enable_all();
   if (sd_card_internal <= 0) return false;
@@ -3460,6 +3461,15 @@ FLASHMEM bool load_sd_engines_json(uint8_t number)
       engine_set_enabled(i, false);  // unknown names (another build's table): ignored
   }
   return true;
+}
+
+FLASHMEM bool load_sd_engines_json(uint8_t number)
+{
+  const bool found = load_engines_json(number);
+#ifdef SYNTH_PLUGINS
+  mixer_strips_check();  // a plugin slot on the strip of an engine in the setup again: another strip
+#endif
+  return found;
 }
 
 FLASHMEM bool save_sd_engines_json(uint8_t number)

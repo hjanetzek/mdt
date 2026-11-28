@@ -6,6 +6,7 @@
    called from the MIDI handlers and the sequencer, not from the audio
    interrupt.
 */
+#include "mixer_strips.h"  // strip_cord(): the pool of mixer strips
 #include "config.h"
 #ifdef LXR_DRUMS
 #include <stdlib.h>
@@ -50,19 +51,19 @@ uint8_t lxrdrums_fx_mix = 0;
 FLASHMEM void lxrdrums_setup(void)
 {
   for (uint8_t m = 0; m < 2; m++) {  // the LO (outputs 2, 3) and HI (4, 5) mixes
-    new AudioConnection(lxr_drums, 2 + 2 * m, master_mixer_r, MASTER_MIX_CH_LXR + m);
-    new AudioConnection(lxr_drums, 3 + 2 * m, master_mixer_l, MASTER_MIX_CH_LXR + m);
+    strip_cord(lxr_drums, 2 + 2 * m, master_mixer_r, MASTER_MIX_CH_LXR + m);
+    strip_cord(lxr_drums, 3 + 2 * m, master_mixer_l, MASTER_MIX_CH_LXR + m);
     new AudioConnection(lxr_drums, 2 + 2 * m, lxrdrums_peaks[2 * m], 0);
     new AudioConnection(lxr_drums, 3 + 2 * m, lxrdrums_peaks[2 * m + 1], 0);
   }
   // the sends take both mixes (outputs 0, 1)
-  new AudioConnection(lxr_drums, 0, reverb_mixer_r, REVERB_MIX_CH_LXR);
-  new AudioConnection(lxr_drums, 1, reverb_mixer_l, REVERB_MIX_CH_LXR);
+  strip_cord(lxr_drums, 0, reverb_mixer_r, REVERB_MIX_CH_LXR);
+  strip_cord(lxr_drums, 1, reverb_mixer_l, REVERB_MIX_CH_LXR);
 #if DELAY_MIX_CH_MAX > LXR_DELAY_SLOT + 1
   for (uint8_t d = 0; d < 2; d++)
     if (global_delay_in_mixer[d]) {
-      new AudioConnection(lxr_drums, 0, *global_delay_in_mixer[d], LXR_DELAY_SLOT);
-      new AudioConnection(lxr_drums, 1, *global_delay_in_mixer[d], LXR_DELAY_SLOT + 1);
+      strip_cord(lxr_drums, 0, *global_delay_in_mixer[d], LXR_DELAY_SLOT);
+      strip_cord(lxr_drums, 1, *global_delay_in_mixer[d], LXR_DELAY_SLOT + 1);
     }
 #endif
   lxrdrums_update_volume();

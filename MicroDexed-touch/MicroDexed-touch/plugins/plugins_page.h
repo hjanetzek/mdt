@@ -12,6 +12,7 @@
 
 #ifdef SYNTH_PLUGINS
 #include "plugins.h"
+#include "mixer_strips.h"
 
 #define pl_slot plugin_page_slot  // the slot shown (plugins.cpp: the sequencer opens the page on a slot)
 static uint8_t pl_playing;   // the note of PLAY (0: none)
@@ -173,6 +174,14 @@ FLASHMEM static void pl_build_page(void)
     return;
   // the plugin's parameters, from its descriptions: two columns from row 6
   // (UI_MAX_EDITORS: 64 editors, 9 above)
+  // the mixer strip the slot uses (mixer_strips.h: its own, or a left-out engine's)
+  const uint8_t strip = mixer_strip_of_slot(pl_slot);
+  if (strip != STRIP_NONE) {
+    char text[16];
+    snprintf(text, sizeof text, "MIXER: %s", mixer_strip_name(strip));
+    ui.setCursor(27, 5);
+    ui.print(text, GREY1);
+  }
   ui.setCursor(1, 5);
   ui.printLn(s.desc->name);
   const uint8_t count = min((uint8_t)s.desc->num_params, (uint8_t)(UI_MAX_EDITORS - 9));

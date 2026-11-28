@@ -185,6 +185,7 @@ uint8_t APC_MODE = APC_OFF;
 
 #include "midi_routing.h"
 #include "engines.h"
+#include "mixer_strips.h"
 #include "sequencer/unified_seq_page.h"
 #include "sequencer/unified_seq_transport.h"
 #include "sequencer/unified_seq_record.h"
@@ -778,8 +779,8 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
     dynamicConnections.emplace_back(new AudioConnection(sidechain_mixer_r, 0, fade_sidechain_r, 0));
     dynamicConnections.emplace_back(new AudioConnection(sidechain_mixer_l, 0, fade_sidechain_l, 0));
 
-    dynamicConnections.emplace_back(new AudioConnection(fade_sidechain_r, 0, master_mixer_r, MASTER_MIX_CH_SIDECHAIN));
-    dynamicConnections.emplace_back(new AudioConnection(fade_sidechain_l, 0, master_mixer_l, MASTER_MIX_CH_SIDECHAIN));
+    dynamicConnections.emplace_back(strip_cord(fade_sidechain_r, 0, master_mixer_r, MASTER_MIX_CH_SIDECHAIN));
+    dynamicConnections.emplace_back(strip_cord(fade_sidechain_l, 0, master_mixer_l, MASTER_MIX_CH_SIDECHAIN));
   }
   else
     if (instance_id == 1)
@@ -793,8 +794,8 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
           dynamicConnections.emplace_back(new AudioConnection(*MicroDexed[instance_id], 0, microdexed_peak_3, 0));
 #endif
 
-  dynamicConnections.emplace_back(new AudioConnection(*MicroDexed[instance_id], 0, *global_delay_in_mixer[0], instance_id));
-  dynamicConnections.emplace_back(new AudioConnection(*MicroDexed[instance_id], 0, *global_delay_in_mixer[1], instance_id));
+  dynamicConnections.emplace_back(strip_cord(*MicroDexed[instance_id], 0, *global_delay_in_mixer[0], instance_id));
+  dynamicConnections.emplace_back(strip_cord(*MicroDexed[instance_id], 0, *global_delay_in_mixer[1], instance_id));
 
   //chorus
   dynamicConnections.emplace_back(new AudioConnection(*MicroDexed[instance_id], 0, *dexed_chorus[instance_id], 0));
@@ -804,8 +805,8 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
   dynamicConnections.emplace_back(new AudioConnection(*dexed_chorus[instance_id], 0, dexed_chorus_mixer_l[instance_id], 1));
 
   //normal
-  dynamicConnections.emplace_back(new AudioConnection(dexed_chorus_mixer_r[instance_id], 0, master_mixer_r, instance_id));
-  dynamicConnections.emplace_back(new AudioConnection(dexed_chorus_mixer_l[instance_id], 0, master_mixer_l, instance_id));
+  dynamicConnections.emplace_back(strip_cord(dexed_chorus_mixer_r[instance_id], 0, master_mixer_r, instance_id));
+  dynamicConnections.emplace_back(strip_cord(dexed_chorus_mixer_l[instance_id], 0, master_mixer_l, instance_id));
 
   //test fades with sidechain mixer
 
@@ -836,20 +837,20 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
     dynamicConnections.emplace_back(new AudioConnection(*delay_mixer[instance_id], 0, *delay_mono2stereo[instance_id], 0));
   }
 
-  dynamicConnections.emplace_back(new AudioConnection(*MicroDexed[instance_id], 0, reverb_mixer_r, instance_id));
-  dynamicConnections.emplace_back(new AudioConnection(*MicroDexed[instance_id], 0, reverb_mixer_l, instance_id));
+  dynamicConnections.emplace_back(strip_cord(*MicroDexed[instance_id], 0, reverb_mixer_r, instance_id));
+  dynamicConnections.emplace_back(strip_cord(*MicroDexed[instance_id], 0, reverb_mixer_l, instance_id));
 
 
   if (instance_id == 0 || instance_id == 1) //connections to delay 1 and delay 2
   {
 
     // epiano delay
-    dynamicConnections.emplace_back(new AudioConnection(ep, 0, *global_delay_in_mixer[instance_id], 7));
-    dynamicConnections.emplace_back(new AudioConnection(ep, 1, *global_delay_in_mixer[instance_id], 8));
+    dynamicConnections.emplace_back(strip_cord(ep, 0, *global_delay_in_mixer[instance_id], 7));
+    dynamicConnections.emplace_back(strip_cord(ep, 1, *global_delay_in_mixer[instance_id], 8));
 
     // microsynth delays
-    dynamicConnections.emplace_back(new AudioConnection(microsynth_mixer_filter_osc[0], 0, *global_delay_in_mixer[instance_id], 4));
-    dynamicConnections.emplace_back(new AudioConnection(microsynth_mixer_filter_osc[1], 0, *global_delay_in_mixer[instance_id], 5));
+    dynamicConnections.emplace_back(strip_cord(microsynth_mixer_filter_osc[0], 0, *global_delay_in_mixer[instance_id], 4));
+    dynamicConnections.emplace_back(strip_cord(microsynth_mixer_filter_osc[1], 0, *global_delay_in_mixer[instance_id], 5));
 
   }
 
@@ -862,12 +863,12 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
 
 
   // delay outs as sends to reverb
-  dynamicConnections.emplace_back(new AudioConnection(*delay_mixer[instance_id], 0, reverb_mixer_r, REVERB_MIX_CH_AUX_DELAY1 + instance_id));
-  dynamicConnections.emplace_back(new AudioConnection(*delay_mixer[instance_id], 0, reverb_mixer_l, REVERB_MIX_CH_AUX_DELAY1 + instance_id));
+  dynamicConnections.emplace_back(strip_cord(*delay_mixer[instance_id], 0, reverb_mixer_r, REVERB_MIX_CH_AUX_DELAY1 + instance_id));
+  dynamicConnections.emplace_back(strip_cord(*delay_mixer[instance_id], 0, reverb_mixer_l, REVERB_MIX_CH_AUX_DELAY1 + instance_id));
 
   // master out
-  dynamicConnections.emplace_back(new AudioConnection(*delay_mono2stereo[instance_id], 0, master_mixer_r, MASTER_MIX_CH_DELAY1 + instance_id));
-  dynamicConnections.emplace_back(new AudioConnection(*delay_mono2stereo[instance_id], 1, master_mixer_l, MASTER_MIX_CH_DELAY1 + instance_id));
+  dynamicConnections.emplace_back(strip_cord(*delay_mono2stereo[instance_id], 0, master_mixer_r, MASTER_MIX_CH_DELAY1 + instance_id));
+  dynamicConnections.emplace_back(strip_cord(*delay_mono2stereo[instance_id], 1, master_mixer_l, MASTER_MIX_CH_DELAY1 + instance_id));
 
   // sidechain
   dynamicConnections.emplace_back(new AudioConnection(*delay_mono2stereo[instance_id], 0, sidechain_mixer_r, MASTER_MIX_CH_DELAY1 + instance_id));
@@ -876,13 +877,13 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
   if (instance_id == 1)
   {
     // delay1 to delay2
-    dynamicConnections.emplace_back(new AudioConnection(*global_delay_in_mixer[0], 0, *global_delay_in_mixer[1], 9));
+    dynamicConnections.emplace_back(strip_cord(*global_delay_in_mixer[0], 0, *global_delay_in_mixer[1], 9));
     // delay2 to delay1
-    dynamicConnections.emplace_back(new AudioConnection(*global_delay_in_mixer[1], 0, *global_delay_in_mixer[0], 9));
+    dynamicConnections.emplace_back(strip_cord(*global_delay_in_mixer[1], 0, *global_delay_in_mixer[0], 9));
 
 #ifdef GRANULAR
-    dynamicConnections.emplace_back(new AudioConnection(granular_filter_l, 0, *global_delay_in_mixer[0], 18));
-    dynamicConnections.emplace_back(new AudioConnection(granular_filter_r, 0, *global_delay_in_mixer[1], 18));
+    dynamicConnections.emplace_back(strip_cord(granular_filter_l, 0, *global_delay_in_mixer[0], 18));
+    dynamicConnections.emplace_back(strip_cord(granular_filter_r, 0, *global_delay_in_mixer[1], 18));
 #endif
   }
 
@@ -921,8 +922,8 @@ FLASHMEM void create_audio_braids_chain(uint8_t instance_id)
     dynamicConnections.emplace_back(new AudioConnection(braids_stereo_panorama, 1, braids_flanger_l, 0));
 
     //normal
-    dynamicConnections.emplace_back(new AudioConnection(braids_flanger_r, 0, master_mixer_r, MASTER_MIX_CH_BRAIDS));
-    dynamicConnections.emplace_back(new AudioConnection(braids_flanger_l, 0, master_mixer_l, MASTER_MIX_CH_BRAIDS));
+    dynamicConnections.emplace_back(strip_cord(braids_flanger_r, 0, master_mixer_r, MASTER_MIX_CH_BRAIDS));
+    dynamicConnections.emplace_back(strip_cord(braids_flanger_l, 0, master_mixer_l, MASTER_MIX_CH_BRAIDS));
 
     // sidechain mixer
     dynamicConnections.emplace_back(new AudioConnection(braids_flanger_r, 0, sidechain_mixer_r, MASTER_MIX_CH_BRAIDS));
@@ -931,15 +932,15 @@ FLASHMEM void create_audio_braids_chain(uint8_t instance_id)
     // sidechain mixer end
     dynamicConnections.emplace_back(new AudioConnection(braids_mixer, 0, braids_mixer_reverb, 0));
     dynamicConnections.emplace_back(new AudioConnection(braids_mixer, 0, braids_mixer_reverb, 1));
-    dynamicConnections.emplace_back(new AudioConnection(braids_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_BRAIDS));
-    dynamicConnections.emplace_back(new AudioConnection(braids_mixer_reverb, 1, reverb_mixer_l, REVERB_MIX_CH_BRAIDS));
+    dynamicConnections.emplace_back(strip_cord(braids_mixer_reverb, 0, reverb_mixer_r, REVERB_MIX_CH_BRAIDS));
+    dynamicConnections.emplace_back(strip_cord(braids_mixer_reverb, 1, reverb_mixer_l, REVERB_MIX_CH_BRAIDS));
 
     dynamicConnections.emplace_back(new AudioConnection(braids_stereo_panorama, 0, braids_peak_r, 0));
     dynamicConnections.emplace_back(new AudioConnection(braids_stereo_panorama, 1, braids_peak_l, 0));
 
     // braids delays
-    dynamicConnections.emplace_back(new AudioConnection(braids_mixer, 0, *global_delay_in_mixer[0], 6));
-    dynamicConnections.emplace_back(new AudioConnection(braids_mixer, 0, *global_delay_in_mixer[1], 6));
+    dynamicConnections.emplace_back(strip_cord(braids_mixer, 0, *global_delay_in_mixer[0], 6));
+    dynamicConnections.emplace_back(strip_cord(braids_mixer, 0, *global_delay_in_mixer[1], 6));
   }
 
 
@@ -1403,20 +1404,20 @@ FLASHMEM void create_audio_trio_instance(uint8_t inst)
     dynamicConnections.emplace_back(new AudioConnection(*synthTrio[inst][v], 0, mix, v));
   dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 0));
   dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 1));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 0, master_mixer_r, mch));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 1, master_mixer_l, mch));
+  dynamicConnections.emplace_back(strip_cord(pan, 0, master_mixer_r, mch));
+  dynamicConnections.emplace_back(strip_cord(pan, 1, master_mixer_l, mch));
   dynamicConnections.emplace_back(new AudioConnection(pan, 0, *trio_peak_r[inst], 0));
   dynamicConnections.emplace_back(new AudioConnection(pan, 1, *trio_peak_l[inst], 0));
   // reverb: panorama L/R -> send mixer (gain = REV) -> reverb input mixers
   dynamicConnections.emplace_back(new AudioConnection(pan, 0, rev, 0));
   dynamicConnections.emplace_back(new AudioConnection(pan, 1, rev, 1));
-  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_r, rch));
-  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_l, rch));
+  dynamicConnections.emplace_back(strip_cord(rev, 0, reverb_mixer_r, rch));
+  dynamicConnections.emplace_back(strip_cord(rev, 0, reverb_mixer_l, rch));
   // delays
-  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[0], dslot));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[0], dslot));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[1], dslot));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[1], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 0, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 1, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 0, *global_delay_in_mixer[1], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 1, *global_delay_in_mixer[1], dslot));
 }
 
 // ---------------------------------------------------------------------------
@@ -1496,18 +1497,18 @@ FLASHMEM void create_audio_analog_instance(uint8_t inst)
     dynamicConnections.emplace_back(new AudioConnection(*synthAnalog[inst][v], 0, mix, v));
   dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 0));
   dynamicConnections.emplace_back(new AudioConnection(mix, 0, pan, 1));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 0, master_mixer_r, mch));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 1, master_mixer_l, mch));
+  dynamicConnections.emplace_back(strip_cord(pan, 0, master_mixer_r, mch));
+  dynamicConnections.emplace_back(strip_cord(pan, 1, master_mixer_l, mch));
   dynamicConnections.emplace_back(new AudioConnection(pan, 0, *analog_peak_r[inst], 0));
   dynamicConnections.emplace_back(new AudioConnection(pan, 1, *analog_peak_l[inst], 0));
   dynamicConnections.emplace_back(new AudioConnection(pan, 0, rev, 0));
   dynamicConnections.emplace_back(new AudioConnection(pan, 1, rev, 1));
-  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_r, rch));
-  dynamicConnections.emplace_back(new AudioConnection(rev, 0, reverb_mixer_l, rch));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[0], dslot));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[0], dslot));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 0, *global_delay_in_mixer[1], dslot));
-  dynamicConnections.emplace_back(new AudioConnection(pan, 1, *global_delay_in_mixer[1], dslot));
+  dynamicConnections.emplace_back(strip_cord(rev, 0, reverb_mixer_r, rch));
+  dynamicConnections.emplace_back(strip_cord(rev, 0, reverb_mixer_l, rch));
+  dynamicConnections.emplace_back(strip_cord(pan, 0, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 1, *global_delay_in_mixer[0], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 0, *global_delay_in_mixer[1], dslot));
+  dynamicConnections.emplace_back(strip_cord(pan, 1, *global_delay_in_mixer[1], dslot));
 }
 
 

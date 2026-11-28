@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // See synth_drums_glue.h.
+#include "mixer_strips.h"  // strip_cord(): the pool of mixer strips
 #include "synth_drums_glue.h"
 #include "sd_flash.h"
 
@@ -99,19 +100,19 @@ SD_CODE void synth_drums_setup() {
   // MicroDexed-touch's "_l" mixers feed I2S channel 1, the right output, and its drums put a high pan value into
   // "_l" (see the DRUMS page). The engine's left output (low pan values) therefore goes into the "_r" mixer, so the
   // PAN setting runs the same way as everywhere else: low = left, high = right.
-  new AudioConnection(d, 0, master_mixer_r, MASTER_MIX_CH_SYNTH_DRUMS);
-  new AudioConnection(d, 1, master_mixer_l, MASTER_MIX_CH_SYNTH_DRUMS);
+  strip_cord(d, 0, master_mixer_r, MASTER_MIX_CH_SYNTH_DRUMS);
+  strip_cord(d, 1, master_mixer_l, MASTER_MIX_CH_SYNTH_DRUMS);
   apply_level();
   new AudioConnection(d, 0, synth_drums_peak_l, 0);   // meters for the mixer page
   new AudioConnection(d, 1, synth_drums_peak_r, 0);
 
   // reverb send: mono, into both sides of the reverb input
-  new AudioConnection(d, 2, reverb_mixer_l, REVERB_MIX_CH_SYNTH_DRUMS);
-  new AudioConnection(d, 2, reverb_mixer_r, REVERB_MIX_CH_SYNTH_DRUMS);
+  strip_cord(d, 2, reverb_mixer_l, REVERB_MIX_CH_SYNTH_DRUMS);
+  strip_cord(d, 2, reverb_mixer_r, REVERB_MIX_CH_SYNTH_DRUMS);
 
   // delay sends: into delay 1 and delay 2
-  new AudioConnection(d, 3, *global_delay_in_mixer[0], SYNTH_DRUMS_DELAY_SLOT);
-  new AudioConnection(d, 4, *global_delay_in_mixer[1], SYNTH_DRUMS_DELAY_SLOT);
+  strip_cord(d, 3, *global_delay_in_mixer[0], SYNTH_DRUMS_DELAY_SLOT);
+  strip_cord(d, 4, *global_delay_in_mixer[1], SYNTH_DRUMS_DELAY_SLOT);
 }
 
 #ifdef SYNTH_DRUMS_DEBUG

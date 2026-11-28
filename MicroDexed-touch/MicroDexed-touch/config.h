@@ -260,6 +260,9 @@ extern bool esp_draw;
 // channel (default DEFAULT_PLUGIN_MIDI_CHANNEL + s, saved with the performance)
 #ifdef SYNTH_PLUGINS
 #define NUM_PLUGIN_SLOTS 2
+// the slots' own mixer strips (the first slots'; the others use strips of
+// engines left out of the setup: mixer_strips.h)
+#define PLUGIN_OWN_STRIPS 2
 #define DEFAULT_PLUGIN_MIDI_CHANNEL 15
 // the plugins compiled in, each behind its flag
 #define PLUGIN_TESTSINE  // a sine with an envelope (the slots' test plugin)
@@ -267,6 +270,7 @@ extern bool esp_draw;
 #define PLUGIN_J6        // the Roland Juno-60 of PicoVintageSynthCollection (third-party/Synth_J6, about 5 KB per instance)
 #else
 #define NUM_PLUGIN_SLOTS 0
+#define PLUGIN_OWN_STRIPS 0
 #endif
 
 // NUMBER OF SAMPLES IN DRUMSET
@@ -1401,8 +1405,8 @@ enum master_mixer_ports
   MASTER_MIX_CH_LXR2,           // their HI mix
 #endif
 #ifdef SYNTH_PLUGINS
-  MASTER_MIX_CH_PLUGIN,         // the synth plugin slots, one each
-  MASTER_MIX_CH_PLUGIN_LAST = MASTER_MIX_CH_PLUGIN + NUM_PLUGIN_SLOTS - 1,
+  MASTER_MIX_CH_PLUGIN,         // the synth plugin slots' own strips (mixer_strips.h)
+  MASTER_MIX_CH_PLUGIN_LAST = MASTER_MIX_CH_PLUGIN + PLUGIN_OWN_STRIPS - 1,
 #endif
   MASTER_MIX_CH_MAX,
 };
@@ -1432,8 +1436,8 @@ enum reverb_mixer_ports
  REVERB_MIX_CH_LXR,          // LXR Drums
 #endif
 #ifdef SYNTH_PLUGINS
- REVERB_MIX_CH_PLUGIN,       // the synth plugin slots, one each
- REVERB_MIX_CH_PLUGIN_LAST = REVERB_MIX_CH_PLUGIN + NUM_PLUGIN_SLOTS - 1,
+ REVERB_MIX_CH_PLUGIN,       // the synth plugin slots' own strips (mixer_strips.h)
+ REVERB_MIX_CH_PLUGIN_LAST = REVERB_MIX_CH_PLUGIN + PLUGIN_OWN_STRIPS - 1,
 #endif
  REVERB_MIX_CH_MAX,
 };
@@ -1552,7 +1556,7 @@ extern uint8_t selected_category_count;
 #define TRIO2_DELAY_SLOT   33          // second TRIO / ANALOG instance
 #define ANALOG2_DELAY_SLOT 34
 #define LXR_DELAY_SLOT     35          // and 36: the LXR Drums' left and right (LXR_DRUMS)
-#define PLUGIN_DELAY_SLOT  37          // and 38: plugin slot 1's left and right (SYNTH_PLUGINS; slot 2: 39, 40)
+#define PLUGIN_DELAY_SLOT  37          // and 38: plugin strip 1's left and right (SYNTH_PLUGINS; strip 2: 39, 40)
 
 #define NUM_TRIO   8                   // voices per TRIO instance
 #define NUM_ANALOG 8                   // voices per ANALOG instance
