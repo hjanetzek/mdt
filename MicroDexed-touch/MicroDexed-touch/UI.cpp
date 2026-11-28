@@ -672,37 +672,36 @@ LCDML_add(44, LCDML_0, 20, "File Manager", UI_func_file_manager);
 LCDML_add(45, LCDML_0, 21, "System", NULL);
 LCDML_add(46, LCDML_0_21, 1, "Stereo/Mono", UI_func_stereo_mono);
 LCDML_add(47, LCDML_0_21, 2, "MIDI channels", UI_func_midi_channels);
-LCDML_add(48, LCDML_0_21, 3, "MIDI by Channel", UI_func_midi_by_channel);
-LCDML_add(49, LCDML_0_21, 4, "MIDI Soft THRU", UI_func_midi_soft_thru);
-LCDML_add(50, LCDML_0_21, 5, "MIDI Mapping", UI_func_custom_mappings);
-LCDML_add(51, LCDML_0_21, 6, "Favorites", UI_func_favorites);
-LCDML_add(52, LCDML_0_21, 7, "Startup Perform.", UI_func_startup_performance);
-LCDML_add(53, LCDML_0_21, 8, "Startup Page", UI_func_startup_page);
-LCDML_add(54, LCDML_0_21, 9, "Bluetooth", UI_func_bluetooth_devices);
-LCDML_add(55, LCDML_0_21, 10, "System Settings", UI_func_system_settings);
-LCDML_add(56, LCDML_0, 22, "Extras/Test", NULL);
-LCDML_add(57, LCDML_0_22, 1, "Ambient Garden", UI_func_ambient_garden);
-LCDML_add(58, LCDML_0_22, 2, "Test Touchscreen", UI_func_test_touchscreen);
-LCDML_add(59, LCDML_0_22, 3, "Test Audio Mute", UI_func_test_mute);
-LCDML_add(60, LCDML_0_22, 4, "Test PSRAM", UI_func_test_psram);
+LCDML_add(48, LCDML_0_21, 3, "MIDI Soft THRU", UI_func_midi_soft_thru);
+LCDML_add(49, LCDML_0_21, 4, "MIDI Mapping", UI_func_custom_mappings);
+LCDML_add(50, LCDML_0_21, 5, "Favorites", UI_func_favorites);
+LCDML_add(51, LCDML_0_21, 6, "Startup Perform.", UI_func_startup_performance);
+LCDML_add(52, LCDML_0_21, 7, "Startup Page", UI_func_startup_page);
+LCDML_add(53, LCDML_0_21, 8, "Bluetooth", UI_func_bluetooth_devices);
+LCDML_add(54, LCDML_0_21, 9, "System Settings", UI_func_system_settings);
+LCDML_add(55, LCDML_0, 22, "Extras/Test", NULL);
+LCDML_add(56, LCDML_0_22, 1, "Ambient Garden", UI_func_ambient_garden);
+LCDML_add(57, LCDML_0_22, 2, "Test Touchscreen", UI_func_test_touchscreen);
+LCDML_add(58, LCDML_0_22, 3, "Test Audio Mute", UI_func_test_mute);
+LCDML_add(59, LCDML_0_22, 4, "Test PSRAM", UI_func_test_psram);
 
 #if defined MUSIKANDMORE
-LCDML_add(61, LCDML_0, 23, "MAM Functions", NULL);
-LCDML_add(62, LCDML_0_23, 1, "MIDI/CV Translate", UI_func_cv_page);
-LCDML_add(63, LCDML_0_23, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
-LCDML_add(64, LCDML_0_23, 3, "I2C Scanner", UI_func_i2c_scanner);
-LCDML_add(65, LCDML_0_23, 4, "MAM Information", UI_func_mam_info);
-LCDML_add(66, LCDML_0, 24, "Info", UI_func_information);
-LCDML_addAdvanced(67, LCDML_0, 25, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(68, LCDML_0, 26, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(69, LCDML_0, 27, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(70, LCDML_0, 28, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
+LCDML_add(60, LCDML_0, 23, "MAM Functions", NULL);
+LCDML_add(61, LCDML_0_23, 1, "MIDI/CV Translate", UI_func_cv_page);
+LCDML_add(62, LCDML_0_23, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
+LCDML_add(63, LCDML_0_23, 3, "I2C Scanner", UI_func_i2c_scanner);
+LCDML_add(64, LCDML_0_23, 4, "MAM Information", UI_func_mam_info);
+LCDML_add(65, LCDML_0, 24, "Info", UI_func_information);
+LCDML_addAdvanced(66, LCDML_0, 25, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(67, LCDML_0, 26, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(68, LCDML_0, 27, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(69, LCDML_0, 28, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
 #else
-LCDML_add(61, LCDML_0, 23, "Info", UI_func_information);
-LCDML_addAdvanced(62, LCDML_0, 24, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(63, LCDML_0, 25, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(64, LCDML_0, 26, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(65, LCDML_0, 27, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
+LCDML_add(60, LCDML_0, 23, "Info", UI_func_information);
+LCDML_addAdvanced(61, LCDML_0, 24, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(62, LCDML_0, 25, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(63, LCDML_0, 26, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(64, LCDML_0, 27, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
 #endif
 
 FLASHMEM void registerScope(uint16_t x, uint16_t y, uint16_t w, uint16_t h = 65, bool onlyDrawWhenRunning = false) {
@@ -1471,7 +1470,6 @@ FLASHMEM bool touch_button_back_page() //modern pages with touch back button
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_noisemaker) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel) ||
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup) ||
 #if defined MUSIKANDMORE && defined MINI_ENCODER
     LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_encoder_address_setup) ||
@@ -2467,8 +2465,7 @@ extern void set_glow_panbar(uint8_t x, uint8_t y, int glow_input_value, int menu
 //
 // Callers like touch.cpp that still see the old 8-arg prototype in touch.h
 // will link against the 8-arg overload. Existing callers that pass NULL for
-// zero_name keep working exactly as before. Only check_midi_channel() and
-// UI_func_midi_channels() need the 9-arg version (with pad_zeros = false).
+// zero_name keep working exactly as before.
 // ---------------------------------------------------------------------------
 
 FLASHMEM void print_small_scaled_bar(uint8_t x, uint8_t y, int16_t input_value,
@@ -4016,8 +4013,7 @@ FLASHMEM void lcdml_menu_control(void)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)   // an engine in / out
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel)) {   // its list: done
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)) {   // its list: an engine in / out
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
           LCDML.loop_menu();
@@ -4546,8 +4542,7 @@ FLASHMEM void lcdml_menu_control(void)
       || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||   // an engine in / out
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_by_channel))   // its list: done
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels))   // its list: an engine in / out
     { // handle long press ENC_R
       LCDML.BT_enter();
       LCDML.OTHER_updateFunc();
@@ -16729,306 +16724,21 @@ FLASHMEM void UI_func_sd_content_not_found(uint8_t param)
   }
 }
 
-#if defined GLOW
-extern void set_glow_print_number(uint16_t x, uint8_t y, int input, uint8_t length, uint8_t menuitem, uint8_t textsize);
-#endif
-
-static FLASHMEM void check_midi_channel(uint8_t item, uint8_t pos_x, uint8_t pos_y,
-  uint8_t midi_channel, bool force = false)
-{
-  if (force || menu_item_check(item))
-  {
-    // an engine left out of the setup (engines.h): "OUT" (as the value 0)
-    const bool out = engine_left_out(item);
-    const uint8_t value = out ? 0 : (MIDI_CHANNEL_ABSENT == midi_channel)
-      ? MIDI_CHANNEL_OFF : midi_channel;
-
-    const char* zero_name = out ? (const char*)F("OUT")
-      : (value == MIDI_CHANNEL_OFF) ? (const char*)F("OFF")
-      : (const char*)F("OMN");
-
-    // limit_max = 100 keeps the 3‑character field width stable (so the glow
-    // highlight is continuous across "5  ", "15 " and "OMN"/"OFF"), while
-    // pad_zeros = false renders the channel number without leading zeros.
-    print_small_scaled_bar(pos_x, pos_y, value, 0, 100, item, 0, zero_name, false);
-  }
-}
-
-// ---- 2-column layout table for the MIDI channels page ----
-// Column-major navigation: indices 0..9 fill the LEFT column top-to-bottom,
-// then 10..17 fill the RIGHT column top-to-bottom. Missing rows are the
-// visual group spacers. (The rows 14/15/17/18 of TRIO / ANALOG are also used
-// by the activity display in MicroDexed-touch.ino.)
-
-#define MIDI_CH_ROWS 22   // the engine table's rows (engines.h), in its order
-static_assert(MIDI_CH_ROWS == ENGINE_COUNT, "a MIDI channels page row per engine");
-// a row of an instrument that isn't compiled in
-static FLASHMEM bool midi_ch_row_absent(uint8_t i)
-{
-  return !engine_present(i);
-}
-static const uint8_t midi_channel_layout[MIDI_CH_ROWS][2] PROGMEM = {   // (flash, not RAM1)
-  // LEFT column (col 0)
-  /* 0 DEXED#1   */ {0,  5},
-  /* 1 DEXED#2   */ {0,  6},
-  /* 2 DEXED#3   */ {0,  7},
-  /* 3 DEXED#4   */ {0,  8},
-  /* 4 GRANULAR  */ {0, 10},   // spacer at row 9
-  /* 5 EPIANO    */ {0, 12},   // spacer at row 11
-  /* 6 TRIO#1    */ {0, 14},   // spacer at row 13
-  /* 7 TRIO#2    */ {0, 15},
-  /* 8 ANALOG#1  */ {0, 17},   // spacer at row 16
-  /* 9 ANALOG#2  */ {0, 18},
-
-  // RIGHT column (col 1)
-  /*10 MSYN#1    */ {1,  5},
-  /*11 MSYN#2    */ {1,  6},
-  /*12 BRAIDS    */ {1,  8},   // spacer at row 7
-  /*13 MSP#1     */ {1, 10},   // spacer at row 9
-  /*14 MSP#2     */ {1, 11},
-  /*15 DRUMS     */ {1, 13},   // spacer at row 12
-  /*16 SLICES    */ {1, 15},   // spacer at row 14
-  /*17 SYNTH DRUMS */ {1, 17},   // spacer at row 16
-  /*18 LXR DRUMS */ {1, 18},
-  /*19 LXR NOTE  */ {1, 19},
-  /*20 PLUGIN#1  */ {0, 20},   // spacer at row 19
-  /*21 PLUGIN#2  */ {0, 21},
-};
-
-
-static constexpr uint8_t MIDI_CH_LABEL_X(uint8_t col) { return (col == 0) ? 1 : 31; }
-static constexpr uint8_t MIDI_CH_VALUE_X(uint8_t col) { return (col == 0) ? 18 : 49; }
-
-// the MIDI channel setting of a row (NULL: not compiled / not present)
-
-static FLASHMEM uint8_t get_midi_channel_value(uint8_t idx)
-{
-  return engine_channel(idx);   // MIDI_CHANNEL_ABSENT: not in this build
-}
-
-
-// a row's label: greyed for an engine left out of the setup (engines.h)
-static FLASHMEM void midi_ch_draw_label(uint8_t i, uint8_t lx, uint8_t row)
-{
-  setCursor_textGrid_small(lx, row);
-  display.setTextColor(engine_left_out(i) ? GREY3 : GREY1, COLOR_BACKGROUND);
-  display.print(engine_get(i)->label);
-}
-
-FLASHMEM void UI_func_midi_channels(uint8_t param)
-{
-  if (LCDML.FUNC_setup())
-  {
-    registerTouchHandler(handle_touchscreen_midi_channel_page);
-    registerScope(180, 0, 128, 50);
-    display.fillScreen(COLOR_BACKGROUND);
-    encoderDir[ENC_R].reset();
-    generic_temp_select_menu = 0;
-
-    /* Small-font red header */
-    display.setTextSize(1);
-    setCursor_textGrid_small(1, 1);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("MIDI CHANNELS"));
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-    helptext_r(F("EDIT"));
-
-    /* 2-column layout — spacers are the missing rows in midi_channel_layout */
-    for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
-    {
-      if (midi_ch_row_absent(i)) continue;   // not in this build: no row
-      const uint8_t col = midi_channel_layout[i][0];
-      const uint8_t row = midi_channel_layout[i][1];
-      const uint8_t lx = MIDI_CH_LABEL_X(col);
-      const uint8_t vx = MIDI_CH_VALUE_X(col);
-
-      // Label (plain text, no glow; greyed: left out of the setup)
-      midi_ch_draw_label(i, lx, row);
-
-      // Value + glow, no leading zeros
-      check_midi_channel(i, vx, row, get_midi_channel_value(i), true);
-    }
-  }
-
-  if (LCDML.FUNC_loop())
-  {
-    static uint8_t prev_menu = 0xFF;
-
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-
-    if (e.turned) {
-      if (global_edit_state == 0)
-      {
-        uint32_t valid = 0;
-        for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
-          if (!midi_ch_row_absent(i))
-            valid |= 1u << i;   // the rows of this build's engines
-
-        // the next present row in the turn's direction; none: stay
-        int16_t next = generic_temp_select_menu;
-        do
-          next += e.dir;
-        while (next >= 0 && next < MIDI_CH_ROWS && 0 == (valid & (1u << next)));
-        uint8_t new_menu = (next >= 0 && next < MIDI_CH_ROWS) ? (uint8_t)next : generic_temp_select_menu;
-
-#if defined(GLOW)
-        if (new_menu != generic_temp_select_menu)
-          remove_glow();
-#endif
-
-        generic_temp_select_menu = new_menu;
-      }
-      else if (!midi_ch_row_absent(generic_temp_select_menu) && !engine_left_out(generic_temp_select_menu))
-        engine_set_channel(generic_temp_select_menu,
-                           constrain(engine_channel(generic_temp_select_menu) + e.dir, 0, 17));
-    }
-
-    // push: edit the channel (not of a left-out engine); long push: the
-    // engine in / out of the setup (a plugin slot: by its plugin, not here)
-    if (e.pressed)
-      global_edit_state = !global_edit_state && !engine_left_out(generic_temp_select_menu);
-    bool toggled = false;
-    if (e.longPressed && !midi_ch_row_absent(generic_temp_select_menu)
-      && engine_set_enabled(generic_temp_select_menu, !engine_enabled(generic_temp_select_menu)))
-    {
-      global_edit_state = 0;
-      toggled = true;
-      const uint8_t col = midi_channel_layout[generic_temp_select_menu][0];
-      midi_ch_draw_label(generic_temp_select_menu, MIDI_CH_LABEL_X(col), midi_channel_layout[generic_temp_select_menu][1]);
-    }
-
-    display.setTextSize(1);
-
-    /* Redraw values — force old and new selection so highlight always follows */
-    for (uint8_t i = 0; i < MIDI_CH_ROWS; i++)
-    {
-#if !defined(GRANULAR)
-      if (i == 4) continue;
-#endif
-      if (midi_ch_row_absent(i)) continue;
-      const uint8_t col = midi_channel_layout[i][0];
-      const uint8_t row = midi_channel_layout[i][1];
-      const uint8_t vx = MIDI_CH_VALUE_X(col);
-
-      // Force redraw of the slot the encoder just left, so its glow/highlight
-      // clears even when the encoder skipped over disabled slots.
-      const bool force = ((prev_menu != generic_temp_select_menu) && (i == prev_menu))
-        || (toggled && i == generic_temp_select_menu);
-      check_midi_channel(i, vx, row, get_midi_channel_value(i), force);
-    }
-    prev_menu = generic_temp_select_menu;
-
-    /* ---- Warnings / notices block (rows 21..23) ---- */
-    if (count_omni() != 0)
-    {
-      display.setTextSize(1);
-      setCursor_textGrid_small(9, 21);
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display.print(F("WARNING: "));
-      display.setTextColor(RED, COLOR_BACKGROUND);
-
-      display.print(count_omni());
-      if (count_omni() == 1)
-        display.print(F(" INSTRUMENT IS SET TO OMNI   "));
-      else
-        display.print(F(" INSTRUMENTS ARE SET TO OMNI "));
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      setCursor_textGrid_small(9, 22);
-      display.print(F("ASSIGN EACH INSTRUMENT TO AN UNIQUE"));
-      setCursor_textGrid_small(9, 23);
-      display.print(F("MIDI CHANNEL AND "));
-      display.setTextColor(GREY1, COLOR_BACKGROUND);
-      display.print(F("SAVE YOUR PERFORMANCE"));
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    }
-    else if (count_midi_channel_duplicates(false) != 0)
-    {
-      display.setTextSize(1);
-      setCursor_textGrid_small(9, 21);
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display.print(F("NOTICE: "));
-      display.setTextColor(RED, COLOR_BACKGROUND);
-
-      if (count_midi_channel_duplicates(false) != 1)
-      {
-        display.print(count_midi_channel_duplicates(false));
-        display.print(F(" "));
-      }
-      display.print(F("MIDI CHANNEL"));
-      if (count_midi_channel_duplicates(false) != 1)
-        display.print(F("S"));
-      if (count_midi_channel_duplicates(false) == 1)
-      {
-        display.print(F(" #"));
-        display.print(count_midi_channel_duplicates(true));
-      }
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-
-      if (count_midi_channel_duplicates(false) == 1)
-        display.print(F(" IS"));
-      else
-        display.print(F(" ARE"));
-      display.print(F(" ASSIGNED"));
-      if (count_midi_channel_duplicates(false) == 1)
-        display.print(F("  "));
-
-      setCursor_textGrid_small(9, 22);
-      display.print(F("TO MULTIPLE INSTRUMENTS - YOU CAN  "));
-      setCursor_textGrid_small(9, 23);
-      display.print(F("IGNORE THIS WHEN IT IS DONE"));
-      display.setTextColor(GREY1, COLOR_BACKGROUND);
-      display.print(F(" ON PURPOSE"));
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    }
-    else if (check_and_confirm_midi_channels == true)
-    {
-      display.setTextSize(1);
-      setCursor_textGrid_small(9, 21);
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display.print(F("ALL MIDI CHANNEL SETTINGS"));
-      display.setTextColor(GREEN, COLOR_BACKGROUND);
-      display.print(F(" CLEAR !   "));
-
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      setCursor_textGrid_small(9, 22);
-      display.print(F("YOU NOW SHOULD SAVE YOUR CHANGES   "));
-      setCursor_textGrid_small(9, 23);
-      display.print(F("TO THE CURRENTLY LOADED PERFORMANCE   "));
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      check_and_confirm_midi_channels = false;
-    }
-    else
-    {
-      checkWebRemote();
-      display.fillRect(7 * CHAR_width_small + 3, 25 * CHAR_height_small + 4, 231, 34, COLOR_BACKGROUND);
-      if (remote_active)
-        display.console = false;
-    }
-  }
-
-  if (LCDML.FUNC_close())
-  {
-    unregisterTouchHandler();
-    unregisterScope();
-    check_and_confirm_midi_channels = false;
-    encoderDir[ENC_R].reset();
-    display.fillScreen(COLOR_BACKGROUND);
-  }
-}
-
-
-// ---- MIDI by Channel: the engines per MIDI channel (port/ENGINES_PLAN.md step 4) ----
+// ---- MIDI channels: the engines per MIDI channel (port/ENGINES_PLAN.md steps 3, 4) ----
 // A view onto the engines' channels (engines.h), inverted: a row per channel
 // (1..16, OMNI, OFF) with the short names of the engines in the setup on it
 // (a layer when several). Nothing of its own is saved: each engine keeps its
-// one channel. Right encoder: a row; push: the row's list of all engines in
-// the setup, two columns of checkboxes ("[x] DX1": plays on this channel;
-// "[ ] MS1 (2)": its channel greyed). Turn: the highlight, push: toggle
-// (checked: its channel becomes this row's, moving it; unchecked: OFF). The
-// list closes on its [BACK] item (top right) or a long push. On the OMNI row
-// the engines that don't take OMNI are greyed and can only be unchecked; on
-// the OFF row checked = OFF, a push on an unchecked engine sets it OFF.
+// one channel. Right encoder: a row; push: the row's list of all engines of
+// this build, column-major in three columns ("[x] DX1": plays on this
+// channel; "[ ] MS1 (2)": its channel greyed; "[ ] TR2 OUT": left out of the
+// setup, greyed). Turn: the highlight; push: toggle (checked: its channel
+// becomes this row's, moving it; unchecked: OFF; a left-out engine: nothing);
+// long push: the engine in / out of the setup (a plugin slot is in while it
+// holds a plugin: only the slots with one are listed). The list closes on
+// its [BACK] item (top right). On the OMNI row the engines that don't take
+// OMNI are greyed and can only be unchecked; on the OFF row checked = OFF, a
+// push on an unchecked engine sets it OFF. (It replaced the per-engine MIDI
+// channels page on 2026-11-28: the engines no longer fitted its rows.)
 
 #define MBC_ROWS 18       // channels 1..16, OMNI, OFF
 #define MBC_ROW_OMNI 16
@@ -17038,13 +16748,18 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 #define MBC_NAMES_W 45    // their characters (to column 51)
 #define MBC_HINT_Y 21     // the hints / OMNI warning line, right of the back button
 #define MBC_LIST_Y0 3     // the list's first grid row
-#define MBC_LIST_ROWS 11  // per column (22 engines at most)
+#define MBC_LIST_ROWS 11  // per column
+#define MBC_LIST_COLS 3
+#define MBC_COL_W 16      // a column's characters
 #define MBC_BACK_X 46     // [BACK], top right
+static_assert(ENGINE_COUNT <= MBC_LIST_ROWS * MBC_LIST_COLS, "the list fits all engines");
 
 static uint8_t mbc_row;     // the selected row
 static uint8_t mbc_sel;     // the list's highlight: 0 [BACK], 1.. the engines
 static bool mbc_list;       // the list is open
 static uint32_t mbc_seen;   // mbc_state() when drawn
+static const char* mbc_msg; // the list's message (PROGMEM, NULL: none): why a long push did nothing
+DMAMEM static char mbc_msg_buf[44];  // (RAM2 on the Teensy)
 
 static FLASHMEM uint8_t mbc_channel(uint8_t row)
 {
@@ -17056,10 +16771,17 @@ static FLASHMEM uint8_t mbc_row_of(uint8_t channel)
   return channel == MIDI_CHANNEL_OMNI ? MBC_ROW_OMNI : channel >= MIDI_CHANNEL_OFF ? MBC_ROW_OFF : channel - 1;
 }
 
-// the page shows the engines in this build and in the setup (step 3)
+// the rows show the engines in this build and in the setup (step 3)
 static FLASHMEM bool mbc_shown(uint8_t i)
 {
   return engine_present(i) && engine_enabled(i);
+}
+
+// the list: every engine of this build, left-out ones too; a plugin slot
+// only while it holds a plugin (an empty one can't be put in from here)
+static FLASHMEM bool mbc_listed(uint8_t i)
+{
+  return engine_present(i) && (engine_get(i)->kind != ENGINE_PLUGIN || engine_enabled(i));
 }
 
 static FLASHMEM bool mbc_on_row(uint8_t i, uint8_t row)
@@ -17073,23 +16795,23 @@ static FLASHMEM uint32_t mbc_state(void)
 {
   uint32_t h = 2166136261u;
   for (uint8_t i = 0; i < ENGINE_COUNT; i++)
-    h = (h ^ (mbc_shown(i) ? engine_channel(i) : 0xFE)) * 16777619u;
+    h = (h ^ (mbc_listed(i) ? (mbc_shown(i) ? engine_channel(i) : 0xFD) : 0xFE)) * 16777619u;
   return h;
 }
 
-// can be checked on this row: on the OMNI row only an engine whose channel
-// rule takes OMNI
+// can be checked on this row: an engine in the setup; on the OMNI row only
+// one whose channel rule takes OMNI
 static FLASHMEM bool mbc_checkable(uint8_t i, uint8_t row)
 {
-  return row != MBC_ROW_OMNI || engine_takes_omni(i);
+  return mbc_shown(i) && (row != MBC_ROW_OMNI || engine_takes_omni(i));
 }
 
-// the list: its engines (those in the setup, table order); the count
+// the list's engines (table order); the count
 static FLASHMEM uint8_t mbc_list_engines(uint8_t* list)
 {
   uint8_t n = 0;
   for (uint8_t i = 0; i < ENGINE_COUNT; i++)
-    if (mbc_shown(i))
+    if (mbc_listed(i))
       list[n++] = i;
   return n;
 }
@@ -17159,14 +16881,18 @@ static FLASHMEM void mbc_draw_row(uint8_t row)
   mbc_spaces(col, MBC_NAMES_W);
 }
 
-// the line below the rows / the list: the list's hints, else the OMNI
-// warning (as the MIDI channels page's)
+// the line below the rows / the list: the list's hints (or its message),
+// else the OMNI warning, else the channels with a layer
 static FLASHMEM void mbc_draw_hint_line(void)
 {
   display.setTextSize(1);
   setCursor_textGrid_small(9, MBC_HINT_Y);
   uint8_t col = 9;
-  if (mbc_list) {
+  if (mbc_list && mbc_msg) {
+    display.setTextColor(RED, COLOR_BACKGROUND);
+    display.print(mbc_msg);
+    col += strlen(mbc_msg);
+  } else if (mbc_list) {
     display.setTextColor(GREY1, COLOR_BACKGROUND);
     if (mbc_row == MBC_ROW_OFF) {
       display.print(F("PUSH: SET OFF"));
@@ -17176,10 +16902,11 @@ static FLASHMEM void mbc_draw_hint_line(void)
       col += 12;
     }
     display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("   [BACK] OR LONG PUSH: DONE"));
+    display.print(F("  LONG: IN/OUT  [BACK]: DONE"));
     col += 28;
   } else {
     const uint8_t omni = count_omni();
+    const uint8_t layers = omni ? 0 : count_midi_channel_duplicates(false);
     if (omni) {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       display.print(F("WARNING: "));
@@ -17187,6 +16914,13 @@ static FLASHMEM void mbc_draw_hint_line(void)
       display.print(omni);
       display.print(omni == 1 ? F(" INSTRUMENT ON OMNI") : F(" INSTRUMENTS ON OMNI"));
       col += 9 + (omni < 10 ? 1 : 2) + (omni == 1 ? 19 : 20);
+    } else if (layers) {
+      // several engines on a channel: fine when done on purpose (a layer)
+      display.setTextColor(GREY2, COLOR_BACKGROUND);
+      display.print(F("NOTICE: "));
+      display.print(layers);
+      display.print(layers == 1 ? F(" CHANNEL WITH A LAYER") : F(" CHANNELS WITH A LAYER"));
+      col += 8 + (layers < 10 ? 1 : 2) + (layers == 1 ? 21 : 22);
     }
   }
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -17206,7 +16940,7 @@ static FLASHMEM void mbc_draw_rows(void)
   display.setTextSize(1);
   display.setCursor(CHAR_width_small, 5);   // the header above row 2
   display.setTextColor(RED, COLOR_BACKGROUND);
-  display.print(F("MIDI BY CHANNEL"));
+  display.print(F("MIDI CHANNELS"));
   display.setTextColor(GREY2, COLOR_BACKGROUND);
   display.setCursor(MBC_NAMES_X * CHAR_width_small + 12 * CHAR_width_small, 5);
   display.print(F("THE ENGINES ON EACH CHANNEL"));
@@ -17214,12 +16948,13 @@ static FLASHMEM void mbc_draw_rows(void)
     mbc_draw_row(row);
 }
 
-// one item of the list: "[x] DX1", "[ ] MS1 (2)"; k: its place (0..)
+// one item of the list: "[x] DX1", "[ ] MS1 (2)", "[ ] TR2 OUT"; k: its place (0..)
 static FLASHMEM void mbc_draw_item(uint8_t k, uint8_t i, uint8_t n)
 {
-  const uint8_t half = (n + 1) / 2;   // the left column's (column-major, as the rows)
-  const uint8_t x = k < half ? 1 : 27;
-  const uint8_t y = MBC_LIST_Y0 + (k < half ? k : k - half);
+  const uint8_t rows = (n + MBC_LIST_COLS - 1) / MBC_LIST_COLS;   // column-major, as the rows
+  const uint8_t x = 1 + (k / rows) * (MBC_COL_W + 1);
+  const uint8_t y = MBC_LIST_Y0 + k % rows;
+  const bool out = !mbc_shown(i);
   const bool checked = mbc_on_row(i, mbc_row);
   const bool grey = !checked && !mbc_checkable(i, mbc_row);
   const bool sel = mbc_sel == k + 1;
@@ -17235,10 +16970,12 @@ static FLASHMEM void mbc_draw_item(uint8_t k, uint8_t i, uint8_t n)
   display.setTextColor(grey ? GREY3 : GREY2, COLOR_BACKGROUND);
   mbc_spaces(col, 8);   // the channels in a column
   col = col < 8 ? 8 : col;
-  if (!checked) {   // where it plays now
+  if (!checked) {   // where it plays now, or OUT
     const uint8_t ch = engine_channel(i);
     char where[8];
-    if (ch == MIDI_CHANNEL_OMNI)
+    if (out)
+      snprintf(where, sizeof where, PSTR("OUT"));
+    else if (ch == MIDI_CHANNEL_OMNI)
       snprintf(where, sizeof where, PSTR("(OMN)"));
     else if (ch >= MIDI_CHANNEL_OFF)
       snprintf(where, sizeof where, PSTR("(OFF)"));
@@ -17247,7 +16984,7 @@ static FLASHMEM void mbc_draw_item(uint8_t k, uint8_t i, uint8_t n)
     display.print(where);
     col += strlen(where);
   }
-  mbc_spaces(col, 24);
+  mbc_spaces(col, MBC_COL_W);
 }
 
 static FLASHMEM void mbc_draw_back(void)
@@ -17272,9 +17009,11 @@ static FLASHMEM void mbc_draw_list(void)
   const uint8_t n = mbc_list_engines(list);
   for (uint8_t k = 0; k < n; k++)
     mbc_draw_item(k, list[k], n);
-  // below: what grey means on the OMNI row
+  // below: what grey means
   setCursor_textGrid_small(1, MBC_LIST_Y0 + MBC_LIST_ROWS + 1);
   display.setTextColor(GREY2, COLOR_BACKGROUND);
+  display.print(F("OUT: LEFT OUT OF THE SETUP (LONG PUSH: IN)"));
+  setCursor_textGrid_small(1, MBC_LIST_Y0 + MBC_LIST_ROWS + 2);
   if (mbc_row == MBC_ROW_OMNI)
     display.print(F("GREY: PLAYS ITS OWN CHANNEL ONLY, NOT OMNI"));
 }
@@ -17283,12 +17022,21 @@ static FLASHMEM void mbc_open_list(bool open)
 {
   mbc_list = open;
   mbc_sel = 1;   // the first engine
+  mbc_msg = NULL;
   mbc_clear();
   if (open)
     mbc_draw_list();
   else
     mbc_draw_rows();
   mbc_draw_hint_line();
+}
+
+// the highlighted engine, -1: [BACK] or none
+static FLASHMEM int8_t mbc_selected(void)
+{
+  uint8_t list[ENGINE_COUNT];
+  const uint8_t n = mbc_list_engines(list);
+  return mbc_sel == 0 || mbc_sel > n ? -1 : (int8_t)list[mbc_sel - 1];
 }
 
 // a push on the list's item: [BACK] closes, an engine toggles
@@ -17298,11 +17046,9 @@ static FLASHMEM void mbc_push(void)
     mbc_open_list(false);
     return;
   }
-  uint8_t list[ENGINE_COUNT];
-  const uint8_t n = mbc_list_engines(list);
-  if (mbc_sel > n)
-    return;
-  const uint8_t i = list[mbc_sel - 1];
+  const int8_t i = mbc_selected();
+  if (i < 0 || !mbc_shown(i))
+    return;   // left out: in again first (long push)
   const uint8_t channel = mbc_channel(mbc_row);
   if (mbc_on_row(i, mbc_row)) {
     if (mbc_row != MBC_ROW_OFF)   // unchecked: OFF (on the OFF row it is OFF already)
@@ -17311,7 +17057,30 @@ static FLASHMEM void mbc_push(void)
     engine_set_channel(i, channel);   // checked: it moves here
 }
 
-FLASHMEM void UI_func_midi_by_channel(uint8_t param)
+// a long push: the engine in / out of the setup (not a plugin slot: its
+// plugin decides; not an engine whose mixer strip a plugin slot uses)
+static FLASHMEM void mbc_toggle(void)
+{
+  const int8_t i = mbc_selected();
+  if (i < 0)
+    return;
+  const char* old = mbc_msg;
+  mbc_msg = NULL;
+  if (engine_get(i)->kind == ENGINE_PLUGIN)
+    mbc_msg = PSTR("A PLUGIN SLOT: IN WHILE IT HAS A PLUGIN");
+  else if (!engine_set_enabled(i, !engine_enabled(i))) {
+    const int8_t slot = engine_strip_user(i);
+    if (slot >= 0) {
+      snprintf(mbc_msg_buf, sizeof mbc_msg_buf, PSTR("ITS MIXER STRIP: %s, EMPTY IT FIRST"),
+               engine_get(ENGINE_ROW_PL1 + slot)->short_name);
+      mbc_msg = mbc_msg_buf;
+    }
+  }
+  if (mbc_msg || old)
+    mbc_draw_hint_line();
+}
+
+FLASHMEM void UI_func_midi_channels(uint8_t param)
 {
   if (LCDML.FUNC_setup())
   {
@@ -17339,7 +17108,7 @@ FLASHMEM void UI_func_midi_by_channel(uint8_t param)
       if (e.turned)
         mbc_sel = constrain(mbc_sel + e.dir, 0, n);
       if (e.longPressed)
-        mbc_open_list(false);   // done
+        mbc_toggle();
       else if (e.pressed)
         mbc_push();
     }
@@ -17373,12 +17142,17 @@ FLASHMEM void UI_func_midi_by_channel(uint8_t param)
         if (k + 1 == old_sel || k + 1 == mbc_sel)
           mbc_draw_item(k, list[k], n);
       mbc_draw_back();
+      if (mbc_msg) {   // the message was about the engine before
+        mbc_msg = NULL;
+        mbc_draw_hint_line();
+      }
     }
   }
 
   if (LCDML.FUNC_close())
   {
     mbc_list = false;
+    check_and_confirm_midi_channels = false;
     encoderDir[ENC_R].reset();
     helptext_r("");
     display.fillScreen(COLOR_BACKGROUND);
