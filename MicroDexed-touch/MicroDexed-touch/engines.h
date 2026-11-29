@@ -99,6 +99,21 @@ uint8_t engine_route(uint8_t k);
 typedef void (*engine_page_fn)(uint8_t param);
 engine_page_fn engine_page(uint8_t index);
 
+// the mixer (the mixer page, port/ENGINES_PLAN.md step 5b): the level 0..100
+// of an engine through the variable and update function it has always had
+// (Dexed's, the E-Piano's sound intensity, the drums' volume, the plugin
+// slot's volume, ...), its meter (its peak object: 0..1 since the last read;
+// 0 for one without: granular). Some rows share one level: the slices the
+// drums' (drum_mixer), the LXR Drums' note voice their drum channel's
+// (lxrdrums_level); engine_level_row() is the row that owns it (itself
+// otherwise). engine_level_row() is in engines.cpp, the others in UI.cpp
+// with the mixer page (each kind's level code, as the note code of the
+// kinds is in MicroDexed-touch.ino). Absent rows: 0, false.
+uint8_t engine_level_row(uint8_t index);
+uint8_t engine_level(uint8_t index);
+bool engine_set_level(uint8_t index, uint8_t level);  // false: unchanged, absent
+float engine_peak(uint8_t index);
+
 // test aid: the messages each engine got from the routing (MicroDexed-touch.ino),
 // read and cleared by the control command "engines notes|offs|ccs [clear]"
 enum EngineMessage : uint8_t { ENGINE_MSG_NOTE_ON, ENGINE_MSG_NOTE_OFF, ENGINE_MSG_CC, ENGINE_MSG_KINDS };

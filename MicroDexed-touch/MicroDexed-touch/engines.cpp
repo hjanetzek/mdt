@@ -351,6 +351,17 @@ FLASHMEM bool engine_takes_omni(uint8_t index)
   }
 }
 
+FLASHMEM uint8_t engine_level_row(uint8_t index)
+{
+  if (index >= ENGINE_COUNT)
+    return index;
+  switch (engines[index].kind) {
+    case ENGINE_SLICES: return ENGINE_ROW_DRM;   // the drum voices, drum_mixer: seq.drums_volume
+    case ENGINE_LXR_NOTE: return ENGINE_ROW_LXD; // lxrdrums_level
+    default: return index;
+  }
+}
+
 FLASHMEM uint8_t engine_route(uint8_t k)
 {
   return k < ENGINE_COUNT ? route[k] : 0;

@@ -17990,16 +17990,20 @@ FLASHMEM void update_braids_volume()
 /* ==========================================================================
    MIXER page
    --------------------------------------------------------------------------
-   Top row: one vertical channel strip per sound source (DEXED 1-4, EPIANO,
-   MICROSYNTH 1/2, BRAIDS, TRIO 1/2, ANALOG 1/2, MULTISAMPLE 1/2, DRUMS,
-   SYNTH DRUMS).
-   Second row: info panel of the selected channel (with a horizontal fader)
-   on the left, narrow REVERB return and MASTER strips (stereo meters) in
-   the right column. Bottom row: BACK, MUTE, SOLO, LEVEL -, LEVEL +.
-   The instrument strips use two rows with aligned columns: row 1 all but
-   DRUMS and SYNTH DRUMS (and LXR DRUMS, with LXR_DRUMS and 4 DEXED) across
-   the full width, row 2 those between the info panel (bottom left, above
-   the buttons) and REVERB / MASTER.
+   One vertical channel strip per engine in the setup (the engine table,
+   engines.h; left-out engines and empty plugin slots not shown), ordered
+   by MIDI channel 1..16, then OMNI, then OFF (an engine on OFF still sounds
+   when a sequencer track plays it); the engines of one channel (a layer)
+   next to each other in the table's order, the channel shown once above
+   them. Rows sharing one level (the slices with the drums, the LXR Drums'
+   note voice with their drum channel) are one strip, where the first of
+   them sorts. REVERB return and MASTER (stereo meters) last.
+   The strips use two rows on one column grid, computed at run time from
+   their number: row 1 across the full width, row 2 the rest between the
+   info panel of the selected strip (bottom left, with a horizontal fader)
+   and REVERB / MASTER. When even the narrowest strips don't fit, the
+   instrument strips scroll with the selection (the title line says which
+   are shown). Bottom row: BACK, MUTE, SOLO, LEVEL -, LEVEL +.
    Every strip has a level lane with fader cap and a live dB meter.
 
    Touch : tap a fader to select it, drag up/down on it to change the
@@ -18014,9 +18018,15 @@ FLASHMEM void update_braids_volume()
            turn in edit mode = change level, push again = leave edit mode,
            hold = MUTE -> SOLO -> off for the selected channel.
 
-   RAM1 notes (Teensy 4.x): all code is FLASHMEM, the channel table and all
-   strings live in flash (PROGMEM / F() / PSTR), the page state (incl.
-   MUTE/SOLO) lives in RAM2 (DMAMEM) and the meters reuse ts.displayed_peak. No heap use apart
+   The levels, meters and names come per engine kind (engine_level(),
+   engine_set_level(), engine_peak(): below; the table's names), so an
+   engine kind needs no code of its own here. MUTE / SOLO, the levels shown
+   and the selection are kept per engine row (a strip's id: its row,
+   MX_REV, MX_MST), so they follow an engine to another channel.
+
+   RAM1 notes (Teensy 4.x): all code is FLASHMEM, all strings live in flash
+   (PROGMEM / F() / PSTR), the page state (incl. MUTE/SOLO, the strip list,
+   its layout and the meters) lives in RAM2 (DMAMEM). No heap use apart
    from the std::string temporaries TouchButton::drawButton() always makes.
    ========================================================================== */
 
@@ -18038,41 +18048,167 @@ static_assert(SOUND_INTENSITY_MIN == 0 && SOUND_INTENSITY_MAX == 100 &&
   REVERB_LEVEL_MIN == 0 && REVERB_LEVEL_MAX == 100 &&
   VOLUME_MIN == 0 && VOLUME_MAX == 100, "mixer page assumes 0..100 level ranges");
 
-enum : uint8_t {
-  MX_DX1 = 0,
-  MX_DX2,
-#if (NUM_DEXED > 2)
-  MX_DX3,
-  MX_DX4,
+// ---- the engines' levels and meters (engines.h) ----
+FLASHMEM uint8_t engine_level(uint8_t index)
+{
+  if (!engine_present(index))
+    return 0;
+  const mdt_engine* e = engine_get(index);
+  const uint8_t n = e->instance;
+  switch (e->kind) {
+  case ENGINE_DEXED:       return configuration.dexed[n].sound_intensity;
+#ifdef GRANULAR
+  case ENGINE_GRANULAR:    return granular_params.volume;
 #endif
-  MX_EP,
-  MX_MS1,
-  MX_MS2,
-  MX_BRD,
-  MX_TRI,
-  MX_TR2,
-  MX_ANA,
-  MX_AN2,
-  MX_SP1,
-  MX_SP2,
-#if defined(LXR_DRUMS) && NUM_DEXED <= 2
-  MX_LXR,   // LXR Drums: with 2 DEXED in row 1 (the info panel leaves no room for a third row 2 strip)
+  case ENGINE_EPIANO:      return configuration.epiano.sound_intensity;
+  case ENGINE_TRIO:        return trio_osc[n].sound_intensity;
+  case ENGINE_ANALOG:      return analog_osc[n].sound_intensity;
+  case ENGINE_MICROSYNTH:  return microsynth[n].sound_intensity;
+  case ENGINE_BRAIDS:      return braids_osc.sound_intensity;
+  case ENGINE_MULTISAMPLE: return msp[n].sound_intensity;
+  case ENGINE_DRUMS:
+  case ENGINE_SLICES: {
+    const float f = seq.drums_volume * (100.0f / VOL_MAX_FLOAT) + 0.5f;
+    return (f <= 0.0f) ? 0 : (f >= 100.0f) ? 100 : (uint8_t)f;
+  }
+  case ENGINE_SYNTHDRUMS:  return synth_drums_level_get();
+#ifdef LXR_DRUMS
+  case ENGINE_LXR_DRUMS:
+  case ENGINE_LXR_NOTE:    return lxrdrums_level;
 #endif
-  MX_DRM,
-  MX_SDR,   // Synth Drums
-#if defined(LXR_DRUMS) && NUM_DEXED > 2
-  MX_LXR,   // LXR Drums (both mixes; their LO / HI volumes are on the LXR Drums page)
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN:      return plugin_slot[n].volume;
 #endif
-  MX_REV,   // first FX/master strip (stereo meters from here on)
-  MX_MST,
-  MX_NUM
-};
+  default:                 return 0;
+  }
+}
 
-// meter slots in ts.displayed_peak: one per mono strip, two per stereo strip
-static constexpr uint8_t MX_PEAK_REV = MX_REV;
-static constexpr uint8_t MX_PEAK_MST = MX_REV + 2;
-static constexpr uint8_t MX_PEAKS = MX_REV + 4;
-static_assert(MX_PEAKS <= sizeof(ts_t::displayed_peak), "ts.displayed_peak too small for the mixer meters");
+FLASHMEM bool engine_set_level(uint8_t index, uint8_t level)
+{
+  const uint8_t v = level > 100 ? 100 : level;
+  if (!engine_present(index) || v == engine_level(index))
+    return false;
+  const mdt_engine* e = engine_get(index);
+  const uint8_t n = e->instance;
+  switch (e->kind) {
+  case ENGINE_DEXED:
+    configuration.dexed[n].sound_intensity = v;
+    MD_sendControlChange(configuration.dexed[n].midi_channel, 7, v);
+    MicroDexed[n]->setGain(midi_volume_transform(map(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
+    break;
+#ifdef GRANULAR
+  case ENGINE_GRANULAR:
+    granular_params.volume = v;
+    break;
+#endif
+  case ENGINE_EPIANO:
+    configuration.epiano.sound_intensity = v;
+    ep.setVolume(mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 1.0));
+    break;
+  case ENGINE_TRIO:
+    trio_osc[n].sound_intensity = v;
+    trio_update_instance(n);
+    break;
+  case ENGINE_ANALOG:
+    analog_osc[n].sound_intensity = v;
+    analog_update_instance(n);
+    break;
+  case ENGINE_MICROSYNTH:
+    microsynth[n].sound_intensity = v;
+    break;
+  case ENGINE_BRAIDS:
+    braids_osc.sound_intensity = v;
+    update_braids_volume();
+    break;
+  case ENGINE_MULTISAMPLE:
+    msp[n].sound_intensity = v;
+    break;
+  case ENGINE_DRUMS:
+  case ENGINE_SLICES:
+    seq.drums_volume = mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0, VOL_MAX_FLOAT);
+    master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
+    master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
+    break;
+  case ENGINE_SYNTHDRUMS:
+    synth_drums_set_level(v);
+    break;
+#ifdef LXR_DRUMS
+  case ENGINE_LXR_DRUMS:
+  case ENGINE_LXR_NOTE:
+    lxrdrums_level = v;
+    lxrdrums_update_volume();
+    break;
+#endif
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN:
+    plugin_slot[n].volume = v;
+    plugin_update_volume();
+    break;
+#endif
+  default:
+    return false;
+  }
+  return true;
+}
+
+FLASHMEM static float mx_pk(AudioAnalyzePeak& p)
+{
+  return p.available() ? p.read() : 0.0f;
+}
+
+FLASHMEM static float mx_pk2(AudioAnalyzePeak& l, AudioAnalyzePeak& r)
+{
+  const float a = mx_pk(l);
+  const float b = mx_pk(r);
+  return a > b ? a : b;
+}
+
+FLASHMEM float engine_peak(uint8_t index)
+{
+  if (!engine_present(index))
+    return 0.0f;
+  const mdt_engine* e = engine_get(index);
+  const uint8_t n = e->instance;
+  switch (e->kind) {
+  case ENGINE_DEXED:
+    switch (n) {
+    case 0: return mx_pk(microdexed_peak_0);
+    case 1: return mx_pk(microdexed_peak_1);
+#if (NUM_DEXED > 2)
+    case 2: return mx_pk(microdexed_peak_2);
+    case 3: return mx_pk(microdexed_peak_3);
+#endif
+    default: return 0.0f;
+    }
+  case ENGINE_EPIANO:      return mx_pk2(ep_peak_l, ep_peak_r);
+  case ENGINE_TRIO:        return mx_pk2(*trio_peak_l[n], *trio_peak_r[n]);
+  case ENGINE_ANALOG:      return mx_pk2(*analog_peak_l[n], *analog_peak_r[n]);
+  case ENGINE_MICROSYNTH:  return mx_pk(n ? microsynth_peak_osc_1 : microsynth_peak_osc_0);
+  case ENGINE_BRAIDS:      return mx_pk2(braids_peak_l, braids_peak_r);
+  case ENGINE_MULTISAMPLE: {
+    // the multisample players have no analyzer: the note-on level, decaying with every read
+    const float p = ts.msp_peak[n] * (1.0f / 127.0f);
+    ts.msp_peak[n] = (uint8_t)((ts.msp_peak[n] * 15) >> 4);
+    return p;
+  }
+  case ENGINE_DRUMS:
+  case ENGINE_SLICES:      return mx_pk2(drum_mixer_peak_l, drum_mixer_peak_r);
+  case ENGINE_SYNTHDRUMS:  return mx_pk2(synth_drums_peak_l, synth_drums_peak_r);
+#ifdef LXR_DRUMS
+  case ENGINE_LXR_DRUMS:
+  case ENGINE_LXR_NOTE:    return lxrdrums_peak();
+#endif
+#ifdef SYNTH_PLUGINS
+  case ENGINE_PLUGIN:      return mx_pk2(plugin_peak[n][0], plugin_peak[n][1]);
+#endif
+  default:                 return 0.0f;  // granular: no peak object
+  }
+}
+
+// ---- strip ids: the engine row whose level it is (engine_level_row()), REVERB, MASTER ----
+static constexpr uint8_t MX_REV = ENGINE_COUNT;
+static constexpr uint8_t MX_MST = ENGINE_COUNT + 1;
+static constexpr uint8_t MX_IDS = ENGINE_COUNT + 2;   // ids, also the most strips there can be
 
 // ---- group colors (RGB565) ----
 static constexpr uint16_t MX_C_DEXED = 0x3CDF;  // sky blue
@@ -18080,120 +18216,72 @@ static constexpr uint16_t MX_C_EP = 0xFC80;     // orange
 static constexpr uint16_t MX_C_MSYN = 0x07F4;   // teal
 static constexpr uint16_t MX_C_BRAIDS = 0xF81F; // magenta
 static constexpr uint16_t MX_C_ANALOG = 0xC31F; // violet (TRIO + ANALOG)
-static constexpr uint16_t MX_C_SAMPLE = 0xFE4F; // peach (multisample + drums)
+static constexpr uint16_t MX_C_SAMPLE = 0xFE4F; // peach (multisample, drums, granular)
+static constexpr uint16_t MX_C_PLUGIN = 0xFEA0; // amber (synth plugin slots)
 static constexpr uint16_t MX_C_REVERB = 0x867F; // lilac
 static constexpr uint16_t MX_C_MASTER = 0xFFFF; // white
 
-struct mx_info_t {
-  char lbl[4];   // strip label (max 3 chars)
-  char name[10]; // name in the info panel (max 9 chars)
-  uint16_t color;
-};
-
-static const mx_info_t mx_info[] PROGMEM = {
-  { "DX1", "DEXED 1", MX_C_DEXED },
-  { "DX2", "DEXED 2", MX_C_DEXED },
-#if (NUM_DEXED > 2)
-  { "DX3", "DEXED 3", MX_C_DEXED },
-  { "DX4", "DEXED 4", MX_C_DEXED },
-#endif
-  { "EP", "EPIANO", MX_C_EP },
-  { "MS1", "MSYNTH 1", MX_C_MSYN },
-  { "MS2", "MSYNTH 2", MX_C_MSYN },
-  { "BRD", "BRAIDS", MX_C_BRAIDS },
-  { "TR1", "TRIO 1", MX_C_ANALOG },
-  { "TR2", "TRIO 2", MX_C_ANALOG },
-  { "AN1", "ANALOG 1", MX_C_ANALOG },
-  { "AN2", "ANALOG 2", MX_C_ANALOG },
-  { "SP1", "MSAMPLE 1", MX_C_SAMPLE },
-  { "SP2", "MSAMPLE 2", MX_C_SAMPLE },
-#if defined(LXR_DRUMS) && NUM_DEXED <= 2
-  { "LXR", "LXR DRUMS", MX_C_SAMPLE },
-#endif
-  { "DRM", "DRUMS", MX_C_SAMPLE },
-  { "SDR", "SYNTH DRM", MX_C_SAMPLE },
-#if defined(LXR_DRUMS) && NUM_DEXED > 2
-  { "LXR", "LXR DRUMS", MX_C_SAMPLE },
-#endif
-  { "REV", "REVERB", MX_C_REVERB },
-  { "MST", "MASTER", MX_C_MASTER },
-};
-static_assert(sizeof(mx_info) / sizeof(mx_info[0]) == MX_NUM, "mx_info[] does not match the channel enum");
-static_assert(MX_EP <= NUM_DEXED, "more DEXED strips than DEXED instances");
-
 // ---- geometry (320x240) ----
-// per row: label, MUTE/SOLO status line, fader frame, value. Both rows use the same
-// lane height, so dragging feels the same everywhere.
-static constexpr uint8_t MX_NUM_INSTR = MX_REV;
+// per row: the channel line, label, MUTE/SOLO status line, fader frame,
+// value. Both rows use the same lane height, so dragging feels the same everywhere.
 static constexpr int16_t MX_ROW2_DY = 96;                     // row 2 = row 1 moved down
-static constexpr int16_t MX_LBL_Y = 13;                       // row 1 label
+static constexpr int16_t MX_HDR_Y = 13;                       // row 1 channel line (the MIDI channel of a group)
+static constexpr int16_t MX_HDR_H = 9;
+static constexpr int16_t MX_LBL_Y = MX_HDR_Y + MX_HDR_H;      // row 1 label
 static constexpr int16_t MX_LBL_H = 11;
 static constexpr int16_t MX_ST_Y = MX_LBL_Y + MX_LBL_H + 1;   // row 1 MUTE/SOLO status line
 static constexpr int16_t MX_ST_H = 3;
 static constexpr int16_t MX_BODY_Y = MX_ST_Y + MX_ST_H + 2;   // row 1 fader frame
-static constexpr int16_t MX_BODY_H = 64;
+static constexpr int16_t MX_BODY_H = 64 - MX_HDR_H;           // (the channel line took its height)
 static constexpr int16_t MX_LANE_OFS = 2;                     // lane top inside the frame
-static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 60 px
+static constexpr int16_t MX_LANE_H = MX_BODY_H - 4;           // 51 px
 static constexpr int16_t MX_VAL_DY = MX_BODY_H + 3;           // value text below the frame
-static constexpr int16_t MX_ROW_H = MX_VAL_DY + 10 + (MX_BODY_Y - MX_LBL_Y); // touchable height of a row
+static constexpr int16_t MX_ROW_H = MX_VAL_DY + 10 + (MX_BODY_Y - MX_HDR_Y); // touchable height of a row
 static constexpr int16_t MX_LVL_W = 5;                        // level lane width
 
-// All strips on one column grid:
-//   row 1: all instruments but DRUMS and SYNTH DRUMS, sharing the full
-//          width exactly (22-23 px per column with 4 DEXED instances, 26-27 px with 2)
-//   row 2: DRUMS, SYNTH DRUMS, REVERB, MASTER in the last four row 1
-//          columns; the info panel (bottom left, above the buttons) takes
-//          the columns before them, top and bottom as the row 2 strips
-static constexpr uint8_t MX_ROW2_N = MX_REV - MX_DRM;   // DRUMS, SYNTH DRUMS (, LXR DRUMS with 4 DEXED)
-static constexpr uint8_t MX_ROW1_N = MX_NUM_INSTR - MX_ROW2_N;
-// row 1 columns share the full width exactly: column c spans
-// c * DISPLAY_WIDTH / MX_ROW1_N .. (c + 1) * ..., its strip leaves 1 px on each side
-static constexpr int16_t mx_col_x(int16_t c) { return (int16_t)((int32_t)c * DISPLAY_WIDTH / MX_ROW1_N); }
-static constexpr int16_t MX_W_MIN = DISPLAY_WIDTH / MX_ROW1_N - 2;   // the narrowest strip
-// row 2: DRUMS, SYNTH DRUMS, REVERB, MASTER in the last four columns
-static constexpr int16_t MX_ROW2_COL = MX_ROW1_N - (MX_ROW2_N + 2);
-static constexpr int16_t MX_ROW2_X = mx_col_x(MX_ROW2_COL) + 1;
-// row 2: info panel on the left, from the strips' left edge to the row 2
-// strips (the same 2 px gap as between strips), top and bottom as the row 2
-// strips (label top .. value text bottom)
+// All strips on one column grid of MX_COLS_MIN..MAX columns sharing the full
+// width exactly (column c spans c * DISPLAY_WIDTH / cols .. (c + 1) * ...,
+// its strip leaves 1 px on each side): row 1 the first instrument strips,
+// row 2 the others, then REVERB and MASTER, in the last columns; the info
+// panel (bottom left, above the buttons) takes the columns before them, top
+// and bottom as the row 2 strips. The layout takes the widest strips that
+// leave the info panel MX_INFO_W_MIN.
+static constexpr uint8_t MX_COLS_MIN = 8;                     // the widest strips: 40 px
+static constexpr uint8_t MX_COLS_MAX = DISPLAY_WIDTH / (3 * CHAR_width_small + 2);   // the narrowest: their 3 letter labels
 static constexpr int16_t MX_INFO_X = 1;
-static constexpr int16_t MX_INFO_Y = MX_LBL_Y + MX_ROW2_DY;   // 109
-static constexpr int16_t MX_INFO_W = MX_ROW2_X - 2 - MX_INFO_X;
+static constexpr int16_t MX_INFO_Y = MX_HDR_Y + MX_ROW2_DY;   // 109
 static constexpr int16_t MX_INFO_H = MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 8 - MX_INFO_Y;
 static constexpr int16_t MX_BTN_Y = 205;                      // GRID row 5: BACK, MUTE, SOLO, LEVEL -, LEVEL +
+// info panel layout (inside MX_INFO_X/Y/W/H; its width at run time)
+static constexpr int16_t MX_INFO_BAR_Y = MX_INFO_Y + 30;   // big horizontal level bar
+static constexpr int16_t MX_INFO_BAR_H = 10;
+static constexpr int16_t MX_INFO_BAR_X = MX_INFO_X + 9;
+static constexpr int16_t MX_INFO_CH_Y = MX_INFO_BAR_Y + MX_INFO_BAR_H + 8;   // the MIDI channel line
+static constexpr int16_t MX_INFO_HINT_Y = MX_INFO_Y + MX_INFO_H - 15;   // at the panel's bottom
+// the panel's width: the big name (at most 9 characters) and the level (3 digits) beside it; the hint line
+static constexpr int16_t MX_INFO_W_MIN = MX_INFO_BAR_X + 4 + 30 * CHAR_width_small - MX_INFO_X;
+static_assert(9 + 9 * CHAR_width + 6 + 3 * CHAR_width + 6 <= MX_INFO_W_MIN, "info panel too narrow for name and level");
+// touch area of the horizontal fader: the bar plus a finger-sized margin
+static constexpr int16_t MX_HF_X = MX_INFO_BAR_X - 6;
+static constexpr int16_t MX_HF_Y = MX_INFO_BAR_Y - 8;
+static constexpr int16_t MX_HF_H = MX_INFO_BAR_H + 16;
+static_assert(MX_HF_Y >= MX_INFO_Y + 6 + 16, "horizontal fader touch area overlaps the channel name");
+static_assert(MX_HF_Y + MX_HF_H <= MX_INFO_CH_Y, "horizontal fader touch area overlaps the channel line");
+static_assert(MX_INFO_CH_Y + 8 <= MX_INFO_HINT_Y, "the channel line overlaps the hint bar");
+static_assert(MX_HF_X >= 0, "horizontal fader touch area leaves the display");
 
 static constexpr int16_t MX_ZONE_YEL = MX_LANE_H * 3 / 4;  // -12 dB
 static constexpr int16_t MX_ZONE_RED = MX_LANE_H * 9 / 10; // ~-5 dB
 
-static constexpr bool mx_row2(uint8_t i) { return i >= MX_ROW1_N; }               // incl. REVERB / MASTER
-// the column of a strip: row 1 in order, row 2 (DRUMS, SYNTH DRUMS, REVERB,
-// MASTER, the last channels) in the last four columns
-static constexpr int16_t mx_col(uint8_t i) { return mx_row2(i) ? MX_ROW2_COL + (i - MX_ROW1_N) : i; }
-static constexpr int16_t mx_x(uint8_t i) { return mx_col_x(mx_col(i)) + 1; }
-static constexpr int16_t mx_w(uint8_t i) { return mx_col_x(mx_col(i) + 1) - mx_col_x(mx_col(i)) - 2; }
-static constexpr int16_t mx_dy(uint8_t i) { return mx_row2(i) ? MX_ROW2_DY : 0; }
-static constexpr int16_t mx_lane_top(uint8_t i) { return MX_BODY_Y + mx_dy(i) + MX_LANE_OFS; }
-static constexpr int16_t mx_lane_bot(uint8_t i) { return mx_lane_top(i) + MX_LANE_H; } // exclusive
-static constexpr int16_t mx_met_x(uint8_t i) { return mx_x(i) + 2 + MX_LVL_W + 1; }
-static constexpr int16_t mx_met_w(uint8_t i) { return mx_w(i) - 4 - MX_LVL_W - 1; }
-
 static_assert(MX_LANE_H < 256, "meter heights are stored in uint8_t");
-static_assert(MX_ROW1_N > 0 && MX_ROW2_COL >= 0, "instrument strips do not fit the display");
-static_assert(mx_x(MX_ROW1_N - 1) + mx_w(MX_ROW1_N - 1) < DISPLAY_WIDTH, "row 1 strips leave the display");
-static_assert(MX_REV == MX_NUM_INSTR && MX_MST == MX_REV + 1 && MX_NUM == MX_MST + 1, "row 2 expects DRUMS, SYNTH DRUMS, REVERB, MASTER last");
-static_assert(mx_col(MX_MST) == MX_ROW1_N - 1, "row 2 must end in the last row 1 column");
-static_assert(MX_W_MIN >= 3 * CHAR_width_small, "instrument strips too narrow for their 3 letter labels");
-static_assert(mx_met_w(0) >= 4, "instrument strips too narrow for a meter");
+static_assert(DISPLAY_WIDTH / MX_COLS_MAX - 2 >= 3 * CHAR_width_small, "instrument strips too narrow for their 3 letter labels");
+static_assert(DISPLAY_WIDTH / MX_COLS_MAX - 2 - 4 - MX_LVL_W - 1 >= 4, "instrument strips too narrow for a meter");
 static_assert(MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 10 <= MX_BTN_Y, "row 2 strips overlap the button row");
-// the info panel: the big name (at most 9 characters), the level (3 digits) beside it
-static_assert(9 + 9 * CHAR_width + 6 + 3 * CHAR_width + 6 <= MX_INFO_W, "info panel too narrow for name and level");
-
 static_assert(MX_BODY_Y + MX_VAL_DY + 10 <= MX_INFO_Y, "row 1 overlaps row 2");
 static_assert(MX_BODY_Y + MX_ROW2_DY + MX_VAL_DY + 8 <= 240, "row 2 does not fit the display");
 static_assert(MX_INFO_Y + MX_INFO_H < MX_BTN_Y, "info panel overlaps the button row");
 static_assert(MX_BTN_Y == GRID.Y[5], "mixer button row must match the touch button grid");
-
-static_assert(mx_met_w(MX_REV) >= 9, "REVERB/MASTER strips too narrow for a stereo meter");
+static_assert(MX_COLS_MIN >= 2 && MX_COLS_MIN <= MX_COLS_MAX, "mixer columns");
 
 // ---- mute / solo ----
 // MUTE and SOLO never touch the audio graph. A silenced channel gets engine
@@ -18203,8 +18291,10 @@ static_assert(mx_met_w(MX_REV) >= 9, "REVERB/MASTER strips too narrow for a ster
 //   instruments: MUTE + SOLO (any SOLO silences every instrument without SOLO)
 //   REVERB:      MUTE only (SOLO does not affect the reverb return)
 //   MASTER:      the MUTE button becomes CLEAR M/S (clear all MUTE and SOLO)
-static_assert(MX_NUM <= 32, "mute/solo masks are 32 bit");
-static constexpr uint32_t MX_INSTR_MASK = (uint32_t)((1ul << MX_NUM_INSTR) - 1);
+// A bit per strip id: per engine row, so MUTE / SOLO follow an engine to
+// another channel. They apply to the strips shown (mx_id_active()).
+static_assert(MX_IDS <= 32, "mute/solo masks are 32 bit");
+static constexpr uint32_t MX_INSTR_MASK = (uint32_t)((1ul << ENGINE_COUNT) - 1);
 static constexpr uint32_t MX_MUTE_MASK = (uint32_t)(MX_INSTR_MASK | (1ul << MX_REV)); // channels that can be muted
 static constexpr uint32_t mx_bit(uint8_t i) { return (uint32_t)(1ul << i); }
 
@@ -18219,26 +18309,40 @@ enum : uint8_t {
   MX_T_H_DRAG     // dragging the horizontal fader
 };
 
-#ifdef LXR_DRUMS
-static constexpr uint32_t MX_MAGIC = 0x4D584D4C; // "MXML" (layout with TRIO / ANALOG 1+2 and LXR DRUMS)
-#else
-static constexpr uint32_t MX_MAGIC = 0x4D584D54; // "MXMT" (layout with TRIO / ANALOG 1+2)
-#endif
+// "MXE1": the state per engine row (port/ENGINES_PLAN.md step 5b; before it
+// per strip of a fixed layout: "MXML" / "MXMT", not converted: reset)
+static constexpr uint32_t MX_MAGIC = 0x4D584531;
+
+// the strips in their order and their layout (mx_build(), mx_layout())
+typedef struct {
+  uint8_t n;               // strips, REVERB and MASTER the last two
+  uint8_t ids[MX_IDS];     // strip ids
+  uint8_t rows[MX_IDS];    // the engine row that places a strip (its label, its channel); REV / MST: the id
+  uint8_t cols;            // columns of the grid
+  uint8_t row2;            // instrument strips in row 2
+  uint8_t vis;             // instrument strips shown (fewer than n - 2: scrolling)
+  uint8_t first;           // the first one shown
+  int16_t info_w;          // the info panel's width
+} mx_list_t;
 
 typedef struct {
   uint32_t magic;          // MX_MAGIC once initialised (RAM2 holds garbage after power-up)
-  uint8_t sel;             // selected strip
+  uint8_t sel;             // selected strip id
   uint8_t touch;           // MX_T_*
   int8_t step;             // -1 / +1 while a LEVEL button is held
   uint8_t v0;              // level when the drag started
   int16_t p0;              // touch position (y, or x for the horizontal fader) when the drag started
+  uint8_t fit;             // test aid: at most this many instrument strips shown (0: what fits)
   uint32_t mute;           // MUTE pressed
   uint32_t solo;           // SOLO pressed
   uint32_t silenced;       // engine level is held at 0 by the mixer, real level in saved[]
   uint32_t t_next;         // next auto-repeat of a LEVEL button (millis)
   uint32_t t_poll;         // next check for level changes from elsewhere (millis)
-  uint8_t shown[MX_NUM];   // level currently drawn per strip
-  uint8_t saved[MX_NUM];   // level to restore for silenced channels
+  uint32_t sig;            // the strip list's signature (rebuilt when it changes)
+  uint8_t shown[MX_IDS];   // level currently drawn per strip id
+  uint8_t saved[MX_IDS];   // level to restore for silenced channels
+  uint8_t peak[MX_IDS + 2];  // meter heights drawn per id (REVERB, MASTER right: the last two)
+  mx_list_t l;             // the strips shown
 } mx_state_t;
 
 #if defined(MDT_CIRCLE)
@@ -18250,166 +18354,317 @@ static DMAMEM mx_state_t mx;
 // RAM2 is not zero-initialised: accept the stored state only if it is sane
 FLASHMEM static bool mx_state_valid()
 {
-  if (mx.magic != MX_MAGIC || mx.sel >= MX_NUM)
+  if (mx.magic != MX_MAGIC || mx.sel >= MX_IDS || mx.fit > MX_IDS)
     return false;
   if ((mx.mute & ~MX_MUTE_MASK) || (mx.solo & ~MX_INSTR_MASK) || (mx.silenced & ~MX_MUTE_MASK))
     return false;
-  for (uint8_t i = 0; i < MX_NUM; i++)
+  for (uint8_t i = 0; i < MX_IDS; i++)
     if (mx.saved[i] > 100)
       return false;
   return true;
 }
 
-// ---- engine level access (what the sound engines really use) ----
-FLASHMEM static uint8_t mx_raw_get(uint8_t i)
+FLASHMEM static void mx_state_init()
 {
-  if (i < MX_EP) // DEXED instances
-    return configuration.dexed[i].sound_intensity;
-
-  switch (i) {
-  case MX_EP:  return configuration.epiano.sound_intensity;
-  case MX_MS1: return microsynth[0].sound_intensity;
-  case MX_MS2: return microsynth[1].sound_intensity;
-  case MX_BRD: return braids_osc.sound_intensity;
-  case MX_TRI: return trio_osc[0].sound_intensity;
-  case MX_TR2: return trio_osc[1].sound_intensity;
-  case MX_ANA: return analog_osc[0].sound_intensity;
-  case MX_AN2: return analog_osc[1].sound_intensity;
-  case MX_SP1: return msp[0].sound_intensity;
-  case MX_SP2: return msp[1].sound_intensity;
-  case MX_DRM: {
-    const float f = seq.drums_volume * (100.0f / VOL_MAX_FLOAT) + 0.5f;
-    return (f <= 0.0f) ? 0 : (f >= 100.0f) ? 100 : (uint8_t)f;
-  }
-  case MX_SDR: return synth_drums_level_get();
-#ifdef LXR_DRUMS
-  case MX_LXR: return lxrdrums_level;
-#endif
-  case MX_REV: return configuration.fx.reverb_level;
-  case MX_MST: return configuration.sys.vol;
-  default:     return 0;
+  if (!mx_state_valid()) {
+    memset(&mx, 0, sizeof(mx));
+    mx.magic = MX_MAGIC;
   }
 }
 
+// an id with a level: REVERB, MASTER, an engine of this build owning its level
+FLASHMEM static bool mx_id_valid(uint8_t id)
+{
+  if (id == MX_REV || id == MX_MST)
+    return true;
+  return id < ENGINE_COUNT && engine_present(id) && engine_level_row(id) == id;
+}
+
+// ---- the strip list ----
+// sort key: channels 1..16, OMNI, OFF
+FLASHMEM static uint8_t mx_channel_key(uint8_t channel)
+{
+  if (channel >= 1 && channel <= 16)
+    return channel;
+  return channel == MIDI_CHANNEL_OMNI ? 17 : 18;
+}
+
+FLASHMEM static uint8_t mx_key(uint8_t row)
+{
+  return mx_channel_key(engine_channel(row));
+}
+
+// the engines in the setup by channel (a layer together, the table's order
+// within), a strip per level (where the first of its rows sorts), REVERB, MASTER
+FLASHMEM static void mx_build(mx_list_t& l)
+{
+  uint8_t cand[ENGINE_COUNT], key[ENGINE_COUNT], m = 0;
+  for (uint8_t i = 0; i < ENGINE_COUNT; i++) {
+    if (!engine_present(i) || !engine_enabled(i))
+      continue;
+    const uint8_t k = mx_key(i);
+    uint8_t j = m++;
+    for (; j > 0 && key[j - 1] > k; j--) {   // insertion: stable, table order within a channel
+      cand[j] = cand[j - 1];
+      key[j] = key[j - 1];
+    }
+    cand[j] = i;
+    key[j] = k;
+  }
+  l.n = 0;
+  uint32_t done = 0;
+  for (uint8_t j = 0; j < m; j++) {
+    const uint8_t id = engine_level_row(cand[j]);
+    if (done & mx_bit(id))
+      continue;
+    done |= mx_bit(id);
+    l.ids[l.n] = id;
+    l.rows[l.n++] = cand[j];
+  }
+  l.ids[l.n] = l.rows[l.n] = MX_REV;
+  l.n++;
+  l.ids[l.n] = l.rows[l.n] = MX_MST;
+  l.n++;
+}
+
+FLASHMEM static int16_t mx_col_x(const mx_list_t& l, int16_t c)
+{
+  return (int16_t)((int32_t)c * DISPLAY_WIDTH / l.cols);
+}
+
+// the info panel's width with cols columns and k instrument strips in row 2
+FLASHMEM static int16_t mx_info_w(const mx_list_t& l, uint8_t k)
+{
+  return mx_col_x(l, l.cols - k - 2) + 1 - 2 - MX_INFO_X;
+}
+
+// the widest columns that leave the info panel its width, for the
+// instrument strips shown (all, or as many as fit: scrolling); the first
+// shown such that the selected strip is
+FLASHMEM static void mx_layout(mx_list_t& l, uint8_t sel, uint8_t fit)
+{
+  const uint8_t ni = l.n - 2;
+  // the most instrument strips there is room for: the narrowest columns
+  l.cols = MX_COLS_MAX;
+  uint8_t kmax = 0;
+  while (kmax + 3 <= l.cols && mx_info_w(l, kmax + 1) >= MX_INFO_W_MIN)
+    kmax++;
+  uint8_t most = l.cols + kmax;
+  if (fit > 0 && fit < most)
+    most = fit;
+  l.vis = ni < most ? ni : most;
+  for (uint8_t c = MX_COLS_MIN; c <= MX_COLS_MAX; c++) {
+    l.cols = c;
+    l.row2 = l.vis > c ? l.vis - c : 0;
+    if (c >= l.row2 + 2 && mx_info_w(l, l.row2) >= MX_INFO_W_MIN)
+      break;
+  }
+  l.info_w = mx_info_w(l, l.row2);
+  // scrolling: the selected instrument strip shown, else as before
+  uint8_t p = 0;
+  while (p < ni && l.ids[p] != sel)
+    p++;
+  if (p < ni) {
+    if (p < l.first)
+      l.first = p;
+    else if (p >= l.first + l.vis)
+      l.first = p - l.vis + 1;
+  }
+  if (l.first > ni - l.vis)
+    l.first = ni - l.vis;
+}
+
+// the list's signature: ids, the rows placing them, their channels, the
+// plugins' names, the layout's limit
+FLASHMEM static uint32_t mx_signature(const mx_list_t& l, uint8_t fit)
+{
+  uint32_t h = 2166136261u ^ fit;
+  for (uint8_t p = 0; p < l.n; p++) {
+    h = (h ^ l.ids[p]) * 16777619u;
+    h = (h ^ l.rows[p]) * 16777619u;
+    if (l.rows[p] < ENGINE_COUNT)
+      h = (h ^ engine_channel(l.rows[p])) * 16777619u;
+#ifdef SYNTH_PLUGINS
+    const mdt_engine* e = engine_get(l.ids[p]);
+    if (e && e->kind == ENGINE_PLUGIN)
+      h = (h ^ (uint32_t)(uintptr_t)plugin_slot[e->instance].desc) * 16777619u;
+#endif
+  }
+  return h;
+}
+
+// position of a strip id in a list, -1: not there
+FLASHMEM static int8_t mx_list_pos(const mx_list_t& l, uint8_t id)
+{
+  for (uint8_t p = 0; p < l.n; p++)
+    if (l.ids[p] == id)
+      return (int8_t)p;
+  return -1;
+}
+
+FLASHMEM static int8_t mx_pos(uint8_t id) { return mx_list_pos(mx.l, id); }
+
+// a strip's short name (the test aid's): the placing row's, REV, MST
+FLASHMEM static const char* mx_short(const mx_list_t& l, uint8_t p)
+{
+  const uint8_t r = l.rows[p];
+  return r == MX_REV ? PSTR("REV") : r == MX_MST ? PSTR("MST") : engine_get(r)->short_name;
+}
+
+// ---- geometry of the strip at position p ----
+FLASHMEM static bool mx_fx(uint8_t p) { return p + 2 >= mx.l.n; }   // REVERB, MASTER
+
+FLASHMEM static bool mx_visible(uint8_t p)
+{
+  return mx_fx(p) || (p >= mx.l.first && p < mx.l.first + mx.l.vis);
+}
+
+FLASHMEM static bool mx_row2(uint8_t p)
+{
+  return mx_fx(p) || p - mx.l.first >= mx.l.cols;
+}
+
+FLASHMEM static int16_t mx_col(uint8_t p)
+{
+  if (mx_fx(p))
+    return mx.l.cols - (mx.l.n - p);
+  const int16_t k = p - mx.l.first;
+  return k < mx.l.cols ? k : mx.l.cols - mx.l.row2 - 2 + (k - mx.l.cols);
+}
+
+FLASHMEM static int16_t mx_x(uint8_t p) { return mx_col_x(mx.l, mx_col(p)) + 1; }
+FLASHMEM static int16_t mx_w(uint8_t p) { return mx_col_x(mx.l, mx_col(p) + 1) - mx_col_x(mx.l, mx_col(p)) - 2; }
+FLASHMEM static int16_t mx_dy(uint8_t p) { return mx_row2(p) ? MX_ROW2_DY : 0; }
+FLASHMEM static int16_t mx_lane_top(uint8_t p) { return MX_BODY_Y + mx_dy(p) + MX_LANE_OFS; }
+FLASHMEM static int16_t mx_lane_bot(uint8_t p) { return mx_lane_top(p) + MX_LANE_H; } // exclusive
+FLASHMEM static int16_t mx_met_x(uint8_t p) { return mx_x(p) + 2 + MX_LVL_W + 1; }
+FLASHMEM static int16_t mx_met_w(uint8_t p) { return mx_w(p) - 4 - MX_LVL_W - 1; }
+FLASHMEM static int16_t mx_row2_x() { return mx_col_x(mx.l, mx.l.cols - mx.l.row2 - 2) + 1; }
+FLASHMEM static int16_t mx_bar_w() { return mx.l.info_w - 17; }
+
+// ---- names and colors ----
+FLASHMEM static uint16_t mx_color(uint8_t id)
+{
+  if (id == MX_REV)
+    return MX_C_REVERB;
+  if (id == MX_MST)
+    return MX_C_MASTER;
+  const mdt_engine* e = engine_get(id);
+  switch (e ? e->kind : 0xFF) {
+  case ENGINE_DEXED:      return MX_C_DEXED;
+  case ENGINE_EPIANO:     return MX_C_EP;
+  case ENGINE_MICROSYNTH: return MX_C_MSYN;
+  case ENGINE_BRAIDS:     return MX_C_BRAIDS;
+  case ENGINE_TRIO:
+  case ENGINE_ANALOG:     return MX_C_ANALOG;
+  case ENGINE_PLUGIN:     return MX_C_PLUGIN;
+  default:                return MX_C_SAMPLE;
+  }
+}
+
+// the strip label (3 characters): the placing row's short name
+FLASHMEM static const char* mx_label(uint8_t p) { return mx_short(mx.l, p); }
+
+// the name in the info panel (at most 9 characters): a plugin slot's plugin, else the engine's
+FLASHMEM static const char* mx_name(uint8_t p)
+{
+  const uint8_t r = mx.l.rows[p];
+  if (r == MX_REV)
+    return PSTR("REVERB");
+  if (r == MX_MST)
+    return PSTR("MASTER");
+  const mdt_engine* e = engine_get(r);
+#ifdef SYNTH_PLUGINS
+  if (e->kind == ENGINE_PLUGIN && plugin_slot[e->instance].desc)
+    return plugin_slot[e->instance].desc->name;
+#endif
+  return e->name;
+}
+
+// ---- engine level access (what the sound engines really use) ----
+FLASHMEM static uint8_t mx_raw_get(uint8_t id)
+{
+  if (id == MX_REV)
+    return configuration.fx.reverb_level;
+  if (id == MX_MST)
+    return configuration.sys.vol;
+  return engine_level(id);
+}
+
 // writes the engine level and pushes it to the audio engine; false if nothing changed
-FLASHMEM static bool mx_raw_set(uint8_t i, int16_t value)
+FLASHMEM static bool mx_raw_set(uint8_t id, int16_t value)
 {
   const uint8_t v = (uint8_t)constrain(value, 0, 100);
-  if (v == mx_raw_get(i))
+  if (v == mx_raw_get(id))
     return false;
-
-  if (i < MX_EP) { // DEXED instances
-    configuration.dexed[i].sound_intensity = v;
-    MD_sendControlChange(configuration.dexed[i].midi_channel, 7, v);
-    MicroDexed[i]->setGain(midi_volume_transform(map(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
-    return true;
-  }
-
-  switch (i) {
-  case MX_EP:
-    configuration.epiano.sound_intensity = v;
-    ep.setVolume(mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 1.0));
-    break;
-  case MX_MS1:
-    microsynth[0].sound_intensity = v;
-    break;
-  case MX_MS2:
-    microsynth[1].sound_intensity = v;
-    break;
-  case MX_BRD:
-    braids_osc.sound_intensity = v;
-    update_braids_volume();
-    break;
-  case MX_TRI:
-  case MX_TR2:
-    trio_osc[i == MX_TR2].sound_intensity = v;
-    trio_update_instance(i == MX_TR2);
-    break;
-  case MX_ANA:
-  case MX_AN2:
-    analog_osc[i == MX_AN2].sound_intensity = v;
-    analog_update_instance(i == MX_AN2);
-    break;
-  case MX_SP1:
-    msp[0].sound_intensity = v;
-    break;
-  case MX_SP2:
-    msp[1].sound_intensity = v;
-    break;
-  case MX_DRM:
-    seq.drums_volume = mapfloat(v, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0.0, VOL_MAX_FLOAT);
-    master_mixer_r.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
-    master_mixer_l.gain(MASTER_MIX_CH_DRUMS, volume_transform(seq.drums_volume));
-    break;
-  case MX_SDR:
-    synth_drums_set_level(v);
-    break;
-#ifdef LXR_DRUMS
-  case MX_LXR:
-    lxrdrums_level = v;
-    lxrdrums_update_volume();
-    break;
-#endif
-  case MX_REV: {
+  if (id == MX_REV) {
     configuration.fx.reverb_level = v;
     const float g = volume_transform(mapfloat(v, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT));
     master_mixer_r.gain(MASTER_MIX_CH_REVERB, g);
     master_mixer_l.gain(MASTER_MIX_CH_REVERB, g);
-    break;
+    return true;
   }
-  case MX_MST:
+  if (id == MX_MST) {
     configuration.sys.vol = v;
     set_volume(configuration.sys.vol, configuration.sys.mono);
-    break;
-  default:
-    return false;
+    return true;
   }
-  return true;
+  return engine_set_level(id, v);
 }
 
 // ---- user level (what the fader shows) ----
-FLASHMEM static bool mx_is_silenced(uint8_t i) { return mx.silenced & mx_bit(i); }
+FLASHMEM static bool mx_is_silenced(uint8_t id) { return mx.silenced & mx_bit(id); }
 
-FLASHMEM static uint8_t mx_level(uint8_t i)
+FLASHMEM static uint8_t mx_level(uint8_t id)
 {
-  return mx_is_silenced(i) ? mx.saved[i] : mx_raw_get(i);
+  return mx_is_silenced(id) ? mx.saved[id] : mx_raw_get(id);
 }
 
 // a silenced channel only remembers the new level; false if nothing changed
-FLASHMEM static bool mx_set_level(uint8_t i, int16_t value)
+FLASHMEM static bool mx_set_level(uint8_t id, int16_t value)
 {
-  if (!mx_is_silenced(i))
-    return mx_raw_set(i, value);
+  if (!mx_is_silenced(id))
+    return mx_raw_set(id, value);
   const uint8_t v = (uint8_t)constrain(value, 0, 100);
-  if (v == mx.saved[i])
+  if (v == mx.saved[id])
     return false;
-  mx.saved[i] = v;
+  mx.saved[id] = v;
   return true;
 }
 
-FLASHMEM static bool mx_wants_silence(uint8_t i)
+FLASHMEM static bool mx_wants_silence(uint8_t id)
 {
-  if (!(MX_MUTE_MASK & mx_bit(i)))
+  if (!(MX_MUTE_MASK & mx_bit(id)))
     return false;                       // MASTER
-  if (mx.mute & mx_bit(i))
+  if (mx.mute & mx_bit(id))
     return true;
-  return (i < MX_NUM_INSTR) && mx.solo && !(mx.solo & mx_bit(i));
+  return (id < ENGINE_COUNT) && mx.solo && !(mx.solo & mx_bit(id));
+}
+
+// the strips shown (in the setup) take MUTE / SOLO: the others keep their
+// state until they are back (a left-out engine is silent anyway; an empty
+// plugin slot's volume is set by the next plugin, a performance)
+FLASHMEM static bool mx_id_active(uint8_t id)
+{
+  return mx_id_valid(id) && mx_pos(id) >= 0;
 }
 
 // brings the engine levels in line with the MUTE/SOLO buttons
 FLASHMEM static void mx_apply_mutes()
 {
-  for (uint8_t i = 0; i < MX_NUM; i++) {
-    const bool want = mx_wants_silence(i);
-    if (want && !mx_is_silenced(i)) {
-      mx.saved[i] = mx_raw_get(i);
-      mx_raw_set(i, 0);
-      mx.silenced |= mx_bit(i);
+  for (uint8_t id = 0; id < MX_IDS; id++) {
+    if (!mx_id_active(id))
+      continue;
+    const bool want = mx_wants_silence(id);
+    if (want && !mx_is_silenced(id)) {
+      mx.saved[id] = mx_raw_get(id);
+      mx_raw_set(id, 0);
+      mx.silenced |= mx_bit(id);
     }
-    else if (!want && mx_is_silenced(i)) {
-      mx.silenced &= ~mx_bit(i);
-      if (mx_raw_get(i) == 0)          // nobody changed it meanwhile
-        mx_raw_set(i, mx.saved[i]);
+    else if (!want && mx_is_silenced(id)) {
+      mx.silenced &= ~mx_bit(id);
+      if (mx_raw_get(id) == 0)          // nobody changed it meanwhile
+        mx_raw_set(id, mx.saved[id]);
     }
   }
 }
@@ -18420,12 +18675,12 @@ FLASHMEM static void mx_apply_mutes()
 FLASHMEM static bool mx_adopt_outside_changes()
 {
   bool changed = false;
-  for (uint8_t i = 0; i < MX_NUM; i++) {
-    if (mx_is_silenced(i) && mx_raw_get(i) != 0) {
-      if (!(mx.mute & mx_bit(i)))
+  for (uint8_t id = 0; id < MX_IDS; id++) {
+    if (mx_id_active(id) && mx_is_silenced(id) && mx_raw_get(id) != 0) {
+      if (!(mx.mute & mx_bit(id)))
         mx.solo = 0;
-      mx.mute &= ~mx_bit(i);
-      mx.silenced &= ~mx_bit(i);
+      mx.mute &= ~mx_bit(id);
+      mx.silenced &= ~mx_bit(id);
       changed = true;
     }
   }
@@ -18440,35 +18695,77 @@ FLASHMEM static uint16_t mx_dim(uint16_t c)
   return (c >> 1) & 0x7BEF; // half brightness per RGB565 channel
 }
 
-FLASHMEM static void mx_draw_label(uint8_t i)
+FLASHMEM static void mx_draw_label(uint8_t p)
 {
-  const bool selected = (i == mx.sel);
-  const uint16_t c = mx_info[i].color;
+  const uint8_t id = mx.l.ids[p];
+  const bool selected = (id == mx.sel);
+  const uint16_t c = mx_color(id);
   const uint16_t bg = selected ? c : mx_dim(c);
-  const int16_t x = mx_x(i);
-  const int16_t w = mx_w(i);
-  // wide strips show the full name, narrow ones the short label
-  const char* t = (int16_t)(strlen(mx_info[i].name) * CHAR_width_small + 4) <= w ? mx_info[i].name : mx_info[i].lbl;
+  const int16_t x = mx_x(p);
+  const int16_t w = mx_w(p);
+  // wide strips show the full name, narrow ones the short label; a plugin
+  // slot its slot (the same plugin can be in several)
+  const mdt_engine* e = engine_get(id);
+  const bool slot = e && e->kind == ENGINE_PLUGIN;
+  const char* t = !slot && (int16_t)(strlen(mx_name(p)) * CHAR_width_small + 4) <= w ? mx_name(p) : mx_label(p);
   const int16_t len = strlen(t);
 
   checkWebRemote();
-  display.fillRect(x, MX_LBL_Y + mx_dy(i), w, MX_LBL_H, bg);
+  display.fillRect(x, MX_LBL_Y + mx_dy(p), w, MX_LBL_H, bg);
   display.setTextSize(1);
   display.setTextColor(selected ? COLOR_BACKGROUND : COLOR_SYSTEXT, bg);
-  display.setCursor(x + (w - len * CHAR_width_small) / 2 + 1, MX_LBL_Y + mx_dy(i) + 2);
+  display.setCursor(x + (w - len * CHAR_width_small) / 2 + 1, MX_LBL_Y + mx_dy(p) + 2);
   display.print(t);
 }
 
 // MUTE / SOLO status line between label and fader: red = MUTE, yellow = SOLO
-FLASHMEM static void mx_draw_status(uint8_t i)
+FLASHMEM static void mx_draw_status(uint8_t p)
 {
+  const uint8_t id = mx.l.ids[p];
   uint16_t c = COLOR_BACKGROUND;
-  if (mx.mute & mx_bit(i))
+  if (mx.mute & mx_bit(id))
     c = RED;
-  else if (mx.solo & mx_bit(i))
+  else if (mx.solo & mx_bit(id))
     c = YELLOW;
   checkWebRemote();
-  display.fillRect(mx_x(i), MX_ST_Y + mx_dy(i), mx_w(i), MX_ST_H, c);
+  display.fillRect(mx_x(p), MX_ST_Y + mx_dy(p), mx_w(p), MX_ST_H, c);
+}
+
+// the channel line above each row: per group of strips on one MIDI
+// channel (a layer: several), its channel once and a line over the group
+FLASHMEM static void mx_draw_channels()
+{
+  for (uint8_t r = 0; r < 2; r++) {
+    const int16_t y = MX_HDR_Y + (r ? MX_ROW2_DY : 0);
+    const int16_t x0 = r ? mx_row2_x() - 1 : 0;
+    checkWebRemote();
+    display.fillRect(x0, y, DISPLAY_WIDTH - x0, MX_HDR_H, COLOR_BACKGROUND);
+    for (uint8_t p = mx.l.first; p < mx.l.first + mx.l.vis; p++) {
+      if (mx_row2(p) != (r == 1))
+        continue;
+      const uint8_t key = mx_key(mx.l.rows[p]);
+      if (p > mx.l.first && mx_row2(p - 1) == mx_row2(p) && mx_key(mx.l.rows[p - 1]) == key)
+        continue;                       // not the first of its group in this row
+      uint8_t q = p;
+      while (q + 1 < mx.l.first + mx.l.vis && mx_row2(q + 1) == mx_row2(p) && mx_key(mx.l.rows[q + 1]) == key)
+        q++;
+      char buf[4];
+      if (key <= 16)
+        snprintf_P(buf, sizeof(buf), PSTR("%u"), key);
+      else
+        strcpy_P(buf, key == 17 ? PSTR("OMN") : PSTR("OFF"));
+      const int16_t x = mx_x(p);
+      const int16_t end = mx_x(q) + mx_w(q);
+      const int16_t tx = x + 1 + (int16_t)strlen(buf) * CHAR_width_small + 2;
+      display.setTextSize(1);
+      display.setTextColor(GREY1, COLOR_BACKGROUND);
+      display.setCursor(x + 1, y);
+      display.print(buf);
+      if (tx < end)
+        display.drawFastHLine(tx, y + 3, end - tx, GREY2);
+      display.drawFastVLine(end - 1, y + 3, 4, GREY2);   // the group's end
+    }
+  }
 }
 
 // one bottom-row button in TouchButton geometry; style 0 = off, 1 = MUTE on, 2 = SOLO on, 3 = not available
@@ -18495,7 +18792,7 @@ FLASHMEM static void mx_draw_bottom_button(int16_t x, const char* label, const c
 FLASHMEM static void mx_draw_ms_buttons()
 {
   const uint8_t i = mx.sel;
-  const uint16_t b = mx_bit(i);
+  const uint32_t b = mx_bit(i);
   if (i == MX_MST)
     mx_draw_bottom_button(GRID.X[1], PSTR("CLEAR"), PSTR("M/S"), (mx.mute | mx.solo) ? 0 : 3);
   else
@@ -18508,62 +18805,56 @@ FLASHMEM static void mx_draw_ms_buttons()
 }
 
 // selected = red outline, edit mode = double red outline
-FLASHMEM static void mx_draw_frame(uint8_t i)
+FLASHMEM static void mx_draw_frame(uint8_t p)
 {
-  const bool selected = (i == mx.sel);
-  const int16_t x = mx_x(i);
-  const int16_t y = MX_BODY_Y + mx_dy(i);
+  const bool selected = (mx.l.ids[p] == mx.sel);
+  const int16_t x = mx_x(p);
+  const int16_t y = MX_BODY_Y + mx_dy(p);
   checkWebRemote();
-  display.drawRect(x, y, mx_w(i), MX_BODY_H, selected ? RED : GREY3);
-  display.drawRect(x + 1, y + 1, mx_w(i) - 2, MX_BODY_H - 2, (selected && global_edit_state) ? RED : COLOR_BACKGROUND);
+  display.drawRect(x, y, mx_w(p), MX_BODY_H, selected ? RED : GREY3);
+  display.drawRect(x + 1, y + 1, mx_w(p) - 2, MX_BODY_H - 2, (selected && global_edit_state) ? RED : COLOR_BACKGROUND);
 }
 
-FLASHMEM static void mx_draw_level(uint8_t i, uint8_t v)
+FLASHMEM static void mx_draw_level(uint8_t p, uint8_t v)
 {
-  const int16_t lx = mx_x(i) + 2;
-  const int16_t bot = mx_lane_bot(i);
+  const int16_t lx = mx_x(p) + 2;
+  const int16_t bot = mx_lane_bot(p);
   const int16_t h = (int16_t)v * MX_LANE_H / 100;
-  const bool silent = mx_is_silenced(i);
+  const bool silent = mx_is_silenced(mx.l.ids[p]);
 
   checkWebRemote();
   if (h < MX_LANE_H)
-    display.fillRect(lx, mx_lane_top(i), MX_LVL_W, MX_LANE_H - h, COLOR_BACKGROUND);
+    display.fillRect(lx, mx_lane_top(p), MX_LVL_W, MX_LANE_H - h, COLOR_BACKGROUND);
   if (h > 0)
-    display.fillRect(lx, bot - h, MX_LVL_W, h, silent ? GREY3 : mx_dim(mx_info[i].color));
+    display.fillRect(lx, bot - h, MX_LVL_W, h, silent ? GREY3 : mx_dim(mx_color(mx.l.ids[p])));
   // fader cap
   display.fillRect(lx, bot - (h < 2 ? 2 : h), MX_LVL_W, 2, silent ? GREY2 : COLOR_SYSTEXT);
 }
 
-FLASHMEM static void mx_draw_value(uint8_t i, uint8_t v)
+FLASHMEM static void mx_draw_value(uint8_t p, uint8_t v)
 {
   char buf[4];
   snprintf_P(buf, sizeof(buf), PSTR("%3u"), v);
   display.setTextSize(1);
-  display.setTextColor(i == mx.sel ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
-  display.setCursor(mx_x(i) + (mx_w(i) - 3 * CHAR_width_small) / 2, MX_BODY_Y + mx_dy(i) + MX_VAL_DY);
+  display.setTextColor(mx.l.ids[p] == mx.sel ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
+  display.setCursor(mx_x(p) + (mx_w(p) - 3 * CHAR_width_small) / 2, MX_BODY_Y + mx_dy(p) + MX_VAL_DY);
   display.print(buf);
 }
 
-FLASHMEM static void mx_draw_strip(uint8_t i)
+FLASHMEM static void mx_draw_strip(uint8_t p)
 {
   checkWebRemote();
-  display.fillRect(mx_x(i) + 2, MX_BODY_Y + mx_dy(i) + 2, mx_w(i) - 4, MX_BODY_H - 4, COLOR_BACKGROUND);
+  display.fillRect(mx_x(p) + 2, MX_BODY_Y + mx_dy(p) + 2, mx_w(p) - 4, MX_BODY_H - 4, COLOR_BACKGROUND);
 
-  const uint8_t v = mx_level(i);
-  mx_draw_label(i);
-  mx_draw_status(i);
-  mx_draw_frame(i);
-  mx_draw_level(i, v);
-  mx_draw_value(i, v);
-  mx.shown[i] = v;
+  const uint8_t id = mx.l.ids[p];
+  const uint8_t v = mx_level(id);
+  mx_draw_label(p);
+  mx_draw_status(p);
+  mx_draw_frame(p);
+  mx_draw_level(p, v);
+  mx_draw_value(p, v);
+  mx.shown[id] = v;
 }
-
-// info panel layout (inside MX_INFO_X/Y/W/H)
-static constexpr int16_t MX_INFO_BAR_Y = MX_INFO_Y + 30;   // big horizontal level bar
-static constexpr int16_t MX_INFO_BAR_H = 10;
-static constexpr int16_t MX_INFO_BAR_X = MX_INFO_X + 9;
-static constexpr int16_t MX_INFO_BAR_W = MX_INFO_W - 17;
-static constexpr int16_t MX_INFO_HINT_Y = MX_INFO_Y + MX_INFO_H - 15;   // at the panel's bottom
 
 FLASHMEM static void mx_draw_info_value()
 {
@@ -18573,23 +18864,24 @@ FLASHMEM static void mx_draw_info_value()
   snprintf_P(buf, sizeof(buf), PSTR("%3u"), v);
   display.setTextSize(2);
   display.setTextColor(silent ? GREY2 : COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.setCursor(MX_INFO_X + MX_INFO_W - 6 - 3 * CHAR_width, MX_INFO_Y + 6);
+  display.setCursor(MX_INFO_X + mx.l.info_w - 6 - 3 * CHAR_width, MX_INFO_Y + 6);
   display.print(buf);
 
   // big level bar of the selected channel (outline drawn once in mx_draw_page)
-  const int16_t f = (int16_t)v * MX_INFO_BAR_W / 100;
+  const int16_t bw = mx_bar_w();
+  const int16_t f = (int16_t)v * bw / 100;
   checkWebRemote();
   if (f > 0)
-    display.fillRect(MX_INFO_BAR_X, MX_INFO_BAR_Y, f, MX_INFO_BAR_H, silent ? GREY3 : mx_dim(mx_info[mx.sel].color));
-  if (f < MX_INFO_BAR_W)
-    display.fillRect(MX_INFO_BAR_X + f, MX_INFO_BAR_Y, MX_INFO_BAR_W - f, MX_INFO_BAR_H, COLOR_BACKGROUND);
+    display.fillRect(MX_INFO_BAR_X, MX_INFO_BAR_Y, f, MX_INFO_BAR_H, silent ? GREY3 : mx_dim(mx_color(mx.sel)));
+  if (f < bw)
+    display.fillRect(MX_INFO_BAR_X + f, MX_INFO_BAR_Y, bw - f, MX_INFO_BAR_H, COLOR_BACKGROUND);
 }
 
 FLASHMEM static void mx_draw_info_hint()
 {
   const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
   checkWebRemote();
-  display.fillRect(MX_INFO_BAR_X - 1, MX_INFO_HINT_Y, MX_INFO_BAR_W + 2, 15, bg);
+  display.fillRect(MX_INFO_BAR_X - 1, MX_INFO_HINT_Y, mx_bar_w() + 2, 15, bg);
   display.setTextSize(1);
   display.setTextColor(global_edit_state ? COLOR_SYSTEXT : GREY2, bg);
   display.setCursor(MX_INFO_BAR_X + 4, MX_INFO_HINT_Y + 4);
@@ -18601,33 +18893,75 @@ FLASHMEM static void mx_draw_info_hint()
 
 FLASHMEM static void mx_draw_info()
 {
-  const mx_info_t& ci = mx_info[mx.sel];
+  const int8_t p = mx_pos(mx.sel);
+  if (p < 0)
+    return;
+  const int16_t iw = mx.l.info_w;
   checkWebRemote();
-  display.fillRect(MX_INFO_X + 3, MX_INFO_Y, MX_INFO_W - 3, MX_INFO_BAR_Y - 1 - MX_INFO_Y, COLOR_BACKGROUND);
-  display.fillRect(MX_INFO_X, MX_INFO_Y, 3, MX_INFO_H, ci.color);
+  display.fillRect(MX_INFO_X + 3, MX_INFO_Y, iw - 3, MX_INFO_BAR_Y - 1 - MX_INFO_Y, COLOR_BACKGROUND);
+  display.fillRect(MX_INFO_X, MX_INFO_Y, 3, MX_INFO_H, mx_color(mx.sel));
   display.setTextSize(2);
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(MX_INFO_X + 9, MX_INFO_Y + 6);
-  display.print(ci.name);
+  display.print(mx_name(p));
+  // the MIDI channel (an engine's), its layer
+  display.fillRect(MX_INFO_BAR_X - 1, MX_INFO_CH_Y, mx_bar_w() + 2, 8, COLOR_BACKGROUND);
+  const uint8_t r = mx.l.rows[p];
+  if (r < ENGINE_COUNT) {
+    const uint8_t key = mx_key(r);
+    uint8_t layer = 0;
+    for (uint8_t q = 0; q + 2 < mx.l.n; q++)
+      layer += mx_key(mx.l.rows[q]) == key;
+    char buf[32];
+    if (key <= 16)
+      snprintf_P(buf, sizeof(buf), PSTR("MIDI CH %u"), key);
+    else
+      strcpy_P(buf, key == 17 ? PSTR("MIDI CH OMNI") : PSTR("MIDI OFF (SEQUENCER)"));
+    if (layer > 1 && key <= 17)
+      snprintf_P(buf + strlen(buf), sizeof(buf) - strlen(buf), PSTR("  LAYER OF %u"), layer);
+    display.setTextSize(1);
+    display.setTextColor(GREY2, COLOR_BACKGROUND);
+    display.setCursor(MX_INFO_BAR_X, MX_INFO_CH_Y);
+    display.print(buf);
+  }
   mx_draw_info_value();
   mx_draw_info_hint();
 }
 
-FLASHMEM static void mx_draw_page()
+// the title line; scrolling: which instrument strips are shown
+FLASHMEM static void mx_draw_title()
 {
   display.setTextSize(1);
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(2, 3);
   display.print(F("MIXER"));
   display.setTextColor(GREY2, COLOR_BACKGROUND);
-  display.setCursor(DISPLAY_WIDTH - 17 * CHAR_width_small - 2, 3);
-  display.print(F("DRAG TO SET LEVEL"));
-
+  char buf[24];
+  const uint8_t ni = mx.l.n - 2;
+  if (mx.l.vis < ni)
+    snprintf_P(buf, sizeof(buf), PSTR("%c STRIPS %u-%u OF %u %c"), mx.l.first > 0 ? '<' : ' ', mx.l.first + 1,
+               mx.l.first + mx.l.vis, ni, mx.l.first + mx.l.vis < ni ? '>' : ' ');
+  else
+    strcpy_P(buf, PSTR("DRAG TO SET LEVEL"));
   checkWebRemote();
-  display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, MX_INFO_BAR_W + 2, MX_INFO_BAR_H + 2, GREY3);
+  display.fillRect(DISPLAY_WIDTH - 21 * CHAR_width_small - 2, 3, 21 * CHAR_width_small, 8, COLOR_BACKGROUND);
+  display.setCursor(DISPLAY_WIDTH - (int16_t)strlen(buf) * CHAR_width_small - 2, 3);
+  display.print(buf);
+}
 
-  for (uint8_t i = 0; i < MX_NUM; i++)
-    mx_draw_strip(i);
+// the strips, the channel lines, the info panel (after a new list or layout: all of it)
+FLASHMEM static void mx_draw_page()
+{
+  checkWebRemote();
+  display.fillRect(0, 0, DISPLAY_WIDTH, MX_BTN_Y, COLOR_BACKGROUND);
+  memset(mx.peak, 0, sizeof(mx.peak));
+  mx_draw_title();
+  display.drawRect(MX_INFO_BAR_X - 1, MX_INFO_BAR_Y - 1, mx_bar_w() + 2, MX_INFO_BAR_H + 2, GREY3);
+
+  for (uint8_t p = 0; p < mx.l.n; p++)
+    if (mx_visible(p))
+      mx_draw_strip(p);
+  mx_draw_channels();
 
   mx_draw_info();
   mx_draw_ms_buttons();
@@ -18635,65 +18969,91 @@ FLASHMEM static void mx_draw_page()
   TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("LEVEL"), PSTR("+"), TouchButton::BUTTON_NORMAL);
 }
 
-// touch area of the horizontal fader: the bar plus a finger-sized margin
-static constexpr int16_t MX_HF_X = MX_INFO_BAR_X - 6;
-static constexpr int16_t MX_HF_W = MX_INFO_BAR_W + 12;
-static constexpr int16_t MX_HF_Y = MX_INFO_BAR_Y - 8;
-static constexpr int16_t MX_HF_H = MX_INFO_BAR_H + 16;
-static_assert(MX_HF_Y >= MX_INFO_Y + 6 + 16, "horizontal fader touch area overlaps the channel name");
-static_assert(MX_HF_Y + MX_HF_H <= MX_INFO_HINT_Y, "horizontal fader touch area overlaps the hint bar");
-static_assert(MX_HF_X + MX_HF_W < MX_ROW2_X, "horizontal fader touch area overlaps the row 2 strips");
-static_assert(MX_INFO_BAR_X + 4 + 30 * CHAR_width_small <= MX_INFO_X + MX_INFO_W, "info hint text too long for the panel");
-static_assert(MX_HF_X >= 0, "horizontal fader touch area leaves the display");
+// the strip list again (setup, channels, plugins, layout changed): true if it did
+FLASHMEM static bool mx_rebuild(bool force)
+{
+  mx_list_t l;
+  mx_build(l);
+  l.first = mx.l.first;
+  // the selection: kept by its id; gone (left out): the strip now where it was
+  if (mx_list_pos(l, mx.sel) < 0) {
+    const int8_t old = mx_pos(mx.sel);
+    uint8_t p = old < 0 ? 0 : (uint8_t)old;
+    if (p >= l.n - 2)
+      p = l.n > 2 ? l.n - 3 : l.n - 1;
+    mx.sel = l.ids[p];
+  }
+  mx_layout(l, mx.sel, mx.fit);
+  const uint32_t sig = mx_signature(l, mx.fit) ^ ((uint32_t)l.first << 24);
+  if (!force && sig == mx.sig)
+    return false;
+  mx.sig = sig;
+  mx.l = l;
+  return true;
+}
 
 // ---- interaction ----
-FLASHMEM static void mx_select(int16_t s)
+FLASHMEM static void mx_select_pos(int16_t s)
 {
-  s = constrain(s, 0, MX_NUM - 1);
-  if (s == mx.sel)
+  s = constrain(s, 0, mx.l.n - 1);
+  const int8_t old = mx_pos(mx.sel);
+  if (s == old)
     return;
-  const uint8_t old = mx.sel;
-  mx.sel = (uint8_t)s;
-  mx_draw_frame(old);
-  mx_draw_label(old);
-  mx_draw_value(old, mx.shown[old]);
-  mx_draw_frame(mx.sel);
-  mx_draw_label(mx.sel);
-  mx_draw_value(mx.sel, mx.shown[mx.sel]);
+  mx.sel = mx.l.ids[s];
+  if (!mx_visible(s)) {                 // scrolls
+    mx_rebuild(true);
+    mx_draw_page();
+    return;
+  }
+  if (old >= 0) {
+    mx_draw_frame(old);
+    mx_draw_label(old);
+    mx_draw_value(old, mx.shown[mx.l.ids[old]]);
+  }
+  mx_draw_frame(s);
+  mx_draw_label(s);
+  mx_draw_value(s, mx.shown[mx.sel]);
   mx_draw_info();
   mx_draw_ms_buttons();
 }
 
-// redraws strip i if its level differs from what is on screen
-FLASHMEM static void mx_refresh(uint8_t i)
+// redraws strip p if its level differs from what is on screen
+FLASHMEM static void mx_refresh(uint8_t p)
 {
-  const uint8_t v = mx_level(i);
-  if (v == mx.shown[i])
+  const uint8_t id = mx.l.ids[p];
+  const uint8_t v = mx_level(id);
+  if (v == mx.shown[id])
     return;
-  mx.shown[i] = v;
-  mx_draw_level(i, v);
-  mx_draw_value(i, v);
-  if (i == mx.sel)
+  mx.shown[id] = v;
+  if (!mx_visible(p))
+    return;
+  mx_draw_level(p, v);
+  mx_draw_value(p, v);
+  if (id == mx.sel)
     mx_draw_info_value();
 }
 
 // after MUTE/SOLO changed: redraw buttons and fader colors of all strips
 FLASHMEM static void mx_refresh_all_states()
 {
-  for (uint8_t i = 0; i < MX_NUM; i++) {
-    mx_draw_status(i);
-    mx.shown[i] = mx_level(i);
-    mx_draw_level(i, mx.shown[i]);
-    mx_draw_value(i, mx.shown[i]);
+  for (uint8_t p = 0; p < mx.l.n; p++) {
+    const uint8_t id = mx.l.ids[p];
+    mx.shown[id] = mx_level(id);
+    if (!mx_visible(p))
+      continue;
+    mx_draw_status(p);
+    mx_draw_level(p, mx.shown[id]);
+    mx_draw_value(p, mx.shown[id]);
   }
   mx_draw_info_value();
   mx_draw_ms_buttons();
 }
 
-FLASHMEM static void mx_change(uint8_t i, int16_t value)
+FLASHMEM static void mx_change(uint8_t id, int16_t value)
 {
-  if (mx_set_level(i, value))
-    mx_refresh(i);
+  const int8_t p = mx_pos(id);
+  if (mx_set_level(id, value) && p >= 0)
+    mx_refresh(p);
 }
 
 FLASHMEM static void mx_toggle_mute(uint8_t i)
@@ -18748,33 +19108,23 @@ FLASHMEM static void mx_cycle_mute_solo(uint8_t i)
   mx_refresh_all_states();
 }
 
-// strip under the finger, -1 = none
+// strip position under the finger, -1 = none
 FLASHMEM static int8_t mx_hit(int16_t tx, int16_t ty)
 {
-  for (uint8_t i = 0; i < MX_NUM; i++) {
-    const int16_t y = MX_LBL_Y + mx_dy(i);
+  for (uint8_t p = 0; p < mx.l.n; p++) {
+    if (!mx_visible(p))
+      continue;
+    const int16_t y = MX_HDR_Y + mx_dy(p);
     if (ty < y || ty >= y + MX_ROW_H)
       continue;
-    const int16_t x = mx_x(i);
-    if (tx >= x - 1 && tx < x + mx_w(i) + 1)
-      return i;
+    const int16_t x = mx_x(p);
+    if (tx >= x - 1 && tx < x + mx_w(p) + 1)
+      return (int8_t)p;
   }
   return -1;
 }
 
 // ---- meters ----
-FLASHMEM static float mx_pk(AudioAnalyzePeak& p)
-{
-  return p.available() ? p.read() : 0.0f;
-}
-
-FLASHMEM static float mx_pk2(AudioAnalyzePeak& l, AudioAnalyzePeak& r)
-{
-  const float a = mx_pk(l);
-  const float b = mx_pk(r);
-  return a > b ? a : b;
-}
-
 // peak (0..1) -> meter height, -48 dB .. 0 dB
 FLASHMEM static uint8_t mx_peak_h(float p)
 {
@@ -18807,7 +19157,7 @@ FLASHMEM static void mx_meter_fill(int16_t x, int16_t w, int16_t bot, int16_t a,
 FLASHMEM static void mx_meter(int16_t x, int16_t w, int16_t bot, uint8_t slot, float peak)
 {
   const uint8_t h = mx_peak_h(peak);
-  uint8_t& d = ts.displayed_peak[slot];
+  uint8_t& d = mx.peak[slot];
   checkWebRemote();
   if (h > d) {
     mx_meter_fill(x, w, bot, d, h);
@@ -18820,47 +19170,25 @@ FLASHMEM static void mx_meter(int16_t x, int16_t w, int16_t bot, uint8_t slot, f
   }
 }
 
-FLASHMEM static void mx_meter_mono(uint8_t i, float peak)
-{
-  mx_meter(mx_met_x(i), mx_met_w(i), mx_lane_bot(i), i, peak);
-}
-
-FLASHMEM static void mx_meter_stereo(uint8_t i, uint8_t slot, float l, float r)
-{
-  const int16_t x = mx_met_x(i);
-  const int16_t half = (mx_met_w(i) - 1) / 2;
-  mx_meter(x, half, mx_lane_bot(i), slot, l);
-  mx_meter(x + half + 1, half, mx_lane_bot(i), slot + 1, r);
-}
-
 FLASHMEM static void mx_update_meters()
 {
-  mx_meter_mono(MX_DX1, mx_pk(microdexed_peak_0));
-  mx_meter_mono(MX_DX2, mx_pk(microdexed_peak_1));
-#if (NUM_DEXED > 2)
-  mx_meter_mono(MX_DX3, mx_pk(microdexed_peak_2));
-  mx_meter_mono(MX_DX4, mx_pk(microdexed_peak_3));
-#endif
-  mx_meter_mono(MX_EP, mx_pk2(ep_peak_l, ep_peak_r));
-  mx_meter_mono(MX_MS1, mx_pk(microsynth_peak_osc_0));
-  mx_meter_mono(MX_MS2, mx_pk(microsynth_peak_osc_1));
-  mx_meter_mono(MX_BRD, mx_pk2(braids_peak_l, braids_peak_r));
-  mx_meter_mono(MX_TRI, mx_pk2(*trio_peak_l[0], *trio_peak_r[0]));
-  mx_meter_mono(MX_TR2, mx_pk2(*trio_peak_l[1], *trio_peak_r[1]));
-  mx_meter_mono(MX_ANA, mx_pk2(*analog_peak_l[0], *analog_peak_r[0]));
-  mx_meter_mono(MX_AN2, mx_pk2(*analog_peak_l[1], *analog_peak_r[1]));
-  // multisample players have no analyzer: use the note-on level and let it decay
-  mx_meter_mono(MX_SP1, ts.msp_peak[0] * (1.0f / 127.0f));
-  mx_meter_mono(MX_SP2, ts.msp_peak[1] * (1.0f / 127.0f));
-  ts.msp_peak[0] = (uint8_t)((ts.msp_peak[0] * 15) >> 4);
-  ts.msp_peak[1] = (uint8_t)((ts.msp_peak[1] * 15) >> 4);
-  mx_meter_mono(MX_DRM, mx_pk2(drum_mixer_peak_l, drum_mixer_peak_r));
-  mx_meter_mono(MX_SDR, mx_pk2(synth_drums_peak_l, synth_drums_peak_r));
-#ifdef LXR_DRUMS
-  mx_meter_mono(MX_LXR, lxrdrums_peak());
-#endif
-  mx_meter_stereo(MX_REV, MX_PEAK_REV, mx_pk(reverb_return_peak_l), mx_pk(reverb_return_peak_r));
-  mx_meter_stereo(MX_MST, MX_PEAK_MST, mx_pk(master_peak_l), mx_pk(master_peak_r));
+  for (uint8_t p = 0; p < mx.l.n; p++) {
+    if (!mx_visible(p))
+      continue;
+    const uint8_t id = mx.l.ids[p];
+    const int16_t x = mx_met_x(p);
+    if (id < ENGINE_COUNT) {
+      mx_meter(x, mx_met_w(p), mx_lane_bot(p), id, engine_peak(id));
+      continue;
+    }
+    // REVERB, MASTER: stereo
+    const bool rev = (id == MX_REV);
+    const float l = rev ? mx_pk(reverb_return_peak_l) : mx_pk(master_peak_l);
+    const float r = rev ? mx_pk(reverb_return_peak_r) : mx_pk(master_peak_r);
+    const int16_t half = (mx_met_w(p) - 1) / 2;
+    mx_meter(x, half, mx_lane_bot(p), id, l);
+    mx_meter(x + half + 1, half, mx_lane_bot(p), MX_IDS + (rev ? 0 : 1), r);
+  }
 }
 
 // called by handle_touchscreen_mixer() (touch.cpp) every TOUCH_MAX_REFRESH_RATE_MS
@@ -18877,11 +19205,11 @@ FLASHMEM void mixer_touch_update(void)
       if (s >= 0) {
         // latch the shared touch flag, so sliding onto BACK while dragging does not quit the page
         TouchButton::isAreaPressed(0, 0, DISPLAY_WIDTH, MX_BTN_Y);
-        mx_select(s);
+        mx_select_pos(s);
         mx.touch = MX_T_ARMED;
         mx.p0 = ty;
       }
-      else if (tx >= MX_HF_X && tx < MX_HF_X + MX_HF_W && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
+      else if (tx >= MX_HF_X && tx < MX_HF_X + mx_bar_w() + 12 && ty >= MX_HF_Y && ty < MX_HF_Y + MX_HF_H) {
         TouchButton::isAreaPressed(0, 0, DISPLAY_WIDTH, MX_BTN_Y);
         mx.touch = MX_T_H_ARMED;
         mx.p0 = tx;
@@ -18925,7 +19253,7 @@ FLASHMEM void mixer_touch_update(void)
       break;
 
     case MX_T_H_DRAG: // relative, about 2 px per step: finer than the vertical faders
-      mx_change(mx.sel, (int16_t)mx.v0 + (int16_t)(((int32_t)(tx - mx.p0) * 100) / MX_INFO_BAR_W));
+      mx_change(mx.sel, (int16_t)mx.v0 + (int16_t)(((int32_t)(tx - mx.p0) * 100) / mx_bar_w()));
       break;
 
     case MX_T_BTN:
@@ -18945,13 +19273,20 @@ FLASHMEM void mixer_touch_update(void)
 
   mx_update_meters();
 
-  // follow level changes made elsewhere (MIDI CC, remote, other pages)
+  // follow changes made elsewhere: the strips (setup, channels, plugins),
+  // the levels (MIDI CC, remote, other pages)
   if ((int32_t)(millis() - mx.t_poll) >= 0) {
     mx.t_poll = millis() + 150;
+    if (mx_rebuild(false)) {
+      mx_adopt_outside_changes();
+      mx_apply_mutes();                 // an engine back in the setup: SOLO silences it
+      mx_draw_page();
+      return;
+    }
     if (mx_adopt_outside_changes())
       mx_refresh_all_states();
-    for (uint8_t i = 0; i < MX_NUM; i++)
-      mx_refresh(i);
+    for (uint8_t p = 0; p < mx.l.n; p++)
+      mx_refresh(p);
   }
 }
 
@@ -18964,14 +19299,12 @@ FLASHMEM void UI_func_mixer(uint8_t param)
     global_edit_state = false;
 
     // MUTE/SOLO and the selection survive leaving the page; garbage after power-up does not
-    if (!mx_state_valid()) {
-      memset(&mx, 0, sizeof(mx));
-      mx.magic = MX_MAGIC;
-    }
+    mx_state_init();
     mx.touch = MX_T_IDLE;
     mx.t_poll = millis();
+    mx_rebuild(true);
     mx_adopt_outside_changes();   // e.g. a performance was loaded meanwhile
-    memset(ts.displayed_peak, 0, sizeof(ts.displayed_peak));
+    mx_apply_mutes();
 
     display.fillScreen(COLOR_BACKGROUND);
     mx_draw_page();
@@ -18983,7 +19316,7 @@ FLASHMEM void UI_func_mixer(uint8_t param)
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
       if (!global_edit_state)
-        mx_select((int16_t)mx.sel + e.dir);
+        mx_select_pos((int16_t)mx_pos(mx.sel) + e.dir);
       else
         mx_change(mx.sel, (int16_t)mx_level(mx.sel) + e.dir * (int16_t)e.speed);
     }
@@ -18992,7 +19325,9 @@ FLASHMEM void UI_func_mixer(uint8_t param)
     }
     else if (e.pressed) {
       global_edit_state = !global_edit_state;
-      mx_draw_frame(mx.sel);
+      const int8_t p = mx_pos(mx.sel);
+      if (p >= 0)
+        mx_draw_frame(p);
       mx_draw_info_hint();
     }
   }
@@ -19004,6 +19339,84 @@ FLASHMEM void UI_func_mixer(uint8_t param)
     global_edit_state = false;
     display.fillScreen(COLOR_BACKGROUND);
   }
+}
+
+// test aid of the ports' control command "mixer": the strips in their order
+// (the page's list, built afresh: also while another page is open).
+// "mixer": strips=N order=EP,MS1,...,REV,MST groups=1:EP/2:MS1/6:DX1,DX2/.../OFF:TR1
+// sel=ID mute=A,B solo=C silenced=... cols= row2= first= shown= SHORT=LEVEL...
+// (the level the fader shows); "mixer SHORT" (or REV, MST): that strip's
+// position and geometry (x, y of its fader frame's top, w, h), level, raw
+// (the engine's variable), mute, solo, channel; "mixer fit N": at most N
+// instrument strips shown (0: what fits), to see the scrolling
+FLASHMEM void mixer_command(const char* args, char* reply, size_t size)
+{
+  while (*args == ' ')
+    args++;
+  mx_state_init();
+  if (strncmp_P(args, PSTR("fit"), 3) == 0) {
+    const long n = strtol(args + 3, NULL, 10);
+    mx.fit = (uint8_t)constrain(n, 0, (long)MX_IDS);
+    snprintf_P(reply, size, PSTR("fit=%u"), mx.fit);
+    return;
+  }
+  mx_list_t l;
+  mx_build(l);
+  l.first = mx.l.first;
+  mx_layout(l, mx.sel, mx.fit);
+  if (*args) {
+    for (uint8_t p = 0; p < l.n; p++) {
+      if (strcmp(args, mx_short(l, p)) != 0)
+        continue;
+      const mx_list_t keep = mx.l;      // the geometry helpers read mx.l
+      mx.l = l;
+      const uint8_t id = l.ids[p];
+      snprintf_P(reply, size, PSTR("pos=%u visible=%u x=%d y=%d w=%d h=%d level=%u raw=%u mute=%u solo=%u channel=%u"),
+                 p, mx_visible(p) ? 1 : 0, mx_x(p), MX_BODY_Y + mx_dy(p), mx_w(p), MX_BODY_H, mx_level(id),
+                 mx_raw_get(id), (mx.mute & mx_bit(id)) ? 1 : 0, (mx.solo & mx_bit(id)) ? 1 : 0,
+                 l.rows[p] < ENGINE_COUNT ? engine_channel(l.rows[p]) : 0);
+      mx.l = keep;
+      return;
+    }
+    snprintf_P(reply, size, PSTR("error=no strip %s"), args);
+    return;
+  }
+  size_t n = snprintf_P(reply, size, PSTR("strips=%u order="), l.n);
+  for (uint8_t p = 0; p < l.n && n < size; p++)
+    n += snprintf_P(reply + n, size - n, PSTR("%s%s"), p ? PSTR(",") : PSTR(""), mx_short(l, p));
+  n += snprintf_P(reply + n, n < size ? size - n : 0, PSTR(" groups="));
+  for (uint8_t p = 0; p + 2 < l.n && n < size; p++) {
+    const uint8_t key = mx_key(l.rows[p]);
+    const bool start = p == 0 || mx_key(l.rows[p - 1]) != key;
+    if (start && key <= 16)
+      n += snprintf_P(reply + n, size - n, PSTR("%s%u:"), p ? PSTR("/") : PSTR(""), key);
+    else if (start)
+      n += snprintf_P(reply + n, size - n, PSTR("%s%s:"), p ? PSTR("/") : PSTR(""), key == 17 ? PSTR("OMNI") : PSTR("OFF"));
+    else
+      n += snprintf_P(reply + n, size - n, PSTR(","));
+    if (n < size)
+      n += snprintf_P(reply + n, size - n, PSTR("%s"), mx_short(l, p));
+  }
+  const char* const sets[3] = { PSTR(" mute="), PSTR(" solo="), PSTR(" silenced=") };
+  const uint32_t masks[3] = { mx.mute, mx.solo, mx.silenced };
+  for (uint8_t s = 0; s < 3 && n < size; s++) {
+    n += snprintf_P(reply + n, size - n, PSTR("%s"), sets[s]);
+    bool any = false;
+    for (uint8_t id = 0; id < MX_IDS && n < size; id++)
+      if (masks[s] & mx_bit(id)) {
+        const char* name = id == MX_REV ? PSTR("REV") : id == MX_MST ? PSTR("MST") : engine_get(id)->short_name;
+        n += snprintf_P(reply + n, size - n, PSTR("%s%s"), any ? PSTR(",") : PSTR(""), name);
+        any = true;
+      }
+    if (!any && n < size)
+      n += snprintf_P(reply + n, size - n, PSTR("-"));
+  }
+  const int8_t sp = mx_list_pos(l, mx.sel);
+  if (n < size)
+    n += snprintf_P(reply + n, size - n, PSTR(" sel=%s cols=%u row2=%u first=%u shown=%u"),
+                    sp >= 0 ? mx_short(l, sp) : PSTR("-"), l.cols, l.row2, l.first, l.vis);
+  for (uint8_t p = 0; p < l.n && n < size; p++)
+    n += snprintf_P(reply + n, size - n, PSTR(" %s=%u"), mx_short(l, p), mx_level(l.ids[p]));
 }
 
 // ---- SIDECHAIN page: the targets ------------------------------------------
