@@ -1,7 +1,7 @@
 # simulator: jam_sim.py
-# The mixer page from the engine table (port/ENGINES_PLAN.md step 5b): a
-# strip per engine in the setup, ordered by MIDI channel 1..16, OMNI, OFF
-# (a layer together, the table's order within; the channel once above the
+# The mixer page from the engine table (port/ENGINES_PLAN.md steps 5b, 5c):
+# a strip per engine in the setup, ordered as the MIDI channels page's rows:
+# SEQ (MIDI channel OFF: the sequencer plays it), 1..16, OMNI (a layer together, the table's order within; the channel once above the
 # group), REVERB and MASTER last; left-out engines and empty plugin slots
 # not shown; rows sharing a level are one strip (the slices with the drums,
 # the LXR note voice with the LXR Drums) where the first of them sorts.
@@ -12,9 +12,9 @@
 # "mixer SHORT": one strip (level, raw = the engine's variable, mute, solo).
 # the defaults: EP 1, MS1 2, DX2 5, DX1 6, MS2 7, DRM 10 (SLC 11: one strip
 # with the drums, where DRM sorts), GRN 11, MP1 12, MP2 13, BRD 15, the
-# rest OFF; the plugin slots empty
-expect control "mixer" order EP,MS1,DX2,DX1,MS2,DRM,GRN,MP1,MP2,BRD,DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD,REV,MST
-expect control "mixer" groups 1:EP/2:MS1/5:DX2/6:DX1/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD
+# rest on SEQ (channel OFF); the plugin slots empty
+expect control "mixer" order DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD,EP,MS1,DX2,DX1,MS2,DRM,GRN,MP1,MP2,BRD,REV,MST
+expect control "mixer" groups SEQ:DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/5:DX2/6:DX1/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD
 expect control "mixer" DX1 69
 expect control "mixer" REV 85
 # 18 instrument strips: 15 columns, 3 in row 2 (beside the info panel)
@@ -23,24 +23,27 @@ expect control "mixer" row2 3
 expect control "mixer" shown 18
 # a layer: DX2 on 6 with DX1 (table order within the channel)
 expect control "engines channel 1 6" channel 6
-expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD
-# OMNI after channel 16, before OFF
+expect control "mixer" groups SEQ:DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD
+# OMNI after channel 16 (SEQ first)
 expect control "engines channel 6 0" channel 0
-expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OMNI:TR1/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OMNI:TR1
 # a left-out engine is gone
 expect control "engines disable 6" enabled 0
-expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD
 # the slices before the drums: the drums' strip moves there, named SLC
 expect control "engines channel 16 4" channel 4
-expect control "mixer" groups 1:EP/2:MS1/4:SLC/6:DX1,DX2/7:MS2/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/4:SLC/6:DX1,DX2/7:MS2/11:GRN/12:MP1/13:MP2/15:BRD
 expect control "engines channel 16 11" channel 11
-# the LXR note voice on 3: the LXR strip there (one level for both rows)
+# the LXR note voice on 3, the drum channel on 14: the LXR strip on 3 (one
+# level for both rows, where the first of them sorts)
+expect control "engines channel 18 14" channel 14
 expect control "engines channel 19 3" channel 3
-expect control "mixer" groups 1:EP/2:MS1/3:LXR/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR/1:EP/2:MS1/3:LXR/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD
 expect control "engines channel 19 17" channel 17
+expect control "engines channel 18 17" channel 17
 # a plugin slot appears with its plugin (channel 15, with Braids)
 expect control "plugin select 0 TestSine" strip PL1
-expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD,PL1/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD,PL1
 expect control "mixer" PL1 100
 expect control "engines channel 1 5" channel 5
 # the page: DX1 selected (fresh state); edit mode, three steps up: 72
@@ -70,7 +73,7 @@ expect mdtpage UI_func_mixer
 # a channel change: DX1 moves to channel 3, MUTE and level go with it
 expect control "engines channel 0 3" channel 3
 wait 0.5
-expect control "mixer" groups 1:EP/2:MS1/3:DX1/5:DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD,PL1/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/3:DX1/5:DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD,PL1
 expect control "mixer" sel DX1
 expect control "mixer DX1" mute 1
 expect control "mixer DX1" level 72
@@ -153,41 +156,29 @@ mdt inject enc r -1
 wait 0.3
 mdt inject enc r -1
 wait 0.3
-mdt inject enc r -1
-wait 0.3
-mdt inject enc r -1
-wait 0.3
-mdt inject enc r -1
-wait 0.3
-mdt inject enc r -1
-wait 0.3
-mdt inject enc r -1
-wait 0.3
-mdt inject enc r -1
-wait 0.3
-mdt inject enc r -1
-wait 0.3
 expect control "mixer" sel PL1
 mdt inject touch 191 222
 wait 0.3
 expect control "plugin 0" volume 99
 expect control "mixer PL1" level 99
 # its plugin removed: its strip gone, the selection on the strip now there
+# (BRD: PL1 was the last instrument strip)
 expect control "plugin select 0 none" strip -
 wait 0.5
-expect control "mixer" groups 1:EP/2:MS1/3:DX1/5:DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
-expect control "mixer" sel DX3
+expect control "mixer" groups SEQ:DX3,DX4,TR2,AN1,AN2,SDR,LXD/1:EP/2:MS1/3:DX1/5:DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD
+expect control "mixer" sel BRD
 # a level set elsewhere shows (DX2's on another page / by MIDI)
 expect control "mixer DX2" level 90
-# scrolling (test aid: at most 8 instrument strips shown): the selection is shown
+# scrolling (test aid: at most 8 instrument strips shown): the selection
+# (BRD, the last instrument strip) is shown
 expect control "mixer fit 8" fit 8
 wait 0.5
 expect control "mixer" shown 8
-expect control "mixer" first 3
-expect control "mixer DX3" visible 1
-expect control "mixer EP" visible 0
+expect control "mixer" first 9
+expect control "mixer BRD" visible 1
+expect control "mixer DX3" visible 0
 expect control "mixer fit 0" fit 0
 wait 0.5
 expect control "mixer" first 0
-expect control "mixer EP" visible 1
+expect control "mixer DX3" visible 1
 expect mdtpage UI_func_mixer

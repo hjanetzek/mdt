@@ -3,7 +3,7 @@
 # step 3): a left-out engine gets no notes or CCs (the test aid's counters;
 # its note-offs still, so no note hangs), the sequencer doesn't play it,
 # engines.json with the performance (without it: all enabled), the MIDI
-# channels page's list: a long push toggles an engine in / out
+# channels page's OFF row (the engines out of the setup)
 # all enabled by default
 expect control "engines 0" enabled 1
 expect control "engines" DX1 6
@@ -96,43 +96,63 @@ expect control "engines 5" enabled 0
 expect control "engines 0" enabled 1
 expect control "engines load 6" loaded 0
 expect control "engines 5" enabled 1
-# the MIDI channels page: in channel 1's list a long push toggles the
-# engine (DX1, on 3)
+# the MIDI channels page: the setup through its OFF row (DX1 on 3). The
+# OFF row's list: DX1 checked there: out of the setup, its channel kept
 mdt go UI_func_midi_channels
 expect mdtpage UI_func_midi_channels
 wait 0.3
+mdt inject enc r 17
+wait 0.3
 mdt inject push r
 wait 0.3
-mdt inject push r long
-wait 2
+mdt inject push r
+wait 0.3
 expect control "engines 0" enabled 0
-expect mdtpage UI_func_midi_channels
-# left out: a push doesn't check it (its channel stays)
+expect control "engines" DX1 3-out
+# a push on a checked engine on the OFF row changes nothing
 mdt inject push r
 wait 0.3
-expect control "engines 0" channel 3
-expect control "engines 1" channel 3
-# DX2 can be checked
-mdt inject enc r 1
+expect control "engines 0" enabled 0
+# back in: checked on channel 3's list (in the setup, on 3)
+mdt inject push l
+wait 0.5
+mdt inject enc r -15
 wait 0.3
 mdt inject push r
 wait 0.3
-expect control "engines 1" channel 1
-# back on DX1, a long push: in again; now a push checks it
-mdt inject enc r -1
+mdt inject push r
 wait 0.3
-mdt inject push r long
-wait 2
 expect control "engines 0" enabled 1
+expect control "engines 0" channel 3
+# unchecked there: out again
 mdt inject push r
 wait 0.3
-expect control "engines 0" channel 1
-# a plugin slot: its plugin decides (listed while it holds one)
+expect control "engines 0" enabled 0
+# checked on the SEQ row: in the setup, channel OFF
+mdt inject push l
+wait 0.5
+mdt inject enc r -3
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 1
+expect control "engines 0" channel 17
+expect mdtpage UI_func_midi_channels
+# a plugin slot: listed while it holds a plugin (then in the setup), can't
+# be put on the OFF row (emptied on the Synth Plugins page)
 expect control "plugin select 0 TestSine" plugin TestSine
 wait 0.5
+mdt inject push l
+wait 0.5
+mdt inject enc r 18
+wait 0.3
+mdt inject push r
+wait 0.3
 mdt inject enc r 20
 wait 0.3
-mdt inject push r long
-wait 2
+mdt inject push r
+wait 0.3
 expect control "engines 20" enabled 1
 mdt plugin select 0 none

@@ -133,20 +133,22 @@ expect control "engines strip 4" rgain 0
 # re-enabling an engine whose strip a slot uses: refused
 expect control "engines enable 9" error strip
 expect control "engines 9" enabled 0
-# ... also by the MIDI channels page's long push (AN2: the 10th in channel 1's list)
+# ... also on the MIDI channels page: AN2 (the 10th; on the OFF row)
+# checked on the SEQ row: refused (the message line names PL3)
 mdt go UI_func_midi_channels
 wait 0.5
+mdt inject enc r -1
+wait 0.3
 mdt inject push r
 wait 0.3
 mdt inject enc r 9
 wait 0.3
-mdt inject push r long
-wait 2
-expect control "engines 9" enabled 0
-mdt inject enc r -10
-wait 0.3
 mdt inject push r
-wait 0.3
+wait 0.5
+expect control "engines 9" enabled 0
+mdt inject push l
+wait 0.5
+expect mdtpage UI_func_midi_channels
 # saved with the performance (engines.json: AN2, TR2, AN1 out; plugins.json: all slots)
 expect control "engines perf save 7" saved 1
 # a performance without engines.json: all in, the slots on the engines'
