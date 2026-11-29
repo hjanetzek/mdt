@@ -4013,7 +4013,8 @@ FLASHMEM void lcdml_menu_control(void)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)) {   // its list: an engine in / out
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)    // its list: an engine in / out
+          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer)) {   // MUTE / SOLO
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
           LCDML.loop_menu();
@@ -4542,7 +4543,8 @@ FLASHMEM void lcdml_menu_control(void)
       || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels))   // its list: an engine in / out
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||   // its list: an engine in / out
+      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer))   // MUTE / SOLO
     { // handle long press ENC_R
       LCDML.BT_enter();
       LCDML.OTHER_updateFunc();
