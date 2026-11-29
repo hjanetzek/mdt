@@ -18066,9 +18066,10 @@ FLASHMEM void update_braids_volume()
    MIXER page
    --------------------------------------------------------------------------
    One vertical channel strip per engine in the setup (the engine table,
-   engines.h; left-out engines and empty plugin slots not shown), ordered
-   by MIDI channel 1..16, then OMNI, then OFF (an engine on OFF still sounds
-   when a sequencer track plays it); the engines of one channel (a layer)
+   engines.h; left-out engines, i.e. the MIDI channels page's OFF row, and
+   empty plugin slots not shown), ordered as that page's rows: SEQ first
+   (MIDI channel OFF: no MIDI input, the sequencer's tracks play it), then
+   MIDI channel 1..16, then OMNI; the engines of one channel (a layer)
    next to each other in the table's order, the channel shown once above
    them. Rows sharing one level (the slices with the drums, the LXR Drums'
    note voice with their drum channel) are one strip, where the first of
@@ -18456,12 +18457,13 @@ FLASHMEM static bool mx_id_valid(uint8_t id)
 }
 
 // ---- the strip list ----
-// sort key: channels 1..16, OMNI, OFF
+// sort key: SEQ (channel OFF: no MIDI input, the sequencer's tracks play
+// it) 0, channels 1..16, OMNI 17 (an engine out of the setup isn't listed)
 FLASHMEM static uint8_t mx_channel_key(uint8_t channel)
 {
   if (channel >= 1 && channel <= 16)
     return channel;
-  return channel == MIDI_CHANNEL_OMNI ? 17 : 18;
+  return channel == MIDI_CHANNEL_OMNI ? 17 : 0;
 }
 
 FLASHMEM static uint8_t mx_key(uint8_t row)
@@ -18824,13 +18826,13 @@ FLASHMEM static void mx_draw_channels()
       uint8_t q = p;
       while (q + 1 < mx.l.first + mx.l.vis && mx_row2(q + 1) == mx_row2(p) && mx_key(mx.l.rows[q + 1]) == key)
         q++;
-      char buf[4];
-      if (key <= 16)
-        snprintf_P(buf, sizeof(buf), PSTR("%u"), key);
-      else
-        strcpy_P(buf, key == 17 ? PSTR("OMN") : PSTR("OFF"));
       const int16_t x = mx_x(p);
       const int16_t end = mx_x(q) + mx_w(q);
+      char buf[4];
+      if (key >= 1 && key <= 16)
+        snprintf_P(buf, sizeof(buf), PSTR("%u"), key);
+      else
+        strcpy_P(buf, key == 17 ? PSTR("OMN") : PSTR("SEQ"));   // SEQ: no MIDI input, the sequencer plays it
       const int16_t tx = x + 1 + (int16_t)strlen(buf) * CHAR_width_small + 2;
       display.setTextSize(1);
       display.setTextColor(GREY1, COLOR_BACKGROUND);
@@ -18988,11 +18990,11 @@ FLASHMEM static void mx_draw_info()
     for (uint8_t q = 0; q + 2 < mx.l.n; q++)
       layer += mx_key(mx.l.rows[q]) == key;
     char buf[32];
-    if (key <= 16)
+    if (key >= 1 && key <= 16)
       snprintf_P(buf, sizeof(buf), PSTR("MIDI CH %u"), key);
     else
-      strcpy_P(buf, key == 17 ? PSTR("MIDI CH OMNI") : PSTR("MIDI OFF (SEQUENCER)"));
-    if (layer > 1 && key <= 17)
+      strcpy_P(buf, key == 17 ? PSTR("MIDI CH OMNI") : PSTR("SEQ: SEQUENCER ONLY"));
+    if (layer > 1 && key >= 1)
       snprintf_P(buf + strlen(buf), sizeof(buf) - strlen(buf), PSTR("  LAYER OF %u"), layer);
     display.setTextSize(1);
     display.setTextColor(GREY2, COLOR_BACKGROUND);
@@ -19463,10 +19465,10 @@ FLASHMEM void mixer_command(const char* args, char* reply, size_t size)
   for (uint8_t p = 0; p + 2 < l.n && n < size; p++) {
     const uint8_t key = mx_key(l.rows[p]);
     const bool start = p == 0 || mx_key(l.rows[p - 1]) != key;
-    if (start && key <= 16)
+    if (start && key >= 1 && key <= 16)
       n += snprintf_P(reply + n, size - n, PSTR("%s%u:"), p ? PSTR("/") : PSTR(""), key);
     else if (start)
-      n += snprintf_P(reply + n, size - n, PSTR("%s%s:"), p ? PSTR("/") : PSTR(""), key == 17 ? PSTR("OMNI") : PSTR("OFF"));
+      n += snprintf_P(reply + n, size - n, PSTR("%s%s:"), p ? PSTR("/") : PSTR(""), key == 17 ? PSTR("OMNI") : PSTR("SEQ"));
     else
       n += snprintf_P(reply + n, size - n, PSTR(","));
     if (n < size)
