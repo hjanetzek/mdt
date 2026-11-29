@@ -18,6 +18,7 @@
 #include "plugins/plugins.h"
 #endif
 #include "engines.h"
+void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
@@ -306,6 +307,16 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	{
 		char Text[400];
 		engines_command (pCommand + 7, Text, sizeof Text);
+		*pReply = Text;
+
+		return TRUE;
+	}
+
+	// test aid: the mixer page's strips (UI.cpp)
+	if (strncmp (pCommand, "mixer", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	{
+		char Text[600];
+		mixer_command (pCommand + 5, Text, sizeof Text);
 		*pReply = Text;
 
 		return TRUE;

@@ -25,6 +25,7 @@ void audio_lock_trace_min (long nUs);
 #include "plugins/plugins.h"
 #endif
 #include "engines.h"
+void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -205,7 +206,7 @@ static std::string PageName (void)
 
 void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 {
-	char Text[512];
+	char Text[768];
 
 	if (strcmp (pCommand, "ping") == 0)
 	{
@@ -270,6 +271,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strncmp (pCommand, "engines", 7) == 0 && (pCommand[7] == '\0' || pCommand[7] == ' '))
 	{
 		engines_command (pCommand + 7, Text, sizeof Text);	// the engine table (test aid)
+		*pReply = Text;
+	}
+	else if (strncmp (pCommand, "mixer", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	{
+		mixer_command (pCommand + 5, Text, sizeof Text);	// the mixer page's strips (racy test aid)
 		*pReply = Text;
 	}
 #ifdef SYNTH_PLUGINS

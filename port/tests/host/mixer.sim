@@ -1,0 +1,193 @@
+# simulator: jam_sim.py
+# The mixer page from the engine table (port/ENGINES_PLAN.md step 5b): a
+# strip per engine in the setup, ordered by MIDI channel 1..16, OMNI, OFF
+# (a layer together, the table's order within; the channel once above the
+# group), REVERB and MASTER last; left-out engines and empty plugin slots
+# not shown; rows sharing a level are one strip (the slices with the drums,
+# the LXR note voice with the LXR Drums) where the first of them sorts.
+# Levels, MUTE and SOLO per engine row: kept across a channel change and a
+# performance save / load. "mixer" (control command): the strips in order
+# (order=, groups=CH:A,B/...), mute=, solo=, silenced=, sel=, the layout
+# (cols=, row2=, first=, shown=) and SHORT=LEVEL (what the fader shows);
+# "mixer SHORT": one strip (level, raw = the engine's variable, mute, solo).
+# the defaults: EP 1, MS1 2, DX2 5, DX1 6, MS2 7, DRM 10 (SLC 11: one strip
+# with the drums, where DRM sorts), GRN 11, MP1 12, MP2 13, BRD 15, the
+# rest OFF; the plugin slots empty
+expect control "mixer" order EP,MS1,DX2,DX1,MS2,DRM,GRN,MP1,MP2,BRD,DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD,REV,MST
+expect control "mixer" groups 1:EP/2:MS1/5:DX2/6:DX1/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" DX1 69
+expect control "mixer" REV 85
+# 18 instrument strips: 15 columns, 3 in row 2 (beside the info panel)
+expect control "mixer" cols 15
+expect control "mixer" row2 3
+expect control "mixer" shown 18
+# a layer: DX2 on 6 with DX1 (table order within the channel)
+expect control "engines channel 1 6" channel 6
+expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD
+# OMNI after channel 16, before OFF
+expect control "engines channel 6 0" channel 0
+expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OMNI:TR1/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+# a left-out engine is gone
+expect control "engines disable 6" enabled 0
+expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+# the slices before the drums: the drums' strip moves there, named SLC
+expect control "engines channel 16 4" channel 4
+expect control "mixer" groups 1:EP/2:MS1/4:SLC/6:DX1,DX2/7:MS2/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "engines channel 16 11" channel 11
+# the LXR note voice on 3: the LXR strip there (one level for both rows)
+expect control "engines channel 19 3" channel 3
+expect control "mixer" groups 1:EP/2:MS1/3:LXR/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR
+expect control "engines channel 19 17" channel 17
+# a plugin slot appears with its plugin (channel 15, with Braids)
+expect control "plugin select 0 TestSine" strip PL1
+expect control "mixer" groups 1:EP/2:MS1/6:DX1,DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD,PL1/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" PL1 100
+expect control "engines channel 1 5" channel 5
+# the page: DX1 selected (fresh state); edit mode, three steps up: 72
+mdt go UI_func_mixer
+expect mdtpage UI_func_mixer
+wait 0.3
+expect control "mixer" sel DX1
+mdt inject push r
+wait 0.3
+mdt inject enc r 1
+wait 0.3
+mdt inject enc r 1
+wait 0.3
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "mixer DX1" level 72
+expect control "mixer DX1" raw 72
+# hold: MUTE (the engine at 0, the fader keeps 72)
+mdt inject push r long
+wait 2
+expect control "mixer" mute DX1
+expect control "mixer DX1" raw 0
+expect control "mixer DX1" level 72
+expect mdtpage UI_func_mixer
+# a channel change: DX1 moves to channel 3, MUTE and level go with it
+expect control "engines channel 0 3" channel 3
+wait 0.5
+expect control "mixer" groups 1:EP/2:MS1/3:DX1/5:DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD,PL1/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" sel DX1
+expect control "mixer DX1" mute 1
+expect control "mixer DX1" level 72
+# the next strip (DX2), SOLO by its button: every other instrument silenced
+mdt inject enc r 1
+wait 0.3
+expect control "mixer" sel DX2
+mdt inject touch 133 222
+wait 0.5
+expect control "mixer" solo DX2
+expect control "mixer DX2" raw 90
+expect control "mixer EP" raw 0
+expect control "mixer PL1" raw 0
+expect control "mixer EP" level 100
+expect control "plugin 0" volume 0
+# REVERB isn't silenced by SOLO
+expect control "mixer REV" raw 85
+# saved and loaded with the performance: MUTE and SOLO stay
+expect control "engines perf save 5" saved 1
+expect control "engines perf load 5" loaded 1
+wait 1
+expect control "mixer" mute DX1
+expect control "mixer" solo DX2
+expect control "mixer DX1" level 72
+expect control "mixer EP" level 100
+expect control "mixer PL1" level 100
+expect control "mixer DX2" raw 90
+# MASTER: CLEAR M/S restores every level
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+mdt inject enc r 30
+wait 0.3
+expect control "mixer" sel MST
+mdt inject touch 79 222
+wait 0.5
+expect control "mixer" mute -
+expect control "mixer" solo -
+expect control "mixer" silenced -
+expect control "mixer DX1" raw 72
+expect control "mixer EP" raw 100
+expect control "plugin 0" volume 100
+# the plugin slot's fader is its volume: LEVEL - on PL1 (touch its strip)
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+mdt inject enc r -1
+wait 0.3
+expect control "mixer" sel PL1
+mdt inject touch 191 222
+wait 0.3
+expect control "plugin 0" volume 99
+expect control "mixer PL1" level 99
+# its plugin removed: its strip gone, the selection on the strip now there
+expect control "plugin select 0 none" strip -
+wait 0.5
+expect control "mixer" groups 1:EP/2:MS1/3:DX1/5:DX2/7:MS2/10:DRM/11:GRN/12:MP1/13:MP2/15:BRD/OFF:DX3,DX4,TR2,AN1,AN2,SDR,LXD
+expect control "mixer" sel DX3
+# a level set elsewhere shows (DX2's on another page / by MIDI)
+expect control "mixer DX2" level 90
+# scrolling (test aid: at most 8 instrument strips shown): the selection is shown
+expect control "mixer fit 8" fit 8
+wait 0.5
+expect control "mixer" shown 8
+expect control "mixer" first 3
+expect control "mixer DX3" visible 1
+expect control "mixer EP" visible 0
+expect control "mixer fit 0" fit 0
+wait 0.5
+expect control "mixer" first 0
+expect control "mixer EP" visible 1
+expect mdtpage UI_func_mixer
