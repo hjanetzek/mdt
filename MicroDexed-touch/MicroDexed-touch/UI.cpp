@@ -1483,6 +1483,16 @@ FLASHMEM bool touch_button_back_page() //modern pages with touch back button
   }
 }
 
+// the pages with a sub-view the back push closes first: true when it did
+extern bool UI_midi_channels_back(void);   // its checkbox list
+
+FLASHMEM void ui_back(void)
+{
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) && UI_midi_channels_back())
+    return;
+  LCDML.BT_quit();
+}
+
 FLASHMEM void border1_clear() // upper left
 {
   checkWebRemote();
@@ -4058,7 +4068,7 @@ FLASHMEM void lcdml_menu_control(void)
 
     // Row 7 -enc l
   case 14: // EXIT - Col 0
-    LCDML.BT_quit();
+    ui_back();
     // LCDML.SCREEN_resetTimer();
     //encoderDir[ENC_L].ButtonShort(true);
     esp_buttonNumber = 99;
@@ -4114,7 +4124,7 @@ FLASHMEM void lcdml_menu_control(void)
     g_LCDML_CONTROL_Encoder_position[ENC_R] = -ra_panel_enc_r;
     ra_panel_enc_r = 0;
   }
-  if (ra_panel_btn_l) { LCDML.BT_quit(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
+  if (ra_panel_btn_l) { ui_back(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
   if (ra_panel_btn_r) { LCDML.BT_enter(); encoderDir[ENC_R].ButtonShort(true); ra_panel_btn_r = false; }
   // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
   // from the joystick isn't throttled by gamepad_speed.
@@ -4705,7 +4715,7 @@ FLASHMEM void lcdml_menu_control(void)
             LCDML.OTHER_setCursorToID(LCDML.MENU_getLastCursorPositionID());
         }
         else {
-          LCDML.BT_quit();
+          ui_back();   // a page's sub-view (the MIDI channels page's list) first
           LCDML.SCREEN_resetTimer(); // reset timer on exiting screensaver through back key
         }
       }

@@ -2034,7 +2034,7 @@ FLASHMEM void handle_touchscreen_test_touchscreen()
 FLASHMEM void handle_page_with_touch_back_button()
 {
   if (TouchButton::isPressed(GRID.X[0], GRID.Y[5]) && seq.cycle_touch_element != 1) {// back button
-    LCDML.BT_quit();
+    ui_back();   // a page's sub-view (the MIDI channels page's list) first
   }
 }
 

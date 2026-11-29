@@ -85,6 +85,11 @@ void mm_handle_touch(void);
 void update_midi_learn_button();
 bool touch_button_back_page();
 bool legacy_touch_button_back_page();
+// the back push (the left encoder, also My Kontrol's and the Jam's through
+// virtual_input; the screen's BACK button, the ESP display's EXIT, the RA
+// panel's left button): a page with an open sub-view closes that first (the
+// MIDI channels page's list), else the page is left (LCDML.BT_quit())
+void ui_back(void);
 void draw_button_on_grid(uint8_t x, uint8_t y, const char* t1, const char* t2, uint8_t color);
 void show_no_grid(uint8_t pos_y, uint8_t pos_x, uint8_t field_size, long num);
 void show_no_grid(int pos_y, int pos_x, uint8_t field_size, const char* str);
