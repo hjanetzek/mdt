@@ -307,6 +307,9 @@ uint32_t audio_cycle_counter_hz (void)
 static const unsigned MaxWorkers = 15;
 static const unsigned FirstWorkerCore = 4;
 static const uint64_t SpinNs = 200000;		// after a wake: spin 200 us before sleeping
+static const unsigned SpinCheck = 256;		// the clock read every 256 spins: clock_gettime() is a
+						// system call where the vDSO can't read the counter
+						// (~900 ns on the Galaxy S5 mini's Exynos MCT)
 
 static unsigned s_nWorkers = 0;
 static volatile unsigned s_nWake = 0;		// futex word
@@ -325,9 +328,11 @@ static void *WorkerMain (void *pParam)
 	{
 		uint64_t nSpinStart = audio_cycle_counter ();
 		unsigned nNow;
+		unsigned nSpins = 0;
 		while ((nNow = __atomic_load_n (&s_nWake, __ATOMIC_ACQUIRE)) == nSeen)
 		{
-			if (audio_cycle_counter () - nSpinStart < SpinNs)
+			if (   ++nSpins % SpinCheck != 0
+			    || audio_cycle_counter () - nSpinStart < SpinNs)
 			{
 				audio_cpu_relax ();
 				continue;

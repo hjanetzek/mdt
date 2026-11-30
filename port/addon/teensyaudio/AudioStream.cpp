@@ -992,10 +992,12 @@ void AudioStream::update_all(void)
 
 #ifdef MDT_HOST
 	// the host builds' counter is clock_gettime(), which per object took
-	// ~10 % of the rendering: per object every 16th update only (MDT reads
-	// only the totals, AudioProcessorUsage())
+	// ~10 % of the rendering (and is a system call where the vDSO can't
+	// read the counter: ~900 ns each on the Galaxy S5 mini): per object
+	// every 64th update only (MDT reads only the totals,
+	// AudioProcessorUsage(); the scheduler orders its tasks every 64)
 	static unsigned updates;
-	const bool per_object = (++updates & 15) == 0;
+	const bool per_object = (++updates & 63) == 0;
 #else
 	const bool per_object = true;
 #endif
