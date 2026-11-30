@@ -103,6 +103,12 @@ protected:
 	unsigned char dest_index;
 	AudioConnection *next_dest; // linked list of connections from one source
 	bool isConnected;
+	// Circle port: a task-to-tail connection (the partition of the
+	// multi-core rendering): while the next block's tasks are rendered during
+	// this block's serial tail, transmit() puts their block here; update_all()
+	// moves it into the destination's input after the tail
+	bool to_tail;
+	audio_block_t *pending;
 	friend class CHostAudio;		// Linux host build (audioprof: the graph)
 #if defined(AUDIO_DEBUG_CLASS)
 	friend class AudioDebug;
@@ -167,7 +173,11 @@ protected:
 public:
 	// Circle port: runs the graph update directly, called by the audio
 	// device on the audio core (takes the audio lock itself)
-	static void update_all(void);
+	// more_follow: another block of the same device period follows at once
+	// (host builds: Render() / RenderResampled() know it), so the next
+	// block's tasks may be rendered during this block's serial tail
+	// (parallel_overlap_set()); false: each block on its own (Circle)
+	static void update_all(bool more_follow = false);
 	// Circle port: the update list in data flow order (sources before
 	// their destinations; feedback connections broken), re-sorted by
 	// update_all() after connections changed; the caller holds the audio
@@ -203,6 +213,17 @@ public:
 	static uint16_t parallel_items;			// work items per block (tasks bundled)
 	static uint64_t parallel_phase_ticks;		// audio_cycle_counter() in the parallel phases
 	static uint64_t parallel_tail_ticks;		// in the serial tails
+	// Circle port: the overlap (pipelining): with more_follow, the helpers
+	// render the next block's tasks while the audio core runs this block's
+	// tail; the outputs into the tail wait in AudioConnection::pending until
+	// the tail is done. On by default; everything still happens inside one
+	// update_all() under the audio lock. The caller of
+	// parallel_overlap_set() holds the audio lock.
+	static void parallel_overlap_set(bool on);
+	static bool parallel_overlap(void);
+	static bool parallel_prerendered(void);		// the next block's tasks are done
+	static uint32_t parallel_overlap_blocks;	// blocks whose tasks were rendered during the tail before
+	static uint64_t parallel_overlap_ticks;		// after those tails: the audio core finishing the next tasks
 	int16_t update_task;				// the object's task, -1: the serial tail
 protected:
 	friend class AudioConnection;
@@ -227,8 +248,13 @@ private:
 	static uint32_t update_created;		// objects created so far
 	uint32_t update_key;			// creation order: the order without data flow
 	uint16_t sort_index;			// scratch of sort_update_list()
+	uint32_t pre_stamp;			// the pre-render that rendered it (overlap)
+	static uint32_t update_graph_changes;	// update_order() found connections changed
 	static void parallel_partition(void);
-	static void parallel_update(bool per_object);
+	static void parallel_update(bool per_object, bool more_follow);
+	static void parallel_publish(unsigned items);
+	static void parallel_wait(void);
+	static void parallel_deliver(void);
 	static void update_object(AudioStream *p, bool per_object);
 	static void parallel_run_tasks(void);	// the helpers' function
 	static bool parallel_claim(void);

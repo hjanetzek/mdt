@@ -10,10 +10,16 @@ bool audio_lock_wait_free (unsigned nMaxUs);	// platform_host.cpp
 #include <string.h>
 #include <pthread.h>
 #include <time.h>
+#include <unistd.h>
 
 void CHostAudio::SetThreads (unsigned nThreads)
 {
 	AudioStream::parallel_set (nThreads);
+}
+
+void CHostAudio::SetOverlap (bool bOn)
+{
+	AudioStream::parallel_overlap_set (bOn);
 }
 
 LOGMODULE ("audio");
@@ -118,7 +124,9 @@ void CHostAudio::Render (int16_t *pOutput, unsigned nFrames)
 	{
 		if (m_nBlockPos == m_nBlockFrames)
 		{
-			RenderBlock (m_Block);
+			// more frames after this block's: the next block follows
+			// at once (the overlap, AudioStream::update_all())
+			RenderBlock (m_Block, nFrames > AUDIO_BLOCK_SAMPLES);
 			m_nBlockFrames = AUDIO_BLOCK_SAMPLES;
 			m_nBlockPos = 0;
 			m_nBlocks++;
@@ -163,7 +171,11 @@ void CHostAudio::RenderResampled (float *pLeft, float *pRight, unsigned nStride,
 			m_fSrcPos -= i - 1;
 			i = 1;
 
-			RenderBlock (m_Block);
+			// another block in this period: the last output frame's
+			// position beyond this block's frames
+			const double fLast = m_fSrcPos + (double) (nFrames - 1 - n) * fStep;
+			const bool bMoreFollow = (unsigned) fLast + 2 >= nKeep + AUDIO_BLOCK_SAMPLES;
+			RenderBlock (m_Block, bMoreFollow);
 			Record (m_Block, AUDIO_BLOCK_SAMPLES);
 			m_nBlocks++;
 			for (unsigned j = 0; j < AUDIO_BLOCK_SAMPLES; j++)
@@ -207,6 +219,16 @@ void CHostAudio::RunNull (void)
 
 	while (true)
 	{
+		const bool bManual = m_bNullManual;
+		if (bManual)
+		{
+			// test aid: only the steps asked for (SetNullManual())
+			while (__atomic_load_n (&m_nNullSteps, __ATOMIC_SEQ_CST) == 0)
+			{
+				usleep (1000);
+			}
+		}
+
 		long nNs = nBlockNs;
 		const unsigned nPeriod = m_nNullPeriod, nRate = m_nNullRate;
 		if (nPeriod && nRate)
@@ -219,9 +241,17 @@ void CHostAudio::RunNull (void)
 		}
 		else
 		{
-			RenderBlock (m_Block);
+			RenderBlock (m_Block, false);
 			Record (m_Block, AUDIO_BLOCK_SAMPLES);
 			m_nBlocks++;
+		}
+
+		if (bManual)
+		{
+			__atomic_fetch_sub (&m_nNullSteps, 1, __ATOMIC_SEQ_CST);
+			clock_gettime (CLOCK_MONOTONIC, &Next);
+
+			continue;
 		}
 
 		Next.tv_nsec += nNs;
@@ -244,10 +274,10 @@ void CHostAudio::RunNull (void)
 	}
 }
 
-void CHostAudio::RenderBlock (int16_t *pOutput)
+void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 {
 	// MDT's loop thread in a long AudioNoInterrupts() section: a silent block
-	if (!audio_lock_wait_free (LockWaitUs))
+	if (!audio_lock_wait_free (m_bNullManual ? 1000000000U : LockWaitUs))
 	{
 		m_nSkipped++;
 		memset (pOutput, 0, AUDIO_BLOCK_SAMPLES * 2 * sizeof *pOutput);
@@ -260,9 +290,9 @@ void CHostAudio::RenderBlock (int16_t *pOutput)
 	if (bProfile)
 	{
 		nProfileStart = audio_cycle_counter ();
-		if (AudioStream::parallel_threads () > 1)
+		if (AudioStream::parallel_threads () > 1 || AudioStream::parallel_prerendered ())
 		{
-			AudioStream::update_all ();	// on several threads: only the block's time
+			AudioStream::update_all (bMoreFollow);	// on several threads: only the block's time
 		}
 		else
 		{
@@ -271,7 +301,7 @@ void CHostAudio::RenderBlock (int16_t *pOutput)
 	}
 	else
 	{
-		AudioStream::update_all ();
+		AudioStream::update_all (bMoreFollow);
 	}
 
 	audio_block_t *pLeft = 0;

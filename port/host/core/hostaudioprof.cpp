@@ -232,6 +232,11 @@ void CHostAudio::ProfileStart (unsigned nPeriod, unsigned nRate)
 	s_nPeriod = nPeriod;
 	s_nRate = nRate;
 
+	if (!nPeriod || !nRate)
+	{
+		nPeriod = m_nNullPeriodDefault;		// SetNullPeriod()
+		nRate = m_nNullRateDefault;
+	}
 	m_nNullRate = nRate;
 	m_nNullPeriod = nPeriod;	// the null output only
 
@@ -261,8 +266,8 @@ void CHostAudio::ProfileStop (void)
 		s_bProfile = false;
 		s_nStopNs = Now ();
 	}
-	m_nNullPeriod = 0;
-	m_nNullRate = 0;
+	m_nNullRate = m_nNullRateDefault;
+	m_nNullPeriod = m_nNullPeriodDefault;	// SetNullPeriod()
 }
 
 namespace {

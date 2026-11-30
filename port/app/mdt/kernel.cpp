@@ -288,15 +288,29 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			AudioStream::parallel_set (nThreads);
 			AudioInterrupts ();
 		}
+		// the overlap needs bursts (update_all (true)); Circle renders
+		// block by block, so it stays unused here
+		const char *pOverlap = strstr (pCommand + 12, "overlap");
+		unsigned nOverlap;
+		if (pOverlap && sscanf (pOverlap + 7, " %u", &nOverlap) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_overlap_set (nOverlap != 0);
+			AudioInterrupts ();
+		}
 		const u64 nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
+		const u64 nOverlapBlocks = AudioStream::parallel_overlap_blocks ? AudioStream::parallel_overlap_blocks : 1;
 		const u64 nHz = audio_cycle_counter_hz ();
 		CString Text;
-		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u",
+		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
+			     " overlap=%u overlap_blocks=%u overlap_ns=%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
 			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
 			     (unsigned) (AudioStream::parallel_phase_ticks / nBlocks * 1000000000ULL / nHz),
-			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz));
+			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz),
+			     AudioStream::parallel_overlap () ? 1u : 0u, (unsigned) AudioStream::parallel_overlap_blocks,
+			     (unsigned) (AudioStream::parallel_overlap_ticks / nOverlapBlocks * 1000000000ULL / nHz));
 		*pReply = Text;
 
 		return TRUE;
