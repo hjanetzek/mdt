@@ -719,10 +719,14 @@ void AudioStream::sort_update_list(void)
 // shared: its __disable_irq() is the render threads' lock during the phase
 // (teensyaudio_platform.h).
 //
-// The tasks are handed out by tickets: par_next counts claims, par_range
-// holds the block's first ticket and its number of tasks (one word, so a
-// helper waking late sees either the old block, whose tickets are all gone,
-// or the new one); a ticket outside the range is dropped. The audio core
+// The work items are claimed from one word, par_claim: the block's serial,
+// the next item and the block's number of items, taken by compare and swap,
+// so a helper waking late sees either the old block, whose items are all
+// gone, or the new one, and never takes a ticket it then drops (with a
+// counter of tickets and a separate range, a helper's last failing claim of
+// one block could take the first ticket of the next if the next was
+// published right then: that item was lost and the audio core waited for
+// it forever). The audio core
 // claims too and only waits for tasks that a helper has claimed, so a
 // helper that is late or preempted costs at most its own task. The order:
 // longest first (the tasks' last per object times, every 64 blocks).
@@ -730,7 +734,7 @@ void AudioStream::sort_update_list(void)
 namespace {
 
 const unsigned PAR_MAX_TASKS = 1024;
-const unsigned PAR_COUNT_BITS = 16;		// par_range: first ticket << 16 | tasks
+const unsigned PAR_COUNT_BITS = 16;		// par_claim: serial << 32 | next item << 16 | items
 
 AudioStream *par_objects[SORT_MAX_OBJECTS];	// the tasks' objects, task by task, in update order
 uint16_t par_first[PAR_MAX_TASKS + 1];		// task t: par_objects[par_first[t] .. par_first[t + 1] - 1]
@@ -750,8 +754,8 @@ unsigned par_workers;				// helpers started
 unsigned par_blocks_to_order;
 bool par_per_object;				// this block: per object times
 
-uint64_t par_next;				// atomic: tickets claimed
-uint64_t par_range;				// atomic: the block's first ticket << 16 | its tasks
+uint64_t par_claim;				// atomic: serial << 32 | next item << 16 | items
+uint32_t par_claim_serial;
 unsigned par_done;				// atomic: the block's tasks done
 unsigned par_helped;				// atomic
 
@@ -908,12 +912,15 @@ inline void AudioStream::update_object(AudioStream *p, bool per_object)
 // claims a task of the current block and renders it; false: none left
 bool AudioStream::parallel_claim(void)
 {
-	const uint64_t ticket = __atomic_fetch_add(&par_next, 1, __ATOMIC_ACQ_REL);
-	const uint64_t range = __atomic_load_n(&par_range, __ATOMIC_ACQUIRE);
-	const uint64_t first = range >> PAR_COUNT_BITS;
-	const uint64_t count = range & ((1u << PAR_COUNT_BITS) - 1);
-	if (ticket < first || ticket >= first + count) return false;
-	const unsigned k = ticket - first;
+	const uint64_t mask = (1u << PAR_COUNT_BITS) - 1;
+	uint64_t word = __atomic_load_n(&par_claim, __ATOMIC_ACQUIRE);
+	unsigned k;
+	for (;;) {
+		k = (word >> PAR_COUNT_BITS) & mask;
+		if (k >= (word & mask)) return false;
+		if (__atomic_compare_exchange_n(&par_claim, &word, word + (1u << PAR_COUNT_BITS), true,
+						__ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
+	}
 	const bool per_object = par_per_object;
 	for (unsigned j = par_item[k]; j < par_item[k + 1]; j++) {
 		const unsigned t = par_order[j];
@@ -963,8 +970,7 @@ void AudioStream::parallel_update(bool per_object)
 	}
 	par_per_object = per_object;
 	__atomic_store_n(&par_done, 0, __ATOMIC_RELAXED);
-	const uint64_t first = __atomic_load_n(&par_next, __ATOMIC_ACQUIRE);
-	__atomic_store_n(&par_range, first << PAR_COUNT_BITS | par_nitems, __ATOMIC_RELEASE);
+	__atomic_store_n(&par_claim, (uint64_t)++par_claim_serial << 32 | par_nitems, __ATOMIC_RELEASE);
 
 	const uint64_t start = audio_cycle_counter();
 	audio_parallel_begin();

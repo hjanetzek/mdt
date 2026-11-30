@@ -347,7 +347,7 @@ static void *WorkerMain (void *pParam)
 		}
 		nSeen = nNow;
 
-		void (*pFunc) (void) = s_pFunc;
+		void (*pFunc) (void) = __atomic_load_n (&s_pFunc, __ATOMIC_RELAXED);
 		if (pFunc && nIndex < __atomic_load_n (&s_nWakeCount, __ATOMIC_ACQUIRE))
 		{
 			(*pFunc) ();
@@ -385,7 +385,7 @@ unsigned audio_workers_start (unsigned nCount)
 
 void audio_workers_wake (void (*pFunc) (void), unsigned nCount)
 {
-	s_pFunc = pFunc;
+	__atomic_store_n (&s_pFunc, pFunc, __ATOMIC_RELAXED);	// ordered by s_nWake
 	__atomic_store_n (&s_nWakeCount, nCount, __ATOMIC_RELEASE);
 	__atomic_fetch_add (&s_nWake, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n (&s_nSleeping, __ATOMIC_SEQ_CST))
