@@ -66,6 +66,26 @@
      Strict FP (-ffp-contract=off) only where a plugin must equal another
      build bit for bit (the Teensy = a port, or the engine's upstream).
    - No deadline in the plugin's sight: every part always completes.
+   - part_extra_frames (API 4): a part may write frames + part_extra_frames
+     frames per channel (a chunked plugin completing a chunk past the block);
+     the slot's guards then stay behind them.
+
+   API 4 additions (optional, zero / NULL: not used; additive, older
+   descriptors load unchanged):
+   - background(inst): expensive preparation off the audio thread (a
+     resonator bank reconfigured for another model), handed to render() /
+     begin() through the plugin's own atomics, which swap to it at a block
+     boundary. MDT calls it from loop() (the Teensy, the ports' sketch
+     thread; test aid "plugin bg S sync": right after each event or
+     set_param() in the caller's thread), never concurrently with itself,
+     never around create() / destroy() (a plugin switch waits for a running
+     call); it MAY run concurrently with render(), begin(), part(), mix() and
+     the event calls. It returns nonzero while more work is pending (MDT
+     calls it again), 0 when idle (cheap: called on every loop()).
+   - fast_size() / create_fast(): a second, small memory block for hot state
+     (RAM2 on the Teensy, where the instance itself goes to PSRAM; the heap
+     on the ports), zeroed, aligned like the instance. When fast_size()
+     returns nonzero, MDT calls create_fast() instead of create().
 */
 #ifndef PLUGIN_API_H_
 #define PLUGIN_API_H_
@@ -75,8 +95,9 @@
 #include <stdbool.h>
 #include <Arduino.h>  // FLASHMEM, PROGMEM, FASTRUN (empty off the Teensy)
 
-#define MDT_PLUGIN_API 3  // 2: render() returns false when silent; 3: optional voice parts
-#define MDT_PLUGIN_API_MIN 2  // the oldest API MDT loads (API 3 only added fields)
+#define MDT_PLUGIN_API 4  // 2: render() returns false when silent; 3: optional voice parts;
+                          // 4: background(), part_extra_frames, a fast memory block
+#define MDT_PLUGIN_API_MIN 2  // the oldest API MDT loads (APIs 3 and 4 only added fields)
 #define MDT_PLUGIN_BLOCK 128  // the most frames of a render() (buffers in the instance)
 #define MDT_PLUGIN_ALIGN 64   // the instance memory's alignment (a cache line)
 
@@ -133,6 +154,12 @@ typedef struct mdt_plugin_desc {
   void (*part)(void *inst, uint8_t p, float *const *scratch, uint16_t frames);  // part p into scratch[0..part_channels)
   bool (*mix)(void *inst, float *const *const *scratch, uint8_t k,
               int16_t *left, int16_t *right, uint16_t frames);  // serial: scratch[p][c], sums parts 0..k-1; false: silent
+
+  // API 4 (see above): all optional
+  uint8_t part_extra_frames;    // scratch frames per channel a part may write beyond the block
+  int (*background)(void *inst);  // loop(): preparation off the audio thread; nonzero: more pending
+  size_t (*fast_size)(void);    // a second memory block (RAM2 on the Teensy), 0: none
+  void *(*create_fast)(const mdt_host *host, void *mem, void *fast);  // create() with it
 } mdt_plugin_desc;
 
 #ifdef __cplusplus

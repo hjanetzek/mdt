@@ -12,6 +12,7 @@
 #include "mixer_strips.h"
 #include "engines.h"
 #include <midi_Defs.h>  // MIDI_CHANNEL_OMNI
+#include <atomic>
 
 extern float volume_transform(float amp);
 extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
@@ -103,11 +104,17 @@ struct AudioHold {
 
 // the voice parts' scratch (plugin_api.h): one allocation, the pointers
 // first (scratch[p] -> its channels), then the channels, each AUDIO_BLOCK_SAMPLES
-// floats between guards of SCRATCH_GUARD floats. A guard is a cache line, so
+// floats plus the plugin's part_extra_frames (API 4), rounded up to a cache
+// line, between guards of SCRATCH_GUARD floats. A guard is a cache line, so
 // two parts never write one line (on two cores); join_parts() checks them
 static const uint16_t SCRATCH_GUARD = MDT_PLUGIN_ALIGN / sizeof(float);
-static const uint16_t SCRATCH_STRIDE = AUDIO_BLOCK_SAMPLES + SCRATCH_GUARD;
 static const uint32_t SCRATCH_GUARD_BITS = 0x7fa5a5a5;  // a NaN no float arithmetic writes
+
+// the plugins' background() (API 4): never concurrently with itself nor
+// around a plugin switch. A slot's flag is taken by the call (loop(), or the
+// caller of an event in "plugin bg S sync") and by plugin_select() around
+// the swap; on the Teensy all of them run in loop(), so it never waits
+static std::atomic<bool> slot_bg_busy[NUM_PLUGIN_SLOTS];
 
 // a plugin with voice parts: all set (API 3)
 FLASHMEM static bool has_parts(const mdt_plugin_desc* d)
@@ -126,16 +133,24 @@ FLASHMEM static void* align_up(void* mem)
 }
 
 // the guard before channel i (i = channels: after the last one)
-static inline float* scratch_guard(float* const* const* scratch, unsigned i)
+static inline float* scratch_guard(float* const* const* scratch, unsigned i, unsigned stride)
 {
-  return scratch[0][0] - SCRATCH_GUARD + i * SCRATCH_STRIDE;
+  return scratch[0][0] - SCRATCH_GUARD + i * stride;
+}
+
+// a channel's floats and its guard
+FLASHMEM static uint16_t scratch_stride(const mdt_plugin_desc* d)
+{
+  const unsigned extra = d->api >= 4 ? d->part_extra_frames : 0;
+  return ((AUDIO_BLOCK_SAMPLES + extra + SCRATCH_GUARD - 1) & ~(SCRATCH_GUARD - 1)) + SCRATCH_GUARD;
 }
 
 FLASHMEM static void* scratch_create(const mdt_plugin_desc* d, float* const* const** scratch)
 {
   const unsigned channels = d->max_parts * d->part_channels;
+  const unsigned stride = scratch_stride(d);
   const size_t pointers = d->max_parts * sizeof(float**) + channels * sizeof(float*);
-  const size_t floats = SCRATCH_GUARD + channels * SCRATCH_STRIDE;
+  const size_t floats = SCRATCH_GUARD + channels * stride;
   void* mem = malloc(pointers + MDT_PLUGIN_ALIGN - 1 + floats * sizeof(float));  // RAM2 on the Teensy
   if (!mem)
     return NULL;
@@ -144,22 +159,22 @@ FLASHMEM static void* scratch_create(const mdt_plugin_desc* d, float* const* con
   float* data = (float*)align_up((char*)mem + pointers);
   memset(data, 0, floats * sizeof(float));
   for (unsigned i = 0; i < channels; i++)
-    channel[i] = data + SCRATCH_GUARD + i * SCRATCH_STRIDE;
+    channel[i] = data + SCRATCH_GUARD + i * stride;
   for (unsigned p = 0; p < d->max_parts; p++)
     part[p] = channel + p * d->part_channels;
   for (unsigned i = 0; i <= channels; i++)
     for (unsigned g = 0; g < SCRATCH_GUARD; g++)
-      memcpy(data + i * SCRATCH_STRIDE + g, &SCRATCH_GUARD_BITS, sizeof(float));
+      memcpy(data + i * stride + g, &SCRATCH_GUARD_BITS, sizeof(float));
   *scratch = part;
   return mem;
 }
 
 // the guards untouched? (else they are written again)
-static bool scratch_guards_ok(float* const* const* scratch, unsigned channels)
+static bool scratch_guards_ok(float* const* const* scratch, unsigned channels, unsigned stride)
 {
   bool ok = true;
   for (unsigned i = 0; i <= channels; i++) {
-    float* guard = scratch_guard(scratch, i);
+    float* guard = scratch_guard(scratch, i, stride);
     for (unsigned g = 0; g < SCRATCH_GUARD; g++) {
       uint32_t bits;
       memcpy(&bits, guard + g, sizeof bits);
@@ -196,6 +211,8 @@ uint8_t AudioPluginSlot::begin_parts(void)
     parts_ = k;
     if (k > 0)
       mixing = true;
+    else
+      silent_blocks_++;
     return k;
   }
   parts_ = 0;
@@ -210,6 +227,7 @@ uint8_t AudioPluginSlot::begin_parts(void)
   if (!s.desc->render(s.inst, left->data, right->data, AUDIO_BLOCK_SAMPLES)) {
     release(left);  // silent: nothing transmitted, the mixers skip the slot
     release(right);
+    silent_blocks_++;
     return 0;
   }
   out_left = left;
@@ -228,7 +246,7 @@ void AudioPluginSlot::join_parts(void)
   const plugin_slot_t& s = plugin_slot[this - plugin_audio];
   if (mixing) {
     mixing = false;
-    if (!scratch_guards_ok(s.scratch, s.desc->max_parts * s.desc->part_channels))
+    if (!scratch_guards_ok(s.scratch, s.desc->max_parts * s.desc->part_channels, s.scratch_stride))
       guard_hits_++;  // a part wrote outside its scratch (test aid: "plugin S")
     audio_block_t* left = allocate();
     if (!left)
@@ -241,6 +259,7 @@ void AudioPluginSlot::join_parts(void)
     if (!s.desc->mix(s.inst, s.scratch, parts_, left->data, right->data, AUDIO_BLOCK_SAMPLES)) {
       release(left);  // silent
       release(right);
+      silent_blocks_++;
       return;
     }
     out_left = left;
@@ -296,6 +315,48 @@ FLASHMEM void AudioPluginSlot::read_stats(float* peak, float* bright)
   stat_peak = stat_diff = stat_energy = 0;
 }
 
+// the slot's background() flag: true when taken (wait: until it is free)
+FLASHMEM static bool bg_take(uint8_t slot, bool wait)
+{
+  while (slot_bg_busy[slot].exchange(true, std::memory_order_acquire))
+    if (!wait)
+      return false;
+  return true;
+}
+
+FLASHMEM static void bg_give(uint8_t slot)
+{
+  slot_bg_busy[slot].store(false, std::memory_order_release);
+}
+
+// the plugin's background(): once (loop()), or until it is idle (sync)
+FLASHMEM static void slot_background(uint8_t slot, bool sync)
+{
+  if (!bg_take(slot, sync))
+    return;  // running elsewhere
+  const plugin_slot_t& s = plugin_slot[slot];
+  if (s.inst && s.desc->api >= 4 && s.desc->background && s.bg_sync == sync) {
+    unsigned n = 0;
+    while (s.desc->background(s.inst) && sync && ++n < 100000) {
+    }
+  }
+  bg_give(slot);
+}
+
+// after an event or set_param() (the audio held off): "plugin bg S sync"
+// prepares here, so the swap's block doesn't depend on loop()'s timing
+FLASHMEM static void slot_after_call(uint8_t slot)
+{
+  if (plugin_slot[slot].bg_sync)
+    slot_background(slot, true);
+}
+
+FLASHMEM void plugins_loop(void)
+{
+  for (uint8_t i = 0; i < NUM_PLUGIN_SLOTS; i++)
+    slot_background(i, false);
+}
+
 FLASHMEM void plugin_notes_off(uint8_t slot)
 {
   plugin_slot_t& s = plugin_slot[slot];
@@ -303,6 +364,7 @@ FLASHMEM void plugin_notes_off(uint8_t slot)
     return;
   AudioHold hold;
   s.desc->control(s.inst, 123, 0);  // all notes off
+  slot_after_call(slot);
 }
 
 FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
@@ -337,24 +399,39 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
   void* mem = NULL;
   void* inst = NULL;
   void* scratch_mem = NULL;
+  void* fast_mem = NULL;
   float* const* const* scratch = NULL;
   if (desc) {
     const size_t size = desc->instance_size();
+    const size_t fast = desc->api >= 4 && desc->fast_size ? desc->fast_size() : 0;
+    if (fast && !desc->create_fast) {
+      snprintf(plugin_message, sizeof plugin_message, "%s: NO CREATE_FAST", desc->name);
+      return false;
+    }
     mem = extmem_malloc(size + MDT_PLUGIN_ALIGN - 1);  // PSRAM if there is any, else the heap
     if (mem && has_parts(desc))
       scratch_mem = scratch_create(desc, &scratch);  // the parts' scratch (RAM2 on the Teensy)
-    if (!mem || (has_parts(desc) && !scratch_mem)) {
+    if (mem && fast)
+      fast_mem = malloc(fast + MDT_PLUGIN_ALIGN - 1);  // the fast block (RAM2 on the Teensy)
+    if (!mem || (has_parts(desc) && !scratch_mem) || (fast && !fast_mem)) {
       extmem_free(mem);
-      snprintf(plugin_message, sizeof plugin_message, "%s: %u BYTES DON'T FIT", desc->name, (unsigned)size);
+      free(scratch_mem);
+      free(fast_mem);
+      snprintf(plugin_message, sizeof plugin_message, "%s: %u BYTES DON'T FIT", desc->name, (unsigned)(size + fast));
       host_log(plugin_message);
       return false;
     }
     void* aligned = align_up(mem);  // MDT_PLUGIN_ALIGN
     memset(aligned, 0, size);
-    inst = desc->create(&plugin_host, aligned);
+    if (fast) {
+      memset(align_up(fast_mem), 0, fast);
+      inst = desc->create_fast(&plugin_host, aligned, align_up(fast_mem));
+    } else
+      inst = desc->create(&plugin_host, aligned);
     if (!inst) {
       extmem_free(mem);
       free(scratch_mem);
+      free(fast_mem);
       snprintf(plugin_message, sizeof plugin_message, "%s: CREATE FAILED", desc->name);
       host_log(plugin_message);
       return false;
@@ -369,12 +446,15 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     plugin_update_sends();
   }
 
-  // notes off, then the swap with the audio update held off
+  // notes off, then the swap with the audio update held off and no
+  // background() running (it may run again from here: the new instance)
   plugin_notes_off(slot);
   const mdt_plugin_desc* old_desc = s.desc;
   void* old_inst = s.inst;
   void* old_mem = s.mem;
   void* old_scratch_mem = s.scratch_mem;
+  void* old_fast_mem = s.fast_mem;
+  bg_take(slot, true);
   {
     AudioHold hold;
     s.desc = desc;
@@ -382,8 +462,11 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     s.mem = mem;
     s.scratch = scratch;
     s.scratch_mem = scratch_mem;
+    s.scratch_stride = desc && has_parts(desc) ? scratch_stride(desc) : 0;
+    s.fast_mem = fast_mem;
     s.index = desc ? index : -1;
   }
+  bg_give(slot);
   float peak, bright;
   plugin_audio[slot].read_stats(&peak, &bright);  // the new plugin's from here
   if (old_inst) {
@@ -391,6 +474,7 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     extmem_free(old_mem);
   }
   free(old_scratch_mem);
+  free(old_fast_mem);
   if (!desc)
     mixer_strip_free(slot);  // silent now: the strip back to its engine
   return true;
@@ -404,6 +488,7 @@ FLASHMEM void plugin_set_param(uint8_t slot, uint8_t param, int16_t value)
     return;
   const mdt_param* p = s.desc->param(param);
   s.desc->set_param(s.inst, param, constrain(value, p->min, p->max));
+  slot_after_call(slot);
 }
 
 FLASHMEM int16_t plugin_get_param(uint8_t slot, uint8_t param)
@@ -449,6 +534,7 @@ FLASHMEM void plugin_note(uint8_t slot, uint8_t note, uint8_t velocity)
     s.desc->note_on(s.inst, note & 0x7f, velocity & 0x7f);
   else
     s.desc->note_off(s.inst, note & 0x7f);
+  slot_after_call(slot);
 }
 
 FLASHMEM bool plugin_on_channel(uint8_t slot, uint8_t channel)
@@ -464,6 +550,7 @@ FLASHMEM void plugin_control(uint8_t slot, uint8_t cc, uint8_t value)
     return;
   AudioHold hold;
   s.desc->control(s.inst, cc & 0x7f, value & 0x7f);
+  slot_after_call(slot);
 }
 
 // the meters; the mixer connections are made by the strip a slot uses
@@ -509,6 +596,7 @@ FLASHMEM void plugins_reset(void)
     s.midi_channel = DEFAULT_PLUGIN_SLOT_MIDI_CHANNEL(i);
     s.volume = 100;
     s.reverb_send = s.delay_send[0] = s.delay_send[1] = 0;
+    s.bg_sync = false;
   }
   plugin_message[0] = '\0';
   plugin_update_volume();
@@ -516,19 +604,20 @@ FLASHMEM void plugins_reset(void)
 }
 
 // the slot's status: "slot=S plugin=NAME params=N midi=CH volume=V reverb=R
-// delay1=D delay2=D strip=NAME split=on|off|reverse parts=K/MAX guard=G"
-// (parts: the last block's and the plugin's most, guard: scratch overruns)
+// delay1=D delay2=D strip=NAME split=on|off|reverse parts=K/MAX guard=G
+// bg=loop|sync silent=B" (parts: the last block's and the plugin's most,
+// guard: scratch overruns, silent: blocks the plugin reported silent)
 FLASHMEM static void slot_status(uint8_t slot, char* reply, size_t size)
 {
   const plugin_slot_t& s = plugin_slot[slot];
   const AudioPluginSlot& a = plugin_audio[slot];
   const uint8_t strip = mixer_strip_of_slot(slot);
   static const char* const split_names[] = { "on", "off", "reverse" };
-  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu",
+  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu",
            slot, s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
            s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip),
            split_names[a.split()], s.scratch ? a.parts() : 0, s.scratch ? s.desc->max_parts : 0,
-           (unsigned long)a.guard_hits());
+           (unsigned long)a.guard_hits(), s.bg_sync ? "sync" : "loop", (unsigned long)a.silent_blocks());
 }
 
 namespace {
@@ -679,11 +768,23 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
     else if (is_word(s, "reverse"))
       plugin_audio[a].set_split(AudioPluginSlot::SPLIT_REVERSE);
     slot_status(a, reply, size);
+  } else if (is_word(s, "bg") && is_slot(s, a)) {  // background(): from loop(), or sync after each call
+    if (is_word(s, "sync")) {
+      bg_take(a, true);
+      plugin_slot[a].bg_sync = true;
+      bg_give(a);
+      slot_background(a, true);  // what loop() hasn't done yet
+    } else if (is_word(s, "loop")) {
+      bg_take(a, true);
+      plugin_slot[a].bg_sync = false;
+      bg_give(a);
+    }
+    slot_status(a, reply, size);
   } else if (is_word(s, "message"))
     snprintf(reply, size, "message=%s", plugin_message[0] ? plugin_message : "-");
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|bg S sync|loop|message]");
 }
 #endif

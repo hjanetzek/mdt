@@ -31,6 +31,9 @@ struct plugin_slot_t {
   void* mem;                    // its memory (extmem_malloc(), inst: aligned in it)
   float* const* const* scratch; // the voice parts' scratch[p][c] (plugin_api.h), NULL: no parts
   void* scratch_mem;            // its memory (malloc(): RAM2 on the Teensy)
+  uint16_t scratch_stride;      // floats from one channel to the next (the block, the extra frames, a guard)
+  void* fast_mem;               // the plugin's fast block (API 4, malloc(): RAM2 on the Teensy), NULL: none
+  bool bg_sync;                 // background() right after each call (test aid "plugin bg"), else from loop()
   int8_t index;                 // in the registry, -1: empty
   uint8_t midi_channel;         // 1..16, MIDI_CHANNEL_OMNI, MIDI_CHANNEL_OFF
   uint8_t volume;               // 0..100 (the mixer page)
@@ -71,6 +74,7 @@ public:
   split_mode split(void) const { return split_mode_; }
   uint8_t parts(void) const { return parts_; }               // the last block's k
   uint32_t guard_hits(void) const { return guard_hits_; }  // scratch overruns seen
+  uint32_t silent_blocks(void) const { return silent_blocks_; }  // blocks the plugin reported silent
   void set_mono(bool on) { mono = on; }
   // the left output since the last read (test aid): the peak (0..1) and the
   // brightness (the energy of the sample differences over the signal's)
@@ -86,6 +90,7 @@ private:
   bool mixing = false;  // the block comes from the parts (else render() wrote it)
   volatile split_mode split_mode_ = SPLIT_ON;
   uint32_t guard_hits_ = 0;
+  uint32_t silent_blocks_ = 0;
 };
 extern AudioPluginSlot plugin_audio[NUM_PLUGIN_SLOTS];
 extern AudioAnalyzePeak plugin_peak[NUM_PLUGIN_SLOTS][2];  // the mixer page's meters
@@ -111,6 +116,7 @@ void plugin_update_volume(void);
 void plugin_update_sends(void);
 void plugins_setup(void);  // setup(): the audio connections, then plugins_reset()
 void plugins_reset(void);  // all slots empty, the defaults (a performance without plugins.json)
+void plugins_loop(void);   // loop(): the plugins' background work (API 4)
 
 // test aid of the ports' control command "plugin"
 void plugins_command(const char* args, char* reply, size_t size);

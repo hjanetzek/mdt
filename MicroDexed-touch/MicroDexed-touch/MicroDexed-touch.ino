@@ -3385,6 +3385,9 @@ FLASHMEM void onEncoder2Decrement(i2cEncoderMiniLib* enc) {
 FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache); keeps RAM1 free
 {
   useq_loop();                         // the sequencer: retire notes, end of song, recorder
+#ifdef SYNTH_PLUGINS
+  plugins_loop();                      // the synth plugins' background work (model changes)
+#endif
 
   // While WAV recording is running, the SD write loop needs tight timing.
     // Any I2C traffic on the bus can cause dropped samples / crackles, so we
