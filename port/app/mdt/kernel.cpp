@@ -129,7 +129,7 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		bOK = m_ZynADAC.Initialize ();
+		bOK = m_ZynADAC.Initialize ((unsigned) AUDIO_SAMPLE_RATE_EXACT);
 	}
 
 	if (bOK)

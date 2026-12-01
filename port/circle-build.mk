@@ -9,8 +9,16 @@
 # through VPATH, so their file names must be unique within a component.
 # Libraries and kernel images stay in the component's directory.
 #
+# It also sets the sample rate of every component (sample-rate.mk), the same
+# in the libraries and the kernel: make MDT_SAMPLE_RATE=N for another (a
+# clean build of all components; 44100 or 48000, the DAC's clocks).
+#
 CIRCLE_BUILD_PORT := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 BUILD ?= $(CIRCLE_BUILD_PORT)/build/circle/$(notdir $(CURDIR))
+
+include $(CIRCLE_BUILD_PORT)/sample-rate.mk
+MDT_SAMPLE_RATE ?= $(PORT_SAMPLE_RATE)
+DEFINE += -DMDT_SAMPLE_RATE=$(MDT_SAMPLE_RATE) -DAUDIO_SAMPLE_RATE_EXACT=$(MDT_SAMPLE_RATE).0f
 
 OBJS_SOURCES := $(OBJS)
 VPATH += $(filter-out ./,$(sort $(dir $(OBJS_SOURCES))))
@@ -34,6 +42,14 @@ $(BUILD)/%.o: %.cpp | $(BUILD)
 
 $(BUILD):
 	@mkdir -p $@
+
+# another rate rebuilds the component
+SAMPLE_RATE_STAMP = $(BUILD)/sample-rate
+ifneq ($(file <$(SAMPLE_RATE_STAMP)),$(MDT_SAMPLE_RATE))
+$(shell mkdir -p $(BUILD))
+$(file >$(SAMPLE_RATE_STAMP),$(MDT_SAMPLE_RATE))
+endif
+$(OBJS): $(SAMPLE_RATE_STAMP)
 
 # Rules.mk's clean removes what is in the component's directory
 clean: clean-build

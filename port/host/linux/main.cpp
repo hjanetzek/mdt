@@ -61,6 +61,8 @@ static void HoldCPULatency (void)
 static void Usage (const char *pProgram)
 {
 	fprintf (stderr, "usage: %s [options]\n"
+		 "  (sample rate %u Hz: the build's MDT_SAMPLE_RATE; its SD card content:\n"
+		 "  tools/mksdimage.sh --rate N)\n"
 		 "  --sd IMAGE      SD card image (tools/mksdimage.sh)\n"
 		 "  --scale N       window scale (default 2)\n"
 		 "  --headless      no window (and no audio output unless --audio)\n"
@@ -118,7 +120,7 @@ static void Usage (const char *pProgram)
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
 		 "                  pixels, with --controls also beside the canvas: touch:-40:250),\n"
 		 "                  e.g. F1,Down,Return,touch:240:200\n"
-		 "keys:\n%s", pProgram,
+		 "keys:\n%s", pProgram, CHostAudio::SampleRate,
 #ifdef MDT_JACK
 		 "",
 #else

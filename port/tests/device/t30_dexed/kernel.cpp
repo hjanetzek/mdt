@@ -13,7 +13,7 @@ static const char FromKernel[] = "t30";
 
 // the audio graph, constructed before main() as in an Arduino sketch
 AudioInputI2S		i2s_in;
-AudioSynthDexed		dexed (16, 44100);
+AudioSynthDexed		dexed (16, (unsigned) AUDIO_SAMPLE_RATE_EXACT);
 AudioMixer4		mix_l;
 AudioMixer4		mix_r;
 AudioOutputI2S		i2s_out;
@@ -93,7 +93,7 @@ boolean CKernel::Initialize (void)
 
 	if (bOK)
 	{
-		bOK = m_ZynADAC.Initialize ();
+		bOK = m_ZynADAC.Initialize ((unsigned) AUDIO_SAMPLE_RATE_EXACT);
 	}
 
 	return bOK;

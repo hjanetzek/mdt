@@ -2,8 +2,9 @@
 // zynadac.cpp
 //
 // Register values follow the configuration of the Linux hifiberry-dacplusadc
-// driver, captured from the running Zynthian OS (see dumps/), changed to a
-// 64 fs BCK with 24 bit words.
+// driver, captured from the running Zynthian OS (see dumps/, at 44.1 kHz),
+// changed to a 64 fs BCK with 24 bit words. The clock tree divides SCK =
+// 512 fs, the same at both rates: only the oscillator differs.
 //
 #include "zynadac.h"
 #include <circle/logger.h>
@@ -76,9 +77,23 @@ CZynADAC::CZynADAC (CI2CMaster *pI2CMaster)
 {
 }
 
-boolean CZynADAC::Initialize (void)
+boolean CZynADAC::Initialize (unsigned nSampleRate)
 {
 	assert (m_pI2CMaster);
+
+	// GPIO6 enables the 22.5792 MHz oscillator, GPIO3 the 24.576 MHz one
+	// (as the Linux driver hifiberry_dacplus.c, mask 0x24), GPIO4 the LED
+	u8 ucOscillator;
+	switch (nSampleRate)
+	{
+	case 44100:	ucOscillator = 0x20;	break;
+	case 48000:	ucOscillator = 0x04;	break;
+	default:
+		CLogger::Get ()->Write (From, LogError, "%u Hz not supported (44100 or 48000)",
+					nSampleRate);
+
+		return FALSE;
+	}
 
 	u8 ucValue;
 	if (!ReadDAC (DAC_PAGE, &ucValue))
@@ -88,20 +103,20 @@ boolean CZynADAC::Initialize (void)
 		return FALSE;
 	}
 
-	static const u8 InitSequence[][2] =
+	const u8 InitSequence[][2] =
 	{
 		{DAC_PAGE,		0x00},
 		{DAC_POWER,		0x10},	// standby
 		{DAC_RESET,		0x11},	// reset registers and modules
 		{DAC_RESET,		0x00},
 
-		// GPIO6 selects the 22.5792 MHz (44.1 kHz family) oscillator,
-		// GPIO3 the 24.576 MHz one, GPIO4 drives the LED
+		// GPIO3, 4 and 6 are register controlled outputs: the
+		// oscillator of the rate (above) and the LED (0x08)
 		{DAC_GPIO_EN,		0x2C},
 		{DAC_GPIO_OUTPUT_3,	0x02},
 		{DAC_GPIO_OUTPUT_4,	0x02},
 		{DAC_GPIO_OUTPUT_6,	0x02},
-		{DAC_GPIO_CONTROL_1,	0x28},
+		{DAC_GPIO_CONTROL_1,	(u8) (ucOscillator | 0x08)},
 
 		// clock tree from SCK = 512 fs, no PLL
 		{DAC_PLL_EN,		0x00},
@@ -156,8 +171,8 @@ boolean CZynADAC::Initialize (void)
 
 	u8 ucClockStatus = 0xFF;
 	ReadDAC (DAC_CLOCK_STATUS, &ucClockStatus);
-	CLogger::Get ()->Write (From, LogNotice, "PCM5122 at 0x%02X ready, clock status 0x%02X",
-				(unsigned) DACAddress, (unsigned) ucClockStatus);
+	CLogger::Get ()->Write (From, LogNotice, "PCM5122 at 0x%02X ready, %u Hz, clock status 0x%02X",
+				(unsigned) DACAddress, nSampleRate, (unsigned) ucClockStatus);
 
 	// The ADC runs from its power-on defaults: I2S slave with clock auto
 	// detection, 24 bit, ADC1 L/R = VIN1L/R, 0 dB PGA

@@ -12,6 +12,8 @@
 #   tools/android-build.sh [ABI ...]     default: arm64-v8a x86_64 (emulator)
 #   tools/android-build.sh --install     also adb install -r (needs a device)
 #   tools/android-build.sh --symbols     libraries with their symbols
+#   MDT_SAMPLE_RATE=44100 tools/android-build.sh   another sample rate than
+#                                        the ports' (sample-rate.mk: 48000)
 #
 # Signed with the debug key, or a release key from the environment:
 #   MDT_KEYSTORE (file), MDT_KEY_ALIAS, MDT_KEYSTORE_PASS (and MDT_KEY_PASS,
@@ -28,6 +30,8 @@ PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
 MIN_SDK=29
 TARGET_SDK=35		# 36+: Back always finishes the activity (predictive back)
 OUT="$PORT/android/build"
+# the libraries' and the SD card content's
+RATE="${MDT_SAMPLE_RATE:-$(sed -n 's/^PORT_SAMPLE_RATE *= *//p' "$PORT/sample-rate.mk")}"
 
 INSTALL=
 SYMBOLS=
@@ -47,7 +51,8 @@ for ABI in $ABIS; do
 	echo "== $ABI"
 	cmake -S "$PORT/android" -B "$OUT/$ABI" -G Ninja \
 		-DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-		-DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$MIN_SDK" >/dev/null
+		-DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$MIN_SDK" \
+		-DMDT_SAMPLE_RATE="$RATE" >/dev/null
 	cmake --build "$OUT/$ABI"
 	mkdir -p "$OUT/apk/lib/$ABI"
 	if [ -n "$SYMBOLS" ]; then
@@ -66,7 +71,7 @@ javac -d "$OUT/java/classes" --release 11 -classpath "$PLATFORM/android.jar" \
 	$(find "$OUT/java/classes" -name '*.class')
 
 # the SD card image, without its empty end (only when the content changed)
-"$PORT/tools/android-sdimage.sh" "$OUT/assets/sd.img"
+"$PORT/tools/android-sdimage.sh" "$OUT/assets/sd.img" "$RATE"
 
 # resources: android/res and the icon
 echo "== resources"

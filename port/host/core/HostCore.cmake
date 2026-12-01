@@ -35,12 +35,21 @@ mk_sources(HOST_PORT_SOURCES "${HOST_PORT_OBJS};${TEENSYAUDIO_OBJS};${SYNTHDEXED
 mk_flag_values(MDT_INCLUDE_DIRS "-I" "${MDT_INCLUDE}")
 set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
 # the engine's sample rate (MicroDexed-touch's sample_rate.h; its third-party
-# engines follow it) and the audio library's (AudioStream.h); empty: 44100
-set(MDT_SAMPLE_RATE "" CACHE STRING "the engine's sample rate in Hz (empty: 44100)")
-if(MDT_SAMPLE_RATE)
-	list(APPEND HOST_DEFINES -DMDT_SAMPLE_RATE=${MDT_SAMPLE_RATE}
-		-DAUDIO_SAMPLE_RATE_EXACT=${MDT_SAMPLE_RATE}.0f)
+# engines follow it) and the audio library's (AudioStream.h), always set:
+# default the port's rate (sample-rate.mk, 48000), -DMDT_SAMPLE_RATE=44100 for
+# the Teensy's (the SD card content to match: tools/mksdimage.sh --rate N)
+mk_read("${PORT}/sample-rate.mk")
+set(MDT_SAMPLE_RATE "${PORT_SAMPLE_RATE}" CACHE STRING
+	"the engine's sample rate in Hz (default: port/sample-rate.mk)")
+if(NOT MDT_SAMPLE_RATE)		# a cache from before (empty: then 44100)
+	set_property(CACHE MDT_SAMPLE_RATE PROPERTY VALUE "${PORT_SAMPLE_RATE}")
 endif()
+if(NOT MDT_SAMPLE_RATE MATCHES "^[1-9][0-9]*$")
+	message(FATAL_ERROR "MDT_SAMPLE_RATE: a rate in Hz, e.g. 48000 or 44100")
+endif()
+message(STATUS "MDT_SAMPLE_RATE: ${MDT_SAMPLE_RATE} Hz")
+list(APPEND HOST_DEFINES -DMDT_SAMPLE_RATE=${MDT_SAMPLE_RATE}
+	-DAUDIO_SAMPLE_RATE_EXACT=${MDT_SAMPLE_RATE}.0f)
 set(HOST_INCLUDES "${PORT}/host/shim" "${PORT}/host/core" ${MDT_INCLUDE_DIRS} "${PORT}/app/mdt"
 	"${PORT}/hal/zynthian_v4")
 

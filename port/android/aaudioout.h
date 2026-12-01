@@ -1,7 +1,8 @@
 //
 // aaudioout.h
 //
-// AAudio output of the Android build: 44.1 kHz stereo, 16 bit, low latency;
+// AAudio output of the Android build: the engine's rate (48 kHz, the native rate
+// of most devices: no resampling in AAudio), stereo, 16 bit, low latency;
 // CHostAudio renders in AAudio's callback (which becomes "core" 1). Stopped
 // while the activity is paused; reopened after the device changed (e.g.
 // headphones plugged in).

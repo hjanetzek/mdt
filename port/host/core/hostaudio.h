@@ -2,13 +2,15 @@
 // hostaudio.h
 //
 // The audio "core" of the host builds: runs the Teensy Audio graph
-// (AudioStream::update_all()) every 128 frames at 44.1 kHz, like
+// (AudioStream::update_all()) every 128 frames at the engine's rate
+// (SampleRate: the build's MDT_SAMPLE_RATE, port/sample-rate.mk), like
 // CTeensyAudioDevice::AudioCoreRun() on the Pi:
 //  - the platform's audio output (e.g. linux/sdlaudio.h) calls Render() from
 //    its callback, for as many frames as the device asks for, or
 //    RenderResampled() at the device's rate (e.g. JACK, linux/jackaudio.h):
 //    cubic (Catmull-Rom) interpolation between the engine's frames, cheap
-//    and good enough for 44.1 -> 48 kHz
+//    and good enough for 44.1 <-> 48 kHz (at the engine's rate the frames
+//    pass unchanged)
 //  - null output (no audio device, e.g. --headless): rendered in real time
 //    on a thread of its own and dropped
 // Either way, the rendering thread is "core" 1. Optionally the output is
@@ -78,7 +80,7 @@ public:
 			      unsigned nRate);
 
 	// null output, on a thread, does not return: renders in real time, paced
-	// by the clock at the engine's block rate (344.5 blocks/s)
+	// by the clock at the engine's block rate (375 blocks/s at 48 kHz)
 	void RunNull (void);
 
 	static const unsigned SampleRate = (unsigned) AUDIO_SAMPLE_RATE_EXACT;	// the engine's

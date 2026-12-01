@@ -86,7 +86,7 @@ boolean CKernel::Initialize (void)
 	if (bOK)
 	{
 		CHECKPOINT ("Network up, init codec");
-		bOK = m_ZynADAC.Initialize ();
+		bOK = m_ZynADAC.Initialize ((unsigned) AUDIO_SAMPLE_RATE_EXACT);
 	}
 
 	return bOK;

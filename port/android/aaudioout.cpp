@@ -20,7 +20,7 @@ bool CAAudioOutput::Start (void)
 	}
 
 	AAudioStreamBuilder_setDirection (pBuilder, AAUDIO_DIRECTION_OUTPUT);
-	AAudioStreamBuilder_setSampleRate (pBuilder, 44100);
+	AAudioStreamBuilder_setSampleRate (pBuilder, CHostAudio::SampleRate);	// the engine's
 	AAudioStreamBuilder_setChannelCount (pBuilder, 2);
 	AAudioStreamBuilder_setFormat (pBuilder, AAUDIO_FORMAT_PCM_I16);
 	AAudioStreamBuilder_setPerformanceMode (pBuilder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
