@@ -46,6 +46,8 @@ void CHostAudio::SetGate (unsigned nUs)
 	AudioStream::parallel_gate_set (nUs);
 }
 
+static_assert (CHostAudio::Auto == AudioStream::PARALLEL_AUTO, "the same \"auto\"");
+
 void CHostAudio::SetSplit (unsigned nUs)
 {
 	AudioStream::parallel_split_set (nUs);

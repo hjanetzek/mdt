@@ -92,11 +92,13 @@ static void Usage (const char *pProgram)
 		 "  --audio-gate US with threads: wake the helpers only when at least US\n"
 		 "                  microseconds of a block would leave the audio thread\n"
 		 "                  (default 30, 0: always; or $MDT_AUDIO_GATE)\n"
-		 "  --audio-split US with threads: split a synth plugin's voices over the threads\n"
-		 "                  when its block minus its largest voice is at least US\n"
-		 "                  microseconds (default 20, 0: always; or $MDT_AUDIO_SPLIT)\n"
-		 "  --audio-item US  with threads: a work item of voices at least US microseconds\n"
-		 "                  (default 2, 0: one voice per item; or $MDT_AUDIO_ITEM)\n"
+		 "  --audio-split auto|US with threads: split a synth plugin's voices over the\n"
+		 "                  threads; auto (the default): when the measured hand-off pays;\n"
+		 "                  US: when its block minus its largest voice is at least US\n"
+		 "                  microseconds (0: always; or $MDT_AUDIO_SPLIT)\n"
+		 "  --audio-item auto|US  with threads: a work item of voices at least 2.5x the\n"
+		 "                  measured hand-off (auto, the default) or US microseconds\n"
+		 "                  (0: one voice per item; or $MDT_AUDIO_ITEM)\n"
 		 "  --audio-cpus none|auto|LIST  the CPUs of the audio thread and its helpers\n"
 		 "                  (one set; auto: all but CPU0 with 4 or more CPUs; LIST:\n"
 		 "                  e.g. 1-3; default none: unpinned, or $MDT_AUDIO_CPUS)\n"
@@ -378,11 +380,11 @@ int main (int argc, char **argv)
 	}
 	if (pSplit && *pSplit)
 	{
-		CHostAudio::SetSplit (atoi (pSplit));
+		CHostAudio::SetSplit (strcmp (pSplit, "auto") == 0 ? CHostAudio::Auto : atoi (pSplit));
 	}
 	if (pItem && *pItem)
 	{
-		CHostAudio::SetItem (atoi (pItem));
+		CHostAudio::SetItem (strcmp (pItem, "auto") == 0 ? CHostAudio::Auto : atoi (pItem));
 	}
 	if (pFTZ && *pFTZ)
 	{
