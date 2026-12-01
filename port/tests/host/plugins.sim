@@ -5,7 +5,7 @@
 # command): the slot, its plugin and parameters, notes, the output ("peak":
 # the left output's peak 0..100 and brightness since the last read, the
 # energy of the sample differences over the signal's, in 1/10000)
-expect control "plugin list" count 3
+expect control "plugin list" count 4
 expect control "plugin list" 0 TestSine
 expect control "plugin list" 1 MiniSub
 expect control "plugin 0" plugin none
