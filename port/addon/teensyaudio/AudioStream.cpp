@@ -813,7 +813,9 @@ void AudioStream::sort_update_list(void)
 // slot-level parallelism first) and into as many items as their hand-offs
 // pay for. Until 8 samples the hand-off counts as free (the split measures
 // it); unmeasured for PAR_PROBE_SORTS sorts (nothing split), a task that
-// would gain with a free hand-off is split into 2 for PAR_PROBE_HOLD sorts.
+// would gain with a free hand-off is split into 2 for PAR_PROBE_HOLD sorts
+// (the interval doubles per probe up to PAR_PROBE_MAX, back to
+// PAR_PROBE_SORTS when a split pays).
 // Every PAR_REF_PHASES split phases one block renders the task's parts in
 // one item: its unsplit reference (parallel_whole_*), for the diagnostics.
 
@@ -931,7 +933,7 @@ unsigned par_split_us = AudioStream::PARALLEL_AUTO;	// parallel_split_set()
 unsigned par_item_us = AudioStream::PARALLEL_AUTO;	// parallel_item_set()
 unsigned par_item_k10 = 25;			// parallel_item_factor_set(): item minimum 2.5 x hand-off
 // the hand-off: (a split task's wall time - its ideal) / its items, on
-// timed blocks; averages (1/8 per sample, x16 fixed point, cpu_cycles):
+// timed blocks; averages (1/16 per sample, x16 fixed point, cpu_cycles):
 // [0] phases whose helpers were asleep, [1] spinning, [2] all (the
 // decisions use this one: cold and hot in their real proportion)
 uint64_t par_handoff16[3];
@@ -941,7 +943,9 @@ uint64_t par_item_min;				// the last sort's item minimum, cpu_cycles
 uint64_t par_handoff_delay;			// test aid: counter ticks a helper spins per claimed item
 const unsigned PAR_REF_PHASES = 1024;		// split phases between unsplit references
 const unsigned PAR_HOLD_SORTS = 8;		// auto: sorts a decision holds (hysteresis)
-const unsigned PAR_PROBE_SORTS = 64;		// auto: hand-off unmeasured this long: split once to measure
+const unsigned PAR_PROBE_SORTS = 32;		// auto: hand-off unmeasured this long: split once to measure
+const unsigned PAR_PROBE_MAX = 512;		// (doubling per probe up to this; back to 32 when a split pays)
+unsigned par_probe_sorts = PAR_PROBE_SORTS;
 const unsigned PAR_PROBE_HOLD = 4;		// a probe's sorts
 const unsigned PAR_HANDOFF_MIN = 8;		// samples before the estimate counts
 bool par_diag;					// parallel_diagnostics_set()
@@ -1015,7 +1019,7 @@ void par_pack(par_split_t &s, unsigned first_item, unsigned &seq)
 	}
 }
 
-// a hand-off sample (cpu_cycles per item): the averages; a sample above 4x
+// a hand-off sample (cpu_cycles per item): the averages (1/16); a sample above 4x
 // the average (a preempted helper) counts as 4x
 void par_handoff_sample(uint64_t per_item, bool hot)
 {
@@ -1026,7 +1030,7 @@ void par_handoff_sample(uint64_t per_item, bool hot)
 		uint64_t v = per_item << 4;
 		const uint64_t cap = 4 * avg + (par_us_cycles(1) << 4);
 		if (par_handoff_n[w] >= 8 && v > cap) v = cap;
-		avg = par_handoff_n[w] ? avg + ((int64_t)v - (int64_t)avg) / 8 : v;
+		avg = par_handoff_n[w] ? avg + ((int64_t)v - (int64_t)avg) / 16 : v;
 		if (par_handoff_n[w] < 0xFFFFFFFF) par_handoff_n[w]++;
 	}
 }
@@ -1035,6 +1039,7 @@ void par_handoff_reset(void)
 {
 	for (unsigned w = 0; w < 3; w++) par_handoff16[w] = par_handoff_n[w] = 0;
 	par_handoff_age = 0;
+	par_probe_sorts = PAR_PROBE_SORTS;
 }
 
 // the parts' makespan packed into n items (longest first onto the
@@ -1250,9 +1255,10 @@ void par_sort_tasks(void)
 				s.hold--;
 			} else if (!want && c.n >= 2 && c.saving > on) {
 				want = true;
+				par_probe_sorts = PAR_PROBE_SORTS;
 			} else if (want && c.saving < off) {
 				want = false;
-			} else if (!want && par_handoff_age >= PAR_PROBE_SORTS) {
+			} else if (!want && par_handoff_age >= par_probe_sorts) {
 				// the hand-off unmeasured for long (nothing split): would
 				// the split pay with a free hand-off? Then split into 2 for
 				// a few sorts to measure it
@@ -1262,6 +1268,7 @@ void par_sort_tasks(void)
 					want = true;
 					s.probe = PAR_PROBE_HOLD - 1;
 					par_handoff_age = 0;
+					if (par_probe_sorts < PAR_PROBE_MAX) par_probe_sorts *= 2;
 					AudioStream::parallel_split_probes++;
 				}
 			}
