@@ -106,6 +106,11 @@ set(LXR_ENGINE_SOURCE ${HOST_PORT_SOURCES})
 list(FILTER LXR_ENGINE_SOURCE INCLUDE REGEX "/lxr_engine\\.c$")
 set_property(SOURCE ${LXR_ENGINE_SOURCE} APPEND PROPERTY INCLUDE_DIRECTORIES ${LXR_INCLUDE_DIRS})
 set_property(SOURCE ${LXR_ENGINE_SOURCE} APPEND PROPERTY COMPILE_OPTIONS "-std=gnu17")
+# AMYboard's amyx_dsp plugins (Synth_AMYX): their include directories and FP mode
+mk_flag_values(AMYX_INCLUDE_DIRS "-I" "${AMYX_INCLUDE}")
+mk_sources(AMYX_SOURCES "${AMYX_OBJS}" "${HOST_CORE_DIRS}")
+set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES ${AMYX_INCLUDE_DIRS})
+set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${AMYX_FLAGS})
 
 # link options of a front end, like the Circle build: unused code is dropped
 # (and may call undefined functions); allocations are zeroed

@@ -39,9 +39,18 @@ MDT_OBJS += lxrdrums.o lxr_engine.o synth_lxr.o
 # synth plugins (SYNTH_PLUGINS): the slots, the shared DSP library, the plugins
 # the synth engines table (port/ENGINES_PLAN.md)
 MDT_OBJS += engines.o mixer_strips.o
-MDT_OBJS += plugins.o plugin_dsp.o plugin_testsine.o plugin_minisub.o plugin_j6.o
+MDT_OBJS += plugins.o plugin_dsp.o plugin_testsine.o plugin_minisub.o plugin_j6.o plugin_amyx.o
 # the J6 plugin's engine (third-party/Synth_J6: PicoVintageSynthCollection's Juno-60)
 MDT_OBJS += juno.o juno_fx.o juno_params.o juno_presets.o
+# AMYboard's amyx_dsp plugins (third-party/Synth_AMYX, plugin_amyx.cpp):
+# modal_res (Rings) and the MI sources, each object with AMYX_FLAGS and
+# AMYX_INCLUDE (third-party/Synth_AMYX/library.json: the same for PlatformIO)
+AMYX_OBJS = amyx_modal_res.o amyx_rings_fm_voice.o amyx_rings_part.o amyx_rings_resonator.o \
+	   amyx_rings_resources.o amyx_rings_string.o amyx_stmlib_random.o amyx_stmlib_units.o
+MDT_OBJS += $(AMYX_OBJS)
+# tulipcc's fp_modes.txt: modal_res fast
+AMYX_FLAGS = -ffast-math -fno-finite-math-only -ffp-contract=fast
+AMYX_INCLUDE = -I $(TP)/Synth_AMYX/amyx -I $(TP)/Synth_AMYX/mi
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -53,7 +62,7 @@ MDT_VPATH = $(MDTSRC) $(MDTSRC)/ambient $(MDTSRC)/analog $(MDTSRC)/display $(MDT
 	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums $(MDTSRC)/lxr_drums $(MDTSRC)/plugins \
 	  $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/src $(TP)/Regexp/src \
 	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids $(TP)/Synth_LXR/src \
-	  $(TP)/Synth_J6/src/juno
+	  $(TP)/Synth_J6/src/juno $(TP)/Synth_AMYX/src
 
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
@@ -64,7 +73,8 @@ MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensyco
 	   -I $(PORT)/addon/teensyaudio/include -I $(PORT)/../arduino_midi_library/src -I $(TEENSYAUDIO)/utility -I $(TEENSYAUDIO) \
 	   -I $(MDTSRC) -I $(TP)/Synth_Dexed/src -I $(TP)/Synth_MDA_EPiano/src -I $(TP)/Synth_Braids \
 	   -I $(TP)/LCDMenuLib2/src -I $(TP)/ArduinoJson/src -I $(TP)/Regexp/src -I $(TP)/Bounce2/src \
-	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(TP)/Synth_LXR/src -I $(TP)/Synth_J6/include
+	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(TP)/Synth_LXR/src -I $(TP)/Synth_J6/include \
+	   -I $(TP)/Synth_AMYX/include
 
 # the LXR voice sources, only for lxr_engine.o (they bring their own config.h,
 # random.h, mixer.h, ...)
