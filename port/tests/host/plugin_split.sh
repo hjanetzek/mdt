@@ -18,6 +18,13 @@
 #   MDT_TEST_PORT=5155 tests/host/plugin_split.sh
 #   MDT_AUDIO_SPLIT / MDT_AUDIO_ITEM / MDT_AUDIO_GATE: the thresholds (default 0)
 # A difference prints the largest one in 16-bit samples.
+#   MDT_SPLIT_PLUGIN=Rings tests/host/plugin_split.sh: Rings (AMYboard's
+#        modal_res, port/PLUGIN_PLAN_RINGS.md) instead: a 4-note chord in
+#        Poly notes mode, background() synchronous ("plugin bg 0 sync"), three
+#        cases: Modal at polyphony 4 with a model change to String while it
+#        rings and a second chord (4 parts: split; the swap's fade), Modal at
+#        polyphony 1 (1 part: not split) and String+Reverb at polyphony 4 (the
+#        reverb's tail). The slot must report silence (is_silent) at the end.
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
@@ -29,8 +36,14 @@ GATE=${MDT_AUDIO_GATE:-0}
 OUT="$IMAGES/split"
 mkdir -p "$OUT"
 [ $# -gt 0 ] || set -- on:1:1 on:2:1 on:3:1 reverse:3:1 on:2:0 on:3:0 reverse:3:0
+PLUGIN=${MDT_SPLIT_PLUGIN:-J6}
+case "$PLUGIN" in
+J6) VARIANTS="arp0 arp1" ;;	# the arpeggiator off (6 parts), on (1 part)
+Rings) VARIANTS="poly4 poly1 verb4" ;;
+*) echo "plugin_split: no cases for $PLUGIN" >&2; exit 1 ;;
+esac
 
-# run LABEL MODE ARP THREADS OVERLAP: one recording
+# run LABEL MODE VARIANT THREADS OVERLAP: one recording
 run()
 {
 	cp --sparse=always "$PRISTINE" "$OUT/sd.img"
@@ -39,9 +52,9 @@ run()
 		--audio-split $SPLIT --audio-item $ITEM --audio-gate $GATE \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &
 	sleep 6
-	python3 - $CONTROL $2 $3 >> "$OUT/$1.log" <<'EOF'
+	python3 - $CONTROL $2 $3 $PLUGIN >> "$OUT/$1.log" <<'EOF'
 import socket, sys, time
-port = int(sys.argv[1]); mode = sys.argv[2]; arp = int(sys.argv[3])
+port = int(sys.argv[1]); mode = sys.argv[2]; variant = sys.argv[3]; plugin = sys.argv[4]
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(5)
 addr = ('127.0.0.1', port)
 def ctl(c):
@@ -54,20 +67,36 @@ def step(n):			# n periods, then wait until rendered
     while not ctl('audiostep').startswith('steps=0 '):
         time.sleep(0.02)
 step(50)
-print(ctl('plugin select 0 J6'))
+print(ctl('plugin select 0 %s' % plugin))
 print(ctl('plugin split 0 %s' % mode))
-print(ctl('plugin param 0 Arp %d' % arp))
-print(ctl('plugin param 0 Chorus 2'))	# the chorus on (both lines)
+if plugin == 'J6':
+    notes = (48, 55, 60, 64, 67, 70)
+    print(ctl('plugin param 0 Arp %d' % (variant == 'arp1')))
+    print(ctl('plugin param 0 Chorus 2'))	# the chorus on (both lines)
+else:			# Rings
+    notes = (48, 55, 60, 64)
+    print(ctl('plugin bg 0 sync'))	# model swaps at a fixed block
+    print(ctl('plugin param 0 Poly %d' % (0 if variant == 'poly1' else 2)))
+    print(ctl('plugin param 0 Model %d' % (5 if variant == 'verb4' else 0)))
 step(10)
-for n in (48, 55, 60, 64, 67, 70):
+for n in notes:
     ctl('plugin note 0 %d 110' % n)
-step(200)			# 2 s
+step(30)			# 0.3 s (the scheduler has sorted the split)
 print(ctl('plugin 0'))
 print(ctl('audiothreads'))
-for n in (48, 55, 60, 64, 67, 70):
+if plugin == 'Rings' and variant == 'poly4':
+    print(ctl('plugin param 0 Model 2'))	# String: prepared, swapped with a fade
+    step(40)
+    for n in (50, 57, 62, 65):
+        ctl('plugin note 0 %d 90' % n)
+    step(130)
+else:
+    step(170)		# 2 s
+for n in notes:
     ctl('plugin note 0 %d 0' % n)
-print(ctl('plugin param 0 Arp 0'))
-step(500)			# 5 s of release
+if plugin == 'J6':
+    print(ctl('plugin param 0 Arp 0'))
+step(500 if plugin == 'J6' else 1000)	# 5 s of release (Rings: 10 s, to its silence)
 print(ctl('plugin 0'))
 EOF
 	"$PORT/tools/mdtctl.py" --host 127.0.0.1 --port $CONTROL quit >/dev/null 2>&1 || true
@@ -97,12 +126,12 @@ EOF
 }
 
 failed=0
-for arp in 0 1; do
-	run "off-arp$arp" off $arp 1 1
+for variant in $VARIANTS; do
+	run "$PLUGIN-off-$variant" off $variant 1 1
 	for case in "$@"; do
 		mode=${case%%:*}; rest=${case#*:}; threads=${rest%%:*}; overlap=${rest#*:}
-		label="$mode-t$threads-o$overlap-arp$arp"
-		run "$label" $mode $arp $threads $overlap
+		label="$PLUGIN-$mode-t$threads-o$overlap-$variant"
+		run "$label" $mode $variant $threads $overlap
 		status=$(grep '^slot=0 ' "$OUT/$label.log" | tail -2 | head -1)	# with the chord held
 		stats=$(grep '^threads=' "$OUT/$label.log" | tail -1)
 		joins=$(echo "$stats" | sed -n 's/.* joins_helper=\([0-9]*\).*/\1/p')
@@ -114,12 +143,16 @@ for arp in 0 1; do
 		elif ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' guard=0'; then
 			echo "FAIL plugin_split: $label: a part wrote past its scratch ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
 			failed=1
-		elif [ $arp = 0 ] && [ $threads -gt 1 ] && [ "$SPLIT$ITEM$GATE" = 000 ] \
+		elif [ $PLUGIN = Rings ] && ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' parts=0/'; then
+			echo "FAIL plugin_split: $label: not silent at the end ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
+			failed=1
+		elif { [ $variant = arp0 ] || [ $variant = poly4 ] || [ $variant = verb4 ]; } \
+			&& [ $threads -gt 1 ] && [ "$SPLIT$ITEM$GATE" = 000 ] \
 			&& { [ "${splits:-0}" -lt 1 ] || [ "${joins:-0}" -lt 1 ]; }; then
 			echo "FAIL plugin_split: $label: not split by the scheduler ($stats)"
 			failed=1
-		elif compare "off-arp$arp" "$label"; then
-			echo "PASS plugin_split: off = $mode, $threads threads, overlap $overlap, arp $arp ($info)"
+		elif compare "$PLUGIN-off-$variant" "$label"; then
+			echo "PASS plugin_split: $PLUGIN off = $mode, $threads threads, overlap $overlap, $variant ($info)"
 		else
 			echo "FAIL plugin_split: off != $label (logs: $OUT)"
 			failed=1
