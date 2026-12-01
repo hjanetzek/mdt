@@ -10,7 +10,7 @@ Source: stock Zynthian OS on the device (192.168.178.91). Raw dumps are in `dump
 ## Audio: HifiBerry DAC+ADC (non-Pro), overlay `hifiberry-dacplusadc`
 | Chip | I2C (bus 1) | Role |
 |---|---|---|
-| PCM5122 DAC | **0x4d** | **I2S clock master.** BCK/LRCK are outputs (reg 0x09=0x11). Its GPIO6 selects the 22.5792 MHz (44.1k) oscillator and GPIO4 drives the LED (reg 0x08=0x2c, reg 0x56=0x28). |
+| PCM5122 DAC | **0x4d** | **I2S clock master.** BCK/LRCK are outputs (reg 0x09=0x11). Its GPIO6 selects the 22.5792 MHz (44.1k) oscillator, GPIO3 the 24.576 MHz (48k) one, and GPIO4 drives the LED (reg 0x08=0x2c, reg 0x56=0x28 at 44.1k as dumped, 0x0c at 48k). MDT's Circle build runs at 48 kHz (`port/sample-rate.mk`; `zynadac.cpp` picks the oscillator, the dividers are the same at 512 fs). |
 | PCM1863 ADC | 0x4a | I2S slave (reg 0x20=0x01) on the same BCK/LRCK. Inputs: ADC1 L/R = VIN1 (reg 0x06/0x07=0x41), 0 dB PGA. |
 
 Running state (jackd, 44.1 kHz, S16_LE, 256 frames ×2): the DAC dividers give BCK = SCK/16 = **32·fs** (reg 0x20=0x0f) and LRCK = BCK/32 (reg 0x21=0x1f), format I2S 16-bit (reg 0x28=0x00).
