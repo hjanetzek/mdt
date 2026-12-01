@@ -93,6 +93,18 @@ Rules (into `plugin_api.h`):
    - **Default split threshold:** J6's cost minus its largest part is about 26 us on the desktop and its split saves 6-10 us when on the critical path, at ~3-6 us of hand-off: **20 us** (J6 splits here; a task below 20 us wouldn't gain). On the A7 (about 9x slower) everything with 2+ voices is above it; the A7's hand-off decides there (S5 mini: still to measure, `audiothreads diag 1` then `split_task_ns` / `split_ideal_ns`).
    - **Circle:** compiles (arduino, teensyaudio, synthdexed, app); core 3 helps, so at most 2 items per split task; not run on the Pi.
    - **Teensy** (`teensy-build.sh -f "-D SYNTH_PLUGINS"`): both environments build, sizes as in step 2 (RAM1 variables 228640, code 209928, free 66272; progmem_capacitive 54816 free).
+   - **On the S5 mini (r113, 2026-12-01;** 4x A7 1400 MHz, J6 alone (chorus on, sustain), 12 s windows, no ERR in 40). B/Q: 1 thread | 3 threads split off | split on (20 / 2 us) | split 0 / item 0:
+
+     | notes | 960 | 480 |
+     |---|---|---|
+     | 1 | 0.25 / 0.17 / 0.17 / 0.18 | 0.25 / 0.19 / 0.22 / 0.17 |
+     | 2 | 0.28 / 0.19 / 0.20 / 0.20 | 0.33 / 0.22 / 0.23 / 0.21 |
+     | 4 | 0.32 / 0.21 / 0.20 / 0.21 | 0.33 / 0.21 / 0.23 / 0.21 |
+     | 6 | 0.37 / 0.22 / 0.22 / 0.21 | 0.40 / 0.25 / 0.26 / 0.23 |
+     | 2 slots x 6 | 0.49 / 0.23 / 0.21 / 0.22 | 0.51 / 0.23 / 0.25 / 0.26 |
+
+     J6 wall vs ideal per task (split_task_ns / split_ideal_ns): 1 note 144-148 / 101 us, 6 notes 244-275 / 147-157 us, 2 slots 280-375 / 146-152 us: **the A7's hand-off is 7-20 us per item** (up to ~37 with two slots competing), against ~0.5-1 us on the desktop, while a J6 voice costs ~25 us there. So on the A7 the split never beats split off (within +-0.03); threads as such (slot-level and the overlap) give 0.37 -> 0.22. Single-engine polyphony: J6's 6 voices are 0.37 / 0.40 of a period on one thread, 0.22 / 0.25 with 3 threads; 12 J6 voices (2 slots) 0.49 -> 0.23. Items stayed 6 with `item 2` because every voice is above 2 us on the A7 (not a bug). `whole_task_ns` stays 0 while split (no unsplit reference recorded then): a diagnostic gap.
+   - **Consequence:** the fixed desktop thresholds don't carry over. To do: derive the thresholds from the measured hand-off (per item, from split_task - split_ideal on timed blocks): item minimum ~ 2-3x hand-off, split only when the estimated saving (rest of the task x (1 - 1/items)) exceeds items x hand-off; prefer slot-level parallelism when several tasks are ready (two J6 slots already reach 0.23 unsplit). Until then the A7 numbers suggest split ~150-200 us, item ~50 us.
 4. **The first heavy plugin with parts:** a Rings port (AMYboard's `tulip/amyboard/dsp/mi/modal_res.cc` split is the template), or OB-Xf / VS from PicoVintageSynthCollection; measure the split's gain on the A7 against the tail bound.
    - **Plan:** `PLUGIN_PLAN_RINGS.md` (2026-12-01): wrap AMYboard's `modal_res` through an amyx_dsp adapter (Plaits next), with no port of our own; Rings at polyphony 4 measures 26-30 us per block on the desktop (about one J6, an estimated 0.25-0.5 ms on the A7: below the tail), so the split pays mainly outside the overlap and with two heavy slots.
 5. **Later:** the built-in heavy engines through the same interface (Dexed's voices, LXR's voices vs. its FX bus), once they are plugins (`ENGINES_PLAN.md` step 6).
