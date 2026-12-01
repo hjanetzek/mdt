@@ -28,7 +28,9 @@ int8_t plugin_find(const char* name);              // -1: none of that name
 struct plugin_slot_t {
   const mdt_plugin_desc* desc;  // NULL: empty
   void* inst;                   // what create() returned
-  void* mem;                    // its memory (extmem_malloc())
+  void* mem;                    // its memory (extmem_malloc(), inst: aligned in it)
+  float* const* const* scratch; // the voice parts' scratch[p][c] (plugin_api.h), NULL: no parts
+  void* scratch_mem;            // its memory (malloc(): RAM2 on the Teensy)
   int8_t index;                 // in the registry, -1: empty
   uint8_t midi_channel;         // 1..16, MIDI_CHANNEL_OMNI, MIDI_CHANNEL_OFF
   uint8_t volume;               // 0..100 (the mixer page)
@@ -40,14 +42,26 @@ extern char plugin_message[40];  // why the last selection failed ("" none)
 
 extern uint8_t plugin_page_slot;  // the slot the Synth Plugins page shows
 
-// a slot's audio: calls the plugin's render(); nothing transmitted (silence)
-// while empty or while render() reports silence. Outputs 0, 1: left, right;
-// 2: the mono sum (L + R) / 2, only while set_mono() (a strip with a mono
-// delay input, mixer_strips.h)
+// a slot's audio: calls the plugin's render(), or its voice parts (begin,
+// the parts, mix); nothing transmitted (silence) while empty or while the
+// plugin reports silence. Outputs 0, 1: left, right; 2: the mono sum
+// (L + R) / 2, only while set_mono() (a strip with a mono delay input,
+// mixer_strips.h)
 class AudioPluginSlot : public AudioStream {
 public:
   AudioPluginSlot() : AudioStream(0, NULL) {}
   void update(void) override;
+  // update() in three steps: begin_parts() returns k, then update_part(p)
+  // for each p < k (in any order, on any core: the parts touch only their
+  // voice and scratch), then join_parts() (the mix, the transmits). k = 0:
+  // nothing to split (render(), silence, an empty slot), join_parts() alone
+  // finishes the block. On the Teensy update() runs them in order; a port
+  // may spread the parts over its audio threads (port/PER_VOICE_PLAN.md)
+  uint8_t begin_parts(void);
+  void update_part(uint8_t p);
+  void join_parts(void);
+  uint8_t parts(void) const { return parts_; }               // the last block's k
+  uint32_t guard_hits(void) const { return guard_hits_; }  // scratch overruns seen
   void set_mono(bool on) { mono = on; }
   // the left output since the last read (test aid): the peak (0..1) and the
   // brightness (the energy of the sample differences over the signal's)
@@ -56,6 +70,12 @@ private:
   float stat_peak = 0, stat_diff = 0, stat_energy = 0;
   int16_t last = 0;
   volatile bool mono = false;
+  // the block between begin_parts() and join_parts()
+  audio_block_t* out_left = NULL;
+  audio_block_t* out_right = NULL;
+  uint8_t parts_ = 0;
+  bool mixing = false;  // the block comes from the parts (else render() wrote it)
+  uint32_t guard_hits_ = 0;
 };
 extern AudioPluginSlot plugin_audio[NUM_PLUGIN_SLOTS];
 extern AudioAnalyzePeak plugin_peak[NUM_PLUGIN_SLOTS][2];  // the mixer page's meters

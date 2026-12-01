@@ -101,24 +101,155 @@ struct AudioHold {
   }
 };
 
+// the voice parts' scratch (plugin_api.h): one allocation, the pointers
+// first (scratch[p] -> its channels), then the channels, each AUDIO_BLOCK_SAMPLES
+// floats between guards of SCRATCH_GUARD floats. A guard is a cache line, so
+// two parts never write one line (on two cores); join_parts() checks them
+static const uint16_t SCRATCH_GUARD = MDT_PLUGIN_ALIGN / sizeof(float);
+static const uint16_t SCRATCH_STRIDE = AUDIO_BLOCK_SAMPLES + SCRATCH_GUARD;
+static const uint32_t SCRATCH_GUARD_BITS = 0x7fa5a5a5;  // a NaN no float arithmetic writes
+
+// a plugin with voice parts: all set (API 3)
+FLASHMEM static bool has_parts(const mdt_plugin_desc* d)
+{
+  return d->api >= 3 && d->max_parts > 0;
+}
+
+FLASHMEM static bool parts_complete(const mdt_plugin_desc* d)
+{
+  return d->part_channels > 0 && d->begin && d->part && d->mix;
+}
+
+FLASHMEM static void* align_up(void* mem)
+{
+  return (void*)(((uintptr_t)mem + MDT_PLUGIN_ALIGN - 1) & ~(uintptr_t)(MDT_PLUGIN_ALIGN - 1));
+}
+
+// the guard before channel i (i = channels: after the last one)
+static inline float* scratch_guard(float* const* const* scratch, unsigned i)
+{
+  return scratch[0][0] - SCRATCH_GUARD + i * SCRATCH_STRIDE;
+}
+
+FLASHMEM static void* scratch_create(const mdt_plugin_desc* d, float* const* const** scratch)
+{
+  const unsigned channels = d->max_parts * d->part_channels;
+  const size_t pointers = d->max_parts * sizeof(float**) + channels * sizeof(float*);
+  const size_t floats = SCRATCH_GUARD + channels * SCRATCH_STRIDE;
+  void* mem = malloc(pointers + MDT_PLUGIN_ALIGN - 1 + floats * sizeof(float));  // RAM2 on the Teensy
+  if (!mem)
+    return NULL;
+  float*** part = (float***)mem;
+  float** channel = (float**)(part + d->max_parts);
+  float* data = (float*)align_up((char*)mem + pointers);
+  memset(data, 0, floats * sizeof(float));
+  for (unsigned i = 0; i < channels; i++)
+    channel[i] = data + SCRATCH_GUARD + i * SCRATCH_STRIDE;
+  for (unsigned p = 0; p < d->max_parts; p++)
+    part[p] = channel + p * d->part_channels;
+  for (unsigned i = 0; i <= channels; i++)
+    for (unsigned g = 0; g < SCRATCH_GUARD; g++)
+      memcpy(data + i * SCRATCH_STRIDE + g, &SCRATCH_GUARD_BITS, sizeof(float));
+  *scratch = part;
+  return mem;
+}
+
+// the guards untouched? (else they are written again)
+static bool scratch_guards_ok(float* const* const* scratch, unsigned channels)
+{
+  bool ok = true;
+  for (unsigned i = 0; i <= channels; i++) {
+    float* guard = scratch_guard(scratch, i);
+    for (unsigned g = 0; g < SCRATCH_GUARD; g++) {
+      uint32_t bits;
+      memcpy(&bits, guard + g, sizeof bits);
+      if (bits != SCRATCH_GUARD_BITS) {
+        memcpy(guard + g, &SCRATCH_GUARD_BITS, sizeof bits);
+        ok = false;
+      }
+    }
+  }
+  return ok;
+}
+
 void AudioPluginSlot::update(void)
 {
+  const uint8_t k = begin_parts();
+  for (uint8_t i = 0; i < k; i++)
+    update_part(i);
+  join_parts();
+}
+
+uint8_t AudioPluginSlot::begin_parts(void)
+{
   const plugin_slot_t& s = plugin_slot[this - plugin_audio];
+  out_left = out_right = NULL;
+  mixing = false;
   if (!s.inst)
-    return;  // silence
+    return 0;  // silence
+  if (s.scratch) {
+    // the voice parts: begin() plans the block (0: silent)
+    uint8_t k = s.desc->begin(s.inst, AUDIO_BLOCK_SAMPLES);
+    if (k > s.desc->max_parts)
+      k = s.desc->max_parts;
+    parts_ = k;
+    if (k > 0)
+      mixing = true;
+    return k;
+  }
+  parts_ = 0;
   audio_block_t* left = allocate();
   if (!left)
-    return;
+    return 0;
   audio_block_t* right = allocate();
   if (!right) {
     release(left);
-    return;
+    return 0;
   }
   if (!s.desc->render(s.inst, left->data, right->data, AUDIO_BLOCK_SAMPLES)) {
     release(left);  // silent: nothing transmitted, the mixers skip the slot
     release(right);
-    return;
+    return 0;
   }
+  out_left = left;
+  out_right = right;
+  return 0;
+}
+
+void AudioPluginSlot::update_part(uint8_t p)
+{
+  const plugin_slot_t& s = plugin_slot[this - plugin_audio];
+  s.desc->part(s.inst, p, s.scratch[p], AUDIO_BLOCK_SAMPLES);
+}
+
+void AudioPluginSlot::join_parts(void)
+{
+  const plugin_slot_t& s = plugin_slot[this - plugin_audio];
+  if (mixing) {
+    mixing = false;
+    if (!scratch_guards_ok(s.scratch, s.desc->max_parts * s.desc->part_channels))
+      guard_hits_++;  // a part wrote outside its scratch
+    audio_block_t* left = allocate();
+    if (!left)
+      return;
+    audio_block_t* right = allocate();
+    if (!right) {
+      release(left);
+      return;
+    }
+    if (!s.desc->mix(s.inst, s.scratch, parts_, left->data, right->data, AUDIO_BLOCK_SAMPLES)) {
+      release(left);  // silent
+      release(right);
+      return;
+    }
+    out_left = left;
+    out_right = right;
+  }
+  audio_block_t* left = out_left;
+  audio_block_t* right = out_right;
+  if (!left)
+    return;  // silence
+  out_left = out_right = NULL;
 
   // the statistics of the left output (test aid)
   float peak = stat_peak, diff = stat_diff, energy = stat_energy;
@@ -178,8 +309,12 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     snprintf(plugin_message, sizeof plugin_message, "NO PLUGIN %d", index);
     return false;
   }
-  if (desc && desc->api != MDT_PLUGIN_API) {
+  if (desc && (desc->api < MDT_PLUGIN_API_MIN || desc->api > MDT_PLUGIN_API)) {
     snprintf(plugin_message, sizeof plugin_message, "%s: API %u, NOT %u", desc->name, desc->api, MDT_PLUGIN_API);
+    return false;
+  }
+  if (desc && has_parts(desc) && !parts_complete(desc)) {
+    snprintf(plugin_message, sizeof plugin_message, "%s: VOICE PARTS INCOMPLETE", desc->name);
     return false;
   }
 
@@ -194,18 +329,25 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
   // the new instance first: when it doesn't fit, the old plugin stays
   void* mem = NULL;
   void* inst = NULL;
+  void* scratch_mem = NULL;
+  float* const* const* scratch = NULL;
   if (desc) {
     const size_t size = desc->instance_size();
-    mem = extmem_malloc(size);  // PSRAM if there is any, else the heap
-    if (!mem) {
+    mem = extmem_malloc(size + MDT_PLUGIN_ALIGN - 1);  // PSRAM if there is any, else the heap
+    if (mem && has_parts(desc))
+      scratch_mem = scratch_create(desc, &scratch);  // the parts' scratch (RAM2 on the Teensy)
+    if (!mem || (has_parts(desc) && !scratch_mem)) {
+      extmem_free(mem);
       snprintf(plugin_message, sizeof plugin_message, "%s: %u BYTES DON'T FIT", desc->name, (unsigned)size);
       host_log(plugin_message);
       return false;
     }
-    memset(mem, 0, size);
-    inst = desc->create(&plugin_host, mem);
+    void* aligned = align_up(mem);  // MDT_PLUGIN_ALIGN
+    memset(aligned, 0, size);
+    inst = desc->create(&plugin_host, aligned);
     if (!inst) {
       extmem_free(mem);
+      free(scratch_mem);
       snprintf(plugin_message, sizeof plugin_message, "%s: CREATE FAILED", desc->name);
       host_log(plugin_message);
       return false;
@@ -225,11 +367,14 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
   const mdt_plugin_desc* old_desc = s.desc;
   void* old_inst = s.inst;
   void* old_mem = s.mem;
+  void* old_scratch_mem = s.scratch_mem;
   {
     AudioHold hold;
     s.desc = desc;
     s.inst = inst;
     s.mem = mem;
+    s.scratch = scratch;
+    s.scratch_mem = scratch_mem;
     s.index = desc ? index : -1;
   }
   float peak, bright;
@@ -238,6 +383,7 @@ FLASHMEM bool plugin_select(uint8_t slot, int8_t index)
     old_desc->destroy(old_inst);
     extmem_free(old_mem);
   }
+  free(old_scratch_mem);
   if (!desc)
     mixer_strip_free(slot);  // silent now: the strip back to its engine
   return true;

@@ -28,6 +28,44 @@
      (flash); the per-sample loops call the shared DSP library (host->dsp,
      plugin_dsp.h, in RAM1 on the Teensy) instead of carrying their own. A
      plugin whose own loop is hot may mark one function PLUGIN_HOT (RAM1).
+   - The instance memory is aligned to MDT_PLUGIN_ALIGN (64) bytes: a plugin
+     may align its voices to cache lines (alignas(64)).
+
+   Voice parts (optional, API 3; port/PER_VOICE_PLAN.md): a polyphonic plugin
+   may offer its block in three steps, so the ports can render its voices on
+   several cores. max_parts > 0 and begin, part, mix all set; else render()
+   only (all zero: API 2 descriptors are unchanged).
+   - One code path: for a plugin with parts, the slot never calls render()
+     (NULL, or the whole block in one call, for comparison: the test aid
+     "plugin split S off"). Each block it calls begin(), then part(p) for
+     p = 0..k-1, then mix().
+     On the Teensy and with one thread the parts run in that order, on the
+     ports in any order and concurrently; the output is the same.
+   - begin() (serial, after the block's events) does everything shared and
+     stateful: voice planning, arpeggiator steps (as voice start / stop
+     samples, or k = 1), glide targets, silence, and every per-sample value
+     the voices read (LFO, pitch bend: into read-only block buffers in the
+     instance). It returns k <= max_parts parts to render, 0: silent (mix()
+     isn't called, nothing transmitted).
+   - Part p is voice slot p (a fixed order). part() reads what begin() wrote,
+     the parameters and part p's own state; it writes only part p's state and
+     its scratch: scratch[c][0..frames) for c < part_channels (the slot's
+     memory, not cleared between blocks: write every frame). Per-voice
+     stages belong in the part (filter, VCA, the voice's noise). With k = 1
+     part 0 runs alone and may do everything (the inline case, e.g. while an
+     arpeggiator starts notes within the block).
+   - Nothing two parts write is shared: no shared random state, scratch
+     buffer or static cache in DSP helpers (a wavetable's "last index",
+     static locals in oscillator code); each voice its own noise state.
+     Voice allocation only in note_on(), note_off() and begin().
+   - mix() (serial) sums parts 0..k-1 in that order into an accumulator that
+     starts at 0.0f, then everything on the sum (HPF, chorus, hiss, DC
+     blocker, limiter, master), into int16; false: silent.
+   - Floating point: the same code on every thread and the mix in a fixed
+     order give identical output for any thread count without strict FP.
+     Strict FP (-ffp-contract=off) only where a plugin must equal another
+     build bit for bit (the Teensy = a port, or the engine's upstream).
+   - No deadline in the plugin's sight: every part always completes.
 */
 #ifndef PLUGIN_API_H_
 #define PLUGIN_API_H_
@@ -37,8 +75,10 @@
 #include <stdbool.h>
 #include <Arduino.h>  // FLASHMEM, PROGMEM, FASTRUN (empty off the Teensy)
 
-#define MDT_PLUGIN_API 2  // 2: render() returns false when silent
+#define MDT_PLUGIN_API 3  // 2: render() returns false when silent; 3: optional voice parts
+#define MDT_PLUGIN_API_MIN 2  // the oldest API MDT loads (API 3 only added fields)
 #define MDT_PLUGIN_BLOCK 128  // the most frames of a render() (buffers in the instance)
+#define MDT_PLUGIN_ALIGN 64   // the instance memory's alignment (a cache line)
 
 // code placement (Teensy 4.1: code runs from RAM1 unless FLASHMEM; const
 // data without PROGMEM lands in RAM1 too). The ports define the Teensy
@@ -85,6 +125,14 @@ typedef struct mdt_plugin_desc {
   const mdt_param *(*param)(uint8_t index);
   void (*set_param)(void *inst, uint8_t index, int16_t value);  // value within min..max
   int16_t (*get_param)(void *inst, uint8_t index);
+
+  // optional voice parts (API 3, see above): all set, or max_parts = 0
+  uint8_t max_parts;            // the polyphony
+  uint8_t part_channels;        // scratch channels per part (1: mono voices)
+  uint8_t (*begin)(void *inst, uint16_t frames);  // serial: k parts this block, 0: silent
+  void (*part)(void *inst, uint8_t p, float *const *scratch, uint16_t frames);  // part p into scratch[0..part_channels)
+  bool (*mix)(void *inst, float *const *const *scratch, uint8_t k,
+              int16_t *left, int16_t *right, uint16_t frames);  // serial: scratch[p][c], sums parts 0..k-1; false: silent
 } mdt_plugin_desc;
 
 #ifdef __cplusplus
