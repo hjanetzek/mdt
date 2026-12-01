@@ -2,6 +2,7 @@
 // hostcontrol.cpp
 //
 #include "hostcontrol.h"
+#include "hoststatus.h"
 
 void audio_lock_trace (char *pText, size_t nSize, bool bClear);	// platform_host.cpp
 void audio_lock_trace_min (long nUs);
@@ -232,6 +233,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strcmp (pCommand, "quit") == 0)
 	{
 		*pReply = "bye";	// Poll() exits after the reply
+	}
+	else if (strcmp (pCommand, "status") == 0)
+	{
+		host_status_describe (Text, sizeof Text);	// load, dropout, battery, temperature
+		*pReply = Text;
 	}
 	else if (strncmp (pCommand, "inject ", 7) == 0)
 	{

@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string>
+#include <AudioStream.h>	// AUDIO_SAMPLE_RATE_EXACT
 
 class CHostAudio
 {
@@ -80,7 +81,7 @@ public:
 	// by the clock at the engine's block rate (344.5 blocks/s)
 	void RunNull (void);
 
-	static const unsigned SampleRate = 44100;	// the engine's (AUDIO_SAMPLE_RATE_EXACT)
+	static const unsigned SampleRate = (unsigned) AUDIO_SAMPLE_RATE_EXACT;	// the engine's
 
 	// called on each thread that renders, once, before its first block (e.g.
 	// to prefault its stack, linux/memlock.h); set before the output starts
@@ -90,6 +91,12 @@ public:
 	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
 	// blocks rendered silent: the audio lock was held too long (RenderBlock())
 	unsigned GetSkipped (void) const	{ return m_nSkipped; }
+	// the output's xruns (JACK's callback; any thread)
+	static void CountXRun (void)		{ __atomic_fetch_add (&s_nXRuns, 1, __ATOMIC_RELAXED); }
+	static unsigned GetXRuns (void)		{ return __atomic_load_n (&s_nXRuns, __ATOMIC_RELAXED); }
+	// MDT's DSP load since the last call: its rendering time per block
+	// (AudioProcessorUsage()) averaged, in %; -1: no block rendered since
+	float TakeLoad (void);
 
 	// audioprof (hostaudioprof.cpp): nPeriod frames at nRate Hz: the null
 	// output renders by RenderResampled() in such periods (0: in blocks)
@@ -129,6 +136,10 @@ private:
 	void ProfilePeriod (uint64_t nStart, unsigned nFrames);
 
 private:
+	uint64_t m_nLoadCycles = 0;		// AudioStream::cpu_cycles_total summed ...
+	unsigned m_nLoadBlocks = 0;		// ... over these blocks (TakeLoad())
+	static unsigned s_nXRuns;
+
 	volatile unsigned m_nBlocks;
 	volatile unsigned m_nUnderruns;
 	volatile unsigned m_nSkipped;

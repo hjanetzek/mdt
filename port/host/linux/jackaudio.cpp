@@ -45,6 +45,7 @@ static int SampleRate (jack_nframes_t nRate, void *pParam)
 static int XRun (void *pParam)
 {
 	s_nXRuns++;
+	CHostAudio::CountXRun ();	// the status (hoststatus.cpp)
 
 	return 0;
 }

@@ -34,6 +34,13 @@ mk_sources(HOST_PORT_SOURCES "${HOST_PORT_OBJS};${TEENSYAUDIO_OBJS};${SYNTHDEXED
 
 mk_flag_values(MDT_INCLUDE_DIRS "-I" "${MDT_INCLUDE}")
 set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
+# the engine's sample rate (MicroDexed-touch's sample_rate.h; its third-party
+# engines follow it) and the audio library's (AudioStream.h); empty: 44100
+set(MDT_SAMPLE_RATE "" CACHE STRING "the engine's sample rate in Hz (empty: 44100)")
+if(MDT_SAMPLE_RATE)
+	list(APPEND HOST_DEFINES -DMDT_SAMPLE_RATE=${MDT_SAMPLE_RATE}
+		-DAUDIO_SAMPLE_RATE_EXACT=${MDT_SAMPLE_RATE}.0f)
+endif()
 set(HOST_INCLUDES "${PORT}/host/shim" "${PORT}/host/core" ${MDT_INCLUDE_DIRS} "${PORT}/app/mdt"
 	"${PORT}/hal/zynthian_v4")
 

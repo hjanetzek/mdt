@@ -3,6 +3,7 @@
 //
 #include "hostapp.h"
 #include "hosthid.h"
+#include "hoststatus.h"
 #include "mdtusbmidi.h"
 #include "zynmcp.h"
 #include "virtual_input.h"
@@ -153,6 +154,8 @@ void host_app_set_setup_handler (void (*pHandler) (void))
 
 void host_app_start (void)
 {
+	host_status_start ();
+
 	std::thread ([] { pthread_setname_np (pthread_self (), "mdt-timer");
 			    CMultiCoreSupport::SetThisCore (3); arduino_timer_run (); }).detach ();
 

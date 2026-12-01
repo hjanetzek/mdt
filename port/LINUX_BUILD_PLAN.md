@@ -102,6 +102,35 @@ Every source of the Circle build compiled with host `g++ -fsyntax-only -std=gnu+
 
 - **CMake (2026-10-26):** the Makefile is replaced by `host/CMakeLists.txt` (see `ANDROID_PORT_PLAN.md` step 1b); `host/` is split into `core/` and `linux/`.
 
+## Device status in the controls' margins (2026-12-01)
+
+As Zynthian shows it in its top bar (zynthian-ui: zynthian_state_manager.py,
+zynthian_gui_base.py; nura-builds checked the devices' sysfs), at the top of
+the on-screen controls' margins (core/hoststatus.cpp, hostcontrols.cpp; not
+shown without the controls):
+
+- left: `DSP 34%`, MDT's own load: its rendering time per block
+  (`AudioProcessorUsage()`) over the block's time, averaged over 200 ms. Not
+  JACK's `jack_cpu_load()`: under pipewire-jack that is the whole graph's.
+  Coloured as Zynthian's heart: green below 50 %, towards yellow up to 75 %,
+  towards red up to 100 %. `XRUN` in red for a second after a dropout (a JACK
+  xrun or a block rendered silent, `CHostAudio::GetSkipped()`).
+- right: the battery `63%` (`+`: charging or a charger online; red at 15 %
+  and below), from `/sys/class/power_supply`: the first supply of type
+  Battery whose scope isn't Device (a pen's or a keyboard's battery is), its
+  capacity and status, chargers of type USB/Mains online; read every 15 s,
+  the mean of the last four readings (the S3's capacity is an estimate from
+  the voltage). Without a battery (the N2, a PC) the CPU temperature `52C`.
+- the CPU temperature: the hottest thermal zone of type `cpu*` or
+  `x86_pkg_temp`, else the hwmon sensor `k10temp` / `coretemp`; also MDT's
+  System Info page through `tempmonGetTemp()` (before: always 50).
+- a thread `mdt-status` reads it all (sysfs reads can be slow: the S3's
+  battery is an ADC); control command `status`: `load=34 dropout=0
+  battery=63 charging=1 temp=52`; `MDT_SYSFS=DIR` reads sysfs from DIR (test
+  aid, a fake battery).
+- Android: the same code; sysfs is mostly closed to apps there, so it shows
+  the load and, where readable, the rest (BatteryManager would be the way).
+
 ## Audio threads: measurements (2026-11-26)
 Would rendering the graph on 2-4 threads (instruments in parallel, then the shared mixers and master effects serially) help the S3 (4x Cortex-A7, PipeWire-JACK, 48 kHz, 480-frame periods: idle 0.48, playing 0.64 of the period)?
 - **Test aid:** control command `audioprof start [PERIOD RATE] | stop | dump [FILE]` (`core/hostaudioprof.cpp`): while on, `CHostAudio` updates the graph itself (`UpdateAllProfiled()`, the clock around every active object's `update()`) and times the block and `RenderResampled()` (the resampler without the blocks); off by default (one flag test per block). `PERIOD RATE` makes the null output render JACK-like periods through `RenderResampled()` (e.g. `480 48000`). The dump lists the 334 objects in update order with their C++ type, a name (the global they are, or the global pointer array pointing to them, from the executable's symbol table; "-" on Android, where the code is a library) and their connections. `tools/audioprof.py LABEL=DUMP ...` groups them (instruments up to the shared mixers = parallel tasks; shared mixers, delays, reverb, compressor, outputs = serial) and estimates N threads (serial + longest-first makespan of the tasks per block + 2 handoffs per block). Profiling costs ~9 µs per block on the desktop (334 clock reads, in `update_all` but not in the object sums).
