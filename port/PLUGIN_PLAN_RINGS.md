@@ -363,4 +363,4 @@ Rings' code and tables: about 23 KB of flash code, 30 KB of flash data; in RAM1 
 - Light on the A7 too: 4 voices at most 0.42 of a period on one thread; auto vs never within the noise (auto 0.01-0.04 better for Modal / String). Auto split it into 2 items, two slots stay unsplit.
 - Pitch: A4 (note 69, Coarse 0, Modal) at 440.0 Hz. **Level: a single Modal note at vel 110 only about -50 dBFS** from the sink monitor: to check (the Level scaling, the Mono sum, or Rings' own output level for one struck voice vs MDT's other engines).
 - The silence skip: every block after the release (silent= ~390 per second at 960).
-- Still to report (the user listening): clicks on model changes while ringing.
+- Listening (the user, over speakers; recorded from the headphone out): "sounds pretty good". Model changes while ringing (all six, every 3 s, 4 notes re-struck): no click (the largest step within +-150 ms of a change 0.0-0.5x the ringing's own 99.9th percentile step). Drums and samples at 48 kHz sounded right.
