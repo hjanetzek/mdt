@@ -1,24 +1,27 @@
 #!/bin/sh
 # Make a FAT32 disk image with the MicroDexed-touch SD card content
 # (MicroDexed-touch/addon/SD), for the Linux host build (host/build/mdt --sd).
-#   mksdimage.sh [--resample] [--rate N] [--resampler R] [IMAGE [SIZE_MB]]
+#   mksdimage.sh [--rate N] [--resampler R] [--as-is] [IMAGE [SIZE_MB]]
 #   default: host/sd.img, 2048 MB (sparse; MicroDexed-touch rejects cards
 #   below 1 GB)
-#   --resample     every WAV file at the engine's rate (sample_rate.h): MDT
-#                  plays any WAV at that rate, off pitch at another;
-#                  resampled in high quality where it isn't
-#                  (tools/sdcontent.py; a few drum samples are 48 or 30 kHz).
-#                  Without it the content is copied as it is.
-#   --rate N       the same for a build at another rate (MDT_SAMPLE_RATE)
+#   Every WAV file is at the build's rate: MDT plays any WAV at its rate,
+#   off pitch at another; resampled in high quality where it isn't
+#   (tools/sdcontent.py; addon/SD is 44.1 kHz content, a few drum samples
+#   48 or 30 kHz).
+#   --rate N       the build's MDT_SAMPLE_RATE (default: the ports' rate,
+#                  sample-rate.mk: 48000; -DMDT_SAMPLE_RATE=44100: 44100)
 #   --resampler R  soxr (ffmpeg), sox or scipy (default: the first installed)
+#   --as-is        the content as it is, not resampled
+#   (--resample: the default, accepted as before)
 # Edit it with mtools, e.g. "mdir -i host/sd.img ::/", "mcopy -i host/sd.img FILE ::/DIR/".
 set -e
 PORT="$(dirname "$(readlink -f "$0")")/.."
 CONTENT="$PORT/../MicroDexed-touch/addon/SD"
-RESAMPLE=
+RESAMPLE=" "
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--resample)	RESAMPLE="${RESAMPLE:- }"; shift ;;
+	--resample)	shift ;;
+	--as-is)	RESAMPLE=; shift ;;
 	--rate)		RESAMPLE="$RESAMPLE --rate $2"; shift 2 ;;
 	--resampler)	RESAMPLE="$RESAMPLE --resampler $2"; shift 2 ;;
 	*)		break ;;
@@ -31,7 +34,8 @@ if [ -n "$RESAMPLE" ]; then
 	STAGE="$(mktemp -d)"
 	trap 'rm -rf "$STAGE"' EXIT
 	# shellcheck disable=SC2086
-	python3 "$PORT/tools/sdcontent.py" $RESAMPLE "$STAGE/SD" | tail -1
+	python3 "$PORT/tools/sdcontent.py" $RESAMPLE "$STAGE/SD" > "$STAGE/log" || { cat "$STAGE/log" >&2; exit 1; }
+	tail -1 "$STAGE/log"
 	CONTENT="$STAGE/SD"
 fi
 

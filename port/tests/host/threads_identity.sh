@@ -19,19 +19,16 @@ set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
 CONTROL=${MDT_TEST_PORT:-5100}
-IMAGES="$HERE/build"
+. "$HERE/pristine.sh"	# MDT, PRISTINE, IMAGES
 OUT="$IMAGES/identity"
 mkdir -p "$OUT"
-if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/addon/SD" -newer "$IMAGES/pristine.img" | head -1)" ]; then
-	"$PORT/tools/mksdimage.sh" "$IMAGES/pristine.img" >/dev/null
-fi
 [ $# -gt 0 ] || set -- 3
 
 # run LABEL THREADS FTZ GATE: one recording
 run()
 {
-	cp --sparse=always "$IMAGES/pristine.img" "$OUT/sd.img"
-	"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
+	cp --sparse=always "$PRISTINE" "$OUT/sd.img"
+	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
 		--null-period 480:48000 --null-manual --audio-threads $2 --audio-overlap 1 --audio-gate $4 \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &
 	sleep 6

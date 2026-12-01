@@ -12,18 +12,14 @@ HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
 CONTROL=${MDT_TEST_PORT:-5100}	# another port for a second checkout (worktree)
 # every test starts with the pristine card (host/sd.img may hold settings
-# saved while using the desktop build)
-IMAGES="$HERE/build"
-mkdir -p "$IMAGES"
-if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/addon/SD" -newer "$IMAGES/pristine.img" | head -1)" ]; then
-	"$PORT/tools/mksdimage.sh" "$IMAGES/pristine.img" >/dev/null
-fi
+# saved while using the desktop build), its content at the binary's rate
+. "$HERE/pristine.sh"
 [ $# -gt 0 ] || set -- "$HERE"/*.sim
 
 failed=0
 for test in "$@"; do
-	cp --sparse=always "$IMAGES/pristine.img" "$IMAGES/sd.img"
-	"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --port $CONTROL --sd "$IMAGES/sd.img" \
+	cp --sparse=always "$PRISTINE" "$IMAGES/sd.img"
+	"$MDT" --headless --no-alsa --port $CONTROL --sd "$IMAGES/sd.img" \
 		> "${test%.sim}.log" 2>&1 &
 	sleep 6					# boot, SD loading
 	commands=$(grep -v '^\s*#' "$test" | grep -v '^\s*$' | tr '\n' ';')

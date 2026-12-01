@@ -25,19 +25,16 @@ CONTROL=${MDT_TEST_PORT:-5100}
 SPLIT=${MDT_AUDIO_SPLIT:-0}
 ITEM=${MDT_AUDIO_ITEM:-0}
 GATE=${MDT_AUDIO_GATE:-0}
-IMAGES="$HERE/build"
+. "$HERE/pristine.sh"	# MDT, PRISTINE, IMAGES
 OUT="$IMAGES/split"
 mkdir -p "$OUT"
-if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/addon/SD" -newer "$IMAGES/pristine.img" | head -1)" ]; then
-	"$PORT/tools/mksdimage.sh" "$IMAGES/pristine.img" >/dev/null
-fi
 [ $# -gt 0 ] || set -- on:1:1 on:2:1 on:3:1 reverse:3:1 on:2:0 on:3:0 reverse:3:0
 
 # run LABEL MODE ARP THREADS OVERLAP: one recording
 run()
 {
-	cp --sparse=always "$IMAGES/pristine.img" "$OUT/sd.img"
-	"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
+	cp --sparse=always "$PRISTINE" "$OUT/sd.img"
+	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
 		--null-period 480:48000 --null-manual --audio-threads $4 --audio-overlap $5 \
 		--audio-split $SPLIT --audio-item $ITEM --audio-gate $GATE \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &

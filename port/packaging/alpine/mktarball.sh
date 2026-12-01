@@ -31,7 +31,7 @@ archive() {
 	git -C "$TOP/$1" archive --format=tar --prefix="$NAME/$3" "$2" -- $4 | tar -x -C "$TMP"
 }
 archive . "$P" "" "port/host port/app/mdt port/addon port/hal/zynthian_v4 port/cmake \
-	port/tools/ino2cpp.py port/tools/mksdimage.sh \
+	port/sample-rate.mk port/tools/ino2cpp.py port/tools/mksdimage.sh port/tools/sdcontent.py \
 	port/packaging/alpine/microdexed-touch.sh port/packaging/alpine/90-microdexed-touch.rules"
 archive MicroDexed-touch "$MDT" MicroDexed-touch/ "MicroDexed-touch third-party addon/SD"
 archive teensy-audio "$(commit_of teensy-audio)" teensy-audio/ "."

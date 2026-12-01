@@ -14,7 +14,7 @@ url="https://codeberg.org/hjanetzek/MicroDexed-touch"
 arch="all"
 license="GPL-3.0-or-later"
 depends="dosfstools mtools"
-makedepends="cmake samurai python3 ctags sdl2-dev alsa-lib-dev jack-dev zlib-dev linux-headers"
+makedepends="cmake samurai python3 ctags sdl2-dev alsa-lib-dev jack-dev zlib-dev linux-headers sox"
 install="$pkgname.post-install"
 subpackages="$pkgname-dbg"	# debug info for backtraces (abuild splits it off)
 source="$pkgname-$pkgver.tar.gz"
@@ -26,9 +26,15 @@ build() {
 	# 32-bit ARM's NEON flag comes from port/host's CMake
 	# -g: for the -dbg subpackage (the main package is stripped)
 	export CFLAGS="$CFLAGS -O3 -g" CXXFLAGS="$CXXFLAGS -O3 -g"
+	# the sample rate: the port's (port/sample-rate.mk, 48 kHz)
 	cmake -S port/host -B build -G Ninja \
 		-DCMAKE_BUILD_TYPE=None
 	cmake --build build
+	# the SD card content at the build's rate (MDT plays any WAV file at
+	# its rate): resampled with sox (port/tools/sdcontent.py)
+	local rate=$(sed -n 's/^MDT_SAMPLE_RATE:STRING=//p' build/CMakeCache.txt)
+	python3 port/tools/sdcontent.py --rate $rate --resampler sox build/SD
+	echo $rate > build/sample-rate
 }
 
 package() {
@@ -38,7 +44,8 @@ package() {
 	# not /usr/lib/udev: postmarketOS rebuilds the initramfs on changes there
 	install -Dm644 $pk/90-$pkgname.rules "$pkgdir"/etc/udev/rules.d/90-$pkgname.rules
 	mkdir -p "$pkgdir"/usr/share/$pkgname
-	cp -r MicroDexed-touch/addon/SD "$pkgdir"/usr/share/$pkgname/SD
+	cp -r build/SD "$pkgdir"/usr/share/$pkgname/SD
+	install -m644 build/sample-rate "$pkgdir"/usr/share/$pkgname/sample-rate
 	find "$pkgdir"/usr/share/$pkgname/SD -type d -exec chmod 755 {} +
 	find "$pkgdir"/usr/share/$pkgname/SD -type f -exec chmod 644 {} +
 }

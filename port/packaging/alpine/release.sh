@@ -20,7 +20,7 @@ PKG=microdexed-touch
 VERSION="$(sed -n 's/^pkgver=//p' "$HERE/APKBUILD")"
 TARBALL="$PKG-$VERSION.tar.gz"
 
-if [ -n "$(git -C "$TOP" status --porcelain -- port/host port/app/mdt port/addon port/hal/zynthian_v4 port/cmake port/packaging/alpine | grep -v APKBUILD)" ]; then
+if [ -n "$(git -C "$TOP" status --porcelain -- port/host port/app/mdt port/addon port/hal/zynthian_v4 port/cmake port/sample-rate.mk port/tools/sdcontent.py port/packaging/alpine | grep -v APKBUILD)" ]; then
 	echo "note: uncommitted changes in port/: the tarball has the committed state" >&2
 fi
 

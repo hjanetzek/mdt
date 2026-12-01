@@ -2,14 +2,15 @@
 """
 sdcontent.py - the SD card content for MicroDexed-touch builds: a copy of
 MicroDexed-touch/addon/SD in which every WAV file is at the engine's sample
-rate (sample_rate.h; MDT's sample loader plays any WAV file at that rate:
-off pitch at another), resampled in high quality where it isn't, 16-bit
-PCM with TPDF dither. (In addon/SD five drum samples are 48 kHz, one 30
-kHz: they play 1.5 and 6.7 semitones off.)
+rate (MDT's sample loader plays any WAV file at that rate: off pitch at
+another), resampled in high quality where it isn't, 16-bit PCM with TPDF
+dither. (addon/SD is 44.1 kHz content, five drum samples 48 kHz and one 30
+kHz: at 48 kHz the 44.1 kHz ones would play 1.5 semitones sharp.)
 
   sdcontent.py [--rate N] [--resampler auto|soxr|sox|scipy] [--src DIR] OUTDIR
 
-  --rate       the target rate (default: MDT_SAMPLE_RATE from sample_rate.h)
+  --rate       the target rate: the build's MDT_SAMPLE_RATE (default: the
+               ports' rate, port/sample-rate.mk: 48000; the Teensy's: 44100)
   --resampler  soxr: ffmpeg's aresample with libsoxr at 28-bit precision;
                sox: sox "rate -v -I" (very high quality, intermediate phase);
                scipy: scipy.signal.resample_poly with a Kaiser window
@@ -32,10 +33,10 @@ PORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 MDT = os.path.join(PORT, "..", "MicroDexed-touch")
 
 
-def mdt_rate():
-    with open(os.path.join(MDT, "MicroDexed-touch", "sample_rate.h")) as f:
-        m = re.search(r"#define\s+MDT_SAMPLE_RATE\s+(\d+)", f.read())
-    return int(m.group(1)) if m else 44100
+def port_rate():
+    """the ports' builds' rate (sample-rate.mk, also read by their builds)"""
+    with open(os.path.join(PORT, "sample-rate.mk")) as f:
+        return int(re.search(r"^PORT_SAMPLE_RATE\s*=\s*(\d+)", f.read(), re.M).group(1))
 
 
 def have(cmd):
@@ -116,7 +117,7 @@ def main():
     ap.add_argument("outdir")
     args = ap.parse_args()
 
-    target = args.rate or mdt_rate()
+    target = args.rate or port_rate()
     resampler = args.resampler
     if resampler == "auto":
         resampler = next((r for r in RESAMPLERS if AVAILABLE[r]()), None)
