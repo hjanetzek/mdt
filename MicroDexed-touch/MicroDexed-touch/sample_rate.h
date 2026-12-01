@@ -12,8 +12,9 @@
    44117.6 Hz, the ports at what their AudioStream.h says).
 
    The built-in drum samples and the samples on the SD card are 44.1 kHz
-   data: at another rate they play off pitch (the sample loader takes WAV
-   files of this rate only).
+   data (a few drum samples 48 or 30 kHz): the sample loader plays any WAV
+   file at this rate, off pitch at another (the ports' tools/sdcontent.py
+   resamples the SD card content).
 */
 #ifndef MDT_SAMPLE_RATE_H
 #define MDT_SAMPLE_RATE_H
