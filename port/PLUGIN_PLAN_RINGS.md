@@ -348,3 +348,19 @@ Rings' code and tables: about 23 KB of flash code, 30 KB of flash data; in RAM1 
 - **Stereo defaults to Mono** (the odd and even outputs summed). The module's two outputs are odd / even voices (2 or 4 voices; with 1 voice odd / even partials); Auto / Odd-Even pans them hard left / right.
 - **To do: two mono outputs.** A plugin with two distinct channels should feed two mono mixer strips (own level and pan each) instead of one stereo strip panned hard: a plugin-slot / mixer-strip-pool change (`mixer_strips.*`, `ENGINES_PLAN.md`), with Stereo = Odd/Even then meaning "two strips".
 - **Later: an audio input as exciter** (the module's main use: resonate another engine), e.g. a slot input from an engine or a bus; the adapter fixes the internal exciter for now.
+
+## On the S5 mini (r114, 2026-12-02)
+
+4x A7 1400 MHz, 48 kHz, 3 threads + overlap, 20 s windows, no ERR in 34. Resonator, Poly 4, 4 notes re-struck every 0.5 s. B/Q: 1 thread | 3 threads auto | 3 threads never split:
+
+| | 960 | 480 |
+|---|---|---|
+| Modal | 0.37 / 0.21 / 0.22 | 0.36 / 0.21 / 0.23 |
+| String | 0.38 / 0.20 / 0.23 | 0.38 / 0.21 / 0.25 |
+| StrVrb | 0.41 / 0.19 / 0.18 | 0.42 / 0.23 / 0.21 |
+| 2 Resonators (Modal), auto | 0.23 (unsplit) | 0.24 (unsplit) |
+
+- Light on the A7 too: 4 voices at most 0.42 of a period on one thread; auto vs never within the noise (auto 0.01-0.04 better for Modal / String). Auto split it into 2 items, two slots stay unsplit.
+- Pitch: A4 (note 69, Coarse 0, Modal) at 440.0 Hz. **Level: a single Modal note at vel 110 only about -50 dBFS** from the sink monitor: to check (the Level scaling, the Mono sum, or Rings' own output level for one struck voice vs MDT's other engines).
+- The silence skip: every block after the release (silent= ~390 per second at 960).
+- Still to report (the user listening): clicks on model changes while ringing.
