@@ -175,8 +175,9 @@ static bool scratch_guards_ok(float* const* const* scratch, unsigned channels)
 void AudioPluginSlot::update(void)
 {
   const uint8_t k = begin_parts();
+  const bool reversed = parts_reversed();
   for (uint8_t i = 0; i < k; i++)
-    update_part(split_mode_ == SPLIT_REVERSE ? k - 1 - i : i);
+    update_part(reversed ? k - 1 - i : i);
   join_parts();
 }
 

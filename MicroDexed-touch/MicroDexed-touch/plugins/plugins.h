@@ -60,6 +60,7 @@ public:
   uint8_t begin_parts(void);
   void update_part(uint8_t p);
   void join_parts(void);
+  bool parts_reversed(void) { return split_mode_ == SPLIT_REVERSE; }  // the parts k-1..0 (test aid)
   // the voice parts (test aid "plugin split"): ON as the plugin offers
   // them; OFF: render() instead (a plugin that has one); REVERSE: the parts
   // in reverse order (the same output)
