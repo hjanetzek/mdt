@@ -255,3 +255,10 @@ Asked in one message to the tulipcc session on 2026-12-01. Answers the same day,
   - the string synth (Easter egg) as a seventh model: it isn't in `modal_res`, and its 12 voices in 4 groups would split by group;
   - an audio input into the slot (Rings as an insert effect on an MDT send);
   - presets.
+
+## tulipcc's findings (2026-12-01, from their host agent)
+
+- **The 16- vs 24-frame bug is confirmed:** Rings derives per-call rates from kMaxBlockSize = 24 (note_filter_ at 2000 Hz, the string LFOs), modal_res called it every 16 frames, so both ran 1.5x fast. Fixed in **modal_res 1.2**, together with **proper 44.1 kHz**: Rings' compile-time kSampleRate is now a runtime value set at init (strict 48 k stays bit-exact). The reverb delays stay in samples, so at 44.1 kHz the room is 8.8 % shorter in time (no pitch shift). Import modal_res >= 1.2.
+- **Writable globals (nm):** modal_res only `stmlib::Random::rng_state_` and `rings::Part::model_gains_` (never written); an mi_prepare option makes voice 0's RNG per-instance and `model_gains_` const: **modal_res is state-in-mem, any number of slots without copies**, `state_restore()` a no-op unprefixed. macro_osc only `rng_state_`; no function-local statics; extern "C" only in files not compiled.
+- **macro_osc per instance with namespace macros:** workable, but `-Dplaits=...` also renames the resource LUTs (~100 KB) and duplicates them per instance: rename only the stateful code and compile the resources once under the plain name (preferred for the Teensy's flash), or accept the duplicates; header guards need care with one TU per instance.
+- **Coming, in order:** `swap_frames` (ABI, our semantics), the `note_mode` poly param (appended; velocity -> internal exciter), `is_silent()` (a pure query: process() canonicalizes after ~64 quiet chunks, flushing states and resetting free-running phases, so skip == process bit-exactly; the host checks that its inputs and events are zero), then the single-Part and no-reverb build options (sizes to follow).
