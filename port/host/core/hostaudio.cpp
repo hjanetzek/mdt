@@ -4,6 +4,8 @@
 #include "hostaudio.h"
 
 bool audio_lock_wait_free (unsigned nMaxUs);	// platform_host.cpp
+bool host_audio_cpus_set (const char *pSpec);
+void host_audio_cpus_apply (void);
 #include "Audio.h"
 #include <circle/logger.h>
 #include <circle/multicore.h>
@@ -34,6 +36,11 @@ void CHostAudio::SetOverlap (bool bOn)
 	AudioStream::parallel_overlap_set (bOn);
 }
 
+bool CHostAudio::SetCPUs (const char *pSpec)
+{
+	return host_audio_cpus_set (pSpec);
+}
+
 void CHostAudio::SetGate (unsigned nUs)
 {
 	AudioStream::parallel_gate_set (nUs);
@@ -54,6 +61,7 @@ void CHostAudio::EnterThread (void)
 	if (!t_bEntered)
 	{
 		t_bEntered = true;
+		host_audio_cpus_apply ();
 		if (s_pThreadHandler)
 		{
 			(*s_pThreadHandler) ();

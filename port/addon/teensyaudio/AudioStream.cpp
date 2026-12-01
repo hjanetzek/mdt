@@ -755,21 +755,27 @@ void AudioStream::sort_update_list(void)
 // releases through release() (an input a task object left untaken can share
 // a block with the tail). The phase lock spans tail and pre-render.
 //
-// The work items are claimed from one word, par_claim: the block's serial,
-// the next item and the block's number of items, taken by compare and swap,
-// so a helper waking late sees either the old block, whose items are all
-// gone, or the new one, and never takes a ticket it then drops (with a
-// counter of tickets and a separate range, a helper's last failing claim of
-// one phase could take the first ticket of the next: the overlap publishes
-// the pre-render right after the phase, and that item was lost). The audio core
-// claims too and only waits for tasks that a helper has claimed, so a
-// helper that is late or preempted costs at most its own task. The order:
-// longest first (the tasks' last per object times, every 64 blocks).
+// The work items are claimed from one word, par_sync.claim: the block's
+// serial, its number of items and a mask of the items claimed, taken by
+// compare and swap, so a helper waking late sees either the old block, whose
+// items are all gone, or the new one, and never takes a ticket it then drops
+// (with a counter of tickets and a separate range, a helper's last failing
+// claim of one phase could take the first ticket of the next: the overlap
+// publishes the pre-render right after the phase, and that item was lost).
+// The audio core claims too and only waits for tasks that a helper has
+// claimed, so a helper that is late or preempted costs at most its own task.
+// The order: longest first (the tasks' last per object times); render
+// thread i (0: the audio core) claims the first free item from
+// i x items / threads on, then wraps around, so between two sorts a thread
+// tends to render the same tasks (their state stays in its cache). At most
+// PAR_MAX_ITEMS items (the mask).
 
 namespace {
 
 const unsigned PAR_MAX_TASKS = 1024;
-const unsigned PAR_COUNT_BITS = 16;		// par_claim: serial << 32 | next item << 16 | items
+const unsigned PAR_MAX_ITEMS = 32;		// par_sync.claim: serial << 38 | items << 32 | claimed mask
+const unsigned PAR_ITEMS_SHIFT = 32;
+const unsigned PAR_SERIAL_SHIFT = 38;
 
 AudioStream *par_objects[SORT_MAX_OBJECTS];	// the tasks' objects, task by task, in update order
 uint16_t par_first[PAR_MAX_TASKS + 1];		// task t: par_objects[par_first[t] .. par_first[t + 1] - 1]
@@ -811,12 +817,19 @@ unsigned par_resort_holdoff;			// blocks before the next early sort
 bool par_per_object;				// this block: per object times
 uint32_t par_claim_stamp;			// the claimed objects' pre_stamp (par_pre_serial or 0)
 
-uint64_t par_claim;				// atomic: serial << 32 | next item << 16 | items
-uint32_t par_claim_serial;
+// the words the render threads write per claim, on cache lines of their own
+// (no false sharing between the claim word, the counters and the data the
+// threads only read)
+struct alignas(64) par_sync_t {
+	uint64_t claim;				// atomic: serial << 38 | items << 32 | claimed mask
+	alignas(64) unsigned done;		// atomic: the block's items done
+	unsigned helped;			// atomic: items the helpers rendered
+	unsigned fp_sets;			// atomic: a claimer's fp bits differed, set
+};
+par_sync_t par_sync;
+uint64_t par_claim_serial;
+unsigned par_claimers;				// atomic: render threads of this phase (claim order)
 uint32_t par_fp_mode;				// the audio core's audio_fp_mode() at the publish
-unsigned par_fp_sets;				// atomic: a claimer's bits differed, set
-unsigned par_done;				// atomic: the block's tasks done
-unsigned par_helped;				// atomic
 
 void par_sort_tasks(void)
 {
@@ -854,7 +867,9 @@ void par_sort_tasks(void)
 	// many small ones (a voice's envelope and filter, a peak meter) bundled,
 	// so a block has a few dozen claims, not hundreds
 	const unsigned threads = par_item_threads ? par_item_threads : 1;
-	const uint64_t target = total / (4 * threads) + 1;
+	uint64_t target = total / (4 * threads) + 1;
+	// at most PAR_MAX_ITEMS (every item but the last has >= target)
+	if (target < total / (PAR_MAX_ITEMS - 1) + 1) target = total / (PAR_MAX_ITEMS - 1) + 1;
 	par_nitems = 0;
 	uint64_t sum = 0;
 	for (unsigned i = 0; i < par_ntasks; i++) {
@@ -1036,16 +1051,24 @@ inline void AudioStream::update_object(AudioStream *p, bool per_object)
 	if (cycles > p->cpu_cycles_max) p->cpu_cycles_max = cycles;
 }
 
-// claims a task of the current block and renders it; false: none left
-bool AudioStream::parallel_claim(void)
+// render thread `thread` (0: the audio core) claims an item of the current
+// block and renders it; false: none left
+bool AudioStream::parallel_claim(unsigned thread)
 {
-	const uint64_t mask = (1u << PAR_COUNT_BITS) - 1;
-	uint64_t word = __atomic_load_n(&par_claim, __ATOMIC_ACQUIRE);
+	uint64_t word = __atomic_load_n(&par_sync.claim, __ATOMIC_ACQUIRE);
 	unsigned k;
 	for (;;) {
-		k = (word >> PAR_COUNT_BITS) & mask;
-		if (k >= (word & mask)) return false;
-		if (__atomic_compare_exchange_n(&par_claim, &word, word + (1u << PAR_COUNT_BITS), true,
+		const unsigned items = (word >> PAR_ITEMS_SHIFT) & 63;
+		const uint32_t all = items >= 32 ? ~0u : (1u << items) - 1;
+		const uint32_t unclaimed = ~(uint32_t)word & all;
+		if (unclaimed == 0) return false;
+		// from this thread's start on, else the first free one (a stale
+		// par_claimers only moves the start)
+		const unsigned threads = __atomic_load_n(&par_claimers, __ATOMIC_RELAXED);
+		const unsigned start = thread < threads ? thread * items / threads : 0;
+		const uint32_t ahead = unclaimed & (~0u << start);
+		k = __builtin_ctz(ahead ? ahead : unclaimed);
+		if (__atomic_compare_exchange_n(&par_sync.claim, &word, word | (1u << k), true,
 						__ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
 	}
 	// the audio core's flush-to-zero / default NaN / rounding bits (written
@@ -1053,7 +1076,7 @@ bool AudioStream::parallel_claim(void)
 	const uint32_t fp_mode = par_fp_mode;
 	if (audio_fp_mode() != fp_mode) {
 		audio_fp_mode_set(fp_mode);
-		__atomic_fetch_add(&par_fp_sets, 1, __ATOMIC_RELAXED);
+		__atomic_fetch_add(&par_sync.fp_sets, 1, __ATOMIC_RELAXED);
 	}
 	const bool per_object = par_per_object;
 	const uint32_t stamp = par_claim_stamp;		// the pre-render's, else 0
@@ -1065,17 +1088,17 @@ bool AudioStream::parallel_claim(void)
 			update_object(p, per_object);
 		}
 	}
-	__atomic_fetch_add(&par_done, 1, __ATOMIC_RELEASE);
+	__atomic_fetch_add(&par_sync.done, 1, __ATOMIC_RELEASE);
 	return true;
 }
 
 // a helper: the items it can claim (with the audio core's floating-point
 // bits; a platform whose helper core does other work restores its own after
 // this, Circle's audio_worker_poll())
-void AudioStream::parallel_run_tasks(void)
+void AudioStream::parallel_run_tasks(unsigned helper)
 {
-	while (parallel_claim()) {
-		__atomic_fetch_add(&par_helped, 1, __ATOMIC_RELAXED);
+	while (parallel_claim(1 + helper)) {
+		__atomic_fetch_add(&par_sync.helped, 1, __ATOMIC_RELAXED);
 	}
 }
 
@@ -1083,16 +1106,18 @@ void AudioStream::parallel_run_tasks(void)
 void AudioStream::parallel_publish(unsigned items)
 {
 	par_fp_mode = audio_fp_mode();
-	__atomic_store_n(&par_done, 0, __ATOMIC_RELAXED);
-	__atomic_store_n(&par_claim, (uint64_t)++par_claim_serial << 32 | items, __ATOMIC_RELEASE);
+	__atomic_store_n(&par_claimers, par_item_threads, __ATOMIC_RELAXED);
+	__atomic_store_n(&par_sync.done, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&par_sync.claim, ++par_claim_serial << PAR_SERIAL_SHIFT | (uint64_t)items << PAR_ITEMS_SHIFT,
+			 __ATOMIC_RELEASE);
 }
 
 // the audio core claims too (it never only waits), then waits for the items
 // a helper claimed
 void AudioStream::parallel_wait(void)
 {
-	while (parallel_claim()) ;
-	while (__atomic_load_n(&par_done, __ATOMIC_ACQUIRE) < par_nitems) {
+	while (parallel_claim(0)) ;
+	while (__atomic_load_n(&par_sync.done, __ATOMIC_ACQUIRE) < par_nitems) {
 		audio_cpu_relax();
 	}
 }
@@ -1231,10 +1256,10 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 	}
 	parallel_phase_ticks += tail - start;
 	parallel_blocks++;
-	parallel_helped = __atomic_load_n(&par_helped, __ATOMIC_RELAXED);
+	parallel_helped = __atomic_load_n(&par_sync.helped, __ATOMIC_RELAXED);
 	parallel_items = par_nitems;
 	parallel_fp_mode = par_fp_mode;
-	parallel_fp_sets = __atomic_load_n(&par_fp_sets, __ATOMIC_RELAXED);
+	parallel_fp_sets = __atomic_load_n(&par_sync.fp_sets, __ATOMIC_RELAXED);
 	parallel_sort_after(per_object);
 }
 

@@ -22,6 +22,8 @@ LOGMODULE ("audio");
 #include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <errno.h>
 
 static const unsigned NoOwner = 0xFF;
 
@@ -297,6 +299,127 @@ uint32_t audio_cycle_counter_hz (void)
 	return 1000000000U;
 }
 
+// ---- the render threads' CPUs (CHostAudio::SetCPUs()) ----
+//
+// One mask for the audio thread and all helpers (a set, not a CPU each: the
+// scheduler places them within it). Applied by each render thread itself
+// when it starts (CHostAudio::EnterThread(), WorkerMain()).
+
+static cpu_set_t s_AudioCPUs;
+static volatile bool s_bAudioCPUs = false;
+
+bool host_audio_cpus_set (const char *pSpec)
+{
+	cpu_set_t Set;
+	CPU_ZERO (&Set);
+	if (pSpec == nullptr || *pSpec == '\0' || strcmp (pSpec, "none") == 0)
+	{
+		s_bAudioCPUs = false;
+
+		return true;
+	}
+	if (strcmp (pSpec, "auto") == 0)
+	{
+		// the CPUs MDT may use, without CPU0 when there are 4 or more
+		// (it takes the interrupts on the phones' Exynos SoCs)
+		if (sched_getaffinity (0, sizeof Set, &Set) != 0)
+		{
+			return false;
+		}
+		if (CPU_COUNT (&Set) >= 4)
+		{
+			CPU_CLR (0, &Set);
+		}
+	}
+	else
+	{
+		// a list: 1-3 or 1,2,3
+		const char *p = pSpec;
+		while (*p)
+		{
+			char *pEnd;
+			const unsigned long nFirst = strtoul (p, &pEnd, 10);
+			unsigned long nLast = nFirst;
+			if (pEnd == p)
+			{
+				return false;
+			}
+			p = pEnd;
+			if (*p == '-')
+			{
+				nLast = strtoul (p + 1, &pEnd, 10);
+				if (pEnd == p + 1)
+				{
+					return false;
+				}
+				p = pEnd;
+			}
+			for (unsigned long n = nFirst; n <= nLast && n < CPU_SETSIZE; n++)
+			{
+				CPU_SET (n, &Set);
+			}
+			if (*p == ',')
+			{
+				p++;
+			}
+			else if (*p)
+			{
+				return false;
+			}
+		}
+	}
+	if (CPU_COUNT (&Set) == 0)
+	{
+		return false;
+	}
+	s_AudioCPUs = Set;
+	s_bAudioCPUs = true;
+
+	return true;
+}
+
+// the calling render thread onto the set (if one is set)
+void host_audio_cpus_apply (void)
+{
+	if (!s_bAudioCPUs)
+	{
+		return;
+	}
+	if (sched_setaffinity (0, sizeof s_AudioCPUs, &s_AudioCPUs) != 0)
+	{
+		static bool s_bWarned = false;
+		if (!s_bWarned)
+		{
+			s_bWarned = true;
+			LOGWARN ("Cannot pin the audio threads: %s", strerror (errno));
+		}
+
+		return;
+	}
+	static bool s_bNoted = false;
+	if (!s_bNoted)
+	{
+		s_bNoted = true;
+		char Text[200];
+		size_t nUsed = 0;
+		Text[0] = '\0';
+		for (int n = 0; n < CPU_SETSIZE && nUsed + 8 < sizeof Text; n++)
+		{
+			if (CPU_ISSET (n, &s_AudioCPUs) && (n == 0 || !CPU_ISSET (n - 1, &s_AudioCPUs)))
+			{
+				int nLast = n;
+				while (nLast + 1 < CPU_SETSIZE && CPU_ISSET (nLast + 1, &s_AudioCPUs))
+				{
+					nLast++;
+				}
+				nUsed += snprintf (Text + nUsed, sizeof Text - nUsed, nLast > n ? "%s%d-%d" : "%s%d",
+						   nUsed ? "," : "", n, nLast);
+			}
+		}
+		LOGNOTE ("Audio threads on CPUs %s", Text);
+	}
+}
+
 // ---- multi-core rendering: helper threads ----
 //
 // Started by the audio thread (they inherit its scheduling, e.g. SCHED_FIFO
@@ -314,7 +437,7 @@ static const unsigned SpinCheck = 256;		// the clock read every 256 spins: clock
 static unsigned s_nWorkers = 0;
 static volatile unsigned s_nWake = 0;		// futex word
 static volatile unsigned s_nSleeping = 0;
-static void (*volatile s_pFunc) (void) = nullptr;
+static void (*volatile s_pFunc) (unsigned) = nullptr;
 static volatile unsigned s_nWakeCount = 0;	// helpers 0..n-1 take part
 
 static void *WorkerMain (void *pParam)
@@ -322,6 +445,7 @@ static void *WorkerMain (void *pParam)
 	const unsigned nIndex = (unsigned) (uintptr_t) pParam;
 	CMultiCoreSupport::SetThisCore (FirstWorkerCore + nIndex);
 	t_bRenderThread = true;
+	host_audio_cpus_apply ();
 
 	unsigned nSeen = __atomic_load_n (&s_nWake, __ATOMIC_ACQUIRE);
 	while (true)
@@ -347,10 +471,10 @@ static void *WorkerMain (void *pParam)
 		}
 		nSeen = nNow;
 
-		void (*pFunc) (void) = __atomic_load_n (&s_pFunc, __ATOMIC_RELAXED);
+		void (*pFunc) (unsigned) = __atomic_load_n (&s_pFunc, __ATOMIC_RELAXED);
 		if (pFunc && nIndex < __atomic_load_n (&s_nWakeCount, __ATOMIC_ACQUIRE))
 		{
-			(*pFunc) ();
+			(*pFunc) (nIndex);
 		}
 	}
 
@@ -383,7 +507,7 @@ unsigned audio_workers_start (unsigned nCount)
 	return s_nWorkers;
 }
 
-void audio_workers_wake (void (*pFunc) (void), unsigned nCount)
+void audio_workers_wake (void (*pFunc) (unsigned), unsigned nCount)
 {
 	__atomic_store_n (&s_pFunc, pFunc, __ATOMIC_RELAXED);	// ordered by s_nWake
 	__atomic_store_n (&s_nWakeCount, nCount, __ATOMIC_RELEASE);

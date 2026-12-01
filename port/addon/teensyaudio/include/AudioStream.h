@@ -265,8 +265,8 @@ private:
 	static void parallel_wait(void);
 	static void parallel_deliver(void);
 	static void update_object(AudioStream *p, bool per_object);
-	static void parallel_run_tasks(void);	// the helpers' function
-	static bool parallel_claim(void);
+	static void parallel_run_tasks(unsigned helper);	// the helpers' function
+	static bool parallel_claim(unsigned thread);
 	static void parallel_sort_after(bool per_object);
 	static bool parallel_timing_wanted(void);
 	static audio_block_t *memory_pool;

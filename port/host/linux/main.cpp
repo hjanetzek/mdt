@@ -92,6 +92,9 @@ static void Usage (const char *pProgram)
 		 "  --audio-gate US with threads: wake the helpers only when at least US\n"
 		 "                  microseconds of a block would leave the audio thread\n"
 		 "                  (default 30, 0: always; or $MDT_AUDIO_GATE)\n"
+		 "  --audio-cpus none|auto|LIST  the CPUs of the audio thread and its helpers\n"
+		 "                  (one set; auto: all but CPU0 with 4 or more CPUs; LIST:\n"
+		 "                  e.g. 1-3; default none: unpinned, or $MDT_AUDIO_CPUS)\n"
 		 "  --audio-ftz 0|1 test aid: flush denormals to zero on the render thread (1)\n"
 		 "                  or not (0); the helpers follow it (default: as the output's\n"
 		 "                  thread has it, or $MDT_AUDIO_FTZ)\n"
@@ -150,6 +153,7 @@ int main (int argc, char **argv)
 	const char *pNullPeriod = getenv ("MDT_NULL_PERIOD");	// the option wins
 	const char *pFTZ = getenv ("MDT_AUDIO_FTZ");		// the option wins
 	const char *pGate = getenv ("MDT_AUDIO_GATE");		// the option wins
+	const char *pCPUs = getenv ("MDT_AUDIO_CPUS");		// the option wins
 	bool bNullManual = false;
 	for (int i = 1; i < argc; i++)
 	{
@@ -244,6 +248,10 @@ int main (int argc, char **argv)
 		{
 			pOverlap = argv[++i];
 		}
+		else if (strcmp (argv[i], "--audio-cpus") == 0 && i + 1 < argc)
+		{
+			pCPUs = argv[++i];
+		}
 		else if (strcmp (argv[i], "--audio-gate") == 0 && i + 1 < argc)
 		{
 			pGate = argv[++i];
@@ -299,6 +307,14 @@ int main (int argc, char **argv)
 		// SDL's handlers would turn SIGINT and SIGTERM into SDL_QUIT events,
 		// which only the window reads
 		SDL_SetHint (SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	}
+
+	if (pCPUs && !CHostAudio::SetCPUs (pCPUs))
+	{
+		fprintf (stderr, "%s: audio CPUs %s: none, auto or a list (1-3, 1,2,3)\n", argv[0], pCPUs);
+		Usage (argv[0]);
+
+		return 1;
 	}
 
 	// transparent huge pages off before the large allocations (the sample

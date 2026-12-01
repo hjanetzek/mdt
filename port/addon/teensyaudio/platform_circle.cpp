@@ -180,7 +180,7 @@ uint32_t audio_cycle_counter_hz (void)
 
 static volatile unsigned s_nHelperMask = 0;	// cores that poll
 static volatile unsigned s_nWake = 0;
-static void (*volatile s_pFunc) (void) = nullptr;
+static void (*volatile s_pFunc) (unsigned) = nullptr;
 static volatile unsigned s_nWakeCount = 0;	// helpers 0..n-1 take part
 static unsigned s_nSeen[CORES];
 static unsigned s_nHelperIndex[CORES];
@@ -202,7 +202,7 @@ unsigned audio_workers_start (unsigned nCount)
 	return s_nHelpers;
 }
 
-void audio_workers_wake (void (*pFunc) (void), unsigned nCount)
+void audio_workers_wake (void (*pFunc) (unsigned), unsigned nCount)
 {
 	__atomic_store_n (&s_pFunc, pFunc, __ATOMIC_RELAXED);	// ordered by s_nWake
 	__atomic_store_n (&s_nWakeCount, nCount, __ATOMIC_RELEASE);
@@ -229,7 +229,7 @@ void audio_worker_poll (void)
 	}
 	s_nSeen[nCore] = nWake;
 
-	void (*pFunc) (void) = __atomic_load_n (&s_pFunc, __ATOMIC_RELAXED);
+	void (*pFunc) (unsigned) = __atomic_load_n (&s_pFunc, __ATOMIC_RELAXED);
 	if (pFunc && s_nHelperIndex[nCore] < __atomic_load_n (&s_nWakeCount, __ATOMIC_ACQUIRE))
 	{
 		// only here its lock calls are the render lock: the timer
@@ -239,7 +239,7 @@ void audio_worker_poll (void)
 		// its own again afterwards)
 		const uint32_t nFPMode = audio_fp_mode ();
 		s_bRenderCore[nCore] = true;
-		(*pFunc) ();
+		(*pFunc) (s_nHelperIndex[nCore]);
 		s_bRenderCore[nCore] = false;
 		if (audio_fp_mode () != nFPMode)
 		{

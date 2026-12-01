@@ -42,7 +42,7 @@ unsigned audio_lock_flags (void);	// flags held by the calling core
 // threads instead, so they exclude each other but don't wait for the audio
 // lock their audio core holds. Platforms without helpers return 0.
 unsigned audio_workers_start (unsigned nCount);		// up to nCount helpers; how many run
-void audio_workers_wake (void (*pFunc) (void), unsigned nCount);	// helpers 0..nCount-1 call pFunc() once
+void audio_workers_wake (void (*pFunc) (unsigned nHelper), unsigned nCount);	// helpers 0..nCount-1 call pFunc(index) once
 void audio_worker_poll (void);		// Circle: a helper core's loop calls it (often)
 void audio_parallel_begin (void);
 void audio_parallel_end (void);

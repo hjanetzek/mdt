@@ -47,6 +47,12 @@ public:
 	// tasks would leave the audio thread (AudioStream::parallel_gate_set();
 	// default 30)
 	static void SetGate (unsigned nUs);
+	// the CPUs of the render threads (the output's audio thread and the
+	// helpers), one set for all, applied when each starts: "none" (the
+	// default: as the system schedules them), "auto" (all but CPU0 with 4 or
+	// more CPUs) or a list ("1-3", "1,2,3"); false: not understood. Before
+	// the output starts.
+	static bool SetCPUs (const char *pSpec);
 	// test aid: the render thread's flush-to-zero bits (audio_fp_flush_bits():
 	// x86 FTZ + DAZ, ARM FZ) set (1) or cleared (0) before its next period,
 	// -1: as the output's thread has them (the default); the helpers take
