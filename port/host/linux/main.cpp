@@ -25,10 +25,38 @@
 #include <stdlib.h>
 #include <thread>
 #include <unistd.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/prctl.h>
 
 LOGMODULE ("mdt");
 
 void host_sd_image (const char *pPath);		// diskio_host.cpp
+
+// while audio runs: no CPU idles deeper than an exit latency of 0 us (a PM
+// QoS request, held as long as the file stays open). Waking a helper out of
+// deep idle cost 330-400 us on an A53 (Oscairn, MULTICORE_OSCAIRN_NOTES.md);
+// root or the node's group (often audio) may open it; else noted once.
+static void HoldCPULatency (void)
+{
+	const int nFD = open ("/dev/cpu_dma_latency", O_WRONLY | O_CLOEXEC);
+	if (nFD < 0)
+	{
+		LOGNOTE ("No CPU latency request: /dev/cpu_dma_latency: %s", strerror (errno));
+
+		return;
+	}
+	const int32_t nLatencyUs = 0;
+	if (write (nFD, &nLatencyUs, sizeof nLatencyUs) != (ssize_t) sizeof nLatencyUs)
+	{
+		LOGNOTE ("No CPU latency request: /dev/cpu_dma_latency: %s", strerror (errno));
+		close (nFD);
+
+		return;
+	}
+	LOGNOTE ("CPU wake-up latency held at 0 us (/dev/cpu_dma_latency)");
+	// nFD stays open: the request ends with the process
+}
 
 static void Usage (const char *pProgram)
 {
@@ -72,6 +100,11 @@ static void Usage (const char *pProgram)
 		 "                  bursts of blocks (default: block by block, or $MDT_NULL_PERIOD)\n"
 		 "  --null-manual   test aid: without an audio output, render only the periods\n"
 		 "                  asked for by the control command audiostep N\n"
+		 "  --pm-qos, --no-pm-qos  while audio runs (an output or --null-period), hold\n"
+		 "                  /dev/cpu_dma_latency at 0: the CPUs stay out of deep idle\n"
+		 "                  (default: on, unless $MDT_PM_QOS is 0)\n"
+		 "  --thp, --no-thp  transparent huge pages for MDT's memory (default: off,\n"
+		 "                  prctl(PR_SET_THP_DISABLE), unless $MDT_THP is 1)\n"
 		 "  --mlock, --no-mlock  lock MDT's memory after setup(), so the audio thread takes\n"
 		 "                  no page faults (default: on, unless $MDT_MLOCK is 0)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
@@ -105,6 +138,11 @@ int main (int argc, char **argv)
 	const char *pMLock = getenv ("MDT_MLOCK");	// the option wins
 	bool bMLock = !pMLock || (strcmp (pMLock, "0") != 0 && strcmp (pMLock, "off") != 0
 				  && strcmp (pMLock, "no") != 0);
+	const char *pPMQoS = getenv ("MDT_PM_QOS");	// the option wins
+	bool bPMQoS = !pPMQoS || (strcmp (pPMQoS, "0") != 0 && strcmp (pPMQoS, "off") != 0
+				  && strcmp (pPMQoS, "no") != 0);
+	const char *pTHP = getenv ("MDT_THP");		// the option wins
+	bool bTHP = pTHP && (strcmp (pTHP, "1") == 0 || strcmp (pTHP, "on") == 0 || strcmp (pTHP, "yes") == 0);
 	const char *pRotate = getenv ("MDT_ROTATE");	// the option wins
 	const char *pThreads = getenv ("MDT_AUDIO_THREADS");	// the option wins
 	unsigned nAudioThreads = pThreads ? atoi (pThreads) : CHostAudio::DefaultThreads ();
@@ -190,6 +228,14 @@ int main (int argc, char **argv)
 		{
 			bMLock = strcmp (argv[i], "--mlock") == 0;
 		}
+		else if (strcmp (argv[i], "--pm-qos") == 0 || strcmp (argv[i], "--no-pm-qos") == 0)
+		{
+			bPMQoS = strcmp (argv[i], "--pm-qos") == 0;
+		}
+		else if (strcmp (argv[i], "--thp") == 0 || strcmp (argv[i], "--no-thp") == 0)
+		{
+			bTHP = strcmp (argv[i], "--thp") == 0;
+		}
 		else if (strcmp (argv[i], "--audio-threads") == 0 && i + 1 < argc)
 		{
 			nAudioThreads = atoi (argv[++i]);
@@ -255,7 +301,34 @@ int main (int argc, char **argv)
 		SDL_SetHint (SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 	}
 
+	// transparent huge pages off before the large allocations (the sample
+	// memory, the audio pool): khugepaged collapsing pages under the audio
+	// thread stalled Oscairn's for 5-23 ms every 10 s
+	int nTHPError = 0;
+	if (!bTHP)
+	{
+#ifdef PR_SET_THP_DISABLE
+		if (prctl (PR_SET_THP_DISABLE, 1, 0, 0, 0) != 0)
+		{
+			nTHPError = errno;
+		}
+#else
+		nTHPError = ENOSYS;
+#endif
+	}
+
 	host_app_initialize ();
+	if (!bTHP)
+	{
+		if (nTHPError)
+		{
+			LOGNOTE ("Transparent huge pages not disabled: %s", strerror (nTHPError));
+		}
+		else
+		{
+			LOGNOTE ("Transparent huge pages disabled for MDT");
+		}
+	}
 	if (bALSA)
 	{
 		host_midi_start (pMIDIConnect);
@@ -333,6 +406,11 @@ int main (int argc, char **argv)
 	{
 		LOGNOTE ("No audio output");
 		std::thread ([pAudio] { pAudio->RunNull (); }).detach ();
+	}
+	// the null output block by block (the tests) is no device
+	if (bPMQoS && (bAudio || (pNullPeriod && *pNullPeriod)))
+	{
+		HoldCPULatency ();
 	}
 
 	host_app_start ();
