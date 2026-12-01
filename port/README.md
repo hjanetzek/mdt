@@ -52,6 +52,7 @@ Plan and status: `LINUX_BUILD_PLAN.md`. CMake (`host/CMakeLists.txt`, shared par
 cmake -S host -B host/build -G Ninja && cmake --build host/build   # -> host/build/mdt
 cmake -S host -B host/build-clang -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
 tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD
+tools/mksdimage.sh --resample                   # ... every WAV at the engine's rate (tools/sdcontent.py; --rate N for MDT_SAMPLE_RATE builds)
 host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
 host/build/mdt --sd host/sd.img --controls      # on-screen encoders and S1-S4 beside the canvas
 host/build/mdt --sd host/sd.img --rotate 90     # drawn rotated (portrait panel, kmsdrm); also MDT_ROTATE=90
