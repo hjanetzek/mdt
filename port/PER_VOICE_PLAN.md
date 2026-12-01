@@ -76,6 +76,6 @@ Rules (into `plugin_api.h`):
 
 ## Open questions
 
-- W (the worth gate) and the hand-off cost on the A7: measure in step 1.
+- W (the worth gate): measured on the S5 mini (r112): idle work on the A7 is above 100 us, so W = 30 / 100 never close the gate there (neutral); 300 closes it at idle (helpers 10 % -> 2-4 % of a core, playing unchanged). W stays 30; 300 is the battery option. PM QoS needs a udev rule on postmarketOS (root:root 0600); pinning: no difference. Hand-off cost on the A7 for step 3: still to measure.
 - Upstream MDT: settled (2026-12-01): the maintainer is interested in optimized ports, so the API fields (step 2) and J6's split go upstream with the rest of the plugin work; the Teensy keeps the serial path with identical output.
 - The zero-API alternative (two slots of one plugin on a channel, notes split between them) gives slot-level parallelism today but doubles the shared FX; not planned.
