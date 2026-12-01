@@ -271,7 +271,7 @@ extern bool esp_draw;
 #define PLUGIN_TESTSINE  // a sine with an envelope (the slots' test plugin)
 #define PLUGIN_MINISUB   // a small subtractive synth (2 oscillators, SVF, 2 envelopes, 8 voices)
 #define PLUGIN_J6        // the Roland Juno-60 of PicoVintageSynthCollection (third-party/Synth_J6, about 5 KB per instance)
-#define PLUGIN_AMYX_RINGS  // Rings: AMYboard's modal_res (third-party/Synth_AMYX), about 360 KB per instance (118 KB without PSRAM)
+#define PLUGIN_AMYX_RESONATOR  // Resonator: AMYboard's modal_res (Mutable Instruments' Rings) (third-party/Synth_AMYX), about 360 KB per instance (118 KB without PSRAM)
 #else
 #define NUM_PLUGIN_SLOTS 0
 #define PLUGIN_OWN_STRIPS 0

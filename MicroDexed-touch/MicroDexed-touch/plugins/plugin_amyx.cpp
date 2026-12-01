@@ -5,8 +5,10 @@
    mdt_plugin_desc, with a small MDT-side configuration per plugin (name,
    parameters with their scaling and labels, fixed settings, a CC map).
 
-   Rings: AMYboard's modal_res (Rings' modal / string resonator, 6 models,
-   polyphony 1 / 2 / 4, the internal exciter), flag PLUGIN_AMYX_RINGS.
+   Resonator: AMYboard's modal_res (Mutable Instruments' Rings modal /
+   string resonator, 6 models, polyphony 1 / 2 / 4, the internal exciter),
+   flag PLUGIN_AMYX_RESONATOR. Not called Rings: Mutable Instruments asks
+   derivative works not to use the module's name (eurorack's README).
 
    The mapping (amyx_dsp.h, tulipcc's LV2 adapter as the reference):
    - instance: this adapter's header, then amyx's mem (16-byte aligned:
@@ -31,7 +33,7 @@
 */
 #include "config.h"
 
-#if defined(SYNTH_PLUGINS) && defined(PLUGIN_AMYX_RINGS)
+#if defined(SYNTH_PLUGINS) && defined(PLUGIN_AMYX_RESONATOR)
 #include <new>
 #include <math.h>
 #include <string.h>
@@ -294,7 +296,7 @@ PLUGIN_CODE int16_t amyx_get_param(void* inst, uint8_t index)
     EXTRA, amyx_background, VAR##_fast_size, VAR##_create_fast \
   }
 
-// Rings: modal_res (amyx parameter indices: modal_res.cc's enum, stable)
+// Resonator: modal_res (amyx parameter indices: modal_res.cc's enum, stable)
 extern "C" const amyx_dsp_plugin_t amyx_dsp_plugin_modal_res;
 
 namespace {
@@ -319,7 +321,7 @@ const mdt_param rings_cfg_params[] = {
   { "Chord", 0, 10, 0, NULL, kRingsChords },
   { "Coarse", -48, 48, 0, "st", NULL },
   { "Level", 0, 100, 100, "", NULL },
-  { "Stereo", 0, 2, 2, NULL, kRingsStereo },
+  { "Stereo", 0, 2, 1, NULL, kRingsStereo },   // Mono: the odd / even outputs summed (until a slot feeds two mono strips)
   { "Notes", 0, 1, 1, NULL, kRingsNotes },      // Poly: each note-on strums a voice of its own, with velocity
 };
 const AmyxParam rings_cfg_map[] = {
@@ -342,5 +344,5 @@ const AmyxPlugin rings_cfg = {
 };
 }
 
-AMYX_PLUGIN(plugin_amyx_rings, rings_cfg, "Rings", 4, 2, 15);
+AMYX_PLUGIN(plugin_amyx_resonator, rings_cfg, "Resonator", 4, 2, 15);
 #endif

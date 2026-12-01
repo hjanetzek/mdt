@@ -29,8 +29,8 @@ extern const mdt_plugin_desc plugin_minisub;
 #ifdef PLUGIN_J6
 extern const mdt_plugin_desc plugin_j6;
 #endif
-#ifdef PLUGIN_AMYX_RINGS
-extern const mdt_plugin_desc plugin_amyx_rings;
+#ifdef PLUGIN_AMYX_RESONATOR
+extern const mdt_plugin_desc plugin_amyx_resonator;
 #endif
 
 static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
@@ -43,8 +43,8 @@ static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #ifdef PLUGIN_J6
   &plugin_j6,
 #endif
-#ifdef PLUGIN_AMYX_RINGS
-  &plugin_amyx_rings,
+#ifdef PLUGIN_AMYX_RESONATOR
+  &plugin_amyx_resonator,
 #endif
   NULL
 };
