@@ -40,6 +40,14 @@ typedef struct mdt_plugin_desc {
   const mdt_param *(*param)(uint8_t index);                // name, min, max, default, unit / value names
   void (*set_param)(void *inst, uint8_t index, int16_t value);
   int16_t (*get_param)(void *inst, uint8_t index);
+
+  // optional voice parts (API 3, PER_VOICE_PLAN.md): all set, or max_parts = 0
+  uint8_t max_parts;            // the polyphony
+  uint8_t part_channels;        // scratch channels per part (1: mono voices)
+  uint8_t (*begin)(void *inst, uint16_t frames);   // serial: k parts this block, 0: silent
+  void (*part)(void *inst, uint8_t p, float *const *scratch, uint16_t frames);  // voice p only
+  bool (*mix)(void *inst, float *const *const *scratch, uint8_t k,
+              int16_t *left, int16_t *right, uint16_t frames);  // serial: parts 0..k-1 in order
 } mdt_plugin_desc;
 
 typedef struct mdt_host {      // what MDT offers a plugin
@@ -58,6 +66,7 @@ Rules for plugins (checked in review and by the size check, step 7):
 - Code `FLASHMEM` (macro `PLUGIN_CODE`), tables `PROGMEM` (`PLUGIN_TABLE`); hot loops call the shared DSP library (below) instead of carrying their own.
 - Silence: `render()` returns false without touching the buffers when no voice sounds and its tails have decayed; the slot then transmits nothing (as Teensy Audio objects do) and the mixer skips it. Measured in the Linux build on an armv7 phone (Galaxy S III Neo, 2026-11-26): about 40 % of MDT's idle render time is engines rendering silence (LXR all voices and its FX bus, Trio/Analog with MIDI channel OFF, Dexed choruses, Braids); skipping it alone is worth up to ~1.7x at idle, as much as parallel rendering.
 - Threading: `render()` may run on any core, at the same time as other slots' `render()` (see Multi-core rendering), but never at the same time as calls to its own instance (`note_on`, `control`, `set_param`, ...): the host guarantees that.
+- Voice parts (API 3, optional; `PER_VOICE_PLAN.md`, the rules in `plugin_api.h`): a polyphonic plugin offers its block as `begin` (serial: shared state, the LFO and other per-sample values into block buffers, silence; returns k), `part(p)` per voice (only voice p's state and its scratch; any order, any core) and `mix` (the parts summed in order from 0.0f, then the shared chain). The slot then never calls `render()`; the scratch is the slot's (malloc: RAM2 on the Teensy), the instance memory 64-byte aligned (`MDT_PLUGIN_ALIGN`). API 2 descriptors leave the fields zero.
 
 ## Code placement: shared hot functions in RAM1
 
