@@ -24,7 +24,7 @@ FLASHMEM void dsp_basics_init(void) {
     for (int i = 0; i <= SVF_G_N; i++) {
         double t  = (double)i / (double)SVF_G_N;
         double fc = 30.0 * pow(16000.0 / 30.0, t);
-        double g  = tan(M_PI * fc / 44100.0);
+        double g  = tan(M_PI * fc / (double)SAMPLE_RATE);
         SVF_G[i]  = (int32_t)(g * 4096.0 + 0.5);
     }
 
@@ -71,7 +71,7 @@ uint32_t pitch_inc(int32_t p16) {
     int32_t e   = p16 - 1104;
     int32_t oct = e >= 0 ? e / 192 : (e - 191) / 192;
     int32_t rem = e - oct * 192;
-    uint64_t base = 440ULL * 4294967296ULL / 44100ULL;
+    uint64_t base = 440ULL * 4294967296ULL / (uint64_t)SAMPLE_RATE;
     uint64_t inc  = (base * (uint64_t)POW2_16[rem]) >> 16;
     if (oct >= 0) return (uint32_t)(inc << oct);
     return (uint32_t)(inc >> (-oct));

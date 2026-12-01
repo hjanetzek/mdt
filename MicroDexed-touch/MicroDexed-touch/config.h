@@ -363,7 +363,7 @@ typedef uint8_t mdt_byte;
 //*************************************************************************************************
 //* AUDIO SOFTWARE SETTINGS
 //*************************************************************************************************
-#define SAMPLE_RATE 44100
+#include "sample_rate.h"   // SAMPLE_RATE
 
 #ifdef PSRAM
 #define AUDIO_MEM SAMPLE_RATE *NUM_DEXED * 70 / 128000 + 36 + 14

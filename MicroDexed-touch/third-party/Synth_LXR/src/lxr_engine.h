@@ -19,6 +19,17 @@
 extern "C" {
 #endif
 
+// the sample rate the voices are tuned for (Hz; the LXR's REAL_FS,
+// Soundengine/config.h): MicroDexed-touch checks it against its own
+// (lxr_drums/lxrdrums.cpp); -DMDT_SAMPLE_RATE=N sets it
+#ifndef LXR_SAMPLE_RATE
+#ifdef MDT_SAMPLE_RATE
+#define LXR_SAMPLE_RATE		MDT_SAMPLE_RATE
+#else
+#define LXR_SAMPLE_RATE		44100
+#endif
+#endif
+
 #define LXR_ENGINE_BLOCK	64	// frames per lxr_engine_render() (the LXR's OUTPUT_DMA_SIZE)
 #define LXR_ENGINE_TRACKS	7
 #define LXR_ENGINE_NOTE		60	// the note that plays a voice at its tuned pitch

@@ -5461,7 +5461,7 @@ FLASHMEM void saveNoiseToSdCard()
   File file;
 
   file = SD.open(path, FILE_WRITE);
-  writeWavHeader(file, 44100, drum_config[targetSlot].numChannels);
+  writeWavHeader(file, SAMPLE_RATE, drum_config[targetSlot].numChannels);
 
   uint32_t totalToWrite = drum_config[targetSlot].len * sizeof(int16_t);
   //uint32_t totalToWrite = drum_config[targetSlot].len * drum_config[targetSlot].numChannels * sizeof(int16_t);
@@ -5525,7 +5525,7 @@ FLASHMEM void saveCustomSampleToSdCard(uint8_t sample_id)
     return;
   }
 
-  writeWavHeader(file, 44100, drum_config[sample_id].numChannels);
+  writeWavHeader(file, SAMPLE_RATE, drum_config[sample_id].numChannels);
 
   uint32_t totalToWrite = drum_config[sample_id].len * sizeof(int16_t);
   uint8_t* dataPtr = (uint8_t*)drum_config[sample_id].drum_data;

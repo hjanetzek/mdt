@@ -124,7 +124,7 @@ SD_CODE static void debug_report() {
   last = millis();
   AudioSynthDrums& d = synth_drums();
   // (printf has no floating point on this core: whole numbers, percent in tenths)
-  const uint32_t budget = (uint32_t)((uint64_t)F_CPU_ACTUAL * AUDIO_BLOCK_SAMPLES / 44100u);
+  const uint32_t budget = (uint32_t)((uint64_t)F_CPU_ACTUAL * AUDIO_BLOCK_SAMPLES / SAMPLE_RATE);
   const uint32_t tenths = (uint32_t)((uint64_t)d.maxCycles() * 1000u / budget);
   LOG.printf("synth drums: update() cycles last %lu, max %lu = %lu.%lu%% of a block's time (%lu block cycles)\n",
              (unsigned long)d.lastCycles(), (unsigned long)d.maxCycles(), (unsigned long)(tenths / 10),

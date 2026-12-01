@@ -23,6 +23,7 @@
 #include "plugin_api.h"
 #include "plugin_dsp.h"
 #include <juno/juno.h>
+static_assert(SAMPLING_RATE == SAMPLE_RATE, "Synth_J6's SAMPLING_RATE (juno_defs.h) differs from SAMPLE_RATE (sample_rate.h)");
 
 namespace {
 

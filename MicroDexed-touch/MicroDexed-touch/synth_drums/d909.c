@@ -4,6 +4,7 @@
  * the building blocks below are drum909_dsp.h's (its envelopes re-anchored once a call, its biquads, the triangle on
  * a uint32 phase, the distortions), its tanh table at half X0X's resolution. */
 #include "d909.h"
+#include "sample_rate.h"
 #include "loom_fastmath.h"   /* (was fastmath.h: MicroDexed-touch names LOOM-8's copy loom_fastmath.h) */
 /* MicroDexed-touch: the constant tables, and d909_start (once per hit), go to flash on the Teensy 4 (it keeps plain const data in its scarce fast RAM) */
 #if defined(__IMXRT1062__)
@@ -14,10 +15,10 @@
 #define D9_COLD
 #endif
 
-#define D9_SR 44100.0f
+#define D9_SR ((float)SAMPLE_RATE)
 #define D9_MS (0.001f * D9_SR)                 /* samples per ms, as 9W9's `ms` */
 #define D9_MIN_EXP 1.0e-9f
-#define D9_PHASE_PER_HZ 97391.548752834467f   /* 2^32 / 44100 */
+#define D9_PHASE_PER_HZ (4294967296.0f / D9_SR)   /* 2^32 / the rate */
 #define D9_PH_QUARTER 0x40000000u              /* 9W9 starts every hit at phase 0.25 */
 #define D9_VCA_VT 0.0002f
 #define D9_VCA_NORM (1.0f / (1.0f - D9_VCA_VT))

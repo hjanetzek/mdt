@@ -146,7 +146,7 @@ FLASHMEM void OfflineReverb::TappedDelayLine::clear() {
 FLASHMEM OfflineReverb::OfflineReverb() :
     roomSize(0.8f), damping(0.5f), wetLevel(0.3f),
     dryLevel(0.5f), width(1.0f), freezeMode(false),
-    sampleRate(44100.0f),
+    sampleRate((float)SAMPLE_RATE),
     lpFilterStateL(0.0f), lpFilterStateR(0.0f), lpCoeff(0.5f) {
 }
 
