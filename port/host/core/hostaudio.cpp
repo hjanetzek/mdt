@@ -288,6 +288,22 @@ void CHostAudio::RunNull (void)
 	}
 }
 
+unsigned CHostAudio::s_nXRuns = 0;
+
+float CHostAudio::TakeLoad (void)
+{
+	// the two counters are read apart: a block in between is off by one
+	// block, in a 200 ms average harmless
+	unsigned nBlocks = __atomic_exchange_n (&m_nLoadBlocks, 0, __ATOMIC_RELAXED);
+	uint64_t nCycles = __atomic_exchange_n (&m_nLoadCycles, 0, __ATOMIC_RELAXED);
+	if (nBlocks == 0)
+	{
+		return -1;
+	}
+
+	return CYCLE_COUNTER_APPROX_PERCENT (nCycles / nBlocks);
+}
+
 void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 {
 	// MDT's loop thread in a long AudioNoInterrupts() section: a silent block
@@ -317,6 +333,8 @@ void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 	{
 		AudioStream::update_all (bMoreFollow);
 	}
+	__atomic_fetch_add (&m_nLoadCycles, AudioStream::cpu_cycles_total, __ATOMIC_RELAXED);
+	__atomic_fetch_add (&m_nLoadBlocks, 1, __ATOMIC_RELAXED);
 
 	audio_block_t *pLeft = 0;
 	audio_block_t *pRight = 0;

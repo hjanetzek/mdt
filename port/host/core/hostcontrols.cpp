@@ -44,6 +44,31 @@ static const uint16_t ColorControl = 0x2104;	// dark grey
 static const uint16_t ColorRidge = 0x52AA;
 static const uint16_t ColorPressed = 0x0310;	// MDT's teal
 static const uint16_t ColorLabel = 0xBDF7;
+static const uint16_t ColorAlarm = 0xF800;	// red: a dropout, a low battery
+static const int LowBattery = 15;		// %
+
+// RGB565 from 8-bit components
+static uint16_t RGB (unsigned r, unsigned g, unsigned b)
+{
+	return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+}
+
+// the DSP load's colour, as Zynthian's heart: green below 50 %, towards
+// yellow up to 75 %, towards red up to 100 %
+static uint16_t LoadColor (int nLoad)
+{
+	if (nLoad < 50)
+	{
+		return RGB (0, 0xCC, 0);
+	}
+	if (nLoad < 75)
+	{
+		return RGB ((nLoad - 50) * 0xCC / 25, 0xCC, 0);
+	}
+	int nGreen = nLoad >= 100 ? 0 : (100 - nLoad) * 0xCC / 25;
+
+	return RGB (0xCC, nGreen, 0);
+}
 
 void CHostControls::GetBufferSize (int nWindowWidth, int nWindowHeight, int nCanvasWidth, int nCanvasHeight,
 				   int *pBufferWidth, int *pBufferHeight)
@@ -81,16 +106,20 @@ void CHostControls::Layout (int nBufferWidth, int nBufferHeight, int nCanvasX, i
 		return;
 	}
 
-	// per margin: the encoder strip on top, two buttons below
+	// per margin: the status line on top, the encoder strip, two buttons below
 	int w = nMargin - 2 * Gap;
+	int nStatus = NativeFont2.nHeight;
 	int nButton = (nBufferHeight - 4 * Gap) / 6;
-	int nStrip = nBufferHeight - 2 * nButton - 4 * Gap;
+	int nStrip = nBufferHeight - 2 * nButton - 5 * Gap - nStatus;
 	int xLeft = Gap;
 	int xRight = nCanvasX + nCanvasWidth + Gap;
 
-	m_Rect[ControlEncoderLeft]  = {xLeft, Gap, w, nStrip};
-	m_Rect[ControlEncoderRight] = {xRight, Gap, w, nStrip};
-	int y1 = Gap + nStrip + Gap;
+	m_StatusRect[0] = {xLeft, Gap, w, nStatus};
+	m_StatusRect[1] = {xRight, Gap, w, nStatus};
+	int y0 = Gap + nStatus + Gap;
+	m_Rect[ControlEncoderLeft]  = {xLeft, y0, w, nStrip};
+	m_Rect[ControlEncoderRight] = {xRight, y0, w, nStrip};
+	int y1 = y0 + nStrip + Gap;
 	int y2 = y1 + nButton + Gap;
 	m_Rect[ControlS1] = {xLeft, y1, w, nButton};
 	m_Rect[ControlS2] = {xLeft, y2, w, nButton};
@@ -264,6 +293,13 @@ void CHostControls::Tick (void)
 		Finger.bLongDone = true;
 		host_input_push (Finger.Control == ControlEncoderLeft ? HostEncoderLeft : HostEncoderRight, true);
 	}
+
+	THostStatus Status = host_status_get ();
+	if (m_bEnabled && Status != m_Status)
+	{
+		m_Status = Status;
+		m_bDirty = true;
+	}
 }
 
 void CHostControls::FillRect (uint16_t *pPixels, int nStride, const TRect &Rect, uint16_t usColor)
@@ -368,5 +404,60 @@ void CHostControls::Draw (uint16_t *pPixels, int nStride, int nHeight)
 		int nText = strlen (Labels[i]) * pFont->nWidth;
 		DrawText (pPixels, nStride, Rect.x + (Rect.w - nText) / 2, Rect.y + (Rect.h - pFont->nHeight) / 2,
 			  Labels[i], ColorLabel, *pFont);
+	}
+
+	DrawStatus (pPixels, nStride);
+}
+
+// left: "DSP 34%" (coloured by the load), "XRUN" after a dropout; right: the
+// battery "63%" ("+": charging; red when low), or "52C" without a battery
+void CHostControls::DrawStatus (uint16_t *pPixels, int nStride)
+{
+	char Text[2][16] = {"", ""};
+	uint16_t Color[2] = {ColorLabel, ColorLabel};
+	if (m_Status.bDropout)
+	{
+		strcpy (Text[0], "XRUN");
+		Color[0] = ColorAlarm;
+	}
+	else if (m_Status.nLoad >= 0)
+	{
+		snprintf (Text[0], sizeof Text[0], "DSP %d%%", m_Status.nLoad);
+		Color[0] = LoadColor (m_Status.nLoad);
+	}
+	if (m_Status.nBattery >= 0)
+	{
+		snprintf (Text[1], sizeof Text[1], "%s%d%%", m_Status.bCharging ? "+" : "", m_Status.nBattery);
+		if (m_Status.nBattery <= LowBattery && !m_Status.bCharging)
+		{
+			Color[1] = ColorAlarm;
+		}
+	}
+	else if (m_Status.nTemperature >= 0)
+	{
+		snprintf (Text[1], sizeof Text[1], "%dC", m_Status.nTemperature);
+	}
+
+	// one font for both sides: the large one if both fit
+	const TNativeFont *pFont = &NativeFont2;
+	for (int i = 0; i < 2; i++)
+	{
+		if ((int) strlen (Text[i]) * pFont->nWidth > m_StatusRect[i].w)
+		{
+			pFont = &NativeFont1;
+		}
+	}
+	// narrow margins: the load without "DSP "
+	if ((int) strlen (Text[0]) * pFont->nWidth > m_StatusRect[0].w && !strncmp (Text[0], "DSP ", 4))
+	{
+		memmove (Text[0], Text[0] + 4, strlen (Text[0] + 4) + 1);
+	}
+
+	for (int i = 0; i < 2; i++)
+	{
+		const TRect &Rect = m_StatusRect[i];
+		int nText = strlen (Text[i]) * pFont->nWidth;
+		DrawText (pPixels, nStride, Rect.x + (Rect.w - nText) / 2, Rect.y + (Rect.h - pFont->nHeight) / 2,
+			  Text[i], Color[i], *pFont);
 	}
 }
