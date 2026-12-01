@@ -58,6 +58,14 @@ static void Usage (const char *pProgram)
 		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
 		 "  --audio-threads N    render the audio graph on N threads (default 1, or\n"
 		 "                  $MDT_AUDIO_THREADS; port/PLUGIN_PLAN.md)\n"
+		 "  --audio-overlap 0|1  with threads: render the next block's instruments during\n"
+		 "                  this block's shared tail, inside a device period (default 1,\n"
+		 "                  or $MDT_AUDIO_OVERLAP; port/LINUX_BUILD_PLAN.md)\n"
+		 "  --null-period N[:RATE]  test aid: without an audio output, render periods of\n"
+		 "                  N frames at RATE Hz (default 48000) as a device would,\n"
+		 "                  bursts of blocks (default: block by block, or $MDT_NULL_PERIOD)\n"
+		 "  --null-manual   test aid: without an audio output, render only the periods\n"
+		 "                  asked for by the control command audiostep N\n"
 		 "  --mlock, --no-mlock  lock MDT's memory after setup(), so the audio thread takes\n"
 		 "                  no page faults (default: on, unless $MDT_MLOCK is 0)\n"
 		 "  --replay KEYS   test aid: comma separated SDL key names and touch:X:Y (canvas\n"
@@ -94,6 +102,9 @@ int main (int argc, char **argv)
 	const char *pRotate = getenv ("MDT_ROTATE");	// the option wins
 	const char *pThreads = getenv ("MDT_AUDIO_THREADS");	// the option wins
 	unsigned nAudioThreads = pThreads ? atoi (pThreads) : 1;
+	const char *pOverlap = getenv ("MDT_AUDIO_OVERLAP");	// the option wins
+	const char *pNullPeriod = getenv ("MDT_NULL_PERIOD");	// the option wins
+	bool bNullManual = false;
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -175,6 +186,18 @@ int main (int argc, char **argv)
 		{
 			nAudioThreads = atoi (argv[++i]);
 		}
+		else if (strcmp (argv[i], "--audio-overlap") == 0 && i + 1 < argc)
+		{
+			pOverlap = argv[++i];
+		}
+		else if (strcmp (argv[i], "--null-period") == 0 && i + 1 < argc)
+		{
+			pNullPeriod = argv[++i];
+		}
+		else if (strcmp (argv[i], "--null-manual") == 0)
+		{
+			bNullManual = true;
+		}
 		else if (strcmp (argv[i], "--port") == 0 && i + 1 < argc)
 		{
 			nPort = atoi (argv[++i]);
@@ -225,6 +248,17 @@ int main (int argc, char **argv)
 
 	CHostAudio *pAudio = host_app_audio ();
 	CHostAudio::SetThreads (nAudioThreads);	// multi-core rendering (1: off)
+	if (pOverlap && *pOverlap)
+	{
+		CHostAudio::SetOverlap (atoi (pOverlap) != 0);
+	}
+	if (pNullPeriod && *pNullPeriod)
+	{
+		unsigned nPeriod = 0, nRate = 48000;
+		sscanf (pNullPeriod, "%u:%u", &nPeriod, &nRate);
+		pAudio->SetNullPeriod (nPeriod, nRate);
+	}
+	pAudio->SetNullManual (bNullManual);
 
 	CHostControl Control (host_app_input (), pAudio);
 	if (nPort)

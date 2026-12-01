@@ -1,0 +1,198 @@
+# simulator: jam_sim.py
+# The MIDI channels page (System; port/ENGINES_PLAN.md steps 4, 5c): a row
+# per place an engine can be, each engine in exactly one: SEQ (in the setup,
+# channel OFF: the sequencer plays it), CH 1..16, OMNI, OFF (left out of the
+# setup). A push opens the row's checkbox list of the engines of this build
+# (table order; plugin slots while they hold a plugin; the highlight starts
+# on the first, [BACK] before it). Push: checked = moved to this row,
+# unchecked = to the OFF row (out of the setup; its channel kept). Closed by
+# [BACK] or the back push (left encoder, the screen's BACK button); a back
+# push in the rows view leaves the page. A long push on a row: its engines
+# to the OFF row (the plugin slots stay). An engine added (it leaves its old
+# row), a layer, unchecked (out) and checked again, the OMNI row's greyed
+# engines (MicroSynth, slices, granular), the SEQ row, the OFF row (a push
+# on a checked engine: nothing; a plugin slot can't be put there).
+# the defaults: DX1 6, DX2 5, MS1 2, MS2 7, GRN 11, BRD 15, EP 1, DX3 / DX4
+# / TR1 / AN1 / SDR / LXD / LXR on SEQ (channel OFF)
+# the list: DX1 DX2 DX3 DX4 GRN EP TR1 TR2 AN1 AN2 MS1 MS2 BRD MP1 MP2
+# DRM SLC SDR LXD LXR (the plugin slots are empty: not listed)
+expect control "engines" DX1 6
+expect control "engines" DX2 5
+expect control "engines" MS1 2
+mdt go UI_func_midi_channels
+expect mdtpage UI_func_midi_channels
+wait 0.3
+# the rows view starts on CH 1; channel 3's list: DX1 checked: on 3
+mdt inject enc r 2
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 3
+expect control "engines" DX1 3
+# a layer: DX2 checked too
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 1" channel 3
+expect control "engines 0" channel 3
+# DX2 unchecked: out of the setup (the OFF row), its channel kept
+mdt inject push r
+wait 0.3
+expect control "engines 1" enabled 0
+expect control "engines" DX2 3-out
+# checked again: back in, on 3
+mdt inject push r
+wait 0.3
+expect control "engines 1" enabled 1
+expect control "engines 1" channel 3
+# [BACK]: the list closes, the page stays; turning moves the row (4)
+mdt inject enc r -2
+wait 0.3
+mdt inject push r
+wait 0.3
+expect mdtpage UI_func_midi_channels
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 4
+# the back push (left encoder) closes the list, the page stays
+mdt inject push l
+wait 0.5
+expect mdtpage UI_func_midi_channels
+expect control "engines 0" channel 4
+# the OMNI row (from channel 4: 13 rows on)
+mdt inject enc r 13
+wait 0.3
+mdt inject push r
+wait 0.3
+# MS1 (11th) greyed: a push doesn't check it
+mdt inject enc r 10
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 10" channel 2
+# BRD (13th) can be checked
+mdt inject enc r 2
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 12" channel 0
+# GRN (5th) greyed
+mdt inject enc r -8
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 4" channel 11
+# MS1 already on OMNI (set elsewhere: the list redraws): it can be
+# unchecked (out), not checked here again
+expect control "engines channel 10 0" channel 0
+wait 0.3
+mdt inject enc r 6
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 10" enabled 0
+mdt inject push r
+wait 0.3
+expect control "engines 10" enabled 0
+expect control "engines channel 10 2" channel 2
+expect control "engines enable 10" enabled 1
+# the screen's BACK button closes the list, the page stays
+mdt inject touch 20 222
+wait 0.5
+expect mdtpage UI_func_midi_channels
+# the SEQ row (17 rows up): DX3 is there (checked); DX1 (on 4) checked:
+# in the setup, channel OFF; unchecked: out
+mdt inject enc r -17
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" channel 17
+expect control "engines 0" enabled 1
+expect control "engines 2" channel 17
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 0
+# the OFF row: DX1 checked (out): a push changes nothing; DX2 (on 3) checked: out
+mdt inject push l
+wait 0.5
+mdt inject enc r 18
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 0
+mdt inject enc r 1
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 1" enabled 0
+expect control "engines 1" channel 3
+# a plugin slot holding a plugin is listed (after the built-ins) and can't be
+# put out here (emptied on the Synth Plugins page)
+expect control "plugin select 0 TestSine" plugin TestSine
+wait 0.5
+mdt inject enc r 19
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 20" enabled 1
+mdt plugin select 0 none
+wait 0.5
+# from the OFF row back in: DX1 checked on channel 9
+mdt inject push l
+wait 0.5
+mdt inject enc r -9
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 1
+expect control "engines 0" channel 9
+mdt inject push l
+wait 0.5
+expect mdtpage UI_func_midi_channels
+# a long push on channel 9: DX1 and EP (put there) out; MS2 (on 7) stays
+expect control "engines channel 5 9" channel 9
+mdt inject push r long
+wait 2
+expect control "engines 0" enabled 0
+expect control "engines 5" enabled 0
+expect control "engines 11" enabled 1
+expect mdtpage UI_func_midi_channels
+# on the OFF row a long push does nothing
+mdt inject enc r 9
+wait 0.3
+mdt inject push r long
+wait 2
+expect control "engines 0" enabled 0
+expect control "engines 1" enabled 0
+# on the OMNI row: BRD out
+mdt inject enc r -1
+wait 0.3
+mdt inject push r long
+wait 2
+expect control "engines 12" enabled 0
+# channel 16: a plugin slot there stays in (PL1 with TestSine, moved to 16)
+expect control "plugin select 0 TestSine" plugin TestSine
+expect control "engines channel 20 16" channel 16
+mdt inject enc r -1
+wait 0.3
+mdt inject push r long
+wait 2
+expect control "engines 20" enabled 1
+mdt plugin select 0 none
+# the left push in the rows view leaves the page
+mdt inject push l
+wait 0.5
+expect mdtpage menu

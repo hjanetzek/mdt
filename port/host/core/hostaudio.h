@@ -37,6 +37,9 @@ public:
 	// nThreads - 1 helper threads (1: off). The caller holds the audio lock,
 	// or the graph isn't running yet.
 	static void SetThreads (unsigned nThreads);
+	// with threads: the next block's tasks during this block's tail, inside a
+	// period (AudioStream::parallel_overlap_set(); default on)
+	static void SetOverlap (bool bOn);
 
 	void SetRecordFile (const char *pFileName);
 
@@ -71,9 +74,29 @@ public:
 	void ProfileTrace (void);		// from now: first non-silent block per object
 	std::string ProfileFirst (void);	// those blocks
 
+	// the null output renders nPeriod frames at nRate Hz per period through
+	// RenderResampled(), as a device would (bursts of blocks: the overlap of
+	// the multi-core rendering, AudioStream::update_all()); 0: block by block
+	void SetNullPeriod (unsigned nPeriod, unsigned nRate)
+	{
+		m_nNullPeriodDefault = nPeriod && nRate ? nPeriod : 0;
+		m_nNullRateDefault = nPeriod && nRate ? nRate : 0;
+		m_nNullRate = m_nNullRateDefault;
+		m_nNullPeriod = m_nNullPeriodDefault;
+	}
+
+	// test aid: the null output renders only the periods (or blocks) asked
+	// for by NullStep(), at once, from the first block on, and waits for
+	// the audio lock instead of skipping a block: the same blocks for the
+	// same events in every run (the overlap's bit identity check)
+	void SetNullManual (bool bOn)		{ m_bNullManual = bOn; }
+	void NullStep (unsigned nCount)		{ __atomic_fetch_add (&m_nNullSteps, nCount, __ATOMIC_SEQ_CST); }
+	unsigned GetNullSteps (void) const	{ return __atomic_load_n (&m_nNullSteps, __ATOMIC_SEQ_CST); }
+
 private:
 	static void EnterThread (void);		// "core" 1, the thread handler once
-	void RenderBlock (int16_t *pOutput);	// interleaved stereo
+	void RenderBlock (int16_t *pOutput, bool bMoreFollow);	// interleaved stereo; another block
+								// of this period follows at once
 	void Record (const int16_t *pFrames, unsigned nFrames);
 
 	static void UpdateAllProfiled (void);	// AudioStream::update_all(), timed
@@ -107,6 +130,10 @@ public:
 private:
 	volatile unsigned m_nNullPeriod;	// audioprof: emulated device period (frames)
 	volatile unsigned m_nNullRate;
+	unsigned m_nNullPeriodDefault = 0;	// SetNullPeriod()
+	unsigned m_nNullRateDefault = 0;
+	volatile bool m_bNullManual = false;	// SetNullManual()
+	unsigned m_nNullSteps = 0;		// atomic: periods (blocks) to render
 };
 
 #endif

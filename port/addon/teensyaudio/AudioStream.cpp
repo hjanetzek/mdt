@@ -46,6 +46,10 @@ uint16_t AudioStream::cpu_cycles_total_max = 0;
 uint16_t AudioStream::memory_used = 0;
 uint16_t AudioStream::memory_used_max = 0;
 AudioConnection* AudioStream::unused = NULL; // linked list of unused but not destructed connections
+// Circle port: the next block's tasks render during this block's tail
+// (multi-core rendering, the overlap): task-to-tail transmits wait in the
+// connection. Written by the audio core while no task runs.
+static bool parallel_pre_active = false;
 
 // Set up the pool of audio data blocks
 // placing them all onto the free list
@@ -148,6 +152,16 @@ void AudioStream::transmit(audio_block_t *block, unsigned char index)
 {
 	for (AudioConnection *c = destination_list; c != NULL; c = c->next_dest) {
 		if (c->src_index == index) {
+			// Circle port: the next block's task renders during this
+			// block's tail, which still reads the input: the block waits
+			// in the connection (parallel_deliver())
+			if (c->to_tail && __atomic_load_n(&parallel_pre_active, __ATOMIC_RELAXED)) {
+				if (c->pending == NULL) {
+					c->pending = block;
+					block->ref_count++;
+				}
+				continue;
+			}
 			if (c->dst->inputQueue[c->dest_index] == NULL) {
 				c->dst->inputQueue[c->dest_index] = block;
 				block->ref_count++;
@@ -181,7 +195,7 @@ audio_block_t * AudioStream::receiveWritable(unsigned int index)
 	if (in && in->ref_count > 1) {
 		p = allocate();
 		if (p) memcpy(p->data, in->data, sizeof(p->data));
-		in->ref_count--;
+		release(in);	// Circle port: was ref_count--, unlocked (render threads)
 		in = p;
 	}
 	return in;
@@ -192,7 +206,8 @@ audio_block_t * AudioStream::receiveWritable(unsigned int index)
 AudioConnection::AudioConnection() 
 	: src(NULL), dst(NULL),
 	  src_index(0), dest_index(0),
-	  isConnected(false)
+	  isConnected(false),
+	  to_tail(false), pending(NULL)	// Circle port
 
 {
 	// we are unused right now, so
@@ -376,6 +391,13 @@ int AudioConnection::disconnect(void)
 		// here, the lock flags are not counting, so no re-disable
 		dst->inputQueue[dest_index] = NULL;
 	}
+	// Circle port: a block waiting for the tail (between update_all() calls
+	// there is none: parallel_deliver() empties them)
+	if (pending != NULL) {
+		AudioStream::release(pending);
+		pending = NULL;
+	}
+	to_tail = false;
 
 	//Check if the disconnected AudioStream objects should still be active
 	src->numConnections--;
@@ -456,6 +478,7 @@ uint32_t AudioStream::update_order_sorts = 0;
 uint32_t AudioStream::update_order_cycles = 0;
 uint32_t AudioStream::update_order_cycles_max = 0;
 uint16_t AudioStream::update_order_feedback = 0;
+uint32_t AudioStream::update_graph_changes = 0;
 
 void AudioStream::link_update(void)
 {
@@ -466,6 +489,7 @@ void AudioStream::link_update(void)
 	update_level = 0;
 	update_task = -1;
 	sort_index = 0;
+	pre_stamp = 0;
 	next_update = NULL;
 	if (first_update == NULL) {
 		first_update = this;
@@ -481,6 +505,7 @@ void AudioStream::update_order(void)
 {
 	if (!update_order_dirty) return;
 	update_order_dirty = false;
+	update_graph_changes++;		// partition again (even if the sort keeps the order)
 
 	uint64_t cycles = audio_cycle_counter();
 	sort_update_list();
@@ -706,7 +731,7 @@ void AudioStream::sort_update_list(void)
 /**************************************************************************************/
 // Circle port: multi-core rendering
 //
-// After each sort (update_order_generation), parallel_partition() splits the
+// After connections changed (update_graph_changes), parallel_partition() splits the
 // update list: an object without inputs starts a task, an object whose
 // inputs all come from one task joins it; an object fed by several tasks, by
 // the serial tail, by a feedback connection, or not parallel_allowed() goes
@@ -719,10 +744,24 @@ void AudioStream::sort_update_list(void)
 // shared: its __disable_irq() is the render threads' lock during the phase
 // (teensyaudio_platform.h).
 //
-// The tasks are handed out by tickets: par_next counts claims, par_range
-// holds the block's first ticket and its number of tasks (one word, so a
-// helper waking late sees either the old block, whose tickets are all gone,
-// or the new one); a ticket outside the range is dropped. The audio core
+// The overlap (parallel_update()): inside a burst the next block's tasks run
+// during this block's tail. Their transmits into the tail go to the
+// connection's pending slot (AudioConnection::to_tail, the list par_edges),
+// so the tail's inputs keep this block's blocks; after the tail they move
+// into the inputs (a full input keeps its block, as transmit() does). The
+// tail then holds the only references to this block's task blocks (their
+// task readers ran before), the next tasks only their own new blocks, so
+// ref_count still needs no lock, apart from receiveWritable()'s copy, which
+// releases through release() (an input a task object left untaken can share
+// a block with the tail). The phase lock spans tail and pre-render.
+//
+// The work items are claimed from one word, par_claim: the block's serial,
+// the next item and the block's number of items, taken by compare and swap,
+// so a helper waking late sees either the old block, whose items are all
+// gone, or the new one, and never takes a ticket it then drops (with a
+// counter of tickets and a separate range, a helper's last failing claim of
+// one phase could take the first ticket of the next: the overlap publishes
+// the pre-render right after the phase, and that item was lost). The audio core
 // claims too and only waits for tasks that a helper has claimed, so a
 // helper that is late or preempted costs at most its own task. The order:
 // longest first (the tasks' last per object times, every 64 blocks).
@@ -730,7 +769,7 @@ void AudioStream::sort_update_list(void)
 namespace {
 
 const unsigned PAR_MAX_TASKS = 1024;
-const unsigned PAR_COUNT_BITS = 16;		// par_range: first ticket << 16 | tasks
+const unsigned PAR_COUNT_BITS = 16;		// par_claim: serial << 32 | next item << 16 | items
 
 AudioStream *par_objects[SORT_MAX_OBJECTS];	// the tasks' objects, task by task, in update order
 uint16_t par_first[PAR_MAX_TASKS + 1];		// task t: par_objects[par_first[t] .. par_first[t + 1] - 1]
@@ -743,15 +782,23 @@ AudioStream *par_tail[SORT_MAX_OBJECTS];	// the serial tail, in update order
 int16_t par_in_task[SORT_MAX_OBJECTS];		// scratch: -2 no input yet, -1 the tail, else the inputs' task
 uint8_t par_feedback_in[SORT_MAX_OBJECTS];		// scratch: an end of a feedback connection
 unsigned par_ntasks, par_ntail;
-uint32_t par_partitioned = ~0u;			// the update_order_generation partitioned
+uint32_t par_partitioned = ~0u;			// the update_graph_changes partitioned
+uint32_t par_partitions;			// partitions made (the pre-render's partition)
+AudioConnection *par_edges[SORT_MAX_EDGES];	// the task-to-tail connections (pending slots)
+unsigned par_nedges;
+bool par_overlap = true;			// parallel_overlap_set()
+bool par_prerendered;				// this block's tasks were rendered during the last tail
+uint32_t par_pre_serial;			// +1 per pre-render (AudioStream::pre_stamp)
+uint32_t par_pre_partition;			// par_partitions at the pre-render
 bool par_valid;					// a partition exists (not over the scratch's size)
 unsigned par_requested = 1;			// parallel_set()
 unsigned par_workers;				// helpers started
 unsigned par_blocks_to_order;
 bool par_per_object;				// this block: per object times
+uint32_t par_claim_stamp;			// the claimed objects' pre_stamp (par_pre_serial or 0)
 
-uint64_t par_next;				// atomic: tickets claimed
-uint64_t par_range;				// atomic: the block's first ticket << 16 | its tasks
+uint64_t par_claim;				// atomic: serial << 32 | next item << 16 | items
+uint32_t par_claim_serial;
 unsigned par_done;				// atomic: the block's tasks done
 unsigned par_helped;				// atomic
 
@@ -801,12 +848,32 @@ uint32_t AudioStream::parallel_helped = 0;
 uint16_t AudioStream::parallel_items = 0;
 uint64_t AudioStream::parallel_phase_ticks = 0;
 uint64_t AudioStream::parallel_tail_ticks = 0;
+uint32_t AudioStream::parallel_overlap_blocks = 0;
+uint64_t AudioStream::parallel_overlap_ticks = 0;
 
 void AudioStream::parallel_set(unsigned threads)
 {
 	par_requested = threads < 1 ? 1 : threads;
 	parallel_blocks = 0;		// the statistics from here
 	parallel_phase_ticks = parallel_tail_ticks = 0;
+	parallel_overlap_blocks = 0;
+	parallel_overlap_ticks = 0;
+}
+
+void AudioStream::parallel_overlap_set(bool on)
+{
+	par_overlap = on;		// pre-rendered tasks are still used (parallel_update())
+	parallel_set(par_requested);	// the statistics from here
+}
+
+bool AudioStream::parallel_overlap(void)
+{
+	return par_overlap;
+}
+
+bool AudioStream::parallel_prerendered(void)
+{
+	return par_prerendered;
 }
 
 unsigned AudioStream::parallel_threads(void)
@@ -817,9 +884,15 @@ unsigned AudioStream::parallel_threads(void)
 
 void AudioStream::parallel_partition(void)
 {
-	par_partitioned = update_order_generation;
+	par_partitioned = update_graph_changes;
+	par_partitions++;
 	par_valid = false;
-	par_ntasks = par_ntail = 0;
+	par_ntasks = par_ntail = par_nedges = 0;
+	for (AudioStream *p = first_update; p; p = p->next_update) {
+		for (AudioConnection *c = p->destination_list; c; c = c->next_dest) {
+			c->to_tail = false;	// pending is empty (parallel_deliver())
+		}
+	}
 	parallel_tasks = parallel_serial = 0;
 
 	unsigned n = 0;
@@ -883,6 +956,19 @@ void AudioStream::parallel_partition(void)
 	}
 	for (unsigned t = 0; t < tasks; t++) par_order[t] = t;
 	par_ntasks = tasks;
+	// the task-to-tail connections: pending slots while the next block's
+	// tasks render during the tail
+	for (AudioStream *p = first_update; p; p = p->next_update) {
+		if (p->update_task < 0) continue;
+		for (AudioConnection *c = p->destination_list; c; c = c->next_dest) {
+			if (!c->isConnected || !c->dst) continue;
+			const unsigned d = c->dst->sort_index;
+			if (d >= n || c->dst->update_task >= 0) continue;
+			if (par_nedges >= SORT_MAX_EDGES) return;	// serial
+			c->to_tail = true;
+			par_edges[par_nedges++] = c;
+		}
+	}
 	par_sort_tasks();
 	par_blocks_to_order = 64;
 	parallel_tasks = tasks;
@@ -908,17 +994,23 @@ inline void AudioStream::update_object(AudioStream *p, bool per_object)
 // claims a task of the current block and renders it; false: none left
 bool AudioStream::parallel_claim(void)
 {
-	const uint64_t ticket = __atomic_fetch_add(&par_next, 1, __ATOMIC_ACQ_REL);
-	const uint64_t range = __atomic_load_n(&par_range, __ATOMIC_ACQUIRE);
-	const uint64_t first = range >> PAR_COUNT_BITS;
-	const uint64_t count = range & ((1u << PAR_COUNT_BITS) - 1);
-	if (ticket < first || ticket >= first + count) return false;
-	const unsigned k = ticket - first;
+	const uint64_t mask = (1u << PAR_COUNT_BITS) - 1;
+	uint64_t word = __atomic_load_n(&par_claim, __ATOMIC_ACQUIRE);
+	unsigned k;
+	for (;;) {
+		k = (word >> PAR_COUNT_BITS) & mask;
+		if (k >= (word & mask)) return false;
+		if (__atomic_compare_exchange_n(&par_claim, &word, word + (1u << PAR_COUNT_BITS), true,
+						__ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
+	}
 	const bool per_object = par_per_object;
+	const uint32_t stamp = par_claim_stamp;		// the pre-render's, else 0
 	for (unsigned j = par_item[k]; j < par_item[k + 1]; j++) {
 		const unsigned t = par_order[j];
 		for (unsigned i = par_first[t]; i < par_first[t + 1]; i++) {
-			update_object(par_objects[i], per_object);
+			AudioStream *p = par_objects[i];
+			p->pre_stamp = stamp;
+			update_object(p, per_object);
 		}
 	}
 	__atomic_fetch_add(&par_done, 1, __ATOMIC_RELEASE);
@@ -932,10 +1024,58 @@ void AudioStream::parallel_run_tasks(void)
 	}
 }
 
-// the audio core, under the audio lock
-void AudioStream::parallel_update(bool per_object)
+// the audio core: a block's tasks up for claiming (no task runs now)
+void AudioStream::parallel_publish(unsigned items)
 {
-	if (par_partitioned != update_order_generation) parallel_partition();
+	__atomic_store_n(&par_done, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&par_claim, (uint64_t)++par_claim_serial << 32 | items, __ATOMIC_RELEASE);
+}
+
+// the audio core claims too (it never only waits), then waits for the items
+// a helper claimed
+void AudioStream::parallel_wait(void)
+{
+	while (parallel_claim()) ;
+	while (__atomic_load_n(&par_done, __ATOMIC_ACQUIRE) < par_nitems) {
+		audio_cpu_relax();
+	}
+}
+
+// after the tail: the pre-rendered tasks' blocks into the tail's inputs. An
+// input the tail did not take keeps its block and the new one is dropped,
+// as transmit() does in the serial order (tail, then the next tasks)
+void AudioStream::parallel_deliver(void)
+{
+	for (unsigned e = 0; e < par_nedges; e++) {
+		AudioConnection *c = par_edges[e];
+		audio_block_t *block = c->pending;
+		if (block == NULL) continue;
+		c->pending = NULL;
+		audio_block_t **slot = &c->dst->inputQueue[c->dest_index];
+		if (*slot == NULL) {
+			*slot = block;
+		} else {
+			release(block);
+		}
+	}
+}
+
+// the audio core, under the audio lock
+//
+// The overlap: with more_follow (another block of the device's period
+// follows at once), the helpers render the next block's tasks while the
+// audio core runs this block's tail, then the audio core claims what is
+// left; their transmits into tail objects wait in the connections'
+// pending slots, delivered after the tail (parallel_deliver()), so the tail
+// reads this block's inputs only. The next update_all() then runs only its
+// tail (and pre-renders again). The first block of a burst renders its own
+// tasks: an event before it (MIDI, UI, sequencer) is in it. All of it in
+// one update_all(), under the audio lock: between calls no render thread
+// runs and no block waits in a pending slot. The phase lock spans the tail
+// too: its allocate() / release() run while the helpers' do.
+void AudioStream::parallel_update(bool per_object, bool more_follow)
+{
+	if (par_partitioned != update_graph_changes) parallel_partition();
 
 	unsigned helpers = 0;
 	if (par_requested > 1 && par_valid && par_ntasks > 1) {
@@ -948,6 +1088,17 @@ void AudioStream::parallel_update(bool per_object)
 			retry = 255;
 		}
 		helpers = par_requested - 1 < par_workers ? par_requested - 1 : par_workers;
+	}
+
+	const bool prerendered = par_prerendered;
+	par_prerendered = false;
+	if (prerendered && (!helpers || par_pre_partition != par_partitions)) {
+		// the graph or the threads changed since the pre-render: in update
+		// order, without the objects already rendered for this block
+		for (AudioStream *p = first_update; p; p = p->next_update) {
+			if (p->pre_stamp != par_pre_serial) update_object(p, per_object);
+		}
+		return;
 	}
 	if (!helpers) {
 		for (AudioStream *p = first_update; p; p = p->next_update) {
@@ -962,40 +1113,63 @@ void AudioStream::parallel_update(bool per_object)
 		par_blocks_to_order = 64;
 	}
 	par_per_object = per_object;
-	__atomic_store_n(&par_done, 0, __ATOMIC_RELAXED);
-	const uint64_t first = __atomic_load_n(&par_next, __ATOMIC_ACQUIRE);
-	__atomic_store_n(&par_range, first << PAR_COUNT_BITS | par_nitems, __ATOMIC_RELEASE);
 
 	const uint64_t start = audio_cycle_counter();
-	audio_parallel_begin();
-	audio_workers_wake(parallel_run_tasks, helpers);
-	while (parallel_claim()) ;
-	while (__atomic_load_n(&par_done, __ATOMIC_ACQUIRE) < par_nitems) {
-		audio_cpu_relax();	// items a helper claimed
+	if (!prerendered) {
+		par_claim_stamp = 0;
+		parallel_publish(par_nitems);
+		audio_parallel_begin();
+		audio_workers_wake(parallel_run_tasks, helpers);
+		parallel_wait();
+		audio_parallel_end();
+	} else {
+		parallel_overlap_blocks++;
 	}
-	audio_parallel_end();
 	const uint64_t tail = audio_cycle_counter();
 
-	for (unsigned i = 0; i < par_ntail; i++) {
-		update_object(par_tail[i], per_object);
+	if (more_follow && par_overlap) {
+		// the next block's tasks during this tail
+		par_claim_stamp = ++par_pre_serial;
+		__atomic_store_n(&parallel_pre_active, true, __ATOMIC_RELAXED);
+		parallel_publish(par_nitems);
+		audio_parallel_begin();
+		audio_workers_wake(parallel_run_tasks, helpers);
+		for (unsigned i = 0; i < par_ntail; i++) {
+			update_object(par_tail[i], per_object);
+		}
+		const uint64_t tail_end = audio_cycle_counter();
+		parallel_wait();
+		audio_parallel_end();
+		__atomic_store_n(&parallel_pre_active, false, __ATOMIC_RELAXED);
+		parallel_deliver();
+		par_prerendered = true;
+		par_pre_partition = par_partitions;
+		parallel_tail_ticks += tail_end - tail;
+		parallel_overlap_ticks += audio_cycle_counter() - tail_end;
+	} else {
+		for (unsigned i = 0; i < par_ntail; i++) {
+			update_object(par_tail[i], per_object);
+		}
+		parallel_tail_ticks += audio_cycle_counter() - tail;
 	}
 	parallel_phase_ticks += tail - start;
-	parallel_tail_ticks += audio_cycle_counter() - tail;
 	parallel_blocks++;
 	parallel_helped = __atomic_load_n(&par_helped, __ATOMIC_RELAXED);
 	parallel_items = par_nitems;
 }
 
-void AudioStream::update_all(void)
+void AudioStream::update_all(bool more_follow)
 {
 	audio_lock_set(AUDIO_LOCK_UPDATE);
 
 #ifdef MDT_HOST
 	// the host builds' counter is clock_gettime(), which per object took
-	// ~10 % of the rendering: per object every 16th update only (MDT reads
-	// only the totals, AudioProcessorUsage())
+	// ~10 % of the rendering (and is a system call where the vDSO can't
+	// read the counter: ~900 ns each on the Galaxy S5 mini): per object
+	// every 64th update only (MDT reads only the totals,
+	// AudioProcessorUsage(); the scheduler orders its tasks every 64)
 	static unsigned updates;
-	const bool per_object = (++updates & 15) == 0;
+	const bool per_object = (++updates & 63) == 0;
 #else
 	const bool per_object = true;
 #endif
@@ -1006,7 +1180,7 @@ void AudioStream::update_all(void)
 	uint64_t totalcycles = audio_cycle_counter();
 	// Circle port: the objects in update order, or tasks on several
 	// threads, then the serial tail (parallel_set())
-	parallel_update(per_object);
+	parallel_update(per_object, more_follow);
 	totalcycles = (audio_cycle_counter() - totalcycles) >> AUDIO_CYCLES_SHIFT;
 	if (totalcycles > 0xFFFF) totalcycles = 0xFFFF;
 	AudioStream::cpu_cycles_total = totalcycles;

@@ -204,7 +204,7 @@ unsigned audio_workers_start (unsigned nCount)
 
 void audio_workers_wake (void (*pFunc) (void), unsigned nCount)
 {
-	s_pFunc = pFunc;
+	__atomic_store_n (&s_pFunc, pFunc, __ATOMIC_RELAXED);	// ordered by s_nWake
 	__atomic_store_n (&s_nWakeCount, nCount, __ATOMIC_RELEASE);
 	__atomic_fetch_add (&s_nWake, 1, __ATOMIC_SEQ_CST);
 	asm volatile ("dsb sy; sev" ::: "memory");
@@ -229,7 +229,7 @@ void audio_worker_poll (void)
 	}
 	s_nSeen[nCore] = nWake;
 
-	void (*pFunc) (void) = s_pFunc;
+	void (*pFunc) (void) = __atomic_load_n (&s_pFunc, __ATOMIC_RELAXED);
 	if (pFunc && s_nHelperIndex[nCore] < __atomic_load_n (&s_nWakeCount, __ATOMIC_ACQUIRE))
 	{
 		// only here its lock calls are the render lock: the timer

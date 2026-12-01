@@ -24,6 +24,8 @@ void audio_lock_trace_min (long nUs);
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
 #endif
+#include "engines.h"
+void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <LCDMenuLib2.h>
 #include <dlfcn.h>
 #include "ili9341emu.h"
@@ -204,7 +206,7 @@ static std::string PageName (void)
 
 void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 {
-	char Text[512];
+	char Text[768];
 
 	if (strcmp (pCommand, "ping") == 0)
 	{
@@ -266,6 +268,16 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		*pReply = Text;
 	}
 #endif
+	else if (strncmp (pCommand, "engines", 7) == 0 && (pCommand[7] == '\0' || pCommand[7] == ' '))
+	{
+		engines_command (pCommand + 7, Text, sizeof Text);	// the engine table (test aid)
+		*pReply = Text;
+	}
+	else if (strncmp (pCommand, "mixer", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	{
+		mixer_command (pCommand + 5, Text, sizeof Text);	// the mixer page's strips (racy test aid)
+		*pReply = Text;
+	}
 #ifdef SYNTH_PLUGINS
 	else if (strncmp (pCommand, "plugin", 6) == 0 && (pCommand[6] == '\0' || pCommand[6] == ' '))
 	{
@@ -384,7 +396,8 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	}
 	else if (strncmp (pCommand, "audiothreads", 12) == 0 && (pCommand[12] == '\0' || pCommand[12] == ' '))
 	{
-		// multi-core rendering: [N] threads (1: off); the partition and its use
+		// multi-core rendering: [N] threads (1: off) [overlap 0|1]; the
+		// partition and its use
 		unsigned nThreads;
 		if (sscanf (pCommand + 12, " %u", &nThreads) == 1)
 		{
@@ -392,14 +405,36 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			CHostAudio::SetThreads (nThreads);
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
+		const char *pOverlap = strstr (pCommand + 12, "overlap");
+		unsigned nOverlap;
+		if (pOverlap && sscanf (pOverlap + 7, " %u", &nOverlap) == 1)
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_overlap_set (nOverlap != 0);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
 		const unsigned nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
+		const unsigned nOverlapBlocks = AudioStream::parallel_overlap_blocks;
 		snprintf (Text, sizeof Text, "threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u"
-			  " phase_ns=%u tail_ns=%u",
+			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u",
 			  AudioStream::parallel_threads (), AudioStream::parallel_tasks,
 			  AudioStream::parallel_items, AudioStream::parallel_serial,
 			  (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
 			  (unsigned) (AudioStream::parallel_phase_ticks / nBlocks),
-			  (unsigned) (AudioStream::parallel_tail_ticks / nBlocks));
+			  (unsigned) (AudioStream::parallel_tail_ticks / nBlocks),
+			  AudioStream::parallel_overlap () ? 1 : 0, nOverlapBlocks,
+			  (unsigned) (AudioStream::parallel_overlap_ticks / (nOverlapBlocks ? nOverlapBlocks : 1)));
+		*pReply = Text;
+	}
+	else if (strncmp (pCommand, "audiostep", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))
+	{
+		// test aid (--null-manual): render N periods (blocks) now; the steps left
+		unsigned nCount;
+		if (sscanf (pCommand + 9, " %u", &nCount) == 1)
+		{
+			m_pAudio->NullStep (nCount);
+		}
+		snprintf (Text, sizeof Text, "steps=%u blocks=%u", m_pAudio->GetNullSteps (), m_pAudio->GetBlocks ());
 		*pReply = Text;
 	}
 	else if (strncmp (pCommand, "audioprof", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))

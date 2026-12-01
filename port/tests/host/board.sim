@@ -30,3 +30,20 @@ mdt go UI_func_unified_sequencer
 expect mdtpage UI_func_unified_sequencer
 mdt inject s 1
 expect mdtpage menu
+# System: MIDI channels first, Stereo/Mono after Bluetooth
+mdt go UI_func_bluetooth_devices
+expect mdtpage UI_func_bluetooth_devices
+mdt inject push l
+expect mdtpage menu
+mdt inject enc r 1
+mdt inject push r
+expect mdtpage UI_func_stereo_mono
+mdt inject push l
+mdt inject enc r 1
+mdt inject push r
+expect mdtpage UI_func_system_settings
+mdt go UI_func_midi_soft_thru
+mdt inject push l
+mdt inject enc r -1
+mdt inject push r
+expect mdtpage UI_func_midi_channels

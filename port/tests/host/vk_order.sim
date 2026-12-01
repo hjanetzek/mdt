@@ -1,0 +1,15 @@
+# The on-screen keyboard's instruments (INST - / INST +) in the mixer's order
+# (engines.h engine_channel_group(): SEQ, MIDI channels 1..16, OMNI; the
+# engine table's order within), read by the test aid "engines vk". The
+# keyboard has no LXR Drums or multisample entries; PS1..PS3 (the pitched
+# samples) follow the drums they play on, CV (no engine) comes last.
+expect control "engines vk" order DX3,DX4,TR1,TR2,AN1,AN2,SDR,EP,MS1,DX2,DX1,MS2,DRM,PS1,PS2,PS3,GRN,BRD,CV
+expect control "mixer" order DX3,DX4,TR1,TR2,AN1,AN2,SDR,LXD,EP,MS1,DX2,DX1,MS2,DRM,GRN,MP1,MP2,BRD,REV,MST
+# DX1 onto channel 1, a layer with the E-Piano: the table's order within it
+expect control "engines channel 0 1" channel 1
+expect control "engines vk" order DX3,DX4,TR1,TR2,AN1,AN2,SDR,DX1,EP,MS1,DX2,MS2,DRM,PS1,PS2,PS3,GRN,BRD,CV
+# the drums into the SEQ group (MIDI channel OFF, 17): after the SEQ group's
+# earlier table rows
+expect control "engines channel 15 17" channel 17
+expect control "engines vk" order DX3,DX4,TR1,TR2,AN1,AN2,DRM,PS1,PS2,PS3,SDR,DX1,EP,MS1,DX2,MS2,GRN,BRD,CV
+expect control "mixer" groups SEQ:DX3,DX4,TR1,TR2,AN1,AN2,DRM,SDR,LXD/1:DX1,EP/2:MS1/5:DX2/7:MS2/11:GRN/12:MP1/13:MP2/15:BRD

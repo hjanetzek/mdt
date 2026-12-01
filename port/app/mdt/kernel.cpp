@@ -17,6 +17,8 @@
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
 #endif
+#include "engines.h"
+void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <circle/new.h>
 #include <circle/util.h>
 #include <stdio.h>
@@ -286,15 +288,49 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			AudioStream::parallel_set (nThreads);
 			AudioInterrupts ();
 		}
+		// the overlap needs bursts (update_all (true)); Circle renders
+		// block by block, so it stays unused here
+		const char *pOverlap = strstr (pCommand + 12, "overlap");
+		unsigned nOverlap;
+		if (pOverlap && sscanf (pOverlap + 7, " %u", &nOverlap) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_overlap_set (nOverlap != 0);
+			AudioInterrupts ();
+		}
 		const u64 nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
+		const u64 nOverlapBlocks = AudioStream::parallel_overlap_blocks ? AudioStream::parallel_overlap_blocks : 1;
 		const u64 nHz = audio_cycle_counter_hz ();
 		CString Text;
-		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u",
+		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
+			     " overlap=%u overlap_blocks=%u overlap_ns=%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
 			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
 			     (unsigned) (AudioStream::parallel_phase_ticks / nBlocks * 1000000000ULL / nHz),
-			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz));
+			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz),
+			     AudioStream::parallel_overlap () ? 1u : 0u, (unsigned) AudioStream::parallel_overlap_blocks,
+			     (unsigned) (AudioStream::parallel_overlap_ticks / nOverlapBlocks * 1000000000ULL / nHz));
+		*pReply = Text;
+
+		return TRUE;
+	}
+
+	// test aid: the engine table (engines.h)
+	if (strncmp (pCommand, "engines", 7) == 0 && (pCommand[7] == '\0' || pCommand[7] == ' '))
+	{
+		char Text[400];
+		engines_command (pCommand + 7, Text, sizeof Text);
+		*pReply = Text;
+
+		return TRUE;
+	}
+
+	// test aid: the mixer page's strips (UI.cpp)
+	if (strncmp (pCommand, "mixer", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	{
+		char Text[600];
+		mixer_command (pCommand + 5, Text, sizeof Text);
 		*pReply = Text;
 
 		return TRUE;

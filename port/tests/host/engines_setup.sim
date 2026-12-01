@@ -1,0 +1,158 @@
+# simulator: jam_sim.py
+# Engines in the setup, enabled or left out (engines.h, port/ENGINES_PLAN.md
+# step 3): a left-out engine gets no notes or CCs (the test aid's counters;
+# its note-offs still, so no note hangs), the sequencer doesn't play it,
+# engines.json with the performance (without it: all enabled), the MIDI
+# channels page's OFF row (the engines out of the setup)
+# all enabled by default
+expect control "engines 0" enabled 1
+expect control "engines" DX1 6
+# a plugin slot is in the setup while it holds a plugin (not settable)
+expect control "engines 20" enabled 0
+expect control "engines disable 20" error not
+expect control "plugin select 0 TestSine" plugin TestSine
+expect control "engines 20" enabled 1
+mdt plugin select 0 none
+expect control "engines 20" enabled 0
+# all engines OFF, then DX1 and DX2 on channel 3
+mdt engines channel 0 17
+mdt engines channel 1 17
+mdt engines channel 2 17
+mdt engines channel 3 17
+mdt engines channel 4 17
+mdt engines channel 5 17
+mdt engines channel 6 17
+mdt engines channel 7 17
+mdt engines channel 8 17
+mdt engines channel 9 17
+mdt engines channel 10 17
+mdt engines channel 11 17
+mdt engines channel 12 17
+mdt engines channel 13 17
+mdt engines channel 14 17
+mdt engines channel 15 17
+mdt engines channel 16 17
+mdt engines channel 17 17
+mdt engines channel 18 17
+mdt engines channel 19 17
+mdt engines channel 20 17
+mdt engines channel 21 17
+mdt engines channel 0 3
+mdt engines channel 1 3
+# DX1 left out: notes and CCs on 3 reach DX2 only, note-offs both
+expect control "engines disable 0" enabled 0
+expect control "engines" DX1 3-out
+expect control "engines 0" enabled 0
+mdt engines clear
+mdt engines on 3 60 100
+expect control "engines notes" hit DX2
+mdt engines off 3 60
+expect control "engines offs" hit DX1,DX2
+mdt engines cc 3 7 100
+expect control "engines ccs" hit DX2
+# targeted (device 32 + MidiInstrument: DX1 0): none
+mdt engines clear
+mdt engines on 3 60 100 32
+expect control "engines notes" hit -
+mdt engines off 3 60 32
+# the sequencer's notes for DX1 (UseqInstrument 1): dropped; DX2 (2) plays
+mdt engines clear
+mdt engines seq on 1 60 100
+expect control "engines notes" hit -
+mdt engines seq off 1 60
+expect control "engines offs" hit DX1
+mdt engines seq on 2 60 100
+expect control "engines notes" hit DX2
+mdt engines seq off 2 60
+# enabled again: DX1 plays
+expect control "engines enable 0" enabled 1
+mdt engines clear
+mdt engines seq on 1 60 100
+expect control "engines notes" hit DX1
+mdt engines seq off 1 60
+mdt engines on 3 61 100
+expect control "engines notes" hit DX1,DX2
+mdt engines off 3 61
+# engines.json: TR2 (7) and BRD (12) left out, saved with performance 5
+expect control "engines disable 7" enabled 0
+expect control "engines disable 12" enabled 0
+expect control "engines save 5" saved 1
+expect control "engines enable 7" enabled 1
+expect control "engines enable 12" enabled 1
+expect control "engines load 5" loaded 1
+expect control "engines 7" enabled 0
+expect control "engines 12" enabled 0
+expect control "engines 0" enabled 1
+# a performance without engines.json: all enabled
+expect control "engines load 6" loaded 0
+expect control "engines 7" enabled 1
+expect control "engines 12" enabled 1
+# the whole performance: engines.json saved with it, loaded first
+expect control "engines disable 5" enabled 0
+expect control "engines perf save 7" saved 1
+expect control "engines enable 5" enabled 1
+expect control "engines perf load 7" loaded 1
+expect control "engines 5" enabled 0
+expect control "engines 0" enabled 1
+expect control "engines load 6" loaded 0
+expect control "engines 5" enabled 1
+# the MIDI channels page: the setup through its OFF row (DX1 on 3). The
+# OFF row's list: DX1 checked there: out of the setup, its channel kept
+mdt go UI_func_midi_channels
+expect mdtpage UI_func_midi_channels
+wait 0.3
+mdt inject enc r 17
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 0
+expect control "engines" DX1 3-out
+# a push on a checked engine on the OFF row changes nothing
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 0
+# back in: checked on channel 3's list (in the setup, on 3)
+mdt inject push l
+wait 0.5
+mdt inject enc r -15
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 1
+expect control "engines 0" channel 3
+# unchecked there: out again
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 0
+# checked on the SEQ row: in the setup, channel OFF
+mdt inject push l
+wait 0.5
+mdt inject enc r -3
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 0" enabled 1
+expect control "engines 0" channel 17
+expect mdtpage UI_func_midi_channels
+# a plugin slot: listed while it holds a plugin (then in the setup), can't
+# be put on the OFF row (emptied on the Synth Plugins page)
+expect control "plugin select 0 TestSine" plugin TestSine
+wait 0.5
+mdt inject push l
+wait 0.5
+mdt inject enc r 18
+wait 0.3
+mdt inject push r
+wait 0.3
+mdt inject enc r 20
+wait 0.3
+mdt inject push r
+wait 0.3
+expect control "engines 20" enabled 1
+mdt plugin select 0 none
