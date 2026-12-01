@@ -213,6 +213,8 @@ public:
 	static uint16_t parallel_items;			// work items per block (tasks bundled)
 	static uint64_t parallel_phase_ticks;		// audio_cycle_counter() in the parallel phases
 	static uint64_t parallel_tail_ticks;		// in the serial tails
+	static uint32_t parallel_fp_mode;		// the audio core's audio_fp_mode(), helpers use it
+	static uint32_t parallel_fp_sets;		// times a helper's bits differed and were set
 	// Circle port: the overlap (pipelining): with more_follow, the helpers
 	// render the next block's tasks while the audio core runs this block's
 	// tail; the outputs into the tail wait in AudioConnection::pending until

@@ -61,6 +61,9 @@ static void Usage (const char *pProgram)
 		 "  --audio-overlap 0|1  with threads: render the next block's instruments during\n"
 		 "                  this block's shared tail, inside a device period (default 1,\n"
 		 "                  or $MDT_AUDIO_OVERLAP; port/LINUX_BUILD_PLAN.md)\n"
+		 "  --audio-ftz 0|1 test aid: flush denormals to zero on the render thread (1)\n"
+		 "                  or not (0); the helpers follow it (default: as the output's\n"
+		 "                  thread has it, or $MDT_AUDIO_FTZ)\n"
 		 "  --null-period N[:RATE]  test aid: without an audio output, render periods of\n"
 		 "                  N frames at RATE Hz (default 48000) as a device would,\n"
 		 "                  bursts of blocks (default: block by block, or $MDT_NULL_PERIOD)\n"
@@ -104,6 +107,7 @@ int main (int argc, char **argv)
 	unsigned nAudioThreads = pThreads ? atoi (pThreads) : CHostAudio::DefaultThreads ();
 	const char *pOverlap = getenv ("MDT_AUDIO_OVERLAP");	// the option wins
 	const char *pNullPeriod = getenv ("MDT_NULL_PERIOD");	// the option wins
+	const char *pFTZ = getenv ("MDT_AUDIO_FTZ");		// the option wins
 	bool bNullManual = false;
 	for (int i = 1; i < argc; i++)
 	{
@@ -190,6 +194,10 @@ int main (int argc, char **argv)
 		{
 			pOverlap = argv[++i];
 		}
+		else if (strcmp (argv[i], "--audio-ftz") == 0 && i + 1 < argc)
+		{
+			pFTZ = argv[++i];
+		}
 		else if (strcmp (argv[i], "--null-period") == 0 && i + 1 < argc)
 		{
 			pNullPeriod = argv[++i];
@@ -251,6 +259,10 @@ int main (int argc, char **argv)
 	if (pOverlap && *pOverlap)
 	{
 		CHostAudio::SetOverlap (atoi (pOverlap) != 0);
+	}
+	if (pFTZ && *pFTZ)
+	{
+		CHostAudio::SetFlushToZero (atoi (pFTZ) != 0);
 	}
 	if (pNullPeriod && *pNullPeriod)
 	{

@@ -799,6 +799,8 @@ uint32_t par_claim_stamp;			// the claimed objects' pre_stamp (par_pre_serial or
 
 uint64_t par_claim;				// atomic: serial << 32 | next item << 16 | items
 uint32_t par_claim_serial;
+uint32_t par_fp_mode;				// the audio core's audio_fp_mode() at the publish
+unsigned par_fp_sets;				// atomic: a claimer's bits differed, set
 unsigned par_done;				// atomic: the block's tasks done
 unsigned par_helped;				// atomic
 
@@ -848,6 +850,8 @@ uint32_t AudioStream::parallel_helped = 0;
 uint16_t AudioStream::parallel_items = 0;
 uint64_t AudioStream::parallel_phase_ticks = 0;
 uint64_t AudioStream::parallel_tail_ticks = 0;
+uint32_t AudioStream::parallel_fp_mode = 0;
+uint32_t AudioStream::parallel_fp_sets = 0;
 uint32_t AudioStream::parallel_overlap_blocks = 0;
 uint64_t AudioStream::parallel_overlap_ticks = 0;
 
@@ -1003,6 +1007,13 @@ bool AudioStream::parallel_claim(void)
 		if (__atomic_compare_exchange_n(&par_claim, &word, word + (1u << PAR_COUNT_BITS), true,
 						__ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) break;
 	}
+	// the audio core's flush-to-zero / default NaN / rounding bits (written
+	// before the publish, which the claim synchronizes with)
+	const uint32_t fp_mode = par_fp_mode;
+	if (audio_fp_mode() != fp_mode) {
+		audio_fp_mode_set(fp_mode);
+		__atomic_fetch_add(&par_fp_sets, 1, __ATOMIC_RELAXED);
+	}
 	const bool per_object = par_per_object;
 	const uint32_t stamp = par_claim_stamp;		// the pre-render's, else 0
 	for (unsigned j = par_item[k]; j < par_item[k + 1]; j++) {
@@ -1017,6 +1028,9 @@ bool AudioStream::parallel_claim(void)
 	return true;
 }
 
+// a helper: the items it can claim (with the audio core's floating-point
+// bits; a platform whose helper core does other work restores its own after
+// this, Circle's audio_worker_poll())
 void AudioStream::parallel_run_tasks(void)
 {
 	while (parallel_claim()) {
@@ -1027,6 +1041,7 @@ void AudioStream::parallel_run_tasks(void)
 // the audio core: a block's tasks up for claiming (no task runs now)
 void AudioStream::parallel_publish(unsigned items)
 {
+	par_fp_mode = audio_fp_mode();
 	__atomic_store_n(&par_done, 0, __ATOMIC_RELAXED);
 	__atomic_store_n(&par_claim, (uint64_t)++par_claim_serial << 32 | items, __ATOMIC_RELEASE);
 }
@@ -1156,6 +1171,8 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 	parallel_blocks++;
 	parallel_helped = __atomic_load_n(&par_helped, __ATOMIC_RELAXED);
 	parallel_items = par_nitems;
+	parallel_fp_mode = par_fp_mode;
+	parallel_fp_sets = __atomic_load_n(&par_fp_sets, __ATOMIC_RELAXED);
 }
 
 void AudioStream::update_all(bool more_follow)

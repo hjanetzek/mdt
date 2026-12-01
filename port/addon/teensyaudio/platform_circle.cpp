@@ -235,9 +235,16 @@ void audio_worker_poll (void)
 		// only here its lock calls are the render lock: the timer
 		// callbacks of this core keep taking the audio lock (they wait
 		// for the update, as before)
+		// (with the audio core's floating-point bits, AudioStream.cpp;
+		// its own again afterwards)
+		const uint32_t nFPMode = audio_fp_mode ();
 		s_bRenderCore[nCore] = true;
 		(*pFunc) ();
 		s_bRenderCore[nCore] = false;
+		if (audio_fp_mode () != nFPMode)
+		{
+			audio_fp_mode_set (nFPMode);
+		}
 	}
 }
 

@@ -55,6 +55,55 @@ static inline void audio_cpu_relax (void)
 #endif
 }
 
+// the floating-point control bits of the calling thread / core: flush to
+// zero, default NaN, rounding (x86: MXCSR without its exception flags, FTZ
+// and DAZ included; aarch64: FPCR; armv7: FPSCR's AHP, DN, FZ, RMode). The
+// helpers render with the audio core's (AudioStream.cpp, per work item), so
+// 1 and N threads compute the same also in the denormal range.
+static inline uint32_t audio_fp_mode (void)
+{
+#if defined (__SSE__)
+	return __builtin_ia32_stmxcsr () & ~0x3Fu;
+#elif defined (__aarch64__)
+	uint64_t nFPCR;
+	__asm__ volatile ("mrs %0, fpcr" : "=r" (nFPCR));
+	return (uint32_t) nFPCR;
+#elif defined (__arm__) && defined (__ARM_FP)
+	uint32_t nFPSCR;
+	__asm__ volatile ("vmrs %0, fpscr" : "=r" (nFPSCR));
+	return nFPSCR & 0x07C00000u;
+#else
+	return 0;
+#endif
+}
+
+static inline void audio_fp_mode_set (uint32_t nMode)
+{
+#if defined (__SSE__)
+	__builtin_ia32_ldmxcsr ((__builtin_ia32_stmxcsr () & 0x3Fu) | nMode);
+#elif defined (__aarch64__)
+	__asm__ volatile ("msr fpcr, %0" : : "r" ((uint64_t) nMode));
+#elif defined (__arm__) && defined (__ARM_FP)
+	uint32_t nFPSCR;
+	__asm__ volatile ("vmrs %0, fpscr" : "=r" (nFPSCR));
+	__asm__ volatile ("vmsr fpscr, %0" : : "r" ((nFPSCR & ~0x07C00000u) | nMode));
+#else
+	(void) nMode;
+#endif
+}
+
+// the flush-to-zero bits of audio_fp_mode() (test aid: the host's --audio-ftz)
+static inline uint32_t audio_fp_flush_bits (void)
+{
+#if defined (__SSE__)
+	return 0x8040u;			// FTZ, DAZ
+#elif defined (__aarch64__) || (defined (__arm__) && defined (__ARM_FP))
+	return 1u << 24;		// FZ
+#else
+	return 0;
+#endif
+}
+
 // free running high resolution counter, used for processor usage statistics
 uint64_t audio_cycle_counter (void);
 uint32_t audio_cycle_counter_hz (void);

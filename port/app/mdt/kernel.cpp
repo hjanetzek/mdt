@@ -303,14 +303,15 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		const u64 nHz = audio_cycle_counter_hz ();
 		CString Text;
 		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
-			     " overlap=%u overlap_blocks=%u overlap_ns=%u",
+			     " overlap=%u overlap_blocks=%u overlap_ns=%u fp=0x%x fp_set=%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
 			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
 			     (unsigned) (AudioStream::parallel_phase_ticks / nBlocks * 1000000000ULL / nHz),
 			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz),
 			     AudioStream::parallel_overlap () ? 1u : 0u, (unsigned) AudioStream::parallel_overlap_blocks,
-			     (unsigned) (AudioStream::parallel_overlap_ticks / nOverlapBlocks * 1000000000ULL / nHz));
+			     (unsigned) (AudioStream::parallel_overlap_ticks / nOverlapBlocks * 1000000000ULL / nHz),
+			     (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets);
 		*pReply = Text;
 
 		return TRUE;

@@ -43,6 +43,12 @@ public:
 	// with threads: the next block's tasks during this block's tail, inside a
 	// period (AudioStream::parallel_overlap_set(); default on)
 	static void SetOverlap (bool bOn);
+	// test aid: the render thread's flush-to-zero bits (audio_fp_flush_bits():
+	// x86 FTZ + DAZ, ARM FZ) set (1) or cleared (0) before its next period,
+	// -1: as the output's thread has them (the default); the helpers take
+	// the render thread's bits (AudioStream.cpp)
+	static void SetFlushToZero (int nOn)	{ s_nFlushToZero = nOn; }
+	static int GetFlushToZero (void)	{ return s_nFlushToZero; }
 
 	void SetRecordFile (const char *pFileName);
 
@@ -127,6 +133,7 @@ private:
 	uint32_t m_nRecordedFrames;
 
 	static void (*s_pThreadHandler) (void);
+	static volatile int s_nFlushToZero;	// SetFlushToZero()
 
 public:
 	static volatile bool s_bProfile;	// audioprof on
