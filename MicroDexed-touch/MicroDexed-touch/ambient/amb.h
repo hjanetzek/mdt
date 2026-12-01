@@ -23,12 +23,13 @@
  * render and read elsewhere. Float only, no libm: fastmath.h. */
 #pragma once
 #include <stdint.h>
+#include "sample_rate.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define EN_SR 44100.0f
+#define EN_SR ((float)SAMPLE_RATE)
 #define EN_NLOOP 4
 #define EN_LOOP_MAX 29
 #define EN_NDRUM 3

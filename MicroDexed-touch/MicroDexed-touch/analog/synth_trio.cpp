@@ -5,6 +5,7 @@
  * License: GPL-3.0-only. */
 
 #include "analog/synth_trio.h"
+#include "sample_rate.h"
 #include "dsp_basics.h"
 #include "analog/trio_engine.h"
 
@@ -53,13 +54,13 @@ FLASHMEM void AudioSynthTrio::set_env(uint8_t atk, uint8_t dec, uint8_t sus, uin
     if (sus_q16 > ENV_MAX) sus_q16 = ENV_MAX;
     env_sus_lvl = (int32_t)sus_q16;
 
-    const int32_t a_samp = ((int32_t)atk * 4 * 44100) / 1000 + 1;
+    const int32_t a_samp = ((int32_t)atk * 4 * SAMPLE_RATE) / 1000 + 1;
 
     const float dec_norm = (float)dec / 127.0f;
-    const int32_t d_samp = (int32_t)(dec_norm * dec_norm * DECAY_MS * 44.1f) + 1;
+    const int32_t d_samp = (int32_t)(dec_norm * dec_norm * DECAY_MS * (SAMPLE_RATE / 1000.0f)) + 1;
 
     const float rel_norm = (float)rel / 127.0f;
-    const int32_t r_samp = (int32_t)(rel_norm * rel_norm * rel_norm * RELEASE_MS * 44.1f) + 1;
+    const int32_t r_samp = (int32_t)(rel_norm * rel_norm * rel_norm * RELEASE_MS * (SAMPLE_RATE / 1000.0f)) + 1;
 
     env_att_inc = ENV_MAX / a_samp;                 if (env_att_inc < 1) env_att_inc = 1;
     env_dec_inc = (ENV_MAX - env_sus_lvl) / d_samp; if (env_dec_inc < 1) env_dec_inc = 1;

@@ -26,6 +26,10 @@
 #include "config.h"
 #include "scope.h"
 #include <Audio.h>
+// the engine's rate (sample_rate.h) and the audio library's (the Teensy's
+// I2S: 44117.6 Hz; the ports: their AudioStream.h) must agree within 0.1 %
+static_assert(AUDIO_SAMPLE_RATE_EXACT > SAMPLE_RATE * 0.999f && AUDIO_SAMPLE_RATE_EXACT < SAMPLE_RATE * 1.001f,
+              "SAMPLE_RATE (sample_rate.h) differs from the audio library's AUDIO_SAMPLE_RATE_EXACT");
 #include <Wire.h>
 #include <MIDI.h>
 #include <SD.h>

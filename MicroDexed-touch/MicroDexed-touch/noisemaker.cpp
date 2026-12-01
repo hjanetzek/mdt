@@ -151,7 +151,7 @@ FLASHMEM bool isSampleDangerous() {
 }
 
 FLASHMEM void setupNoiseReverb() {
-  noiseReverb.init(44100.0f); // Assuming 44.1kHz sample rate
+  noiseReverb.init((float)SAMPLE_RATE);
   // Set default reverb parameters
   noiseReverb.setRoomSize(convertUint8ToFloat(nm_params.reverb_room_size));
   noiseReverb.setDamping(convertUint8ToFloat(nm_params.reverb_damping));

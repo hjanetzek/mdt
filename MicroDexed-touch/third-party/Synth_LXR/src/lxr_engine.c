@@ -18,6 +18,7 @@
  */
 
 // needs -I ../lxr -I ../lxr/shim (library.json, the port's build files)
+#include "lxr_engine.h"		// first: LXR_SAMPLE_RATE (the voices' REAL_FS)
 #include "Soundengine/DSPAudio/1PoleLp.c"
 #include "Soundengine/DSPAudio/BufferTools.c"
 #include "Soundengine/DSPAudio/CymbalVoice.c"

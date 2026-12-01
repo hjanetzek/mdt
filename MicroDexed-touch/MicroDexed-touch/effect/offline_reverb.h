@@ -5,6 +5,7 @@
 
 #include <Arduino.h>
 #include <malloc.h>
+#include "sample_rate.h"
 
 // PSRAM allocation functions
 extern "C" {
@@ -18,7 +19,7 @@ public:
     ~OfflineReverb();
     
     // Initialize reverb with sample rate
-    void init(float sampleRate = 44100.0f);
+    void init(float sampleRate = (float)SAMPLE_RATE);
     
     // Apply reverb to stereo buffer (interleaved L/R samples)
     void applyReverb(int16_t* buffer, uint32_t numFrames,bool isstereo);

@@ -65,7 +65,14 @@
 
 #define I2S_BUFFERS         PICO_AUDIO_I2S_BUFFERS_PER_CHANNEL
 #define I2S_BUFFER_WORDS    SAMPLES_PER_BUFFER
+/* MicroDexed-touch: its rate (plugins/plugin_j6.cpp checks it) */
+#ifndef SAMPLING_RATE
+#ifdef MDT_SAMPLE_RATE
+#define SAMPLING_RATE       (MDT_SAMPLE_RATE)
+#else
 #define SAMPLING_RATE       (44100)
+#endif
+#endif
 
 #define JUNO_BLOCK          I2S_BUFFER_WORDS
 

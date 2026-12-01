@@ -12895,7 +12895,7 @@ FLASHMEM void startWavRecording()
   frec = SD.open(fullpath, FILE_WRITE);
 
   // Write WAV header, "CD quality" 44.1KHz stereo
-  writeWavHeader(frec, 44100, 2);
+  writeWavHeader(frec, SAMPLE_RATE, 2);
 
   // start record
   helptext_r(F("PUSH TO STOP"));

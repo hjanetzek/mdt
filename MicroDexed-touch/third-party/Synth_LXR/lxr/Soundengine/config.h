@@ -82,8 +82,16 @@
 
 #define SYNTH_FS 			I2S_AUDIOFREQ_44K		  	// the requested I2S samplerate => 44.1 kHz
 
-// MDT: the Teensy Audio rate (the LXR runs at 44140 Hz: its I2S prescaler)
-#define REAL_FS				(float)44100.f
+// MDT: the engine's rate (the LXR runs at 44140 Hz: its I2S prescaler):
+// LXR_SAMPLE_RATE, src/lxr_engine.h
+#ifndef LXR_SAMPLE_RATE
+#ifdef MDT_SAMPLE_RATE
+#define LXR_SAMPLE_RATE		MDT_SAMPLE_RATE
+#else
+#define LXR_SAMPLE_RATE		44100
+#endif
+#endif
+#define REAL_FS				((float)LXR_SAMPLE_RATE)
 #define REAL_FS2			(REAL_FS/2.f)
 													  	// this is the real sample rate our system is running
 //the number of drum voices (bd tom1 tom2)

@@ -32,7 +32,15 @@
 
 #define SYNTH_DEXED_VERSION "1.0.1"
 //#define DEBUG 1
+// MicroDexed-touch: its sample_rate.h sets the rate (and checks this
+// default), -DMDT_SAMPLE_RATE=N for the whole build
+#ifndef SAMPLE_RATE
+#ifdef MDT_SAMPLE_RATE
+#define SAMPLE_RATE MDT_SAMPLE_RATE
+#else
 #define SAMPLE_RATE 44100
+#endif
+#endif
 
 #define TRANSPOSE_FIX 24
 #define VOICE_SILENCE_LEVEL 1100

@@ -14,6 +14,7 @@
 #include <Audio.h>
 #include <MIDI.h>
 #include <synth_lxr.h>
+static_assert(LXR_SAMPLE_RATE == SAMPLE_RATE, "the LXR voices' LXR_SAMPLE_RATE (Synth_LXR lxr_engine.h) differs from SAMPLE_RATE (sample_rate.h)");
 #include "template_mixer.hpp"
 #include "drums.h"
 #include "dexed_sd.h"

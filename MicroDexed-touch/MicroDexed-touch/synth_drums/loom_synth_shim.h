@@ -12,8 +12,9 @@
 #pragma once
 #include <stdint.h>
 #include "sd_flash.h"
+#include "sample_rate.h"
 
-#define SY_SR 44100.0f
+#define SY_SR ((float)SAMPLE_RATE)
 #define SY_CHUNK 64                   /* pan / volume / sends are re-read this often */
 
 /* a drum key's parameters (synth.h) */
