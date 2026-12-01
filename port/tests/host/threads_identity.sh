@@ -27,12 +27,12 @@ if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/ad
 fi
 [ $# -gt 0 ] || set -- 3
 
-# run LABEL THREADS FTZ: one recording
+# run LABEL THREADS FTZ GATE: one recording
 run()
 {
 	cp --sparse=always "$IMAGES/pristine.img" "$OUT/sd.img"
 	"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
-		--null-period 480:48000 --null-manual --audio-threads $2 --audio-overlap 1 \
+		--null-period 480:48000 --null-manual --audio-threads $2 --audio-overlap 1 --audio-gate $4 \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &
 	sleep 6
 	python3 - $CONTROL $3 >> "$OUT/$1.log" <<'EOF'
@@ -98,18 +98,21 @@ print('first difference at block', None if first is None else first // 256,
 EOF
 }
 
+# ftz 1 with the worth gate off (every block on N threads), ftz 0 with the
+# gate at its default (blocks switch between serial and N threads)
 failed=0
 for ftz in 1 0; do
-	run "t1-ftz$ftz" 1 $ftz
+	gate=$([ $ftz = 1 ] && echo 0 || echo 30)
+	run "t1-ftz$ftz" 1 $ftz $gate
 	for n in "$@"; do
-		run "t$n-ftz$ftz" $n $ftz
+		run "t$n-ftz$ftz" $n $ftz $gate
 		# the helpers took the render thread's bits (fp_set > 0) after the switch
 		sets=$(sed -n 's/.* fp_set=\([0-9]*\).*/\1/p' "$OUT/t$n-ftz$ftz.log" | tail -1)
 		if [ $ftz = 1 ] && [ "${sets:-0}" = 0 ]; then
 			echo "FAIL threads_identity: $n threads, ftz 1: no helper took the render thread's bits (fp_set=0)"
 			failed=1
 		elif compare "t1-ftz$ftz" "t$n-ftz$ftz"; then
-			echo "PASS threads_identity: 1 = $n threads, ftz $ftz (helpers' fp bits set $sets times)"
+			echo "PASS threads_identity: 1 = $n threads, ftz $ftz, gate $gate us (helpers' fp bits set $sets times)"
 		else
 			echo "FAIL threads_identity: 1 != $n threads, ftz $ftz (logs: $OUT)"
 			failed=1

@@ -793,7 +793,21 @@ uint32_t par_pre_partition;			// par_partitions at the pre-render
 bool par_valid;					// a partition exists (not over the scratch's size)
 unsigned par_requested = 1;			// parallel_set()
 unsigned par_workers;				// helpers started
-unsigned par_blocks_to_order;
+unsigned par_blocks_to_order;			// per object timed blocks to the next par_sort_tasks()
+#ifdef MDT_HOST
+const unsigned PAR_SORT_EVERY = 1;		// the host times every 64th block (update_all())
+#else
+const unsigned PAR_SORT_EVERY = 64;		// Circle times every block
+#endif
+// the worth gate: the helpers are woken only when at least par_gate_us of a
+// block's tasks would leave the audio core (the tasks' total minus the
+// largest, from the last per object times); else the block renders serially
+unsigned par_gate_us = 30;			// parallel_gate_set()
+uint64_t par_gate_work;				// at the last sort: total - largest task, in cpu_cycles
+uint64_t par_gate_min;				// par_gate_us in cpu_cycles
+uint64_t par_serial_ticks;			// at the last sort: all objects, counter ticks
+bool par_resort;				// sort after the next (timed) block
+unsigned par_resort_holdoff;			// blocks before the next early sort
 bool par_per_object;				// this block: per object times
 uint32_t par_claim_stamp;			// the claimed objects' pre_stamp (par_pre_serial or 0)
 
@@ -806,13 +820,24 @@ unsigned par_helped;				// atomic
 
 void par_sort_tasks(void)
 {
+	uint64_t work = 0, largest = 0;
 	for (unsigned t = 0; t < par_ntasks; t++) {
 		uint32_t cost = 0;
 		for (unsigned i = par_first[t]; i < par_first[t + 1]; i++) {
 			cost += par_objects[i]->cpu_cycles + 1;
 		}
 		par_cost[t] = cost;
+		const uint32_t measured = cost - (par_first[t + 1] - par_first[t]);
+		work += measured;
+		if (measured > largest) largest = measured;
 	}
+	// the worth gate's numbers (the +1 per object above only orders tasks
+	// that measured 0)
+	uint64_t tail = 0;
+	for (unsigned i = 0; i < par_ntail; i++) tail += par_tail[i]->cpu_cycles;
+	par_gate_work = work - largest;
+	par_gate_min = ((uint64_t)par_gate_us * audio_cycle_counter_hz() / 1000000) >> AUDIO_CYCLES_SHIFT;
+	par_serial_ticks = (work + tail) << AUDIO_CYCLES_SHIFT;
 	// insertion sort: few tasks, mostly in order from the last time
 	uint64_t total = 0;
 	for (unsigned i = 1; i < par_ntasks; i++) {
@@ -850,6 +875,8 @@ uint32_t AudioStream::parallel_helped = 0;
 uint16_t AudioStream::parallel_items = 0;
 uint64_t AudioStream::parallel_phase_ticks = 0;
 uint64_t AudioStream::parallel_tail_ticks = 0;
+uint32_t AudioStream::parallel_gated = 0;
+uint32_t AudioStream::parallel_gate_opened = 0;
 uint32_t AudioStream::parallel_fp_mode = 0;
 uint32_t AudioStream::parallel_fp_sets = 0;
 uint32_t AudioStream::parallel_overlap_blocks = 0;
@@ -862,6 +889,20 @@ void AudioStream::parallel_set(unsigned threads)
 	parallel_phase_ticks = parallel_tail_ticks = 0;
 	parallel_overlap_blocks = 0;
 	parallel_overlap_ticks = 0;
+	parallel_gated = 0;
+	parallel_gate_opened = 0;
+}
+
+void AudioStream::parallel_gate_set(unsigned us)
+{
+	par_gate_us = us;
+	par_gate_min = ((uint64_t)us * audio_cycle_counter_hz() / 1000000) >> AUDIO_CYCLES_SHIFT;
+	parallel_set(par_requested);	// the statistics from here
+}
+
+unsigned AudioStream::parallel_gate(void)
+{
+	return par_gate_us;
 }
 
 void AudioStream::parallel_overlap_set(bool on)
@@ -974,7 +1015,7 @@ void AudioStream::parallel_partition(void)
 		}
 	}
 	par_sort_tasks();
-	par_blocks_to_order = 64;
+	par_blocks_to_order = PAR_SORT_EVERY;
 	parallel_tasks = tasks;
 	parallel_serial = par_ntail;
 	par_valid = true;
@@ -1122,14 +1163,35 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		return;
 	}
 
-	if (--par_blocks_to_order == 0 || par_item_threads != 1 + helpers) {
+	if (par_item_threads != 1 + helpers) {
 		par_item_threads = 1 + helpers;
 		par_sort_tasks();
-		par_blocks_to_order = 64;
+		par_blocks_to_order = PAR_SORT_EVERY;
 	}
 	par_per_object = per_object;
 
 	const uint64_t start = audio_cycle_counter();
+	const bool worth = par_gate_work >= par_gate_min;
+	if (!worth && !prerendered) {
+		// the worth gate: too little to hand off, serially in update order
+		// (the same output: tasks never feed each other, the tail runs
+		// after them either way)
+		for (AudioStream *p = first_update; p; p = p->next_update) {
+			update_object(p, per_object);
+		}
+		parallel_gated++;
+		// the load rose since the costs were measured (notes started): a
+		// timed block and a sort now instead of at the next regular one
+		if (par_resort_holdoff) par_resort_holdoff--;
+		if (   !per_object && !par_resort && !par_resort_holdoff
+		    && audio_cycle_counter() - start > par_serial_ticks + (par_gate_min << AUDIO_CYCLES_SHIFT)) {
+			par_resort = true;		// update_all() times the next block
+			par_resort_holdoff = 16;
+		}
+		parallel_sort_after(per_object);
+		return;
+	}
+
 	if (!prerendered) {
 		par_claim_stamp = 0;
 		parallel_publish(par_nitems);
@@ -1142,7 +1204,7 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 	}
 	const uint64_t tail = audio_cycle_counter();
 
-	if (more_follow && par_overlap) {
+	if (more_follow && par_overlap && worth) {
 		// the next block's tasks during this tail
 		par_claim_stamp = ++par_pre_serial;
 		__atomic_store_n(&parallel_pre_active, true, __ATOMIC_RELAXED);
@@ -1173,6 +1235,27 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 	parallel_items = par_nitems;
 	parallel_fp_mode = par_fp_mode;
 	parallel_fp_sets = __atomic_load_n(&par_fp_sets, __ATOMIC_RELAXED);
+	parallel_sort_after(per_object);
+}
+
+// after a block with per object times: the tasks sorted and bundled again
+// every PAR_SORT_EVERY such blocks, or at once when the worth gate saw the
+// load rise (par_resort)
+void AudioStream::parallel_sort_after(bool per_object)
+{
+	if (!per_object) return;
+	if (par_resort || --par_blocks_to_order == 0) {
+		const bool was_worth = par_gate_work >= par_gate_min;
+		par_sort_tasks();
+		par_blocks_to_order = PAR_SORT_EVERY;
+		par_resort = false;
+		if (!was_worth && par_gate_work >= par_gate_min) parallel_gate_opened++;
+	}
+}
+
+bool AudioStream::parallel_timing_wanted(void)
+{
+	return par_resort;
 }
 
 void AudioStream::update_all(bool more_follow)
@@ -1186,7 +1269,7 @@ void AudioStream::update_all(bool more_follow)
 	// every 64th update only (MDT reads only the totals,
 	// AudioProcessorUsage(); the scheduler orders its tasks every 64)
 	static unsigned updates;
-	const bool per_object = (++updates & 63) == 0;
+	const bool per_object = (++updates & 63) == 0 || parallel_timing_wanted();
 #else
 	const bool per_object = true;
 #endif

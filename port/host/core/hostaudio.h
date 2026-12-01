@@ -43,6 +43,10 @@ public:
 	// with threads: the next block's tasks during this block's tail, inside a
 	// period (AudioStream::parallel_overlap_set(); default on)
 	static void SetOverlap (bool bOn);
+	// with threads: wake the helpers only when at least nUs of a block's
+	// tasks would leave the audio thread (AudioStream::parallel_gate_set();
+	// default 30)
+	static void SetGate (unsigned nUs);
 	// test aid: the render thread's flush-to-zero bits (audio_fp_flush_bits():
 	// x86 FTZ + DAZ, ARM FZ) set (1) or cleared (0) before its next period,
 	// -1: as the output's thread has them (the default); the helpers take

@@ -413,6 +413,14 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			AudioStream::parallel_overlap_set (nOverlap != 0);
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
+		const char *pGate = strstr (pCommand + 12, "gate");
+		unsigned nGate;
+		if (pGate && sscanf (pGate + 4, " %u", &nGate) == 1)
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_gate_set (nGate);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
 		const char *pFTZ = strstr (pCommand + 12, "ftz");
 		int nFTZ;
 		if (pFTZ && sscanf (pFTZ + 3, " %d", &nFTZ) == 1)
@@ -422,7 +430,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		const unsigned nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
 		const unsigned nOverlapBlocks = AudioStream::parallel_overlap_blocks;
 		snprintf (Text, sizeof Text, "threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u"
-			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u fp=0x%x fp_set=%u ftz=%d",
+			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u ftz=%d",
 			  AudioStream::parallel_threads (), AudioStream::parallel_tasks,
 			  AudioStream::parallel_items, AudioStream::parallel_serial,
 			  (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
@@ -430,6 +438,8 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  (unsigned) (AudioStream::parallel_tail_ticks / nBlocks),
 			  AudioStream::parallel_overlap () ? 1 : 0, nOverlapBlocks,
 			  (unsigned) (AudioStream::parallel_overlap_ticks / (nOverlapBlocks ? nOverlapBlocks : 1)),
+			  AudioStream::parallel_gate (), (unsigned) AudioStream::parallel_gated,
+			  (unsigned) AudioStream::parallel_gate_opened,
 			  (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets,
 			  CHostAudio::GetFlushToZero ());
 		*pReply = Text;

@@ -298,12 +298,20 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			AudioStream::parallel_overlap_set (nOverlap != 0);
 			AudioInterrupts ();
 		}
+		const char *pGate = strstr (pCommand + 12, "gate");
+		unsigned nGate;
+		if (pGate && sscanf (pGate + 4, " %u", &nGate) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_gate_set (nGate);
+			AudioInterrupts ();
+		}
 		const u64 nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
 		const u64 nOverlapBlocks = AudioStream::parallel_overlap_blocks ? AudioStream::parallel_overlap_blocks : 1;
 		const u64 nHz = audio_cycle_counter_hz ();
 		CString Text;
 		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
-			     " overlap=%u overlap_blocks=%u overlap_ns=%u fp=0x%x fp_set=%u",
+			     " overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
 			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
@@ -311,6 +319,8 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			     (unsigned) (AudioStream::parallel_tail_ticks / nBlocks * 1000000000ULL / nHz),
 			     AudioStream::parallel_overlap () ? 1u : 0u, (unsigned) AudioStream::parallel_overlap_blocks,
 			     (unsigned) (AudioStream::parallel_overlap_ticks / nOverlapBlocks * 1000000000ULL / nHz),
+			     AudioStream::parallel_gate (), (unsigned) AudioStream::parallel_gated,
+			     (unsigned) AudioStream::parallel_gate_opened,
 			     (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets);
 		*pReply = Text;
 

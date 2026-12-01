@@ -34,6 +34,11 @@ void CHostAudio::SetOverlap (bool bOn)
 	AudioStream::parallel_overlap_set (bOn);
 }
 
+void CHostAudio::SetGate (unsigned nUs)
+{
+	AudioStream::parallel_gate_set (nUs);
+}
+
 LOGMODULE ("audio");
 
 static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");

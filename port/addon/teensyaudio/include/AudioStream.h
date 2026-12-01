@@ -213,6 +213,13 @@ public:
 	static uint16_t parallel_items;			// work items per block (tasks bundled)
 	static uint64_t parallel_phase_ticks;		// audio_cycle_counter() in the parallel phases
 	static uint64_t parallel_tail_ticks;		// in the serial tails
+	// the worth gate: helpers only when at least US microseconds of the
+	// block's tasks would leave the audio core (their last measured total
+	// minus the largest task), else the block renders serially (default 30)
+	static void parallel_gate_set(unsigned us);	// resets the statistics
+	static unsigned parallel_gate(void);
+	static uint32_t parallel_gated;			// blocks the gate kept serial (not in parallel_blocks)
+	static uint32_t parallel_gate_opened;		// sorts that opened it
 	static uint32_t parallel_fp_mode;		// the audio core's audio_fp_mode(), helpers use it
 	static uint32_t parallel_fp_sets;		// times a helper's bits differed and were set
 	// Circle port: the overlap (pipelining): with more_follow, the helpers
@@ -260,6 +267,8 @@ private:
 	static void update_object(AudioStream *p, bool per_object);
 	static void parallel_run_tasks(void);	// the helpers' function
 	static bool parallel_claim(void);
+	static void parallel_sort_after(bool per_object);
+	static bool parallel_timing_wanted(void);
 	static audio_block_t *memory_pool;
 	static uint32_t memory_pool_available_mask[];
 	static uint16_t memory_pool_first_mask;
