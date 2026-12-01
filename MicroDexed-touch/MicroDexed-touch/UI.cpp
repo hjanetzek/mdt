@@ -16922,7 +16922,7 @@ static FLASHMEM void mbc_draw_hint_line(void)
     col += strlen(mbc_msg.text);
   } else if (mbc_list) {
     display.setTextColor(GREY1, COLOR_BACKGROUND);
-    display.print(mbc_row == MBC_ROW_OFF ? F("PUSH: LEAVE OUT") : F("PUSH: HERE / OFF"));
+    display.print(mbc_row == MBC_ROW_OFF ? F("PUSH: LEAVE OUT") : mbc_row == MBC_ROW_SEQ ? F("PUSH: HERE / OFF") : F("PUSH: HERE / SEQ"));
     col += mbc_row == MBC_ROW_OFF ? 15 : 16;
     display.setTextColor(GREY2, COLOR_BACKGROUND);
     display.print(F("   BACK: DONE"));
@@ -16952,7 +16952,7 @@ static FLASHMEM void mbc_draw_hint_line(void)
   }
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   mbc_spaces(col, 53);
-  helptext_r(mbc_list ? (mbc_row == MBC_ROW_OFF ? F("OUT") : F("HERE/OFF")) : F("OPEN"));
+  helptext_r(mbc_list ? (mbc_row == MBC_ROW_OFF ? F("OUT") : mbc_row == MBC_ROW_SEQ ? F("HERE/OFF") : F("HERE/SEQ")) : F("OPEN"));
 }
 
 // the rows view or the list: everything above the back button
@@ -17089,8 +17089,10 @@ static FLASHMEM bool mbc_move(uint8_t i, uint8_t row)
   return true;
 }
 
-// a push on the list's item: [BACK] closes, an engine moves here (checked)
-// or to the OFF row (unchecked; on the OFF row a checked one stays)
+// a push on the list's item: [BACK] closes, an engine moves here (checked);
+// unchecked on a channel or OMNI it moves to SEQ (still played by the
+// sequencer), unchecked on SEQ to the OFF row (out of the setup); on the
+// OFF row a checked one stays
 static FLASHMEM void mbc_push(void)
 {
   if (mbc_sel == 0) {
@@ -17103,8 +17105,10 @@ static FLASHMEM void mbc_push(void)
   const bool had_msg = mbc_msg.on;
   mbc_msg.on = false;
   if (mbc_on_row(i, mbc_row)) {
-    if (mbc_row != MBC_ROW_OFF)
+    if (mbc_row == MBC_ROW_SEQ)
       mbc_move(i, MBC_ROW_OFF);
+    else if (mbc_row != MBC_ROW_OFF)
+      mbc_move(i, MBC_ROW_SEQ);
   } else if (mbc_checkable(i, mbc_row))
     mbc_move(i, mbc_row);
   if (mbc_msg.on || had_msg)
