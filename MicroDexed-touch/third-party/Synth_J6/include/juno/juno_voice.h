@@ -53,7 +53,9 @@ struct JunoVoiceParams {
     float pitchSemis = 0.0f;
 };
 
-class JunoVoice
+/* MDT: a cache line of its own, so voices rendered on two cores never write
+ * one line (MDT's plugin voice parts). */
+class alignas(64) JunoVoice
 {
 public:
     void init(float sampleRate, uint32_t seed)

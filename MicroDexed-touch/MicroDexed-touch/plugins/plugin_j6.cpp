@@ -14,6 +14,14 @@
    the arpeggiator off) for a second: render() returns false without
    running it (the engine adds a constant hiss at about -100 dBFS, so the
    output level can't tell).
+
+   Voice parts (plugin_api.h): begin() runs the LFO into a block buffer and
+   returns six parts, one per voice (one while the arpeggiator runs: its
+   steps start notes within the block, part 0 renders all voices then);
+   part(v) renders voice v, mono, before the HPF; mix() sums them in voice
+   order and runs the chain (decimation, HPF, hiss, VCA level, chorus, DC
+   blocker, master, limiter). The output equals render()'s (the engine's
+   processFloat(), kept for comparison: "plugin split S off").
 */
 #include "config.h"
 
@@ -153,17 +161,48 @@ PLUGIN_CODE void control(void* inst, uint8_t cc, uint8_t value)
   ((J6*)inst)->juno.processMidiController(cc, value);  // the engine's map, 64, 120, 121, 123
 }
 
-PLUGIN_CODE bool render(void* inst, int16_t* left, int16_t* right, uint16_t frames)
+// a block to render? (false: silent, the release and the chorus have died away)
+PLUGIN_CODE bool sounding(J6* j)
 {
-  J6* j = (J6*)inst;
   const bool arp = j->juno.getParameter(JUNO_ARP_ON) >= 0.5f;
   if (j->juno.activeVoices() > 0 || arp)
     j->silent = 0;
   else if (j->silent >= SILENT_BLOCKS)
-    return false;  // silent: the release and the chorus have died away
+    return false;
   else
     j->silent++;
+  return true;
+}
+
+PLUGIN_CODE bool render(void* inst, int16_t* left, int16_t* right, uint16_t frames)
+{
+  J6* j = (J6*)inst;
+  if (!sounding(j))
+    return false;
   j->juno.processFloat(j->left, j->right, frames);
+  j->host->dsp->to_int16(j->left, j->right, left, right, frames);
+  return true;
+}
+
+// the voice parts: render() in three steps
+PLUGIN_CODE uint8_t begin(void* inst, uint16_t frames)
+{
+  J6* j = (J6*)inst;
+  return sounding(j) ? (uint8_t)j->juno.processBegin(frames) : 0;
+}
+
+PLUGIN_CODE void part(void* inst, uint8_t p, float* const* scratch, uint16_t frames)
+{
+  ((J6*)inst)->juno.processPart(p, scratch[0], frames);
+}
+
+PLUGIN_CODE bool mix(void* inst, float* const* const* scratch, uint8_t k, int16_t* left, int16_t* right, uint16_t frames)
+{
+  J6* j = (J6*)inst;
+  const float* parts[JUNO_VOICES];
+  for (uint8_t p = 0; p < k && p < JUNO_VOICES; p++)
+    parts[p] = scratch[p][0];
+  j->juno.processMix(parts, k < JUNO_VOICES ? k : JUNO_VOICES, j->left, j->right, frames);
   j->host->dsp->to_int16(j->left, j->right, left, right, frames);
   return true;
 }
@@ -197,6 +236,8 @@ PLUGIN_CODE int16_t get_param(void* inst, uint8_t index)
 extern const mdt_plugin_desc plugin_j6;
 const mdt_plugin_desc plugin_j6 PLUGIN_TABLE = {
   MDT_PLUGIN_API, n_name, NUM_PARAMS,
-  instance_size, create, destroy, note_on, note_off, control, render, param, set_param, get_param
+  instance_size, create, destroy, note_on, note_off, control, render, param, set_param, get_param,
+  JUNO_VOICES, 1, begin, part, mix
 };
+static_assert(MDT_PLUGIN_BLOCK <= JUNO_PART_FRAMES, "the engine's LFO buffer holds a block");
 #endif

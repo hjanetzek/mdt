@@ -574,6 +574,89 @@ void Juno::processFloat(float* out_l, float* out_r, int frames)
     }
 }
 
+/* ------------------------------------------------------------------------ */
+/* MDT: processFloat() in three steps (the plugin's voice parts)              */
+/*                                                                           */
+/* The same arithmetic in the same order: the LFO's samples are what           */
+/* processFloat() computes between the voices (nothing else moves the LFO      */
+/* without the arpeggiator), each voice's samples are its own, and the sum     */
+/* starts at 0.0f and adds the voices in order, as processFloat()'s does.      */
+/* The chain after the sum is processFloat()'s, chunk by chunk.               */
+/* ------------------------------------------------------------------------ */
+int Juno::processBegin(int frames)
+{
+    if (frames > JUNO_PART_FRAMES) frames = JUNO_PART_FRAMES;
+    partsInline_ = arpOn_;
+    if (partsInline_)
+        return 1;
+    for (int i = 0; i < frames; ++i)
+        lfoBuf_[i] = lfo_.process();
+    return JUNO_VOICES;
+}
+
+void Juno::processPart(int part, float* out, int frames)
+{
+    if (frames > JUNO_PART_FRAMES) frames = JUNO_PART_FRAMES;
+    if (partsInline_) {
+        /* processFloat()'s loop up to the sum: the arpeggiator's steps reach
+         * the voices and the LFO within the block. */
+        for (int i = 0; i < frames; ++i) {
+            int on = -1, off = -1;
+            arp_.tick(on, off);
+            if (off >= 0) arpNoteOff(off);
+            if (on  >= 0) arpNoteOn(on);
+            const float lfo = lfo_.process();
+            float sum = 0.0f;
+            for (int v = 0; v < JUNO_VOICES; ++v)
+                sum += voice_[v].process(vp_, lfo);
+            out[i] = sum;
+        }
+        return;
+    }
+    JunoVoice& voice = voice_[part];
+    for (int i = 0; i < frames; ++i)
+        out[i] = voice.process(vp_, lfoBuf_[i]);
+}
+
+void Juno::processMix(const float* const* parts, int count, float* out_l, float* out_r, int frames)
+{
+    if (frames > JUNO_PART_FRAMES) frames = JUNO_PART_FRAMES;
+    for (int i = 0; i < frames; ++i) {
+        float sum = 0.0f;
+        for (int p = 0; p < count; ++p)
+            sum += parts[p][i];
+
+        sum *= 0.64f;
+
+        for (int os = 0; os < JUNO_OVERSAMPLE; ++os)
+            sum = dec_[2].process(dec_[1].process(dec_[0].process(sum)));
+
+        sum = hpf_.process(sum);
+        sum += hiss_.white() * JUNO_HISS_LEVEL;
+        sum *= volume_;
+
+        out_l[i] = sum;
+        out_r[i] = sum;
+    }
+
+    int done = 0;
+    while (done < frames)
+    {
+        int chunk = frames - done;
+        if (chunk > JUNO_BLOCK) chunk = JUNO_BLOCK;
+
+        if (!chorus_.isOff())
+            chorus_.process(out_l + done, out_r + done, chunk);
+
+        for (int i = 0; i < chunk; ++i) {
+            out_l[done + i] = junoLimit(dcL_.process(out_l[done + i]) * master_);
+            out_r[done + i] = junoLimit(dcR_.process(out_r[done + i]) * master_);
+        }
+
+        done += chunk;
+    }
+}
+
 void Juno::process(int16_t* outputs_r, int16_t* outputs_l)
 {
     float l[JUNO_BLOCK], r[JUNO_BLOCK];

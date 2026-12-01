@@ -34,6 +34,11 @@
 #include "juno_fx.h"
 #include "juno_arp.h"
 
+/* MDT: the most frames of processBegin() .. processMix() (MDT_PLUGIN_BLOCK). */
+#ifndef JUNO_PART_FRAMES
+#define JUNO_PART_FRAMES 128
+#endif
+
 class Juno
 {
 public:
@@ -45,6 +50,19 @@ public:
      * family: (r, l). */
     void process(int16_t* outputs_r, int16_t* outputs_l);
     void processFloat(float* out_l, float* out_r, int frames);
+
+    /* MDT: processFloat() in three steps, the voices on their own (MDT's
+     * plugin voice parts; the same output). processBegin() runs what is
+     * shared -- the LFO into a block buffer -- and returns the parts: one
+     * per voice, or 1 while the arpeggiator runs (its steps start notes and
+     * retrigger the LFO within the block: part 0 then renders everything,
+     * voice-inner, as processFloat()). processPart(p) writes part p's mono
+     * sum before the 0.64; it touches only voice p (any order, any thread).
+     * processMix() sums the parts in order from 0.0f and runs the chain.
+     * frames <= JUNO_PART_FRAMES. */
+    int  processBegin(int frames);
+    void processPart(int part, float* out, int frames);
+    void processMix(const float* const* parts, int count, float* out_l, float* out_r, int frames);
 
     /* --- MIDI ----------------------------------------------------------- */
     void noteOn(int32_t note, int32_t velocity);
@@ -94,6 +112,10 @@ private:
 
     JunoVoice       voice_[JUNO_VOICES];
     JunoVoiceParams vp_;
+
+    /* processBegin()'s LFO for the voices, and whether part 0 renders all. */
+    float           lfoBuf_[JUNO_PART_FRAMES];
+    bool            partsInline_ = false;
     JunoLfo         lfo_;
     JunoHpf         hpf_;
     JunoChorus      chorus_;
