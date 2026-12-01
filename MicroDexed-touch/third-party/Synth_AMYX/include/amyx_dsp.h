@@ -1,0 +1,331 @@
+// amyx_dsp.h -- the AMYboard "DSP slot" plugin API (plan Phase 4c).
+//
+// ONE contract, compiled unchanged by
+//   - the native expander firmware (tulip/amyboard-native, ESP32-S3), and
+//   - the host harness (tools/amyboard-usbif, Linux x86_64/aarch64),
+// so a plugin is developed and measured on the host, then built into the
+// firmware without source changes. Plain C99, no platform headers, no
+// allocation, no globals with mutable state, float only.
+//
+// Changes to this file go through the plan owner (keep both sides in sync).
+
+#ifndef AMYX_DSP_H
+#define AMYX_DSP_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AMYX_DSP_API_VERSION 7u   // 2: categories, events, param_str, presets (logue-style); 3: flags;
+                                  // 4: background; 5: get_param, bus masks, param groups, latency;
+                                  // 6: voice-parallel parts (num_parts, process_part, process_mix)
+                                  // 7: swap_frames, is_silent, bus_in_now
+// Hosts must accept api_version 2..7 for plugins they did not build themselves (the dlopen
+// front end of the host harness may meet older .so files; the static registries rebuild):
+//   2 -> 3: `flags` was inserted after `category` (the v2 layout differs from there on)
+//   3 -> 4: `background`, `swap_blocks`, `swap_stats` appended
+//   4 -> 5: `group` appended to amyx_dsp_param_t (the param table stride changed!) and
+//           `get_param`, `bus_in`, `bus_out`, `latency` appended to the descriptor
+//   5 -> 6: `max_parts`, `part_channels`, `part_extra_frames`, `num_parts`, `process_part`,
+//           `process_mix` appended to the descriptor
+//   6 -> 7: `swap_frames`, `is_silent`, `bus_in_now` appended to the descriptor
+// A host translates an older descriptor into the current layout (missing fields = 0/NULL).
+
+// ---- Audio busses -----------------------------------------------------------
+// All audio is float, nominally -1..+1, non-interleaved, io->n frames.
+// The host converts from/to the board's S16 once per block.
+
+enum amyx_dsp_in {
+    AMYX_DSP_IN_ADC_L = 0,   // line in (PCM9211 ADC)
+    AMYX_DSP_IN_ADC_R,
+    AMYX_DSP_IN_USB_1,       // USB OUT (host -> board) channels 1..4
+    AMYX_DSP_IN_USB_2,
+    AMYX_DSP_IN_USB_3,
+    AMYX_DSP_IN_USB_4,
+    AMYX_DSP_NUM_IN
+};
+
+enum amyx_dsp_out {
+    AMYX_DSP_OUT_DAC_L = 0,  // line out (PCM5101A)
+    AMYX_DSP_OUT_DAC_R,
+    AMYX_DSP_OUT_USB_IN_1,   // USB IN (board -> host) channels 1..2
+    AMYX_DSP_OUT_USB_IN_2,
+    AMYX_DSP_NUM_OUT
+};
+
+typedef struct {
+    // Inputs: never NULL (an unavailable bus reads as silence).
+    const float *in[AMYX_DSP_NUM_IN];
+    // Outputs: pre-filled by the host with the dry routing of the current
+    // config (e.g. USB 1/2 -> DAC). A plugin adds to or overwrites them.
+    float *out[AMYX_DSP_NUM_OUT];
+    // Control-rate values, updated by the host once per block.
+    float cv_in[2];          // volts, calibrated
+    float cv_out[2];         // volts to write; NaN (default) = leave CV out alone
+    uint32_t n;              // frames in this block (<= max_block given to init)
+    uint64_t frame;          // running frame counter at the start of the block
+} amyx_dsp_io_t;
+
+// ---- Parameters -------------------------------------------------------------
+// Values are always in the parameter's natural units (min..max). Mapping
+// MIDI CC/NRPN/CV/pitchbend -> parameter is done by the host, not the plugin.
+
+typedef struct {
+    const char *name;        // short identifier, [a-z0-9_]
+    const char *unit;        // "", "Hz", "dB", "s", "%", ...
+    float min, max, def;
+    uint32_t flags;          // AMYX_DSP_PARAM_*
+    const char *group;       // API v5, optional: display group/page ("Band 1", "Model"), <= 10 chars,
+                             // <= 4 params per group, params of a group consecutive; NULL = none
+} amyx_dsp_param_t;
+
+#define AMYX_DSP_PARAM_LOG      (1u << 0)   // host UIs/mappings use a log curve
+#define AMYX_DSP_PARAM_STEPPED  (1u << 1)   // integer steps (e.g. mode selects)
+#define AMYX_DSP_PARAM_OUTPUT   (1u << 2)   // API v5: read-only monitor value the plugin reports
+                                            // via get_param() (hosts never set_param it; not saved
+                                            // in presets/state). Requires get_param. Output params
+                                            // come after all input params, in their own group
+                                            // ("Monitor").
+#define AMYX_DSP_PARAM_CV       (1u << 3)   // only meaningful with the board's CV inputs (e.g. a
+                                            // CV destination); hosts without CV (LV2) give it no
+                                            // control and leave it at its default
+
+// ---- Memory -----------------------------------------------------------------
+// A plugin never allocates. The host asks for sizes, then provides two zeroed,
+// 16-byte aligned blocks:
+//   mem      : bulk state, may live in PSRAM on the ESP (delay lines, tables)
+//   fast_mem : hot state, internal SRAM on the ESP (filter states, small taps)
+// Keep fast_mem small (guideline <= 16 KiB per slot).
+
+typedef struct {
+    size_t mem;
+    size_t fast_mem;
+} amyx_dsp_mem_req_t;
+
+// ---- Plugin descriptor ------------------------------------------------------
+// Threading/ordering contract (both hosts guarantee this):
+//   - init() runs before any other call, on the audio thread or with audio stopped.
+//   - set_param(), midi() and process() are called from ONE thread and never
+//     concurrently; the host queues control changes and applies them between
+//     blocks. Plugins smooth parameter changes themselves where zipper noise
+//     matters.
+//   - process() must be real-time safe: no blocking, no allocation, no I/O,
+//     bounded time. Use float math (no double: it is soft-float on the ESP32-S3).
+//   - Denormals: plugins must not rely on flush-to-zero; add an anti-denormal
+//     offset or flush in feedback paths.
+
+// Module category, modelled on the Korg logue SDK v2 unit modules
+// (osc/modfx/delfx/revfx/synth/masterfx), so logue units map 1:1 and hosts can
+// offer sensible default routings per category.
+enum amyx_dsp_category {
+    AMYX_DSP_CAT_UTIL = 0,   // gain, router, meter, ...
+    AMYX_DSP_CAT_OSC,        // sound source driven by notes (mono/para)
+    AMYX_DSP_CAT_SYNTH,      // complete (poly) instrument
+    AMYX_DSP_CAT_MODFX,      // chorus/flanger/phaser/filter/...
+    AMYX_DSP_CAT_DELFX,      // delays
+    AMYX_DSP_CAT_REVFX,      // reverbs
+    AMYX_DSP_CAT_MASTERFX,   // EQ/dynamics/saturation on the main out
+};
+
+// Plugin flags (amyx_dsp_plugin_t.flags).
+// SINGLETON: the plugin keeps state outside mem/fast_mem (e.g. a logue unit's
+// globals, one compiled copy per instance), so one descriptor may be loaded into
+// at most one slot at a time. Hosts refuse a second concurrent load.
+#define AMYX_DSP_FLAG_SINGLETON  (1u << 0)
+// NO_CV_IN: the plugin never reads io->cv_in. A host may then skip it (is_silent, API v7) while
+// its CV inputs carry signal or noise, and needn't compute cv_in for it (the LV2 wrapper skips its
+// CV-in averaging). Host-side CV maps onto the plugin's params are control calls as before (they
+// thaw/process it). Absent (older plugins, 0): the plugin may read io->cv_in.
+#define AMYX_DSP_FLAG_NO_CV_IN   (1u << 1)
+
+typedef struct amyx_dsp_plugin {
+    uint32_t api_version;                    // AMYX_DSP_API_VERSION
+    const char *name;                        // unique id, [a-z0-9_], e.g. "am_reverb"
+    const char *description;                 // one line
+    const char *license;                     // SPDX id of the plugin code, e.g. "MIT"
+    uint32_t version;                        // plugin version, (major<<16)|(minor<<8)|patch
+    uint32_t category;                       // enum amyx_dsp_category
+    uint32_t flags;                          // AMYX_DSP_FLAG_* (0 for normal plugins)
+    uint32_t num_params;
+    const amyx_dsp_param_t *params;
+
+    amyx_dsp_mem_req_t (*mem_req)(float sample_rate, uint32_t max_block);
+    // Returns 0 on success. state = mem (the host passes the same pointer back).
+    // Plugins must honour sample_rate (44100 on the AMYboard) -- don't assume 48k.
+    int  (*init)(void *mem, void *fast_mem, float sample_rate, uint32_t max_block);
+    void (*process)(void *mem, amyx_dsp_io_t *io);
+
+    // ---- Everything below is optional (NULL = not supported) ----
+    void (*reset)(void *mem);                                    // clear tails/state
+    void (*set_param)(void *mem, uint32_t index, float value);
+    // Human-readable value for UIs ("12.0 dB", "Hall"); writes <= len bytes incl. NUL.
+    void (*param_str)(void *mem, uint32_t index, float value, char *buf, uint32_t len);
+
+    // Musical events, already parsed by the host from the mapped MIDI port
+    // (logue-style). note: MIDI note number, vel: 0..1 (note_on with vel 0 is never sent).
+    void (*note_on)(void *mem, uint8_t note, float velocity);
+    void (*note_off)(void *mem, uint8_t note);
+    void (*all_notes_off)(void *mem);
+    void (*pitch_bend)(void *mem, float semitones);             // after the host's bend range
+    void (*tempo)(void *mem, float bpm);                         // from MIDI clock or host setting
+    // Raw MIDI for anything else (CC not mapped to params, SysEx, aftertouch).
+    void (*midi)(void *mem, const uint8_t *msg, uint32_t len);
+
+    // Presets (plugin-defined parameter sets).
+    uint32_t num_presets;
+    const char *(*preset_name)(uint32_t index);
+    void (*load_preset)(void *mem, uint32_t index);
+
+    // ---- Background preparation (API v4, optional) ----
+    // Expensive reconfiguration (e.g. an engine Reset(), re-initialising a resonator
+    // bank) must not run in process(): it would overrun the audio block. Instead the
+    // plugin prepares the new state here and process() swaps to it at a block boundary.
+    //
+    // Contract:
+    //  - The host calls background() from ONE low-priority thread/task, never the audio
+    //    thread and never concurrently with itself. It MAY run concurrently with
+    //    process(), set_param(), midi() and the event callbacks, so the plugin must hand
+    //    work over with lock-free single-producer/single-consumer flags or atomics
+    //    (C11 <stdatomic.h> / std::atomic), and must not touch state that process() is
+    //    using.
+    //  - The host calls it after any control call (set_param, events, load_preset,
+    //    reset) and then again for as long as it returns nonzero ("more work pending").
+    //    It returns 0 when idle. Each call should do a bounded chunk of work.
+    //  - The host stops calling it before reset/unload of the slot.
+    //  - Determinism (host/board parity): apply a prepared change exactly
+    //    swap_blocks blocks after the request, not "as soon as ready". If
+    //    preparation is not finished by then, process() keeps the old state and
+    //    swaps at the first block after it is (hosts count this as a late swap). The
+    //    host harness runs background() synchronously in offline/compare modes, so
+    //    a board that finishes within swap_blocks renders identically.
+    //    API v7 plugins with swap_frames != 0 count frames instead (see swap_frames),
+    //    so the swap lands on the same frame for any host block size.
+    int (*background)(void *mem);
+    uint32_t swap_blocks;   // blocks between a request and its swap (0 = plugin has no background work)
+    // Optional swap statistics: returns the number of swaps done so far and stores the
+    // number of late ones in *late (both cumulative since init). Read-only; may be called
+    // from any thread (the plugin keeps the counters in atomics). NULL = not reported.
+    uint32_t (*swap_stats)(void *mem, uint32_t *late);
+
+    // ---- API v5 (optional; 0/NULL = not provided) ----
+    // Current value of a parameter (after load_preset/state changes; output params: the monitor
+    // value), so hosts (LV2 presets and state, D P) can show what the plugin actually uses.
+    // NULL = hosts track the values they set (and the plugin has no output params).
+    float (*get_param)(void *mem, uint32_t index);
+    // The busses the plugin reads/writes: bit k = AMYX_DSP_IN_k / AMYX_DSP_OUT_k
+    // (AMYX_DSP_BUS(k) = 1u << k). 0 = not declared (hosts assume all). LV2: decides the ports
+    // (osc: no audio in) and Zynthian's engine type.
+    uint32_t bus_in, bus_out;
+    // Algorithmic latency in frames (e.g. 16 for the MI plugins' chunk FIFO); reported, not
+    // compensated by the AMYboard host.
+    uint32_t latency;
+
+    // ---- API v6: voice-parallel rendering (optional; max_parts = 0 / NULL = not split) ----
+    // A plugin whose block splits into independent parts (e.g. voices) can have them rendered on
+    // both cores in the same block (board: core 1 + the worker on core 0, a barrier, then the mix
+    // on core 1) instead of one process(). process() stays required and must produce exactly the
+    // output of the split path run serially; a host may use either for any block (board
+    // `D O split=off`, amyx-dsp `--split off` force process()).
+    // Per block, instead of process():
+    //   1. events and control calls as usual (serial, between blocks)
+    //   2. k = num_parts(mem, io): serial, once, after the events, before any part. May read
+    //      io->in[], io->cv_in, io->n, io->frame and write any plugin state (voice allocation,
+    //      strum/onset detection, planning). Returns 0..max_parts (0: nothing to render).
+    //   3. process_part(mem, io, p, scratch[p]) for every p < k: any order, any core, concurrently
+    //      with each other.
+    //   4. process_mix(mem, io, scratch, done, k): serial; writes io->out[] / io->cv_out like
+    //      process(). Sums the parts in part order 0..k-1 (whatever core ran them), so the output
+    //      does not depend on the split.
+    // process_part reads only io->in[] (the raw ADC/USB OUT inputs, which no plugin modifies),
+    //   io->cv_in, io->n, io->frame, state num_parts() wrote for this block, and part p's own state;
+    //   it writes only part p's own state and scratch[p]. Never io->out[]: the chain's signal at the
+    //   slot (dry pre-fill, upstream plugins) exists only in process_mix, so a plugin that needs it
+    //   as a part input cannot split. No allocation, no locks.
+    // scratch[p][c], c < part_channels: host-owned, 16-byte aligned, max_block + part_extra_frames
+    //   floats each (the part uses io->n + part_extra_frames at most), uninitialized at entry; the
+    //   part writes every frame the mix reads. Board: internal SRAM.
+    // Late parts: the host may stop waiting for a part (a counted miss) and call process_mix with
+    //   done[p] = 0; the mix then treats part p as silent. That part may still be running during
+    //   process_mix, so process_mix must not write state any part reads or writes, nor read part
+    //   p's state while !done[p]. A part rendered late (or not at all) leaves its state consistent;
+    //   the next block renders normally.
+    // Ordering: the host calls nothing else (events, set_param, num_parts, the next block's parts,
+    //   reset, init) until every process_part of the block has returned; only process_mix may
+    //   overlap a late part, and two calls for the same part never overlap. Hosts must wait for any
+    //   running part before the next block's control calls (board: a late part still running at
+    //   the next block start is a counted hard miss, which feeds the split_off leaky bucket).
+    //   background() keeps its v4 rule (may run concurrently with any of these); the plugin keeps
+    //   it off state the parts of the current block use.
+    // Cost reporting: hosts time num_parts + process_mix as the serial cost (core 1; profile
+    //   `mix=`) and each process_part separately (per-part profile lines).
+    uint32_t max_parts;          // upper bound of num_parts(), <= AMYX_DSP_MAX_PARTS
+    uint32_t part_channels;      // scratch channels per part, <= AMYX_DSP_MAX_PART_CHANNELS
+    uint32_t part_extra_frames;  // scratch frames per channel beyond max_block (a chunked plugin
+                                 // may complete chunks past io->n; modal_res: 15)
+    uint32_t (*num_parts)(void *mem, const amyx_dsp_io_t *io);
+    void (*process_part)(void *mem, const amyx_dsp_io_t *io, uint32_t part, float *const *scratch);
+    void (*process_mix)(void *mem, amyx_dsp_io_t *io, float *const *const *scratch, const uint8_t *done,
+                        uint32_t nparts);
+
+    // ---- API v7 (optional; 0/NULL = not provided) ----
+    // swap_frames: the v4 swap delay in frames. The plugin counts the frames it processed and
+    //   applies a prepared change at its first internal boundary (chunk) at or after the request's
+    //   frame + swap_frames (a request between process() calls has the frame count at that
+    //   moment), so the output doesn't depend on the host block size (n = 32 and n = 128 render
+    //   identically for the same event times). swap_blocks stays set (swap_frames / 32, rounded
+    //   up) for v4..v6 hosts; hosts that know swap_frames use it for their warm-up loops
+    //   (ceil(swap_frames / n) + a few blocks). 0 = block-counting plugin (swap_blocks).
+    uint32_t swap_frames;
+    // is_silent(mem, n): nonzero only if process() on a block of n frames with all-zero inputs
+    //   (io->in[] and cv_in) and no events would leave io->out[] unchanged (add exact zeros; a
+    //   plugin in a mode that overwrites a bus, e.g. an insert route, is never silent) and leave its
+    //   own state exactly as it is (its frame counter aside): it reached a canonical quiescent state on its own, inside
+    //   process(). n matters for plugins with internal chunks: skipping must not shift their chunk
+    //   phase (modal_res: n a multiple of 16 at a chunk boundary). A pure query (no state change).
+    //   A host that skips calls it on the thread that runs process(), right before the block (the
+    //   answer depends on the plugin's chunk phase, which only that thread sees consistently);
+    //   calls from other threads are informational only. The host
+    //   checks its own side: the busses the plugin reads (bus_in) and cv_in (not for plugins with
+    //   AMYX_DSP_FLAG_NO_CV_IN) are all zero for the block and no event or control call is pending;
+    //   then it may skip process() for that block.
+    //   Any event, control call or nonzero input requires process(). A plugin with a pending
+    //   background swap is never silent, so skipped frames don't affect swap timing.
+    //   NULL = never skipped.
+    int (*is_silent)(void *mem, uint32_t n);
+    // bus_in_now(mem): the busses the plugin reads with its current settings (the bus_in bit
+    //   layout; a subset of bus_in), e.g. modal_res: only the exciter it is set to (ADC L, USB OUT
+    //   3+4, or none for the internal exciter). A pure query on the process() thread, called by hosts
+    //   that skip (is_silent) to decide which inputs must be zero, right before the block. Busses
+    //   outside it must not affect the output. NULL = bus_in.
+    uint32_t (*bus_in_now)(void *mem);
+} amyx_dsp_plugin_t;
+
+#define AMYX_DSP_MAX_PARTS 8
+#define AMYX_DSP_MAX_PART_CHANNELS 4
+
+#define AMYX_DSP_BUS(k) (1u << (k))
+#define AMYX_DSP_BUS_NONE (1u << 31)   // bus_in/bus_out declared empty (e.g. an oscillator's
+                                       // bus_in), as opposed to 0 = not declared
+
+// A logue SDK v2 unit (BSD-3-Clause SDK, https://github.com/korginc/logue-sdk) is
+// hosted through an adapter plugin that fills unit_runtime_desc_t (samplerate,
+// frames_per_buffer, channels, hooks -> host mem), maps the busses to
+// unit_render(), int16 unit params to float params, and these events to
+// unit_note_on/off, unit_all_note_off, unit_set_tempo. logue units are global
+// singletons: the ESP build prefixes each unit's symbols; the host dlopen()s them.
+
+// ---- Registration -------------------------------------------------------------
+// Each plugin source defines exactly one descriptor:
+//   const amyx_dsp_plugin_t amyx_dsp_plugin_am_reverb = { ... };
+// and is listed in tulip/amyboard/dsp/plugins.list. Both hosts build a static
+// registry from that list (the host harness may additionally dlopen()
+// plugins that export the symbol `amyx_dsp_plugin`).
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // AMYX_DSP_H

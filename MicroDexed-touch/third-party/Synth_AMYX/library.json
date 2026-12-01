@@ -1,0 +1,19 @@
+{
+  "name": "Synth_AMYX",
+  "version": "1.2.0",
+  "description": "AMYboard's amyx_dsp plugins (tulipcc) with the Mutable Instruments code they use, for MicroDexed-touch's synth plugins",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include",
+    "flags": [
+      "-I amyx",
+      "-I mi",
+      "-ffast-math",
+      "-fno-finite-math-only",
+      "-ffp-contract=fast"
+    ]
+  }
+}
