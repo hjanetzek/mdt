@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string>
+#include <AudioStream.h>	// AUDIO_SAMPLE_RATE_EXACT
 
 class CHostAudio
 {
@@ -58,7 +59,7 @@ public:
 	// by the clock at the engine's block rate (344.5 blocks/s)
 	void RunNull (void);
 
-	static const unsigned SampleRate = 44100;	// the engine's (AUDIO_SAMPLE_RATE_EXACT)
+	static const unsigned SampleRate = (unsigned) AUDIO_SAMPLE_RATE_EXACT;	// the engine's
 
 	// called on each thread that renders, once, before its first block (e.g.
 	// to prefault its stack, linux/memlock.h); set before the output starts
