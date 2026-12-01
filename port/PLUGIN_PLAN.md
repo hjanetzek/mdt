@@ -1,6 +1,6 @@
 # Synth plugins in MDT: plan
 
-Status (2026-11-26): steps 1, 2 and 5 (two slots) done on the desktop, on the unified sequencer (`useq`), with the code of step 3; Teensy builds compile; the Pi not tried yet. See "Done" below. Multi-core rendering on the ports added to the plan 2026-11-26. Goal: synths as plugins compiled into MDT, selected at runtime into a few slots, each slot a full MDT instrument (sequencer, MIDI channel, mixer, sends, performance). Only the plugins in a slot use RAM; their code stays in flash, apart from a small shared DSP library in RAM1 for the hot inner loops.
+Status (2026-12-01): API 4 (background, scratch extra frames, a fast memory block) and the first wrapped plugin, Rings (AMYboard's `modal_res`, `PLUGIN_PLAN_RINGS.md`). Before (2026-11-26): steps 1, 2 and 5 (two slots) done on the desktop, on the unified sequencer (`useq`), with the code of step 3; Teensy builds compile; the Pi not tried yet. See "Done" below. Multi-core rendering on the ports added to the plan 2026-11-26. Goal: synths as plugins compiled into MDT, selected at runtime into a few slots, each slot a full MDT instrument (sequencer, MIDI channel, mixer, sends, performance). Only the plugins in a slot use RAM; their code stays in flash, apart from a small shared DSP library in RAM1 for the hot inner loops.
 
 Like all features, this goes in MDT (`MicroDexed-touch/`), Teensy-compatible, behind a `config.h` flag (`SYNTH_PLUGINS`); the ports need nothing new.
 
@@ -48,6 +48,12 @@ typedef struct mdt_plugin_desc {
   void (*part)(void *inst, uint8_t p, float *const *scratch, uint16_t frames);  // voice p only
   bool (*mix)(void *inst, float *const *const *scratch, uint8_t k,
               int16_t *left, int16_t *right, uint16_t frames);  // serial: parts 0..k-1 in order
+
+  // API 4 (optional, additive; PLUGIN_PLAN_RINGS.md)
+  uint8_t part_extra_frames;    // scratch frames a part may write beyond the block
+  int (*background)(void *inst);   // loop(): preparation off the audio thread; nonzero: more pending
+  size_t (*fast_size)(void);    // a second memory block (RAM2 on the Teensy), 0: none
+  void *(*create_fast)(const mdt_host *host, void *mem, void *fast);  // create() with it
 } mdt_plugin_desc;
 
 typedef struct mdt_host {      // what MDT offers a plugin
@@ -63,9 +69,10 @@ Rules for plugins (checked in review and by the size check, step 7):
 - All state in the instance (no static buffers, no writable globals): a plugin costs RAM only while a slot holds it, and two slots can run the same plugin.
 - The host allocates the instance (`instance_size()`): PSRAM if there is any, else the RAM2 heap; a plugin that needs more than is free is refused with a message instead of running out of memory.
 - `render()` runs in the audio interrupt (Teensy) or audio thread: no allocation, no SD, no blocking; it renders the whole block.
-- Code `FLASHMEM` (macro `PLUGIN_CODE`), tables `PROGMEM` (`PLUGIN_TABLE`); hot loops call the shared DSP library (below) instead of carrying their own.
+- Code `FLASHMEM` (macro `PLUGIN_CODE`), tables `PROGMEM` (`PLUGIN_TABLE`); hot loops call the shared DSP library (below) instead of carrying their own. Vendored third-party engines get it from the build: `pio_scripts/flashmem_libs.py` renames their objects' `.text.*` / `.rodata.*` sections to `.flashmem.*` / `.progmem.*` (Synth_AMYX, Synth_J6; 2026-12-01).
 - Silence: `render()` returns false without touching the buffers when no voice sounds and its tails have decayed; the slot then transmits nothing (as Teensy Audio objects do) and the mixer skips it. Measured in the Linux build on an armv7 phone (Galaxy S III Neo, 2026-11-26): about 40 % of MDT's idle render time is engines rendering silence (LXR all voices and its FX bus, Trio/Analog with MIDI channel OFF, Dexed choruses, Braids); skipping it alone is worth up to ~1.7x at idle, as much as parallel rendering.
 - Threading: `render()` may run on any core, at the same time as other slots' `render()` (see Multi-core rendering), but never at the same time as calls to its own instance (`note_on`, `control`, `set_param`, ...): the host guarantees that.
+- API 4 (optional, 2026-12-01, `plugin_api.h`): `background(inst)` for expensive preparation off the audio thread (a resonator bank for another model), called from `loop()` (`plugins_loop()`: the Teensy, the ports' sketch thread; test aid `plugin bg S sync`: right after each event / `set_param()`, so a swap's block doesn't depend on `loop()`), never concurrently with itself, never around a plugin switch (a per-slot flag `plugin_select()` takes around the swap), concurrently with `render()` / the parts allowed (the plugin hands over through its atomics); `part_extra_frames` (the scratch stride grows by them, rounded to a cache line, the guards behind); `fast_size()` / `create_fast()`, a second zeroed block from `malloc()` (RAM2 on the Teensy, the instance itself in PSRAM). No instance count per plugin: a plugin whose state is all in its instance runs in any number of slots (Rings does; a plugin with globals, e.g. Plaits, would need copies). The slot status ends `bg=loop|sync silent=N` (blocks reported silent).
 - Voice parts (API 3, optional; `PER_VOICE_PLAN.md`, the rules in `plugin_api.h`): a polyphonic plugin offers its block as `begin` (serial: shared state, the LFO and other per-sample values into block buffers, silence; returns k), `part(p)` per voice (only voice p's state and its scratch; any order, any core) and `mix` (the parts summed in order from 0.0f, then the shared chain). The slot then never calls `render()`; the scratch is the slot's (malloc: RAM2 on the Teensy), the instance memory 64-byte aligned (`MDT_PLUGIN_ALIGN`). API 2 descriptors leave the fields zero.
 
 ## Code placement: shared hot functions in RAM1
@@ -157,6 +164,6 @@ Not done yet: a strip on the mixer page; controller mappings of the parameters (
 Evaluations of existing synth code as plugins, one file each (`PLUGIN_PLAN_<SOURCE>.md`):
 - `PLUGIN_PLAN_OWL.md`: Rebel Technology OWL patches (OWL Genius): usable as DSP source; Faust with our own architecture file is the best path; OWL C++ patches through a shim; licence to clarify (GPL-2 vs MDT's GPL-3).
 - `PLUGIN_PLAN_PLAITS.md`: Mutable Instruments Plaits (MIT) and its ports: the original eurorack Plaits 1.2 DSP plus 15 stmlib files as `third-party/Synth_Plaits` is the best base (none of the ports is better); natively at 44.1 kHz, about 25 KB per voice, about 9x a Braids voice's CPU.
-- `PLUGIN_PLAN_RINGS.md`: AMYboard's amyx_dsp plugins (MIT) through one adapter: Rings (`modal_res`, already split into voice parts) first, then Plaits (`macro_osc`); vendored staged copies in `third-party/Synth_AMYX`; MDT API 4 additions (background, scratch extra frames, fast memory, copies).
+- `PLUGIN_PLAN_RINGS.md`: AMYboard's amyx_dsp plugins (MIT) through one adapter: Rings (`modal_res`, already split into voice parts) first, then Plaits (`macro_osc`); vendored staged copies in `third-party/Synth_AMYX`; MDT API 4 additions (background, scratch extra frames, fast memory). **Rings done 2026-12-01** (the plugin `Rings`, `plugins/plugin_amyx.cpp`).
 - `PLUGIN_PLAN_PICOVINTAGE.md`: PicoVintageSynthCollection (GPL-3, 14 RP2350 engines): J6 (Juno-60), YC (organ) and VS (Prophet VS) first (J6 done: the plugin `J6`); six need no ROM, the five ROM instruments only on the ports with user-supplied ROMs.
 The sources evaluated are clones in `plugins/` (untracked).

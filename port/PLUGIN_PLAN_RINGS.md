@@ -1,5 +1,7 @@
 # Plugin source: AMYboard's amyx_dsp plugins (Rings first)
 
+**Status (2026-12-01): steps 1-4 done on the desktop, the Teensy builds, Circle and Android compile** (Rings is the plugin `Rings`; "Done" at the end: as built, deviations, numbers). Left: step 5 on Teensy hardware, step 6 on the S5 mini, step 7 (Plaits).
+
 Evaluated 2026-12-01 for `PER_VOICE_PLAN.md` step 4 (the first heavy plugin with voice parts) and `PLUGIN_PLAN.md`. The question: should MDT get Mutable Instruments Rings (the modal / string resonator) by porting its DSP as we did with J6, or by wrapping AMYboard's adapted version? tulipcc (AMYboard) was asked and recommends wrapping. This plan follows that advice and widens it: **AMYboard plugins in MDT through one amyx_dsp adapter**, with Rings (`modal_res`) first, Plaits (`macro_osc`) second, and AMYboard's own reverb / EQ as options.
 
 Sources read (paths below are relative to these roots):
@@ -272,3 +274,70 @@ Asked in one message to the tulipcc session on 2026-12-01. Answers the same day,
   - **macro_osc:** the only stateful global is `stmlib::Random::rng_state_`; keep `resources.cc` and the stmlib units in their own unrenamed TU.
   - Next from tulipcc: note_mode poly, the is_silent implementation, the single-Part / no-reverb options with sizes.
 - **Done on tulipcc's side (2026-12-01; branch `usb-expander` in ~/bastel/github/tulipcc, local, not pushed):** amyx API v7 (`swap_frames`, `is_silent`: true only when frozen, chunk-aligned, n % 16 == 0 and the route additive; the host checks that the inputs are zero and no events are pending), modal_res 1.2 (chunk-rate fix, runtime 44.1 / 48 kHz, state in mem), `note_mode` poly (group "Notes": one strum per note per chunk, velocity scales the Modal pulse and the string noise burst; a 4-note chord plays all 4), quiescence (frozen after 64 quiet chunks: skip == process; 85-92 % of quiet blocks skipped), and the build options `AMYX_MODAL_RES_SINGLE_PART` and `AMYX_MODAL_RES_NO_REVERB`. mem at 44.1 kHz with max_block 128: default 360 KB, no reverb 229 KB, single Part 184 KB, both **118 KB** (fits the Teensy progmem build's ~166 KB heap). Adapter notes: `init(rate, 128)`; scratch per part = 128 + 15 floats per channel; `process_mix` with `done[]` all 1; zero `io->out[]` for a synth slot.
+
+## Done (2026-12-01)
+
+Steps 1-4 as planned, on the desktop; the Teensy builds; Circle and Android compile. MDT `overlap` 20eaee1d..b7a6ec88, the parent `overlap` 77d8c3f.. (import script, builds, tests, docs).
+
+**Import (step 1).** `port/tools/amyx-import.sh` vendors tulipcc 41df7d3b (`usb-expander`: amyx API v7, `modal_res` 1.2) and eurorack f4cfa76 / stmlib e3bd7c9 (fetch.sh's pins; `--src` takes an existing fetch, checked against the pins) into `third-party/Synth_AMYX`: `include/amyx_dsp.h`, `amyx/` (`mi_glue.h`, `modal_res.cc`), `mi/` (the files `mi_prepare.py` stages, tulipcc's patches in place, and only the headers the sources include, found with `c++ -MM`: 37 files), `src/amyx_*.cpp` (one generated translation unit per source: unique object names for the ports' builds; `.cc` isn't a source suffix there), `NOTICE`, `VERSION`, `README.md`, `library.json`. About 470 KB of source.
+- **stmlib isolated** by `#define stmlib stmlib_amyx` in `src/amyx_build.h`, which every translation unit includes first (not a `-D` per build system: the same in PlatformIO, make and CMake). The MI headers are reached as `"stmlib/..."`, Braids' as `"stmlib.h"`, so the include paths never cross; `nm` shows `stmlib_amyx::Random::rng_state_` next to Braids' own. No ODR clash (different namespaces), no duplicate symbol.
+- **`state_restore()`**: no stub needed (a no-op without `AMYX_MI_PREFIXED`); `amyx_mi_name` is bound per plugin by the generated unit (`#define amyx_mi_name amyx_mi_name_modal_res`).
+- **One `MDT:` change** (its own commit, applied by the import script): `init()` writes the process-wide `rings::kSampleRate` only when it changes, so a second Rings slot's `create()` doesn't write what another slot's render reads (on the ports the default is already 48000: never written).
+- `TEST` and, on the Teensy without PSRAM (`COMPILE_FOR_PROGMEM`), `AMYX_MODAL_RES_SINGLE_PART` + `AMYX_MODAL_RES_NO_REVERB` are set in `amyx_build.h` too.
+
+**API 4 (step 3, `plugin_api.h`, additive; `MDT_PLUGIN_API` 4, API 2 / 3 descriptors load unchanged):**
+- `background(inst)`: from `loop()` (`plugins_loop()`) on every port and the Teensy: no thread of its own on the ports (the sketch thread is the low-priority thread here; a model change's preparation takes well under a millisecond on the desktop, far inside the swap's 24 blocks). Never concurrently with itself, never around a plugin switch: a per-slot `std::atomic<bool>` taken by the call (try, in `loop()`) and by `plugin_select()` around the swap (wait); on the Teensy everything runs in `loop()`, so it never waits. Called on every `loop()` (cheap when idle: two atomic loads in `modal_res`), not only after control calls. Test aid `plugin bg S sync|loop`: sync runs it until idle right after each event / `set_param()`, with the audio held, so the swap's block is fixed (the identity tests).
+- `part_extra_frames`: the scratch stride is `128 + extra` rounded up to a cache line, plus the 16-float guard (Rings: 15 -> 144 + 16); the guards stay right behind the extra frames.
+- `fast_size()` / `create_fast(host, mem, fast)`: a second zeroed block from `malloc()` (RAM2 on the Teensy); unused by `modal_res` (`fast_mem` 0), there for `macro_osc`.
+- **No instance count** (`copies`): `modal_res` keeps all its state in `mem`, so any number of slots run from one copy, all at the one sample rate (`rings::kSampleRate`, process-wide). Checked by `plugin_twins.sh` and TSan.
+- The slot status ends `bg=loop|sync silent=N`: blocks the plugin reported silent (for Rings: blocks skipped by `is_silent`).
+
+**The adapter (step 2 + 4, `plugins/plugin_amyx.cpp`):** generic (amyx API >= 6), one MDT descriptor per amyx descriptor from a macro over a small configuration (`AmyxPlugin`: name, MDT parameters with offset / scale to amyx's units and labels, fixed settings, a CC map, the literal voice-part numbers, checked against amyx's at `create()`).
+- **create** = `mem_req(rate, 128)` (header + `mem`, 16-aligned in MDT's 64-aligned instance: PSRAM on the Teensy via `extmem_malloc()`, the heap without PSRAM), `init(mem, fast, host rate, 128)`, the fixed settings (exciter Internal, strum by notes, route DAC add), MDT's defaults, then a **warm-up** (deviation): MDT's default polyphony 4 differs from amyx's 1, which is a background swap; `create()` runs `background()` and silent `process()` blocks until the swap is done and `is_silent` says quiet (about 35 blocks, before the slot is visible), so a new slot plays at once as configured.
+- **notes** `note_on(n, vel / 127)`, `note_off`; CC 120 / 123 `all_notes_off`; the CC map sets a parameter over its range (1 / 74 Brightness, 7 Level, 71 Damping, 75 Structure, 76 Position).
+- **render** = `process()` with every `in[]` at a zero buffer and the outputs zeroed (`cv_out` NaN), then `to_int16`. **begin / part / mix** = `num_parts` / `process_part` / `process_mix` with `done[]` all 1. Deviation: amyx may return k = 0 with a block still to mix (frozen FIFO, a single-Part park); MDT's `begin()` returning 0 means silent, so the adapter returns 1 part that renders nothing and passes amyx's k to `process_mix`.
+- **is_silent** (v7) right before `render()` / `begin()` on the audio thread: MDT has no pending events (they are applied at once, the audio held) and the inputs are zero, so when it says quiet the block is skipped and nothing transmitted. The plan's peak detector was not needed.
+- **Parameters** (11): Structure, Brightness, Damping, Position (0..100), Model (Modal, Sympat, String, FM, SympQ, StrVrb), Poly (1, 2, **4** default), Chord (the chord names of polyphony 1 / 2; with 4 voices modal_res plays intervals), Coarse (-48..48 st), Level, Stereo (OddEvn, Mono, **Auto** default: amyx's), Notes (Mono, **Poly** default: each note-on strums a voice of its own, velocity scales the exciter). With Auto at polyphony > 1 the voices alternate between left and right (Rings' odd / even outputs): a single note may sound on the right only.
+
+**Placement (Teensy).** Plugin engines in flash without touching their sources: `pio_scripts/flashmem_libs.py` (a pre-script) appends an objcopy step to the compile commands of Synth_AMYX and Synth_J6 (through a build middleware on their library environments) that renames `.text.*` -> `.flashmem.*` and `.rodata.*` -> `.progmem.*` (the Teensy's linker script sends all other `.text` to ITCM and `.rodata` to DTCM). J6 is included, as the plan proposed ("solve it once for both"); its speed from flash on the Teensy is unmeasured. The library's `-I` flags (library.json) also reach MDT's own sources in PlatformIO: harmless (only `rings/`, `stmlib/` subdirectories and the glue). `-ffast-math -fno-finite-math-only -ffp-contract=fast` apply to the library only (checked in the verbose build).
+
+| Teensy, `-D SYNTH_PLUGINS` | before (79750731) | Rings, only Synth_AMYX in flash | committed (J6 in flash too) |
+|---|---|---|---|
+| psram: FLASH code / data | 767404 / 980800 | 790396 / 1010936 (+23.0 / +30.1 KB) | 790308 / 1011620 |
+| psram: RAM1 variables / code / free | 228640 / 209928 / 66272 | 228736 / 209976 / 66176 | 220544 / 199192 / 74368 |
+| psram: RAM2 static / free | 249792 / 274496 | unchanged | unchanged |
+| progmem: FLASH code / data | 703976 / 4287072 | 726648 / 4317208 | 726560 / 4316868 |
+| progmem: RAM1 variables / code / free | 240096 / 203928 / 54816 | 240192 / 203960 / 54720 | 232000 / 193176 / 95680 |
+| progmem: RAM2 static / free | 295232 / 229056 | unchanged | unchanged |
+
+Rings' code and tables: about 23 KB of flash code, 30 KB of flash data; in RAM1 only the slot changes (+48 bytes of code, +96 of variables). Instance: 360 KB (`mem` 359968 + 3 KB header) in PSRAM; the progmem build (single Part, no reverb): 118064 + header, from the heap (229 KB free at boot), plus the scratch (4 x 2 x 160 floats, 5 KB). Not run on hardware.
+
+**Desktop cost** (Threadripper 3960X, RelWithDebInfo, 48 kHz, `audioprof` of the slot's `update()` over 3 s while chords are struck every 0.25 s, two rounds; us per 128-frame block):
+
+| Model | poly 1 off / on | poly 4 off / on | poly 4, 3 threads: whole / split (ideal) |
+|---|---|---|---|
+| Modal | 22.9, 22.5 / 22.6, 22.6 | 24.9, 25.4 / 24.8, 25.3 | 24.5 / 23.2 (17.4) |
+| Sympathetic | 27.3, 27.7 / 28.0, 28.5 | 34.8, 35.2 / 35.4, 36.5 | 33.6 / 25.0 (21.8) |
+| String | 10.8, 10.7 / 11.0, 10.8 | 31.6, 32.5 / 31.6, 32.8 | 31.2 / 22.7-31.2 (21.4) |
+| FM voice | 9.6, 9.9 / 10.1, 10.2 | 35.6, 34.6 / 34.6, 34.8 | 33.4 / 26.6 (20.9) |
+| Symp. quantized | 27.6, 27.3 / 27.4, 27.6 | 34.9, 35.5 / 36.0, 35.6 | 33.8 / 23.0 (20.4) |
+| String + reverb | 16.2, 16.2 / 16.3, 16.4 | 36.9, 36.8 / 38.1, 37.3 | 35.9 / 39.9 (28.7) |
+
+- off = `render()` (`process()`), on = begin / parts / mix serially (1 thread): the same within the noise. Polyphony 4 costs 25-37 us (the plan's bench of upstream `Part::Process`: 26-30); FM voice is dearer here (35 vs the bench's 17 at polyphony 4; not analysed: the bench strummed every 100 ms with one voice new per strum, here 4 voices are struck every 250 ms).
+- 3 threads, no overlap, split / item / gate 0, `audiothreads diag 1`: `whole_task_ns` (split threshold 10^6) vs `split_task_ns` hot. The split saves 7-11 us on Sympathetic, FM and Symp. Q, little on Modal (its parts are short: 12 modes each), nothing on String + reverb (the reverb runs in the serial mix). The ideal (begin + 2 parts on 3 threads + join) shows a serial share of about 9-15 us per block (8 chunk plans, the mix, limiter, the slot's statistics). On the A7, with its 7-20 us hand-off per item (`PER_VOICE_PLAN.md`), only the heavier models at polyphony 4 may gain; step 6 measures it.
+
+**Tests (desktop, ports 5161 / 5162):**
+- `tests/host/plugins_rings.sim` (new): passes (registered, 11 parameters, a 4-voice chord with 4 parts, silence: `parts=0/4` and the silent counter, velocity 127 vs 20, all six models after a swap from `loop()`, polyphony 1, CCs 74 / 75, two slots independent, plugins.json).
+- `plugin_split.sh` with `MDT_SPLIT_PLUGIN=Rings`: 21 / 21 identical (off against on 1 / 2 / 3 threads, reverse 3 threads, overlap on and off; Modal poly 4 with a swap to String while ringing and a second chord, Modal poly 1, String+Reverb poly 4), split by the scheduler with helper joins at poly 4, guard 0, silent at the end. J6's cases (the script's default) still 14 / 14.
+- `plugin_twins.sh` (new; 3 threads, split 0): two Rings slots with the same events give equal statistics in all 40 windows (String, then a swap to Modal while ringing); a note on slot 0 leaves slot 1 silent; guards 0.
+- `run.sh` (15 .sim) with `MDT_AUDIO_THREADS=1` and with `MDT_NULL_PERIOD=480:48000`: 15 / 15; with the default threads 14 / 15 at first: `plugins.sim` expected 3 plugins in the registry (now 4, fixed), then passed.
+- **ThreadSanitizer** (`host/build-tsan`, 480-frame null periods, 3 threads, split / item / gate 0, two Rings slots, slot 1 reversed, 60 s of 4-note chords on both every 0.8 s with random velocities, model changes through `loop()`'s background every ~5 s, polyphony changes, split mode and thread count switched at run time): 102 reports, **none between render threads and none touching modal_res, the adapter or the background flag**. All are the known kinds: the sketch thread against the render threads (mixer gains, Dexed, waveforms) and the control thread reading statistics without the lock (now also the slot's `parts` / `silent` counters).
+- Teensy without `SYNTH_PLUGINS`: both environments byte for byte the sizes of before (psram 115136, progmem 103680 bytes free in RAM1).
+- Builds: Circle (arduino, teensyaudio, synthdexed, app: `kernel8-rpi4.img`, the amyx objects with their flags), Android (`android-build.sh x86_64`: `mdt.apk`), Teensy (`teensy-build.sh -f "-D SYNTH_PLUGINS"`, both environments; table above).
+
+**Open:**
+- **The name.** Mutable Instruments' guidelines for derivative works (eurorack README) advise against keeping the module's name, and tulipcc follows them (`modal_res`, NOTICE). MDT shows and saves the plugin as "Rings" as the plan said; renaming later breaks saved performances (plugins.json keeps the name), so decide before it ships.
+- Teensy hardware (step 5): `AudioProcessorUsage()` per model, PSRAM on the string models, the warm-up in `create()` (about 35 blocks of `process()` in the UI thread), the progmem build's 118 KB from the heap, and J6 from flash.
+- Pitch bend: modal_res has `pitch_bend`, MDT's API none yet.
+- Stereo Auto puts alternating voices hard left / right at polyphony > 1; Mono may be the better default for a synth slot.
+- The S5 mini (step 6), Plaits (step 7: `fast_size` is ready, copies would be needed for its global RNG).
