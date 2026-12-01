@@ -92,6 +92,11 @@ static void Usage (const char *pProgram)
 		 "  --audio-gate US with threads: wake the helpers only when at least US\n"
 		 "                  microseconds of a block would leave the audio thread\n"
 		 "                  (default 30, 0: always; or $MDT_AUDIO_GATE)\n"
+		 "  --audio-split US with threads: split a synth plugin's voices over the threads\n"
+		 "                  when its block minus its largest voice is at least US\n"
+		 "                  microseconds (default 30, 0: always; or $MDT_AUDIO_SPLIT)\n"
+		 "  --audio-item US  with threads: a work item of voices at least US microseconds\n"
+		 "                  (default 10, 0: one voice per item; or $MDT_AUDIO_ITEM)\n"
 		 "  --audio-cpus none|auto|LIST  the CPUs of the audio thread and its helpers\n"
 		 "                  (one set; auto: all but CPU0 with 4 or more CPUs; LIST:\n"
 		 "                  e.g. 1-3; default none: unpinned, or $MDT_AUDIO_CPUS)\n"
@@ -154,6 +159,8 @@ int main (int argc, char **argv)
 	const char *pFTZ = getenv ("MDT_AUDIO_FTZ");		// the option wins
 	const char *pGate = getenv ("MDT_AUDIO_GATE");		// the option wins
 	const char *pCPUs = getenv ("MDT_AUDIO_CPUS");		// the option wins
+	const char *pSplit = getenv ("MDT_AUDIO_SPLIT");	// the option wins
+	const char *pItem = getenv ("MDT_AUDIO_ITEM");		// the option wins
 	bool bNullManual = false;
 	for (int i = 1; i < argc; i++)
 	{
@@ -255,6 +262,14 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--audio-gate") == 0 && i + 1 < argc)
 		{
 			pGate = argv[++i];
+		}
+		else if (strcmp (argv[i], "--audio-split") == 0 && i + 1 < argc)
+		{
+			pSplit = argv[++i];
+		}
+		else if (strcmp (argv[i], "--audio-item") == 0 && i + 1 < argc)
+		{
+			pItem = argv[++i];
 		}
 		else if (strcmp (argv[i], "--audio-ftz") == 0 && i + 1 < argc)
 		{
@@ -360,6 +375,14 @@ int main (int argc, char **argv)
 	if (pGate && *pGate)
 	{
 		CHostAudio::SetGate (atoi (pGate));
+	}
+	if (pSplit && *pSplit)
+	{
+		CHostAudio::SetSplit (atoi (pSplit));
+	}
+	if (pItem && *pItem)
+	{
+		CHostAudio::SetItem (atoi (pItem));
 	}
 	if (pFTZ && *pFTZ)
 	{

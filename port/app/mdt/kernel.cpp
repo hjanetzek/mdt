@@ -16,6 +16,7 @@
 #endif
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
+AUDIO_PARTS_CHECK (AudioPluginSlot);	// its voice part methods override AudioStream's
 #endif
 #include "engines.h"
 void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
@@ -306,12 +307,29 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			AudioStream::parallel_gate_set (nGate);
 			AudioInterrupts ();
 		}
+		const char *pSplit = strstr (pCommand + 12, "split");
+		unsigned nSplit;
+		if (pSplit && sscanf (pSplit + 5, " %u", &nSplit) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_split_set (nSplit);
+			AudioInterrupts ();
+		}
+		const char *pItem = strstr (pCommand + 12, "item");
+		unsigned nItem;
+		if (pItem && sscanf (pItem + 4, " %u", &nItem) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_item_set (nItem);
+			AudioInterrupts ();
+		}
 		const u64 nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
 		const u64 nOverlapBlocks = AudioStream::parallel_overlap_blocks ? AudioStream::parallel_overlap_blocks : 1;
 		const u64 nHz = audio_cycle_counter_hz ();
 		CString Text;
 		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
-			     " overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u",
+			     " overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u"
+			     " split_us=%u item_us=%u split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
 			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
@@ -321,7 +339,11 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			     (unsigned) (AudioStream::parallel_overlap_ticks / nOverlapBlocks * 1000000000ULL / nHz),
 			     AudioStream::parallel_gate (), (unsigned) AudioStream::parallel_gated,
 			     (unsigned) AudioStream::parallel_gate_opened,
-			     (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets);
+			     (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets,
+			     AudioStream::parallel_split (), AudioStream::parallel_item (),
+			     (unsigned) AudioStream::parallel_split_tasks, (unsigned) AudioStream::parallel_split_items,
+			     (unsigned) AudioStream::parallel_split_blocks, (unsigned) AudioStream::parallel_joins_helper,
+			     (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late);
 		*pReply = Text;
 
 		return TRUE;

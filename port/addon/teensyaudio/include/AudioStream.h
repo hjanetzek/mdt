@@ -233,7 +233,48 @@ public:
 	static bool parallel_prerendered(void);		// the next block's tasks are done
 	static uint32_t parallel_overlap_blocks;	// blocks whose tasks were rendered during the tail before
 	static uint64_t parallel_overlap_ticks;		// after those tails: the audio core finishing the next tasks
+	// Circle port: voice parts (port/PER_VOICE_PLAN.md). An object that
+	// heads a task (it has no inputs) may split its update(): begin_parts()
+	// (on the audio core, after the block's events) returns k, then
+	// update_part(p) for each p < k on any render thread, in any order and
+	// at the same time, then join_parts() (the mix, the transmits), after
+	// which the task's other objects run. k = 0: begin_parts() rendered the
+	// block whole (the default calls update()), join_parts() finishes it.
+	// MDT's AudioPluginSlot defines methods of these signatures (plain
+	// methods on the Teensy, overriding here; AUDIO_PARTS_CHECK below);
+	// parts_reversed(): its test aid "plugin split S reverse", the parts in
+	// the order k-1..0 (the same output).
+	virtual uint8_t begin_parts(void) { update(); return 0; }
+	virtual void update_part(uint8_t p) { (void)p; }
+	virtual void join_parts(void) {}
+	virtual bool parts_reversed(void) { return false; }
+	// a task whose head returned k > 1 is split into work items of its
+	// parts and a join (the task's other objects, run by the thread that
+	// finishes the last item) when the task's cost minus its largest part
+	// is at least the split threshold (US microseconds; 0: whenever k > 1);
+	// an item holds parts of about total / (2 x threads), at least the item
+	// minimum (0: one part per item); both reset the statistics
+	static void parallel_split_set(unsigned us);
+	static unsigned parallel_split(void);
+	static void parallel_item_set(unsigned us);
+	static unsigned parallel_item(void);
+	static uint16_t parallel_split_tasks;		// the last sort: tasks split
+	static uint16_t parallel_split_items;		// their work items per block
+	static uint32_t parallel_split_blocks;		// blocks (phases) with split tasks
+	static uint32_t parallel_joins_helper;		// joins a helper ran
+	static uint32_t parallel_joins_audio;		// joins the audio core ran
+	static uint32_t parallel_joins_late;		// joins still open when the audio core had claimed all
+	// diagnostics, on timed blocks: a split task's wall time (begin to the
+	// end of its join, counter ticks), the ideal (begin + its longest item +
+	// join: the difference is the hand-off), how many; a task with parts not
+	// split: its wall time
+	static uint64_t parallel_split_wall_ticks;
+	static uint64_t parallel_split_ideal_ticks;
+	static uint32_t parallel_split_timed;
+	static uint64_t parallel_whole_wall_ticks;
+	static uint32_t parallel_whole_timed;
 	int16_t update_task;				// the object's task, -1: the serial tail
+	bool update_head;				// the first object of its task
 protected:
 	friend class AudioConnection;
 	friend class CTeensyAudioDevice;	// Circle port
@@ -265,6 +306,12 @@ private:
 	static void parallel_wait(void);
 	static void parallel_deliver(void);
 	static void update_object(AudioStream *p, bool per_object);
+	static void update_head_object(AudioStream *p, bool per_object);
+	static void parallel_run_task(unsigned task, bool per_object, uint32_t stamp);
+	static void parallel_run_parts(unsigned item, bool per_object);
+	static void parallel_join(unsigned split, unsigned thread, bool per_object, uint32_t stamp);
+	static void parallel_begin_splits(bool per_object, uint32_t stamp);
+	static void update_serially(bool per_object, bool skip_prerendered);
 	static void parallel_run_tasks(unsigned helper);	// the helpers' function
 	static bool parallel_claim(unsigned thread);
 	static void parallel_sort_after(bool per_object);
@@ -273,6 +320,23 @@ private:
 	static uint32_t memory_pool_available_mask[];
 	static uint16_t memory_pool_first_mask;
 };
+
+// Circle port: a port-side check that a class's voice part methods override
+// AudioStream's (MDT declares them without "override", so a signature drift
+// would silently hide them): AUDIO_PARTS_CHECK(AudioPluginSlot);
+namespace audio_parts_check {
+template <class A, class B> struct same { static const bool value = false; };
+template <class A> struct same<A, A> { static const bool value = true; };
+template <class C, class R, class... Args> R (*plain(R (C::*)(Args...)))(Args...);
+}
+#define AUDIO_PARTS_CHECK_ONE(T, f) \
+	static_assert(audio_parts_check::same<decltype(audio_parts_check::plain(&T::f)), decltype(audio_parts_check::plain(&AudioStream::f))>::value, \
+		      #T "::" #f " must have AudioStream::" #f "'s signature (voice parts)"); \
+	static_assert(!audio_parts_check::same<decltype(&T::f), decltype(&AudioStream::f)>::value, \
+		      #T " must define " #f " (voice parts)")
+#define AUDIO_PARTS_CHECK(T) \
+	AUDIO_PARTS_CHECK_ONE(T, begin_parts); AUDIO_PARTS_CHECK_ONE(T, update_part); \
+	AUDIO_PARTS_CHECK_ONE(T, join_parts); AUDIO_PARTS_CHECK_ONE(T, parts_reversed)
 
 #if defined(AUDIO_DEBUG_CLASS)
 // This class aids debugging of the internal functionality of the

@@ -47,6 +47,12 @@ public:
 	// tasks would leave the audio thread (AudioStream::parallel_gate_set();
 	// default 30)
 	static void SetGate (unsigned nUs);
+	// with threads: voice parts (AudioStream::parallel_split_set(),
+	// parallel_item_set()): split a task into its parts when its cost minus
+	// its largest part is at least nUs (0: whenever it has 2 or more), items
+	// of at least nUs (0: one part per item)
+	static void SetSplit (unsigned nUs);
+	static void SetItem (unsigned nUs);
 	// the CPUs of the render threads (the output's audio thread and the
 	// helpers), one set for all, applied when each starts: "none" (the
 	// default: as the system schedules them), "auto" (all but CPU0 with 4 or

@@ -46,6 +46,16 @@ void CHostAudio::SetGate (unsigned nUs)
 	AudioStream::parallel_gate_set (nUs);
 }
 
+void CHostAudio::SetSplit (unsigned nUs)
+{
+	AudioStream::parallel_split_set (nUs);
+}
+
+void CHostAudio::SetItem (unsigned nUs)
+{
+	AudioStream::parallel_item_set (nUs);
+}
+
 LOGMODULE ("audio");
 
 static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");

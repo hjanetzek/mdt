@@ -488,6 +488,7 @@ void AudioStream::link_update(void)
 	update_key = update_created++;
 	update_level = 0;
 	update_task = -1;
+	update_head = false;
 	sort_index = 0;
 	pre_stamp = 0;
 	next_update = NULL;
@@ -769,6 +770,28 @@ void AudioStream::sort_update_list(void)
 // i x items / threads on, then wraps around, so between two sorts a thread
 // tends to render the same tasks (their state stays in its cache). At most
 // PAR_MAX_ITEMS items (the mask).
+//
+// Voice parts (port/PER_VOICE_PLAN.md): every task's head runs as
+// begin_parts(), update_part(0..k-1), join_parts() (the default begin_parts()
+// is update(), so for most objects nothing changes), which tells the
+// scheduler its k. A task whose head returned k > 1 at the last sort gets an
+// entry (par_split): its parts' costs, measured on timed blocks. It is split
+// when the task's cost minus its largest part is at least par_split_us and
+// the parts fill at least two items: its parts are packed into items by cost
+// (longest first onto the lightest item, about total / (2 x threads) each, no
+// item below par_item_us; par_item_us 0: one part per item), published with
+// the other items but held (their bits set in the claim word as if claimed,
+// and in par_sync.held) until the audio core has woken the helpers and run
+// the task's begin_parts(); then the bits are cleared and any thread claims
+// them. A per-split counter (left) counts the items; the thread finishing the
+// last runs the join: join_parts() and the task's other objects (their
+// transmits into the tail go to the pending slots during a pre-render like
+// any task's). No extra barrier: the join is inside the last item, so
+// parallel_wait()'s done counter covers it, and every part is done before
+// update_all() releases the audio lock. A part that is late only delays its
+// join (counted, parallel_joins_late), never mixed as silence: the output is
+// the same whatever the timing. k may differ from the sort's (k_plan): parts
+// >= k in an item are skipped, parts k_plan..k-1 run in the join.
 
 namespace {
 
@@ -776,13 +799,54 @@ const unsigned PAR_MAX_TASKS = 1024;
 const unsigned PAR_MAX_ITEMS = 32;		// par_sync.claim: serial << 38 | items << 32 | claimed mask
 const unsigned PAR_ITEMS_SHIFT = 32;
 const unsigned PAR_SERIAL_SHIFT = 38;
+const unsigned PAR_MAX_SPLITS = 16;		// tasks with voice parts
+const unsigned PAR_MAX_PARTS = 64;		// parts per split task (more: not split)
+const unsigned PAR_MAX_SPLIT_ITEMS = 24;	// of the PAR_MAX_ITEMS
+
+struct par_item_t {
+	uint16_t first, end;			// tasks: par_norder[first..end); parts: par_part_seq[first..end)
+	int8_t split;				// -1: tasks, else the par_split entry
+	uint8_t index;				// parts: the item's number in its split
+};
+
+// a task whose head returned k > 1
+struct par_split_t {
+	uint16_t task;
+	bool used;
+	bool split;				// split since the last sort
+	uint8_t k_plan;				// the parts at the sort
+	uint8_t nitems;				// its items: par_items[first_item .. first_item + nitems)
+	uint8_t first_item;
+	uint32_t mask;				// their bits in the claim word
+	// per block, written by the audio core before it releases the items
+	uint8_t k;				// begin_parts()
+	bool reverse;				// parts_reversed()
+	bool active;
+	// costs (cpu_cycles) of the last timed block: begin on the audio core,
+	// the parts and the join where they ran
+	uint32_t begin_cost, join_cost;
+	uint32_t part_cost[PAR_MAX_PARTS];
+	// the task's wall time on timed blocks (diagnostics): split, from its
+	// begin to the end of its join; whole, its item's run
+	uint64_t wall_start, wall_end;
+	bool wall_timed;			// whole: timed in this call
+	alignas(64) unsigned left;		// atomic: items not yet done
+};
 
 AudioStream *par_objects[SORT_MAX_OBJECTS];	// the tasks' objects, task by task, in update order
 uint16_t par_first[PAR_MAX_TASKS + 1];		// task t: par_objects[par_first[t] .. par_first[t + 1] - 1]
 uint16_t par_order[PAR_MAX_TASKS];		// tasks, longest first
+uint16_t par_norder[PAR_MAX_TASKS];		// of them the tasks not split
 uint32_t par_cost[PAR_MAX_TASKS];
-uint16_t par_item[PAR_MAX_TASKS + 1];		// work items: par_order[par_item[k] .. par_item[k + 1] - 1]
+uint8_t par_task_k[PAR_MAX_TASKS];		// the head's last begin_parts()
+int8_t par_task_split[PAR_MAX_TASKS];		// its par_split entry, -1: none
+par_item_t par_items[PAR_MAX_ITEMS];		// work items: the tasks not split first, then the parts
 unsigned par_nitems;
+uint8_t par_part_seq[PAR_MAX_SPLIT_ITEMS * PAR_MAX_PARTS];	// the parts of the items, each in voice order
+par_split_t par_split[PAR_MAX_SPLITS];
+uint8_t par_split_active[PAR_MAX_SPLITS];	// the entries split since the last sort
+unsigned par_nsplit;
+uint32_t par_held_mask;				// their items' bits
 unsigned par_item_threads;			// the threads the items were made for
 AudioStream *par_tail[SORT_MAX_OBJECTS];	// the serial tail, in update order
 int16_t par_in_task[SORT_MAX_OBJECTS];		// scratch: -2 no input yet, -1 the tail, else the inputs' task
@@ -807,29 +871,87 @@ const unsigned PAR_SORT_EVERY = 64;		// Circle times every block
 #endif
 // the worth gate: the helpers are woken only when at least par_gate_us of a
 // block's tasks would leave the audio core (the tasks' total minus the
-// largest, from the last per object times); else the block renders serially
+// largest unit: a task, or a split task's part or its serial rest, from the
+// last per object times); else the block renders serially
 unsigned par_gate_us = 30;			// parallel_gate_set()
-uint64_t par_gate_work;				// at the last sort: total - largest task, in cpu_cycles
+uint64_t par_gate_work;				// at the last sort: total - largest unit, in cpu_cycles
 uint64_t par_gate_min;				// par_gate_us in cpu_cycles
 uint64_t par_serial_ticks;			// at the last sort: all objects, counter ticks
 bool par_resort;				// sort after the next (timed) block
 unsigned par_resort_holdoff;			// blocks before the next early sort
 bool par_per_object;				// this block: per object times
 uint32_t par_claim_stamp;			// the claimed objects' pre_stamp (par_pre_serial or 0)
+// voice parts: split a task when its cost minus its largest part is at
+// least par_split_us; items of at least par_item_us (0: one part per item)
+unsigned par_split_us = 30;			// parallel_split_set()
+unsigned par_item_us = 10;			// parallel_item_set()
+
+uint64_t par_us_cycles(unsigned us)
+{
+	return ((uint64_t)us * audio_cycle_counter_hz() / 1000000) >> AUDIO_CYCLES_SHIFT;
+}
 
 // the words the render threads write per claim, on cache lines of their own
 // (no false sharing between the claim word, the counters and the data the
 // threads only read)
 struct alignas(64) par_sync_t {
 	uint64_t claim;				// atomic: serial << 38 | items << 32 | claimed mask
+	uint64_t held;				// atomic: serial << 32 | items not yet released (voice parts)
 	alignas(64) unsigned done;		// atomic: the block's items done
 	unsigned helped;			// atomic: items the helpers rendered
 	unsigned fp_sets;			// atomic: a claimer's fp bits differed, set
+	unsigned joins_helper;			// atomic: split joins a helper ran
+	unsigned joins_audio;			// atomic: split joins the audio core ran
 };
 par_sync_t par_sync;
 uint64_t par_claim_serial;
 unsigned par_claimers;				// atomic: render threads of this phase (claim order)
 uint32_t par_fp_mode;				// the audio core's audio_fp_mode() at the publish
+
+inline uint32_t par_serial_of_claim(uint64_t word)
+{
+	return (uint32_t)(word >> PAR_SERIAL_SHIFT);	// 26 bits
+}
+
+// a split task's parts into nitems items, longest first onto the lightest
+// item; each item's parts in voice order in par_part_seq from seq
+void par_pack(par_split_t &s, unsigned first_item, unsigned &seq)
+{
+	const unsigned k = s.k_plan, n = s.nitems;
+	uint8_t order[PAR_MAX_PARTS];
+	uint8_t item_of[PAR_MAX_PARTS];
+	uint64_t load[PAR_MAX_SPLIT_ITEMS];
+	for (unsigned p = 0; p < k; p++) {
+		unsigned j = p;			// insertion sort by cost, descending, stable
+		while (j > 0 && s.part_cost[order[j - 1]] < s.part_cost[p]) {
+			order[j] = order[j - 1];
+			j--;
+		}
+		order[j] = p;
+	}
+	for (unsigned i = 0; i < n; i++) load[i] = 0;
+	for (unsigned j = 0; j < k; j++) {
+		unsigned best = 0;
+		for (unsigned i = 1; i < n; i++) {
+			if (load[i] < load[best]) best = i;
+		}
+		item_of[order[j]] = best;
+		load[best] += s.part_cost[order[j]] + 1;	// +1: parts that measured 0 spread too
+	}
+	s.first_item = first_item;
+	s.mask = 0;
+	for (unsigned i = 0; i < n; i++) {
+		par_item_t &it = par_items[first_item + i];
+		it.split = &s - par_split;
+		it.index = i;
+		it.first = seq;
+		for (unsigned p = 0; p < k; p++) {
+			if (item_of[p] == i) par_part_seq[seq++] = p;
+		}
+		it.end = seq;
+		s.mask |= 1u << (first_item + i);
+	}
+}
 
 void par_sort_tasks(void)
 {
@@ -840,19 +962,13 @@ void par_sort_tasks(void)
 			cost += par_objects[i]->cpu_cycles + 1;
 		}
 		par_cost[t] = cost;
-		const uint32_t measured = cost - (par_first[t + 1] - par_first[t]);
-		work += measured;
-		if (measured > largest) largest = measured;
+		work += cost - (par_first[t + 1] - par_first[t]);
 	}
-	// the worth gate's numbers (the +1 per object above only orders tasks
-	// that measured 0)
 	uint64_t tail = 0;
 	for (unsigned i = 0; i < par_ntail; i++) tail += par_tail[i]->cpu_cycles;
-	par_gate_work = work - largest;
-	par_gate_min = ((uint64_t)par_gate_us * audio_cycle_counter_hz() / 1000000) >> AUDIO_CYCLES_SHIFT;
+	par_gate_min = par_us_cycles(par_gate_us);
 	par_serial_ticks = (work + tail) << AUDIO_CYCLES_SHIFT;
 	// insertion sort: few tasks, mostly in order from the last time
-	uint64_t total = 0;
 	for (unsigned i = 1; i < par_ntasks; i++) {
 		uint16_t t = par_order[i];
 		unsigned j = i;
@@ -862,22 +978,146 @@ void par_sort_tasks(void)
 		}
 		par_order[j] = t;
 	}
-	for (unsigned i = 0; i < par_ntasks; i++) total += par_cost[i];
-	// work items of about total / (4 * threads): the long tasks alone, the
-	// many small ones (a voice's envelope and filter, a peak meter) bundled,
-	// so a block has a few dozen claims, not hundreds
 	const unsigned threads = par_item_threads ? par_item_threads : 1;
+
+	// voice parts: an entry for each task whose head returned k > 1 (the
+	// parts' costs: the head's evenly until measured)
+	for (unsigned t = 0; t < par_ntasks; t++) {
+		const unsigned k = par_task_k[t];
+		if (k < 2 || k > PAR_MAX_PARTS || par_task_split[t] >= 0) continue;
+		for (unsigned e = 0; e < PAR_MAX_SPLITS; e++) {
+			par_split_t &s = par_split[e];
+			if (s.used) continue;
+			s.used = true;
+			s.task = t;
+			s.split = false;
+			s.begin_cost = s.join_cost = 0;
+			const uint32_t head = par_objects[par_first[t]]->cpu_cycles;
+			for (unsigned p = 0; p < PAR_MAX_PARTS; p++) s.part_cost[p] = head / k;
+			par_task_split[t] = e;
+			break;
+		}
+	}
+	// which to split, into how many items
+	const uint64_t split_min = par_us_cycles(par_split_us);
+	const uint64_t item_min = par_us_cycles(par_item_us);
+#ifdef MDT_HOST
+	const unsigned max_items = 2 * threads;		// about total / (2 x threads) per item
+#else
+	const unsigned max_items = threads;		// Circle: core 3 helps, 2 items
+#endif
+	unsigned split_items = 0;
+	par_nsplit = 0;
+	for (unsigned e = 0; e < PAR_MAX_SPLITS; e++) {
+		par_split_t &s = par_split[e];
+		s.split = false;
+		s.nitems = 0;
+		if (!s.used) continue;
+		const unsigned t = s.task;
+		const unsigned k = par_task_k[t];
+		if (threads < 2 || k < 2 || k > PAR_MAX_PARTS) continue;
+		uint64_t parts = 0, largest_part = 0;
+		for (unsigned p = 0; p < k; p++) {
+			parts += s.part_cost[p];
+			if (s.part_cost[p] > largest_part) largest_part = s.part_cost[p];
+		}
+		const uint64_t task = par_cost[t] - (par_first[t + 1] - par_first[t]);
+		if (task < largest_part + split_min) continue;
+		uint64_t n = k;
+		if (item_min) {
+			if (n > max_items) n = max_items;
+			if (n > parts / item_min) n = parts / item_min;
+		}
+		if (n < 2) continue;
+		s.k_plan = k;
+		s.nitems = n;
+		s.split = true;
+		split_items += n;
+		par_split_active[par_nsplit++] = e;
+	}
+	// at most PAR_MAX_SPLIT_ITEMS: fewer items for the splits with the most
+	while (split_items > PAR_MAX_SPLIT_ITEMS) {
+		par_split_t *most = NULL;
+		for (unsigned i = 0; i < par_nsplit; i++) {
+			par_split_t &s = par_split[par_split_active[i]];
+			if (!most || s.nitems > most->nitems) most = &s;
+		}
+		most->nitems--;
+		split_items--;
+	}
+	unsigned keep = 0;
+	for (unsigned i = 0; i < par_nsplit; i++) {
+		par_split_t &s = par_split[par_split_active[i]];
+		if (s.nitems < 2) {
+			split_items -= s.nitems;
+			s.nitems = 0;
+			s.split = false;
+		} else {
+			par_split_active[keep++] = par_split_active[i];
+		}
+	}
+	par_nsplit = keep;
+
+	// the tasks not split, bundled into work items of about total / (4 *
+	// threads): the long tasks alone, the many small ones (a voice's
+	// envelope and filter, a peak meter) bundled, so a block has a few
+	// dozen claims, not hundreds
+	unsigned nn = 0;
+	uint64_t total = 0;
+	for (unsigned i = 0; i < par_ntasks; i++) {
+		const unsigned t = par_order[i];
+		const int e = par_task_split[t];
+		if (e >= 0 && par_split[e].split) {
+			// the gate's units: each part, and the rest (begin, join, the
+			// task's other objects) on one thread
+			const par_split_t &s = par_split[e];
+			uint64_t parts = 0;
+			for (unsigned p = 0; p < s.k_plan; p++) {
+				parts += s.part_cost[p];
+				if (s.part_cost[p] > largest) largest = s.part_cost[p];
+			}
+			const uint64_t task = par_cost[t] - (par_first[t + 1] - par_first[t]);
+			if (task > parts && task - parts > largest) largest = task - parts;
+			continue;
+		}
+		par_norder[nn++] = t;
+		total += par_cost[t];
+		const uint64_t measured = par_cost[t] - (par_first[t + 1] - par_first[t]);
+		if (measured > largest) largest = measured;
+	}
+	par_gate_work = work - largest;
+	const unsigned max_normal = PAR_MAX_ITEMS - split_items;
 	uint64_t target = total / (4 * threads) + 1;
-	// at most PAR_MAX_ITEMS (every item but the last has >= target)
-	if (target < total / (PAR_MAX_ITEMS - 1) + 1) target = total / (PAR_MAX_ITEMS - 1) + 1;
+	// at most max_normal (every item but the last has >= target)
+	if (max_normal < 2) {
+		target = ~0ull;
+	} else if (target < total / (max_normal - 1) + 1) {
+		target = total / (max_normal - 1) + 1;
+	}
 	par_nitems = 0;
 	uint64_t sum = 0;
-	for (unsigned i = 0; i < par_ntasks; i++) {
-		if (sum == 0) par_item[par_nitems++] = i;
-		sum += par_cost[par_order[i]];
+	for (unsigned i = 0; i < nn; i++) {
+		if (sum == 0) {
+			par_items[par_nitems].first = i;
+			par_items[par_nitems].split = -1;
+			par_items[par_nitems].index = 0;
+			par_nitems++;
+		}
+		par_items[par_nitems - 1].end = i + 1;
+		sum += par_cost[par_norder[i]];
 		if (sum >= target) sum = 0;
 	}
-	par_item[par_nitems] = par_ntasks;
+	// then the parts' items
+	unsigned seq = 0;
+	par_held_mask = 0;
+	for (unsigned i = 0; i < par_nsplit; i++) {
+		par_split_t &s = par_split[par_split_active[i]];
+		par_pack(s, par_nitems, seq);
+		par_nitems += s.nitems;
+		par_held_mask |= s.mask;
+	}
+	AudioStream::parallel_split_tasks = par_nsplit;
+	AudioStream::parallel_split_items = split_items;
 }
 
 } // namespace
@@ -896,6 +1136,17 @@ uint32_t AudioStream::parallel_fp_mode = 0;
 uint32_t AudioStream::parallel_fp_sets = 0;
 uint32_t AudioStream::parallel_overlap_blocks = 0;
 uint64_t AudioStream::parallel_overlap_ticks = 0;
+uint16_t AudioStream::parallel_split_tasks = 0;
+uint16_t AudioStream::parallel_split_items = 0;
+uint32_t AudioStream::parallel_split_blocks = 0;
+uint32_t AudioStream::parallel_joins_helper = 0;
+uint32_t AudioStream::parallel_joins_audio = 0;
+uint32_t AudioStream::parallel_joins_late = 0;
+uint64_t AudioStream::parallel_split_wall_ticks = 0;
+uint64_t AudioStream::parallel_split_ideal_ticks = 0;
+uint32_t AudioStream::parallel_split_timed = 0;
+uint64_t AudioStream::parallel_whole_wall_ticks = 0;
+uint32_t AudioStream::parallel_whole_timed = 0;
 
 void AudioStream::parallel_set(unsigned threads)
 {
@@ -906,18 +1157,50 @@ void AudioStream::parallel_set(unsigned threads)
 	parallel_overlap_ticks = 0;
 	parallel_gated = 0;
 	parallel_gate_opened = 0;
+	parallel_split_blocks = 0;
+	parallel_joins_late = 0;
+	parallel_split_wall_ticks = parallel_split_ideal_ticks = parallel_whole_wall_ticks = 0;
+	parallel_split_timed = parallel_whole_timed = 0;
+	// the helpers' counters: no item runs now (the caller holds the audio lock)
+	__atomic_store_n(&par_sync.joins_helper, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&par_sync.joins_audio, 0, __ATOMIC_RELAXED);
+	parallel_joins_helper = parallel_joins_audio = 0;
 }
 
 void AudioStream::parallel_gate_set(unsigned us)
 {
 	par_gate_us = us;
-	par_gate_min = ((uint64_t)us * audio_cycle_counter_hz() / 1000000) >> AUDIO_CYCLES_SHIFT;
+	par_gate_min = par_us_cycles(us);
 	parallel_set(par_requested);	// the statistics from here
 }
 
 unsigned AudioStream::parallel_gate(void)
 {
 	return par_gate_us;
+}
+
+void AudioStream::parallel_split_set(unsigned us)
+{
+	par_split_us = us;
+	par_resort = true;		// applied after the next timed block
+	parallel_set(par_requested);	// the statistics from here
+}
+
+unsigned AudioStream::parallel_split(void)
+{
+	return par_split_us;
+}
+
+void AudioStream::parallel_item_set(unsigned us)
+{
+	par_item_us = us;
+	par_resort = true;
+	parallel_set(par_requested);
+}
+
+unsigned AudioStream::parallel_item(void)
+{
+	return par_item_us;
 }
 
 void AudioStream::parallel_overlap_set(bool on)
@@ -949,11 +1232,20 @@ void AudioStream::parallel_partition(void)
 	par_valid = false;
 	par_ntasks = par_ntail = par_nedges = 0;
 	for (AudioStream *p = first_update; p; p = p->next_update) {
+		p->update_head = false;
 		for (AudioConnection *c = p->destination_list; c; c = c->next_dest) {
 			c->to_tail = false;	// pending is empty (parallel_deliver())
 		}
 	}
 	parallel_tasks = parallel_serial = 0;
+	// the voice parts' entries belong to the old tasks
+	for (unsigned e = 0; e < PAR_MAX_SPLITS; e++) {
+		par_split[e].used = par_split[e].split = false;
+		par_split[e].nitems = 0;
+	}
+	par_nsplit = 0;
+	par_held_mask = 0;
+	parallel_split_tasks = parallel_split_items = 0;
 
 	unsigned n = 0;
 	for (AudioStream *p = first_update; p; p = p->next_update) {
@@ -1014,7 +1306,14 @@ void AudioStream::parallel_partition(void)
 			par_tail[par_ntail++] = p;
 		}
 	}
-	for (unsigned t = 0; t < tasks; t++) par_order[t] = t;
+	for (unsigned t = 0; t < tasks; t++) {
+		par_order[t] = t;
+		par_task_k[t] = 0;
+		par_task_split[t] = -1;
+		// the head: the source that started the task (a task whose source
+		// went to the tail is empty: everything it feeds went with it)
+		if (par_first[t] < par_first[t + 1]) par_objects[par_first[t]]->update_head = true;
+	}
 	par_ntasks = tasks;
 	// the task-to-tail connections: pending slots while the next block's
 	// tasks render during the tail
@@ -1051,6 +1350,133 @@ inline void AudioStream::update_object(AudioStream *p, bool per_object)
 	if (cycles > p->cpu_cycles_max) p->cpu_cycles_max = cycles;
 }
 
+// a task's head, whole: begin_parts(), its parts in order, join_parts() (the
+// same as its update(); the scheduler learns k); with an entry and per
+// object times, each part timed
+void AudioStream::update_head_object(AudioStream *p, bool per_object)
+{
+	const unsigned t = p->update_task;
+	if (!p->active) {
+		par_task_k[t] = 0;
+		return;
+	}
+	const int e = par_task_split[t];
+	const bool timed = per_object && e >= 0;
+	const uint64_t start = per_object ? audio_cycle_counter() : 0;
+	const unsigned k = p->begin_parts();
+	par_task_k[t] = k;
+	if (k) {
+		const bool reverse = p->parts_reversed();
+		for (unsigned i = 0; i < k; i++) {
+			const unsigned part = reverse ? k - 1 - i : i;
+			if (timed && part < PAR_MAX_PARTS) {
+				const uint64_t c = audio_cycle_counter();
+				p->update_part(part);
+				par_split[e].part_cost[part] = (audio_cycle_counter() - c) >> AUDIO_CYCLES_SHIFT;
+			} else {
+				p->update_part(part);
+			}
+		}
+	}
+	p->join_parts();
+	if (per_object) {
+		uint64_t cycles = (audio_cycle_counter() - start) >> AUDIO_CYCLES_SHIFT;
+		if (cycles > 0xFFFF) cycles = 0xFFFF;
+		p->cpu_cycles = cycles;
+		if (cycles > p->cpu_cycles_max) p->cpu_cycles_max = cycles;
+	}
+}
+
+// a task not split, whole
+void AudioStream::parallel_run_task(unsigned t, bool per_object, uint32_t stamp)
+{
+	const unsigned first = par_first[t], end = par_first[t + 1];
+	if (first == end) return;
+	AudioStream *head = par_objects[first];
+	const int e = par_task_split[t];
+	const uint64_t start = per_object && e >= 0 ? audio_cycle_counter() : 0;
+	head->pre_stamp = stamp;
+	update_head_object(head, per_object);
+	for (unsigned i = first + 1; i < end; i++) {
+		AudioStream *p = par_objects[i];
+		p->pre_stamp = stamp;
+		update_object(p, per_object);
+	}
+	if (start) {
+		par_split[e].wall_start = start;
+		par_split[e].wall_end = audio_cycle_counter();
+		par_split[e].wall_timed = true;
+	}
+}
+
+// a parts item: its parts below this block's k (reversed: the split's items
+// taken from the other end, each item's parts k-1..0)
+void AudioStream::parallel_run_parts(unsigned item, bool per_object)
+{
+	const par_item_t &it = par_items[item];
+	par_split_t &s = par_split[it.split];
+	const bool reverse = s.reverse;
+	const unsigned k = s.k;
+	const par_item_t &mine = reverse ? par_items[s.first_item + s.nitems - 1 - it.index] : it;
+	AudioStream *head = par_objects[par_first[s.task]];
+	const unsigned n = mine.end - mine.first;
+	for (unsigned i = 0; i < n; i++) {
+		const unsigned part = par_part_seq[reverse ? mine.end - 1 - i : mine.first + i];
+		if (part >= k) continue;
+		if (per_object) {
+			const uint64_t c = audio_cycle_counter();
+			head->update_part(part);
+			s.part_cost[part] = (audio_cycle_counter() - c) >> AUDIO_CYCLES_SHIFT;
+		} else {
+			head->update_part(part);
+		}
+	}
+}
+
+// the thread that finished a split task's last item: the parts beyond the
+// sort's k, join_parts(), the task's other objects
+void AudioStream::parallel_join(unsigned split, unsigned thread, bool per_object, uint32_t stamp)
+{
+	par_split_t &s = par_split[split];
+	const unsigned first = par_first[s.task], end = par_first[s.task + 1];
+	AudioStream *head = par_objects[first];
+	const uint64_t start = per_object ? audio_cycle_counter() : 0;
+	for (unsigned part = s.k_plan; part < s.k; part++) {
+		head->update_part(s.reverse ? s.k - 1 - (part - s.k_plan) : part);
+	}
+	if (s.active) head->join_parts();
+	if (per_object) s.join_cost = (audio_cycle_counter() - start) >> AUDIO_CYCLES_SHIFT;
+	for (unsigned i = first + 1; i < end; i++) {
+		AudioStream *p = par_objects[i];
+		p->pre_stamp = stamp;
+		update_object(p, per_object);
+	}
+	if (per_object) s.wall_end = audio_cycle_counter();
+	__atomic_fetch_add(thread ? &par_sync.joins_helper : &par_sync.joins_audio, 1, __ATOMIC_RELAXED);
+}
+
+// the audio core, after the publish and the wake: each split task's
+// begin_parts(), then its items released for claiming
+void AudioStream::parallel_begin_splits(bool per_object, uint32_t stamp)
+{
+	for (unsigned i = 0; i < par_nsplit; i++) {
+		par_split_t &s = par_split[par_split_active[i]];
+		AudioStream *head = par_objects[par_first[s.task]];
+		head->pre_stamp = stamp;
+		s.active = head->active;
+		const uint64_t start = per_object ? audio_cycle_counter() : 0;
+		s.wall_start = start;
+		const unsigned k = s.active ? head->begin_parts() : 0;
+		if (per_object) s.begin_cost = (audio_cycle_counter() - start) >> AUDIO_CYCLES_SHIFT;
+		par_task_k[s.task] = k;
+		s.k = k;
+		s.reverse = k && head->parts_reversed();
+		__atomic_store_n(&s.left, s.nitems, __ATOMIC_RELAXED);
+		__atomic_fetch_and(&par_sync.claim, ~(uint64_t)s.mask, __ATOMIC_RELEASE);
+		__atomic_fetch_and(&par_sync.held, ~(uint64_t)s.mask, __ATOMIC_RELEASE);
+	}
+}
+
 // render thread `thread` (0: the audio core) claims an item of the current
 // block and renders it; false: none left
 bool AudioStream::parallel_claim(unsigned thread)
@@ -1080,12 +1506,16 @@ bool AudioStream::parallel_claim(unsigned thread)
 	}
 	const bool per_object = par_per_object;
 	const uint32_t stamp = par_claim_stamp;		// the pre-render's, else 0
-	for (unsigned j = par_item[k]; j < par_item[k + 1]; j++) {
-		const unsigned t = par_order[j];
-		for (unsigned i = par_first[t]; i < par_first[t + 1]; i++) {
-			AudioStream *p = par_objects[i];
-			p->pre_stamp = stamp;
-			update_object(p, per_object);
+	const par_item_t &it = par_items[k];
+	if (it.split < 0) {
+		for (unsigned j = it.first; j < it.end; j++) {
+			parallel_run_task(par_norder[j], per_object, stamp);
+		}
+	} else {
+		parallel_run_parts(k, per_object);
+		// the last of the split's items: the join
+		if (__atomic_fetch_sub(&par_split[it.split].left, 1, __ATOMIC_ACQ_REL) == 1) {
+			parallel_join(it.split, thread, per_object, stamp);
 		}
 	}
 	__atomic_fetch_add(&par_sync.done, 1, __ATOMIC_RELEASE);
@@ -1094,22 +1524,40 @@ bool AudioStream::parallel_claim(unsigned thread)
 
 // a helper: the items it can claim (with the audio core's floating-point
 // bits; a platform whose helper core does other work restores its own after
-// this, Circle's audio_worker_poll())
+// this, Circle's audio_worker_poll()). Parts items still held (their task's
+// begin_parts() runs on the audio core) are waited for.
 void AudioStream::parallel_run_tasks(unsigned helper)
 {
-	while (parallel_claim(1 + helper)) {
+	for (;;) {
+		if (parallel_claim(1 + helper)) {
+			__atomic_fetch_add(&par_sync.helped, 1, __ATOMIC_RELAXED);
+			continue;
+		}
+		const uint64_t held = __atomic_load_n(&par_sync.held, __ATOMIC_ACQUIRE);
+		const uint64_t word = __atomic_load_n(&par_sync.claim, __ATOMIC_RELAXED);
+		if ((uint32_t)held != 0 && (uint32_t)(held >> 32) == par_serial_of_claim(word)) {
+			audio_cpu_relax();
+			continue;
+		}
+		// none held: released before held was cleared, so one more claim
+		// sees them
+		if (!parallel_claim(1 + helper)) break;
 		__atomic_fetch_add(&par_sync.helped, 1, __ATOMIC_RELAXED);
 	}
 }
 
-// the audio core: a block's tasks up for claiming (no task runs now)
+// the audio core: a block's tasks up for claiming (no task runs now); the
+// parts items held until parallel_begin_splits()
 void AudioStream::parallel_publish(unsigned items)
 {
 	par_fp_mode = audio_fp_mode();
 	__atomic_store_n(&par_claimers, par_item_threads, __ATOMIC_RELAXED);
 	__atomic_store_n(&par_sync.done, 0, __ATOMIC_RELAXED);
-	__atomic_store_n(&par_sync.claim, ++par_claim_serial << PAR_SERIAL_SHIFT | (uint64_t)items << PAR_ITEMS_SHIFT,
-			 __ATOMIC_RELEASE);
+	++par_claim_serial;
+	const uint64_t claim = par_claim_serial << PAR_SERIAL_SHIFT | (uint64_t)items << PAR_ITEMS_SHIFT;
+	__atomic_store_n(&par_sync.held, (uint64_t)par_serial_of_claim(claim) << 32 | par_held_mask, __ATOMIC_RELAXED);
+	__atomic_store_n(&par_sync.claim, claim | par_held_mask, __ATOMIC_RELEASE);
+	if (par_nsplit) parallel_split_blocks++;
 }
 
 // the audio core claims too (it never only waits), then waits for the items
@@ -1117,6 +1565,11 @@ void AudioStream::parallel_publish(unsigned items)
 void AudioStream::parallel_wait(void)
 {
 	while (parallel_claim(0)) ;
+	for (unsigned i = 0; i < par_nsplit; i++) {
+		if (__atomic_load_n(&par_split[par_split_active[i]].left, __ATOMIC_RELAXED)) {
+			parallel_joins_late++;		// diagnostics: the audio core waits for parts
+		}
+	}
 	while (__atomic_load_n(&par_sync.done, __ATOMIC_ACQUIRE) < par_nitems) {
 		audio_cpu_relax();
 	}
@@ -1141,6 +1594,20 @@ void AudioStream::parallel_deliver(void)
 	}
 }
 
+// the audio core: the objects in update order (task heads as their parts),
+// without those a pre-render rendered (skip_prerendered)
+void AudioStream::update_serially(bool per_object, bool skip_prerendered)
+{
+	for (AudioStream *p = first_update; p; p = p->next_update) {
+		if (skip_prerendered && p->pre_stamp == par_pre_serial) continue;
+		if (p->update_head) {
+			update_head_object(p, per_object);
+		} else {
+			update_object(p, per_object);
+		}
+	}
+}
+
 // the audio core, under the audio lock
 //
 // The overlap: with more_follow (another block of the device's period
@@ -1153,7 +1620,9 @@ void AudioStream::parallel_deliver(void)
 // tasks: an event before it (MIDI, UI, sequencer) is in it. All of it in
 // one update_all(), under the audio lock: between calls no render thread
 // runs and no block waits in a pending slot. The phase lock spans the tail
-// too: its allocate() / release() run while the helpers' do.
+// too: its allocate() / release() run while the helpers' do. Split tasks:
+// their begin_parts() after the wake (the next block's at the pre-render's
+// publish), their parts and joins inside the items.
 void AudioStream::parallel_update(bool per_object, bool more_follow)
 {
 	if (par_partitioned != update_graph_changes) parallel_partition();
@@ -1176,15 +1645,11 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 	if (prerendered && (!helpers || par_pre_partition != par_partitions)) {
 		// the graph or the threads changed since the pre-render: in update
 		// order, without the objects already rendered for this block
-		for (AudioStream *p = first_update; p; p = p->next_update) {
-			if (p->pre_stamp != par_pre_serial) update_object(p, per_object);
-		}
+		update_serially(per_object, true);
 		return;
 	}
 	if (!helpers) {
-		for (AudioStream *p = first_update; p; p = p->next_update) {
-			update_object(p, per_object);
-		}
+		update_serially(per_object, false);
 		return;
 	}
 
@@ -1201,9 +1666,7 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		// the worth gate: too little to hand off, serially in update order
 		// (the same output: tasks never feed each other, the tail runs
 		// after them either way)
-		for (AudioStream *p = first_update; p; p = p->next_update) {
-			update_object(p, per_object);
-		}
+		update_serially(per_object, false);
 		parallel_gated++;
 		// the load rose since the costs were measured (notes started): a
 		// timed block and a sort now instead of at the next regular one
@@ -1217,13 +1680,16 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		return;
 	}
 
+	bool split_timed = false;			// split heads timed in this call
 	if (!prerendered) {
 		par_claim_stamp = 0;
 		parallel_publish(par_nitems);
 		audio_parallel_begin();
 		audio_workers_wake(parallel_run_tasks, helpers);
+		parallel_begin_splits(per_object, 0);
 		parallel_wait();
 		audio_parallel_end();
+		split_timed = per_object;
 	} else {
 		parallel_overlap_blocks++;
 	}
@@ -1236,6 +1702,7 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		parallel_publish(par_nitems);
 		audio_parallel_begin();
 		audio_workers_wake(parallel_run_tasks, helpers);
+		parallel_begin_splits(per_object, par_claim_stamp);
 		for (unsigned i = 0; i < par_ntail; i++) {
 			update_object(par_tail[i], per_object);
 		}
@@ -1248,11 +1715,50 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		par_pre_partition = par_partitions;
 		parallel_tail_ticks += tail_end - tail;
 		parallel_overlap_ticks += audio_cycle_counter() - tail_end;
+		split_timed = per_object;
 	} else {
 		for (unsigned i = 0; i < par_ntail; i++) {
 			update_object(par_tail[i], per_object);
 		}
 		parallel_tail_ticks += audio_cycle_counter() - tail;
+	}
+	if (split_timed) {
+		// a split head's cost: its begin, parts and join; the diagnostics:
+		// the task's wall time against the ideal (begin, the longest
+		// item, join: the rest is the hand-off)
+		for (unsigned i = 0; i < par_nsplit; i++) {
+			const par_split_t &s = par_split[par_split_active[i]];
+			uint64_t cycles = s.begin_cost + s.join_cost;
+			const unsigned k = s.k < s.k_plan ? s.k : s.k_plan;
+			for (unsigned p = 0; p < k; p++) cycles += s.part_cost[p];
+			uint64_t longest = 0;
+			for (unsigned j = 0; j < s.nitems; j++) {
+				const par_item_t &it = par_items[s.first_item + j];
+				uint64_t sum = 0;
+				for (unsigned q = it.first; q < it.end; q++) {
+					if (par_part_seq[q] < k) sum += s.part_cost[par_part_seq[q]];
+				}
+				if (sum > longest) longest = sum;
+			}
+			if (k) {
+				parallel_split_wall_ticks += s.wall_end - s.wall_start;
+				parallel_split_ideal_ticks += (s.begin_cost + longest + s.join_cost) << AUDIO_CYCLES_SHIFT;
+				parallel_split_timed++;
+			}
+			if (cycles > 0xFFFF) cycles = 0xFFFF;
+			AudioStream *head = par_objects[par_first[s.task]];
+			head->cpu_cycles = cycles;
+			if (cycles > head->cpu_cycles_max) head->cpu_cycles_max = cycles;
+		}
+		for (unsigned e = 0; e < PAR_MAX_SPLITS; e++) {
+			par_split_t &s = par_split[e];
+			if (!s.used || !s.wall_timed) continue;
+			s.wall_timed = false;
+			if (par_task_k[s.task]) {
+				parallel_whole_wall_ticks += s.wall_end - s.wall_start;
+				parallel_whole_timed++;
+			}
+		}
 	}
 	parallel_phase_ticks += tail - start;
 	parallel_blocks++;
@@ -1260,6 +1766,8 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 	parallel_items = par_nitems;
 	parallel_fp_mode = par_fp_mode;
 	parallel_fp_sets = __atomic_load_n(&par_sync.fp_sets, __ATOMIC_RELAXED);
+	parallel_joins_helper = __atomic_load_n(&par_sync.joins_helper, __ATOMIC_RELAXED);
+	parallel_joins_audio = __atomic_load_n(&par_sync.joins_audio, __ATOMIC_RELAXED);
 	parallel_sort_after(per_object);
 }
 

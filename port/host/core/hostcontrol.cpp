@@ -23,6 +23,7 @@ void audio_lock_trace_min (long nUs);
 #endif
 #ifdef SYNTH_PLUGINS
 #include "plugins/plugins.h"
+AUDIO_PARTS_CHECK (AudioPluginSlot);	// its voice part methods override AudioStream's
 #endif
 #include "engines.h"
 void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
@@ -421,6 +422,22 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			AudioStream::parallel_gate_set (nGate);
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
+		const char *pSplit = strstr (pCommand + 12, "split");
+		unsigned nSplit;
+		if (pSplit && sscanf (pSplit + 5, " %u", &nSplit) == 1)
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_split_set (nSplit);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
+		const char *pItem = strstr (pCommand + 12, "item");
+		unsigned nItem;
+		if (pItem && sscanf (pItem + 4, " %u", &nItem) == 1)
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_item_set (nItem);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
 		const char *pFTZ = strstr (pCommand + 12, "ftz");
 		int nFTZ;
 		if (pFTZ && sscanf (pFTZ + 3, " %d", &nFTZ) == 1)
@@ -430,7 +447,9 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		const unsigned nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
 		const unsigned nOverlapBlocks = AudioStream::parallel_overlap_blocks;
 		snprintf (Text, sizeof Text, "threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u"
-			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u ftz=%d",
+			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u ftz=%d"
+			  " split_us=%u item_us=%u split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u"
+			  " split_task_ns=%u split_ideal_ns=%u whole_task_ns=%u",
 			  AudioStream::parallel_threads (), AudioStream::parallel_tasks,
 			  AudioStream::parallel_items, AudioStream::parallel_serial,
 			  (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
@@ -441,7 +460,14 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  AudioStream::parallel_gate (), (unsigned) AudioStream::parallel_gated,
 			  (unsigned) AudioStream::parallel_gate_opened,
 			  (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets,
-			  CHostAudio::GetFlushToZero ());
+			  CHostAudio::GetFlushToZero (),
+			  AudioStream::parallel_split (), AudioStream::parallel_item (),
+			  (unsigned) AudioStream::parallel_split_tasks, (unsigned) AudioStream::parallel_split_items,
+			  (unsigned) AudioStream::parallel_split_blocks, (unsigned) AudioStream::parallel_joins_helper,
+			  (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late,
+			  (unsigned) (AudioStream::parallel_split_wall_ticks / (AudioStream::parallel_split_timed ? AudioStream::parallel_split_timed : 1)),
+			  (unsigned) (AudioStream::parallel_split_ideal_ticks / (AudioStream::parallel_split_timed ? AudioStream::parallel_split_timed : 1)),
+			  (unsigned) (AudioStream::parallel_whole_wall_ticks / (AudioStream::parallel_whole_timed ? AudioStream::parallel_whole_timed : 1)));
 		*pReply = Text;
 	}
 	else if (strncmp (pCommand, "audiostep", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))
