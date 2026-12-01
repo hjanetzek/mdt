@@ -94,6 +94,7 @@ Rules (into `plugin_api.h`):
    - **Circle:** compiles (arduino, teensyaudio, synthdexed, app); core 3 helps, so at most 2 items per split task; not run on the Pi.
    - **Teensy** (`teensy-build.sh -f "-D SYNTH_PLUGINS"`): both environments build, sizes as in step 2 (RAM1 variables 228640, code 209928, free 66272; progmem_capacitive 54816 free).
 4. **The first heavy plugin with parts:** a Rings port (AMYboard's `tulip/amyboard/dsp/mi/modal_res.cc` split is the template), or OB-Xf / VS from PicoVintageSynthCollection; measure the split's gain on the A7 against the tail bound.
+   - **Plan:** `PLUGIN_PLAN_RINGS.md` (2026-12-01): wrap AMYboard's `modal_res` through an amyx_dsp adapter (Plaits next), with no port of our own; Rings at polyphony 4 measures 26-30 us per block on the desktop (about one J6, an estimated 0.25-0.5 ms on the A7: below the tail), so the split pays mainly outside the overlap and with two heavy slots.
 5. **Later:** the built-in heavy engines through the same interface (Dexed's voices, LXR's voices vs. its FX bus), once they are plugins (`ENGINES_PLAN.md` step 6).
 
 ## What J6 changes (step 2, done 2026-12-01)
