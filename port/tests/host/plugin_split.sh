@@ -1,35 +1,45 @@
 #!/bin/sh
-# Plugin voice parts (MDT_PLUGIN_API 3, port/PER_VOICE_PLAN.md step 2): a J6
-# chord rendered with the plugin's render() ("plugin split 0 off"), with its
-# voice parts in order ("on": begin, part 0..5, mix) and in reverse order
-# ("reverse": part 5..0) must give identical recordings: the parts write only
-# their own voice and scratch, the mix sums in voice order. Two cases: the
-# arpeggiator off (six parts) and on (one part, inline). The chord is struck
-# while the null output stands still (--null-manual), held 2 s, then 5 s of
-# release (J6 turns silent a second after its last voice). The scratch's
-# guard floats must stay untouched (guard=0 in the slot's status).
-#   tests/host/plugin_split.sh [MODE ...]       default: on reverse (against off)
-#   MDT_TEST_PORT=5153 MDT_AUDIO_THREADS=3 tests/host/plugin_split.sh
+# Plugin voice parts (MDT_PLUGIN_API 3, port/PER_VOICE_PLAN.md steps 2 and 3):
+# a J6 chord rendered with the plugin's render() ("plugin split 0 off", one
+# thread: the reference) must give the same recording, sample for sample, as
+# its voice parts serially ("on", one thread: begin, part 0..5, mix), split by
+# the scheduler over 2 and 3 threads (each part its own work item, the join
+# on the thread finishing the last; split, item and gate thresholds 0) and
+# with the parts reversed ("reverse": the items taken from the other end,
+# each item's parts 5..0), with the overlap on and off. Two cases: the
+# arpeggiator off (six parts) and on (one part, inline: not split). The chord
+# is struck while the null output stands still (--null-manual), held 2 s,
+# then 5 s of release (J6 turns silent a second after its last voice). The
+# scratch's guard floats must stay untouched (guard=0 in the slot's status);
+# with the arpeggiator off and 2+ threads the scheduler must have split the
+# slot and helpers must have run joins (audiothreads: split_tasks, joins_helper).
+#   tests/host/plugin_split.sh [CASE ...]   CASE: MODE:THREADS:OVERLAP, default
+#        on:1:1 on:2:1 on:3:1 reverse:3:1 on:2:0 on:3:0 reverse:3:0 (against off:1:1)
+#   MDT_TEST_PORT=5155 tests/host/plugin_split.sh
+#   MDT_AUDIO_SPLIT / MDT_AUDIO_ITEM / MDT_AUDIO_GATE: the thresholds (default 0)
 # A difference prints the largest one in 16-bit samples.
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
 CONTROL=${MDT_TEST_PORT:-5100}
-THREADS=${MDT_AUDIO_THREADS:-1}
+SPLIT=${MDT_AUDIO_SPLIT:-0}
+ITEM=${MDT_AUDIO_ITEM:-0}
+GATE=${MDT_AUDIO_GATE:-0}
 IMAGES="$HERE/build"
 OUT="$IMAGES/split"
 mkdir -p "$OUT"
 if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/addon/SD" -newer "$IMAGES/pristine.img" | head -1)" ]; then
 	"$PORT/tools/mksdimage.sh" "$IMAGES/pristine.img" >/dev/null
 fi
-[ $# -gt 0 ] || set -- on reverse
+[ $# -gt 0 ] || set -- on:1:1 on:2:1 on:3:1 reverse:3:1 on:2:0 on:3:0 reverse:3:0
 
-# run LABEL MODE ARP: one recording
+# run LABEL MODE ARP THREADS OVERLAP: one recording
 run()
 {
 	cp --sparse=always "$IMAGES/pristine.img" "$OUT/sd.img"
 	"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
-		--null-period 480:48000 --null-manual --audio-threads $THREADS \
+		--null-period 480:48000 --null-manual --audio-threads $4 --audio-overlap $5 \
+		--audio-split $SPLIT --audio-item $ITEM --audio-gate $GATE \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &
 	sleep 6
 	python3 - $CONTROL $2 $3 >> "$OUT/$1.log" <<'EOF'
@@ -56,6 +66,7 @@ for n in (48, 55, 60, 64, 67, 70):
     ctl('plugin note 0 %d 110' % n)
 step(200)			# 2 s
 print(ctl('plugin 0'))
+print(ctl('audiothreads'))
 for n in (48, 55, 60, 64, 67, 70):
     ctl('plugin note 0 %d 0' % n)
 print(ctl('plugin param 0 Arp 0'))
@@ -90,20 +101,30 @@ EOF
 
 failed=0
 for arp in 0 1; do
-	run "off-arp$arp" off $arp
-	for mode in "$@"; do
-		run "$mode-arp$arp" $mode $arp
-		status=$(grep '^slot=0 ' "$OUT/$mode-arp$arp.log" | tail -2 | head -1)	# with the chord held
+	run "off-arp$arp" off $arp 1 1
+	for case in "$@"; do
+		mode=${case%%:*}; rest=${case#*:}; threads=${rest%%:*}; overlap=${rest#*:}
+		label="$mode-t$threads-o$overlap-arp$arp"
+		run "$label" $mode $arp $threads $overlap
+		status=$(grep '^slot=0 ' "$OUT/$label.log" | tail -2 | head -1)	# with the chord held
+		stats=$(grep '^threads=' "$OUT/$label.log" | tail -1)
+		joins=$(echo "$stats" | sed -n 's/.* joins_helper=\([0-9]*\).*/\1/p')
+		splits=$(echo "$stats" | sed -n 's/.* split_tasks=\([0-9]*\).*/\1/p')
+		info="$(echo "$status" | sed 's/.* \(parts=[^ ]*\).*/\1/') split_tasks=$splits joins_helper=$joins"
 		if ! echo "$status" | grep -q " split=$mode "; then
-			echo "FAIL plugin_split: $mode, arp $arp: the slot doesn't report split=$mode ($status)"
+			echo "FAIL plugin_split: $label: the slot doesn't report split=$mode ($status)"
 			failed=1
-		elif ! grep '^slot=0 ' "$OUT/$mode-arp$arp.log" | tail -1 | grep -q ' guard=0'; then
-			echo "FAIL plugin_split: $mode, arp $arp: a part wrote past its scratch ($(grep '^slot=0 ' "$OUT/$mode-arp$arp.log" | tail -1))"
+		elif ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' guard=0'; then
+			echo "FAIL plugin_split: $label: a part wrote past its scratch ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
 			failed=1
-		elif compare "off-arp$arp" "$mode-arp$arp"; then
-			echo "PASS plugin_split: off = $mode, arp $arp, $THREADS threads ($(echo "$status" | sed 's/.* \(parts=[^ ]*\).*/\1/'))"
+		elif [ $arp = 0 ] && [ $threads -gt 1 ] && [ "$SPLIT$ITEM$GATE" = 000 ] \
+			&& { [ "${splits:-0}" -lt 1 ] || [ "${joins:-0}" -lt 1 ]; }; then
+			echo "FAIL plugin_split: $label: not split by the scheduler ($stats)"
+			failed=1
+		elif compare "off-arp$arp" "$label"; then
+			echo "PASS plugin_split: off = $mode, $threads threads, overlap $overlap, arp $arp ($info)"
 		else
-			echo "FAIL plugin_split: off != $mode, arp $arp (logs: $OUT)"
+			echo "FAIL plugin_split: off != $label (logs: $OUT)"
 			failed=1
 		fi
 	done
