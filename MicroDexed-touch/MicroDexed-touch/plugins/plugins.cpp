@@ -176,7 +176,7 @@ void AudioPluginSlot::update(void)
 {
   const uint8_t k = begin_parts();
   for (uint8_t i = 0; i < k; i++)
-    update_part(i);
+    update_part(split_mode_ == SPLIT_REVERSE ? k - 1 - i : i);
   join_parts();
 }
 
@@ -187,7 +187,7 @@ uint8_t AudioPluginSlot::begin_parts(void)
   mixing = false;
   if (!s.inst)
     return 0;  // silence
-  if (s.scratch) {
+  if (s.scratch && !(split_mode_ == SPLIT_OFF && s.desc->render)) {
     // the voice parts: begin() plans the block (0: silent)
     uint8_t k = s.desc->begin(s.inst, AUDIO_BLOCK_SAMPLES);
     if (k > s.desc->max_parts)
@@ -228,7 +228,7 @@ void AudioPluginSlot::join_parts(void)
   if (mixing) {
     mixing = false;
     if (!scratch_guards_ok(s.scratch, s.desc->max_parts * s.desc->part_channels))
-      guard_hits_++;  // a part wrote outside its scratch
+      guard_hits_++;  // a part wrote outside its scratch (test aid: "plugin S")
     audio_block_t* left = allocate();
     if (!left)
       return;
@@ -279,6 +279,12 @@ void AudioPluginSlot::join_parts(void)
   }
   release(left);
   release(right);
+}
+
+FLASHMEM void AudioPluginSlot::set_split(split_mode mode)
+{
+  AudioHold hold;
+  split_mode_ = mode;
 }
 
 FLASHMEM void AudioPluginSlot::read_stats(float* peak, float* bright)
@@ -508,14 +514,20 @@ FLASHMEM void plugins_reset(void)
   plugin_update_sends();
 }
 
-// the slot's status: "plugin=NAME midi=CH volume=V reverb=R delay1=D delay2=D"
+// the slot's status: "slot=S plugin=NAME params=N midi=CH volume=V reverb=R
+// delay1=D delay2=D strip=NAME split=on|off|reverse parts=K/MAX guard=G"
+// (parts: the last block's and the plugin's most, guard: scratch overruns)
 FLASHMEM static void slot_status(uint8_t slot, char* reply, size_t size)
 {
   const plugin_slot_t& s = plugin_slot[slot];
+  const AudioPluginSlot& a = plugin_audio[slot];
   const uint8_t strip = mixer_strip_of_slot(slot);
-  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s", slot,
-           s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
-           s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip));
+  static const char* const split_names[] = { "on", "off", "reverse" };
+  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu",
+           slot, s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
+           s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip),
+           split_names[a.split()], s.scratch ? a.parts() : 0, s.scratch ? s.desc->max_parts : 0,
+           (unsigned long)a.guard_hits());
 }
 
 namespace {
@@ -658,11 +670,19 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
       t.instrument = USEQ_INS_PLUGIN + b;
     }
     snprintf(reply, size, "track=%ld device=%u instrument=%u", a, t.device, t.instrument);
+  } else if (is_word(s, "split") && is_slot(s, a)) {  // the voice parts: on, off (render()), reverse
+    if (is_word(s, "on"))
+      plugin_audio[a].set_split(AudioPluginSlot::SPLIT_ON);
+    else if (is_word(s, "off"))
+      plugin_audio[a].set_split(AudioPluginSlot::SPLIT_OFF);
+    else if (is_word(s, "reverse"))
+      plugin_audio[a].set_split(AudioPluginSlot::SPLIT_REVERSE);
+    slot_status(a, reply, size);
   } else if (is_word(s, "message"))
     snprintf(reply, size, "message=%s", plugin_message[0] ? plugin_message : "-");
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|message]");
 }
 #endif

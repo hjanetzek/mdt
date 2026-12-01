@@ -60,6 +60,14 @@ public:
   uint8_t begin_parts(void);
   void update_part(uint8_t p);
   void join_parts(void);
+  // the voice parts (test aid "plugin split"): ON as the plugin offers
+  // them; OFF: render() instead (a plugin that has one); REVERSE: the parts
+  // in reverse order (the same output)
+  enum split_mode : uint8_t { SPLIT_ON,
+                              SPLIT_OFF,
+                              SPLIT_REVERSE };
+  void set_split(split_mode mode);
+  split_mode split(void) const { return split_mode_; }
   uint8_t parts(void) const { return parts_; }               // the last block's k
   uint32_t guard_hits(void) const { return guard_hits_; }  // scratch overruns seen
   void set_mono(bool on) { mono = on; }
@@ -75,6 +83,7 @@ private:
   audio_block_t* out_right = NULL;
   uint8_t parts_ = 0;
   bool mixing = false;  // the block comes from the parts (else render() wrote it)
+  volatile split_mode split_mode_ = SPLIT_ON;
   uint32_t guard_hits_ = 0;
 };
 extern AudioPluginSlot plugin_audio[NUM_PLUGIN_SLOTS];
