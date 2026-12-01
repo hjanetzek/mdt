@@ -1,5 +1,5 @@
 #!/bin/sh
-# Two slots with the same plugin (default Rings: AMYboard's modal_res,
+# Two slots with the same plugin (default Resonator: AMYboard's modal_res,
 # port/PLUGIN_PLAN_RINGS.md): independent instances (all state in the
 # instance), so the same events give the same output. Slots 0 and 1 get the
 # plugin, the same settings and, within one period of the stopped null
@@ -14,7 +14,7 @@ set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
 CONTROL=${MDT_TEST_PORT:-5100}
-PLUGIN=${MDT_TWIN_PLUGIN:-Rings}
+PLUGIN=${MDT_TWIN_PLUGIN:-Resonator}
 THREADS=${MDT_AUDIO_THREADS:-3}
 . "$HERE/pristine.sh"	# MDT, PRISTINE, IMAGES
 OUT="$IMAGES/twins"
@@ -42,7 +42,7 @@ def step(n):
 step(20)
 for slot in (0, 1):
     print(ctl('plugin select %d %s' % (slot, plugin)))
-    if plugin == 'Rings':
+    if plugin == 'Resonator':
         print(ctl('plugin bg %d sync' % slot))
         print(ctl('plugin param %d Model 2' % slot))	# String (a swap first)
         print(ctl('plugin param %d Stereo 1' % slot))

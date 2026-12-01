@@ -18,7 +18,7 @@
 #   MDT_TEST_PORT=5155 tests/host/plugin_split.sh
 #   MDT_AUDIO_SPLIT / MDT_AUDIO_ITEM / MDT_AUDIO_GATE: the thresholds (default 0)
 # A difference prints the largest one in 16-bit samples.
-#   MDT_SPLIT_PLUGIN=Rings tests/host/plugin_split.sh: Rings (AMYboard's
+#   MDT_SPLIT_PLUGIN=Resonator tests/host/plugin_split.sh: Resonator (AMYboard's
 #        modal_res, port/PLUGIN_PLAN_RINGS.md) instead: a 4-note chord in
 #        Poly notes mode, background() synchronous ("plugin bg 0 sync"), three
 #        cases: Modal at polyphony 4 with a model change to String while it
@@ -39,7 +39,7 @@ mkdir -p "$OUT"
 PLUGIN=${MDT_SPLIT_PLUGIN:-J6}
 case "$PLUGIN" in
 J6) VARIANTS="arp0 arp1" ;;	# the arpeggiator off (6 parts), on (1 part)
-Rings) VARIANTS="poly4 poly1 verb4" ;;
+Resonator) VARIANTS="poly4 poly1 verb4" ;;
 *) echo "plugin_split: no cases for $PLUGIN" >&2; exit 1 ;;
 esac
 
@@ -73,7 +73,7 @@ if plugin == 'J6':
     notes = (48, 55, 60, 64, 67, 70)
     print(ctl('plugin param 0 Arp %d' % (variant == 'arp1')))
     print(ctl('plugin param 0 Chorus 2'))	# the chorus on (both lines)
-else:			# Rings
+else:			# Resonator
     notes = (48, 55, 60, 64)
     print(ctl('plugin bg 0 sync'))	# model swaps at a fixed block
     print(ctl('plugin param 0 Poly %d' % (0 if variant == 'poly1' else 2)))
@@ -84,7 +84,7 @@ for n in notes:
 step(30)			# 0.3 s (the scheduler has sorted the split)
 print(ctl('plugin 0'))
 print(ctl('audiothreads'))
-if plugin == 'Rings' and variant == 'poly4':
+if plugin == 'Resonator' and variant == 'poly4':
     print(ctl('plugin param 0 Model 2'))	# String: prepared, swapped with a fade
     step(40)
     for n in (50, 57, 62, 65):
@@ -96,7 +96,7 @@ for n in notes:
     ctl('plugin note 0 %d 0' % n)
 if plugin == 'J6':
     print(ctl('plugin param 0 Arp 0'))
-step(500 if plugin == 'J6' else 1000)	# 5 s of release (Rings: 10 s, to its silence)
+step(500 if plugin == 'J6' else 1000)	# 5 s of release (Resonator: 10 s, to its silence)
 print(ctl('plugin 0'))
 EOF
 	"$PORT/tools/mdtctl.py" --host 127.0.0.1 --port $CONTROL quit >/dev/null 2>&1 || true
@@ -135,15 +135,15 @@ for variant in $VARIANTS; do
 		status=$(grep '^slot=0 ' "$OUT/$label.log" | tail -2 | head -1)	# with the chord held
 		stats=$(grep '^threads=' "$OUT/$label.log" | tail -1)
 		joins=$(echo "$stats" | sed -n 's/.* joins_helper=\([0-9]*\).*/\1/p')
-		splits=$(echo "$stats" | sed -n 's/.* split_tasks=\([0-9]*\).*/\1/p')
-		info="$(echo "$status" | sed 's/.* \(parts=[^ ]*\).*/\1/') split_tasks=$splits joins_helper=$joins"
+		splits=$(echo "$stats" | sed -n 's/.* split_blocks=\([0-9]*\).*/\1/p')	# blocks that ran split (split_tasks: only at the last sort)
+		info="$(echo "$status" | sed 's/.* \(parts=[^ ]*\).*/\1/') split_blocks=$splits joins_helper=$joins"
 		if ! echo "$status" | grep -q " split=$mode "; then
 			echo "FAIL plugin_split: $label: the slot doesn't report split=$mode ($status)"
 			failed=1
 		elif ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' guard=0'; then
 			echo "FAIL plugin_split: $label: a part wrote past its scratch ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
 			failed=1
-		elif [ $PLUGIN = Rings ] && ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' parts=0/'; then
+		elif [ $PLUGIN = Resonator ] && ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' parts=0/'; then
 			echo "FAIL plugin_split: $label: not silent at the end ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
 			failed=1
 		elif { [ $variant = arp0 ] || [ $variant = poly4 ] || [ $variant = verb4 ]; } \

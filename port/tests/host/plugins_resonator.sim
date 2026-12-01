@@ -1,17 +1,17 @@
 # simulator: jam_sim.py
-# Synth plugin Rings (AMYboard's modal_res through plugin_amyx.cpp,
+# Synth plugin Resonator (AMYboard's modal_res through plugin_amyx.cpp,
 # third-party/Synth_AMYX): registered, its parameters, a chord sounds (4
 # voices, Poly notes), the slot turns silent (is_silent: parts=0, the silent
 # counter runs), every model sounds, a model change from loop()'s
 # background(), velocity, CCs, two slots, plugins.json
-expect control "plugin list" 3 Rings
-expect control "plugin select 0 Rings" plugin Rings
+expect control "plugin list" 3 Resonator
+expect control "plugin select 0 Resonator" plugin Resonator
 expect control "plugin params 0" count 11
 expect control "plugin get 0 4" text Modal
 expect control "plugin get 0 5" text 4
 expect control "plugin get 0 10" text Poly
 expect control "plugin 0" parts 0/4
-# stereo Mono: the slot's peak reads the left output (odd / even voices: L / R)
+# stereo Mono (the default; set anyway): the slot's peak reads the left output
 expect control "plugin param 0 Stereo 1" Stereo 1
 # a chord: 4 parts, loud
 mdt plugin note 0 48 110
@@ -73,7 +73,7 @@ mdt plugin cc 15 75 127
 expect control "plugin get 0 1" Brightness 0
 expect control "plugin get 0 0" Structure 100
 # two slots: independent (slot 1 silent while slot 0 plays)
-expect control "plugin select 1 Rings" plugin Rings
+expect control "plugin select 1 Resonator" plugin Resonator
 expect control "plugin param 1 Stereo 1" Stereo 1
 mdt plugin peak 1
 mdt plugin note 0 60 110
@@ -83,12 +83,12 @@ mdt plugin note 1 67 110
 expect control "plugin peak 1" peak 10..100
 expect control "plugin 1" guard 0
 expect control "plugin select 1 none" plugin none
-# plugins.json keeps Rings and its values
+# plugins.json keeps Resonator and its values
 expect control "plugin param 0 Damping 70" Damping 70
 expect control "plugin save 8" saved 1
 mdt plugin select 0 none
 expect control "plugin load 8" loaded 1
-expect control "plugin 0" plugin Rings
+expect control "plugin 0" plugin Resonator
 expect control "plugin get 0 2" Damping 70
 expect control "plugin get 0 5" text 1
 expect control "plugin 0" guard 0
