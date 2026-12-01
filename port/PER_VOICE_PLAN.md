@@ -77,5 +77,5 @@ Rules (into `plugin_api.h`):
 ## Open questions
 
 - W (the worth gate) and the hand-off cost on the A7: measure in step 1.
-- Upstream MDT: whether the maintainer wants API fields only the ports profit from; keep them out until a plugin needs them (step 4), J6's split can live on our branch until then.
+- Upstream MDT: settled (2026-12-01): the maintainer is interested in optimized ports, so the API fields (step 2) and J6's split go upstream with the rest of the plugin work; the Teensy keeps the serial path with identical output.
 - The zero-API alternative (two slots of one plugin on a channel, notes split between them) gives slot-level parallelism today but doubles the shared FX; not planned.
