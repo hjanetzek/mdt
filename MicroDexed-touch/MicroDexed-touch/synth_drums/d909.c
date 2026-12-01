@@ -398,7 +398,7 @@ SD_CODE static inline float d9s_at(const uint8_t *blk, uint32_t i)   /* sample i
     return (float)((int32_t)(c & 31u) - 16) * d9s_step[b[0] & 31u];
 }
 
-/* MicroDexed-touch: the sampler plays a slot of the drum table (16-bit PCM, 44.1 kHz, mono or interleaved stereo mixed
+/* MicroDexed-touch: the sampler plays a slot of the drum table (16-bit PCM at the engine's rate, mono or interleaved stereo mixed
  * to mono; synth_drums.cpp). 0 from sd_smp_info: nothing is loaded there. */
 extern int sd_smp_info(int slot, const int16_t **d, uint32_t *frames, uint32_t *rate, int *channels);
 SD_CODE static inline float d9p_at(const int16_t *d, int ch, uint32_t i)   /* frame i, -1 .. 1 */

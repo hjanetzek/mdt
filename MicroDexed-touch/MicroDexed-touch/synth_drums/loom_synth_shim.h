@@ -41,7 +41,7 @@ enum {
 #define TP_DRUMX(s, j) (TP_DRUMX0 + (s) * DPX_N + (j))
 
 /* ---- sample bank: MicroDexed-touch's drum table (drum_config[]) ----
- * A "slot" is an entry of that table: 16-bit PCM at 44.1 kHz, mono or interleaved stereo (stereo is mixed to mono here).
+ * A "slot" is an entry of that table: 16-bit PCM at the engine's rate (SAMPLE_RATE), mono or interleaved stereo (stereo is mixed to mono here).
  * sd_smp_info (synth_drums.cpp) says what a slot holds right now: 0 for a slot with no data (a custom slot that is not
  * loaded, or any slot in a build without the samples), so a sample key then plays nothing. The data is looked up on
  * every use, never kept: the user loads and unloads slots by hand. */

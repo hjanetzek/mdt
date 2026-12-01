@@ -94,7 +94,7 @@ extern "C" SD_CODE int sd_smp_info(int slot, const int16_t** d, uint32_t* frames
   if (!data || len < ch) return 0;
   *d = reinterpret_cast<const int16_t*>(data);
   *frames = len / ch;
-  *rate = 44100;
+  *rate = SAMPLE_RATE;                              // the drum table plays at the engine's rate (sample_rate.h)
   *channels = ch;
   return 1;
 }

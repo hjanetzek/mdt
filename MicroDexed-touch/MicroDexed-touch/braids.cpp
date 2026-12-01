@@ -5,6 +5,8 @@
 #include <synth_braids.h>
 #include "braids.h"
 
+static_assert(BRAIDS_SAMPLE_RATE == SAMPLE_RATE, "Synth_Braids' BRAIDS_SAMPLE_RATE (synth_braids.h) differs from SAMPLE_RATE (sample_rate.h)");
+
 uint16_t braids_filter_lfo_count[NUM_BRAIDS];
 boolean braids_lfo_direction[NUM_BRAIDS];
 extern bool global_edit_state;

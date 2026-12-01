@@ -3,6 +3,19 @@
 
 #include "AudioStream.h"
 #include "macro_oscillator.h"
+#include <math.h>
+
+// MicroDexed-touch: the pitch tables (resources.cpp: lut_oscillator_increments)
+// are 44.1 kHz ones; at another rate the pitch is moved by the difference
+// (braids.cpp checks this rate against sample_rate.h's);
+// -DMDT_SAMPLE_RATE=N sets it
+#ifndef BRAIDS_SAMPLE_RATE
+#ifdef MDT_SAMPLE_RATE
+#define BRAIDS_SAMPLE_RATE MDT_SAMPLE_RATE
+#else
+#define BRAIDS_SAMPLE_RATE 44100
+#endif
+#endif
 
 class AudioEffectEnvelope;
 
@@ -35,11 +48,22 @@ public:
         void set_braids_pitch(int16_t pitchbraids) {
           pitch = pitchbraids;
           if(pre_pitch!=pitch){
-    					osc.set_pitch(pitch);
+    					osc.set_pitch(pitch + rate_pitch());
     					pre_pitch = pitch;
     			}
       		osc.Strike();
       	}
+
+        // the tables' pitch correction at BRAIDS_SAMPLE_RATE, in Braids'
+        // 1/128 semitones (0 at 44.1 kHz)
+        static int16_t rate_pitch() {
+#if BRAIDS_SAMPLE_RATE == 44100
+          return 0;
+#else
+          static const int16_t p = (int16_t)lroundf(128.0f * 12.0f * log2f(44100.0f / BRAIDS_SAMPLE_RATE));
+          return p;
+#endif
+        }
 
     const char* get_name(uint8_t n)
        {
