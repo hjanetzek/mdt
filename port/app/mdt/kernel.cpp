@@ -299,37 +299,99 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			AudioStream::parallel_overlap_set (nOverlap != 0);
 			AudioInterrupts ();
 		}
-		const char *pGate = strstr (pCommand + 12, "gate");
+		// KEY VALUE: VALUE after the word KEY (a whole word), or nullptr
+		auto Arg = [pCommand] (const char *pKey) -> const char *
+		{
+			const size_t nKey = strlen (pKey);
+			for (const char *p = pCommand + 12; (p = strstr (p, pKey)) != nullptr; p += nKey)
+			{
+				if (p[-1] == ' ' && p[nKey] == ' ')
+				{
+					return p + nKey + 1;
+				}
+			}
+			return nullptr;
+		};
+		// a threshold in us, or "auto"
+		auto Threshold = [] (const char *pValue, unsigned *pUs)
+		{
+			if (strncmp (pValue, "auto", 4) == 0 && (pValue[4] == '\0' || pValue[4] == ' '))
+			{
+				*pUs = AudioStream::PARALLEL_AUTO;
+				return true;
+			}
+			return sscanf (pValue, "%u", pUs) == 1;
+		};
+		const char *pGate = Arg ("gate");
 		unsigned nGate;
-		if (pGate && sscanf (pGate + 4, " %u", &nGate) == 1)
+		if (pGate && sscanf (pGate, "%u", &nGate) == 1)
 		{
 			AudioNoInterrupts ();
 			AudioStream::parallel_gate_set (nGate);
 			AudioInterrupts ();
 		}
-		const char *pSplit = strstr (pCommand + 12, "split");
+		const char *pSplit = Arg ("split");
 		unsigned nSplit;
-		if (pSplit && sscanf (pSplit + 5, " %u", &nSplit) == 1)
+		if (pSplit && Threshold (pSplit, &nSplit))
 		{
 			AudioNoInterrupts ();
 			AudioStream::parallel_split_set (nSplit);
 			AudioInterrupts ();
 		}
-		const char *pItem = strstr (pCommand + 12, "item");
+		const char *pItem = Arg ("item");
 		unsigned nItem;
-		if (pItem && sscanf (pItem + 4, " %u", &nItem) == 1)
+		if (pItem && Threshold (pItem, &nItem))
 		{
 			AudioNoInterrupts ();
 			AudioStream::parallel_item_set (nItem);
 			AudioInterrupts ();
 		}
+		// auto: item minimum = K x hand-off (K with one decimal, "2.5")
+		const char *pItemK = Arg ("itemk");
+		unsigned nWhole, nTenth = 0;
+		if (pItemK && sscanf (pItemK, "%u", &nWhole) == 1)
+		{
+			const char *pDot = pItemK;
+			while (*pDot >= '0' && *pDot <= '9') pDot++;
+			if (*pDot == '.' && pDot[1] >= '0' && pDot[1] <= '9') nTenth = pDot[1] - '0';
+			AudioNoInterrupts ();
+			AudioStream::parallel_item_factor_set (nWhole * 10 + nTenth);
+			AudioInterrupts ();
+		}
+		const char *pDelay = Arg ("handoff_delay");	// test aid: a slower hand-off
+		unsigned nDelay;
+		if (pDelay && sscanf (pDelay, "%u", &nDelay) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_handoff_delay_set (nDelay);
+			AudioInterrupts ();
+		}
+		const char *pDiag = Arg ("diag");
+		unsigned nDiag;
+		if (pDiag && sscanf (pDiag, "%u", &nDiag) == 1)
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_diagnostics_set (nDiag != 0);
+			AudioInterrupts ();
+		}
 		const u64 nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
 		const u64 nOverlapBlocks = AudioStream::parallel_overlap_blocks ? AudioStream::parallel_overlap_blocks : 1;
 		const u64 nHz = audio_cycle_counter_hz ();
+		// counter ticks to ns, the mean of COUNT
+		auto Mean = [nHz] (u64 nTicks, u32 nCount)
+			{ return (unsigned) (nTicks / (nCount ? nCount : 1) * 1000000000ULL / nHz); };
+		CString SplitText, ItemText;
+		if (AudioStream::parallel_split () == AudioStream::PARALLEL_AUTO) SplitText = "auto";
+		else SplitText.Format ("%u", AudioStream::parallel_split ());
+		if (AudioStream::parallel_item () == AudioStream::PARALLEL_AUTO) ItemText = "auto";
+		else ItemText.Format ("%u", AudioStream::parallel_item ());
 		CString Text;
 		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
 			     " overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u"
-			     " split_us=%u item_us=%u split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u",
+			     " split_us=%s item_us=%s itemk=%u.%u handoff_ns=%u handoff_cold_hot_ns=%u/%u handoff_n=%u item_min_ns=%u"
+			     " decided=%u/%u flips=%u probes=%u handoff_delay_us=%u"
+			     " split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u"
+			     " split_task_ns=%u/%u split_ideal_ns=%u/%u whole_task_ns=%u/%u timed=%u/%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
 			     (unsigned) AudioStream::parallel_items, (unsigned) AudioStream::parallel_serial,
 			     (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
@@ -340,10 +402,34 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			     AudioStream::parallel_gate (), (unsigned) AudioStream::parallel_gated,
 			     (unsigned) AudioStream::parallel_gate_opened,
 			     (unsigned) AudioStream::parallel_fp_mode, (unsigned) AudioStream::parallel_fp_sets,
-			     AudioStream::parallel_split (), AudioStream::parallel_item (),
+			     (const char *) SplitText, (const char *) ItemText,
+			     AudioStream::parallel_item_factor () / 10, AudioStream::parallel_item_factor () % 10,
+			     AudioStream::parallel_handoff_ns (2), AudioStream::parallel_handoff_ns (0),
+			     AudioStream::parallel_handoff_ns (1), AudioStream::parallel_handoff_samples (2),
+			     AudioStream::parallel_item_min_ns (),
+			     (unsigned) AudioStream::parallel_split_decided[0], (unsigned) AudioStream::parallel_split_decided[1],
+			     (unsigned) AudioStream::parallel_split_flips, (unsigned) AudioStream::parallel_split_probes,
+			     AudioStream::parallel_handoff_delay (),
 			     (unsigned) AudioStream::parallel_split_tasks, (unsigned) AudioStream::parallel_split_items,
 			     (unsigned) AudioStream::parallel_split_blocks, (unsigned) AudioStream::parallel_joins_helper,
-			     (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late);
+			     (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late,
+			     Mean (AudioStream::parallel_split_wall_ticks[0], AudioStream::parallel_split_timed[0]),
+			     Mean (AudioStream::parallel_split_wall_ticks[1], AudioStream::parallel_split_timed[1]),
+			     Mean (AudioStream::parallel_split_ideal_ticks[0], AudioStream::parallel_split_timed[0]),
+			     Mean (AudioStream::parallel_split_ideal_ticks[1], AudioStream::parallel_split_timed[1]),
+			     Mean (AudioStream::parallel_whole_wall_ticks[0], AudioStream::parallel_whole_timed[0]),
+			     Mean (AudioStream::parallel_whole_wall_ticks[1], AudioStream::parallel_whole_timed[1]),
+			     (unsigned) (AudioStream::parallel_split_timed[0] + AudioStream::parallel_whole_timed[0]),
+			     (unsigned) (AudioStream::parallel_split_timed[1] + AudioStream::parallel_whole_timed[1]));
+		if (strstr (pCommand + 12, " parts"))
+		{
+			// each split task's last measured costs
+			static char Parts[512];
+			AudioNoInterrupts ();
+			AudioStream::parallel_split_describe (Parts, sizeof Parts);
+			AudioInterrupts ();
+			Text.Append (Parts);
+		}
 		*pReply = Text;
 
 		return TRUE;

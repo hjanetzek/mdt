@@ -51,9 +51,11 @@ public:
 	// default 30)
 	static void SetGate (unsigned nUs);
 	// with threads: voice parts (AudioStream::parallel_split_set(),
-	// parallel_item_set()): split a task into its parts when its cost minus
-	// its largest part is at least nUs (0: whenever it has 2 or more), items
-	// of at least nUs (0: one part per item)
+	// parallel_item_set()): Auto (the default): from the measured hand-off;
+	// else split a task into its parts when its cost minus its largest part
+	// is at least nUs (0: whenever it has 2 or more), items of at least nUs
+	// (0: one part per item)
+	static const unsigned Auto = 0xFFFFFFFFu;	// AudioStream::PARALLEL_AUTO
 	static void SetSplit (unsigned nUs);
 	static void SetItem (unsigned nUs);
 	// the CPUs of the render threads (the output's audio thread and the

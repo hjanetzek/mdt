@@ -250,15 +250,37 @@ public:
 	virtual bool parts_reversed(void) { return false; }
 	// a task whose head returned k > 1 is split into work items of its
 	// parts and a join (the task's other objects, run by the thread that
-	// finishes the last item) when the task's cost minus its largest part
-	// is at least the split threshold (US microseconds, default 20; 0:
-	// whenever k > 1); an item holds parts of about total / (2 x threads),
-	// at least the item minimum (default 2 us; 0: one part per item);
-	// Circle: at most as many items as threads. Both reset the statistics
+	// finishes the last item). PARALLEL_AUTO (the default for both): from
+	// the measured hand-off per item, the split when it shortens the phase
+	// (the task is its critical path and the saving beats the items'
+	// hand-offs, with hysteresis), items of at least the item factor
+	// (tenths, default 25) x the hand-off. Fixed: split when the task's cost
+	// minus its largest part is at least the split threshold (US
+	// microseconds; 0: whenever k > 1); an item holds parts of about total
+	// / (2 x threads), at least the item minimum (US; 0: one part per
+	// item). Circle: at most as many items as threads. All reset the
+	// statistics
+	static const unsigned PARALLEL_AUTO = 0xFFFFFFFFu;
 	static void parallel_split_set(unsigned us);
 	static unsigned parallel_split(void);
 	static void parallel_item_set(unsigned us);
 	static unsigned parallel_item(void);
+	static void parallel_item_factor_set(unsigned tenths);
+	static unsigned parallel_item_factor(void);
+	// the hand-off estimate in ns (0: phases whose helpers were asleep, 1:
+	// spinning, 2: all, the one the decisions use), its samples, and the
+	// last sort's item minimum (auto: factor x hand-off)
+	static unsigned parallel_handoff_ns(unsigned which);
+	static unsigned parallel_handoff_samples(unsigned which);
+	static unsigned parallel_item_min_ns(void);
+	static uint32_t parallel_split_decided[2];	// auto: per task and sort, [0] not split, [1] split
+	static uint32_t parallel_split_flips;		// auto: decisions that changed
+	static uint32_t parallel_split_probes;		// auto: splits to measure the hand-off
+	// test aid: a helper spins US microseconds before each item it claims
+	// (a slow hand-off, e.g. a Cortex-A7's, on a fast machine); resets the
+	// hand-off estimate
+	static void parallel_handoff_delay_set(unsigned us);
+	static unsigned parallel_handoff_delay(void);
 	static uint16_t parallel_split_tasks;		// the last sort: tasks split
 	static uint16_t parallel_split_items;		// their work items per block
 	static uint32_t parallel_split_blocks;		// blocks (phases) with split tasks
@@ -269,8 +291,10 @@ public:
 	// parallel_diagnostics_set(true)): a split task's wall time (its begin
 	// to the end of its join, counter ticks), the ideal (begin + its longest
 	// item + join: the difference is the hand-off), how many; a task with
-	// parts not split: its wall time. [0]: phases whose helpers were asleep
-	// (the first of a burst), [1]: spinning
+	// parts not split, and a split one's unsplit reference (every 1024th
+	// split phase, on a timed block, one item renders all its parts): its
+	// wall time. [0]: phases whose helpers were asleep (the first of a
+	// burst), [1]: spinning
 	static uint64_t parallel_split_wall_ticks[2];
 	static uint64_t parallel_split_ideal_ticks[2];
 	static uint32_t parallel_split_timed[2];
@@ -316,7 +340,7 @@ private:
 	static void parallel_run_parts(unsigned item, bool per_object);
 	static void parallel_join(unsigned split, unsigned thread, bool per_object, uint32_t stamp);
 	static void parallel_begin_splits(bool per_object, uint32_t stamp);
-	static void parallel_account(bool per_object, bool hot);
+	static void parallel_account(bool per_object, bool hot, bool prerender);
 	static void update_serially(bool per_object, bool skip_prerendered);
 	static void parallel_run_tasks(unsigned helper);	// the helpers' function
 	static bool parallel_claim(unsigned thread);
