@@ -6,6 +6,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "virtualkeyboard.h"
 #include "engines.h"
 #include "sequencer/unified_seq_types.h"
 #include "sequencer.h"
@@ -351,6 +352,14 @@ FLASHMEM bool engine_takes_omni(uint8_t index)
   }
 }
 
+FLASHMEM uint8_t engine_channel_group(uint8_t index)
+{
+  const uint8_t channel = engine_channel(index);
+  if (channel >= 1 && channel <= 16)
+    return channel;
+  return channel == MIDI_CHANNEL_OMNI ? 17 : 0;
+}
+
 FLASHMEM uint8_t engine_level_row(uint8_t index)
 {
   if (index >= ENGINE_COUNT)
@@ -452,7 +461,8 @@ extern void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValue,
 // (0: MIDI input, 32 + MidiInstrument: the sequencer's for one engine); in the
 // listing "-out": left out of the setup; "engines enable|disable I"; "engines
 // save|load N": engines.json; "engines perf save|load N": the performance;
-// "engines seq on DEST N V", "seq off DEST N": the sequencer's output
+// "engines seq on DEST N V", "seq off DEST N": the sequencer's output;
+// "engines vk": the on-screen keyboard's instrument order
 FLASHMEM void engines_command(const char* args, char* reply, size_t size)
 {
   static const char m_notes[] PROGMEM = "notes", m_offs[] PROGMEM = "offs", m_ccs[] PROGMEM = "ccs";
@@ -479,6 +489,10 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
       engine_set_channel(a, b);
       snprintf(reply, size, PSTR("channel=%u"), engine_channel(a));
     }
+    return;
+  }
+  if (cmd_word(args, PSTR("vk"))) {  // the on-screen keyboard's instrument order
+    vk_order_command(reply, size);
     return;
   }
   if (cmd_word(args, PSTR("master"))) {  // the master mixer's peak since the last read (0..100)

@@ -2,6 +2,7 @@
 #define _VIRTUALKEYBOARD_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 enum VirtualKeyboardFlags : uint8_t {
     VK_DRAW_INSTRUMENT_BUTTONS = 1 << 1,
@@ -13,6 +14,7 @@ enum VirtualKeyboardFlags : uint8_t {
 };
 
 void drawVirtualKeyboard(uint8_t drawFlags = VK_DRAW_ALL);
+void vk_order_command(char* reply, size_t size);  // test aid: "engines vk"
 void handleTouchVirtualKeyboard();
 void virtual_keyboard_smart_preselect_mode();
 

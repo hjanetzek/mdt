@@ -88,6 +88,11 @@ bool engine_cc_on_channel(uint8_t index, uint8_t inChannel);  // CCs: the LXR Dr
 // which play their channel only; the MIDI by Channel page greys them
 // on its OMNI row)
 bool engine_takes_omni(uint8_t index);
+// the engine's row on the MIDI channels page, the order of the mixer's
+// strips and the on-screen keyboard's instruments: SEQ (MIDI channel OFF:
+// no MIDI input, the sequencer's tracks play it) 0, channels 1..16, OMNI 17;
+// within a row the table's order
+uint8_t engine_channel_group(uint8_t index);
 // the order in which the handlers give the engines a message: the index at
 // position k (0..ENGINE_COUNT-1); the first ENGINE_ROUTE_FIRST before the
 // handlers' MIDI out (Synth Drums, LXR Drums, the plugin slots 1-8, Braids)

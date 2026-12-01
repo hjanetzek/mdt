@@ -18457,18 +18457,11 @@ FLASHMEM static bool mx_id_valid(uint8_t id)
 }
 
 // ---- the strip list ----
-// sort key: SEQ (channel OFF: no MIDI input, the sequencer's tracks play
-// it) 0, channels 1..16, OMNI 17 (an engine out of the setup isn't listed)
-FLASHMEM static uint8_t mx_channel_key(uint8_t channel)
-{
-  if (channel >= 1 && channel <= 16)
-    return channel;
-  return channel == MIDI_CHANNEL_OMNI ? 17 : 0;
-}
-
+// sort key: the MIDI channels page's row (engine_channel_group(): SEQ 0,
+// channels 1..16, OMNI 17; an engine out of the setup isn't listed)
 FLASHMEM static uint8_t mx_key(uint8_t row)
 {
-  return mx_channel_key(engine_channel(row));
+  return engine_channel_group(row);
 }
 
 // the engines in the setup by channel (a layer together, the table's order

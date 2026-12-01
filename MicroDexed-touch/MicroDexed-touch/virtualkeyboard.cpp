@@ -454,9 +454,10 @@ FLASHMEM void touch_button_oct_down()
    print_octave_label();
 }
 
-// The order of the INST - / INST + buttons (the VK_* numbers themselves
-// cannot change: they are used in arithmetic and saved). Synths first, as on
-// the mixer, then drums and samples, then the CV output.
+// The instruments of the INST - / INST + buttons (the VK_* numbers themselves
+// cannot change: they are used in arithmetic and saved). They step in the
+// mixer's order (vk_sorted()); this list breaks ties (the pitched samples
+// after the drums they play on) and places instruments without an engine.
 static const uint8_t vk_order[] PROGMEM = {
   VK_DEXED0, VK_DEXED1, VK_DEXED2, VK_DEXED3, VK_EPIANO,
   VK_MICROSYNTH0, VK_MICROSYNTH1, VK_BRAIDS,
@@ -476,15 +477,43 @@ FLASHMEM static bool vk_available(uint8_t ins)
   return !vk_left_out(ins);
 }
 
+// the instruments in the mixer's order (engines.h engine_channel_group(),
+// then the engine table's order); without an engine (none in the table): last
+FLASHMEM static uint16_t vk_sort_key(uint8_t ins)
+{
+  const int8_t engine = engine_by_midi_inst(vk_instrument_of(ins));
+  if (engine < 0)
+    return 0xffff;
+  return (uint16_t)(engine_channel_group(engine) << 8) | (uint8_t)engine;
+}
+
+FLASHMEM static void vk_sorted(uint8_t order[VK_ORDER_N])
+{
+  uint16_t key[VK_ORDER_N];
+  for (uint8_t i = 0; i < VK_ORDER_N; i++) {
+    const uint8_t ins = vk_order[i];
+    const uint16_t k = vk_sort_key(ins);
+    uint8_t j = i;
+    for (; j > 0 && key[j - 1] > k; j--) {   // insertion: stable, vk_order breaks ties
+      order[j] = order[j - 1];
+      key[j] = key[j - 1];
+    }
+    order[j] = ins;
+    key[j] = k;
+  }
+}
+
 FLASHMEM static void vk_step_instrument(int8_t dir)
 {
+  uint8_t order[VK_ORDER_N];
+  vk_sorted(order);
   int8_t pos = -1;
   for (uint8_t i = 0; i < VK_ORDER_N; i++)
-    if (vk_order[i] == ts.virtual_keyboard_instrument) { pos = (int8_t)i; break; }
+    if (order[i] == ts.virtual_keyboard_instrument) { pos = (int8_t)i; break; }
   if (pos < 0) pos = 0;
   for (int8_t p = pos + dir; p >= 0 && p < (int8_t)VK_ORDER_N; p += dir) {
-    if (vk_available(vk_order[p])) {
-      ts.virtual_keyboard_instrument = vk_order[p];
+    if (vk_available(order[p])) {
+      ts.virtual_keyboard_instrument = order[p];
       break;
     }
   }
@@ -492,6 +521,29 @@ FLASHMEM static void vk_step_instrument(int8_t dir)
     ts.virtual_keyboard_octave = 6;
   }
   drawVirtualKeyboard(VK_DRAW_INSTRUMENT_NAME);
+}
+
+// test aid ("engines vk"): the instruments INST - / INST + step through, in
+// their order (the engine's short name; PS1..PS3 the pitched samples, CV
+// the CV output)
+FLASHMEM void vk_order_command(char* reply, size_t size)
+{
+  uint8_t order[VK_ORDER_N];
+  vk_sorted(order);
+  size_t n = snprintf_P(reply, size, PSTR("order="));
+  for (uint8_t i = 0; i < VK_ORDER_N && n < size; i++) {
+    const uint8_t ins = order[i];
+    if (!vk_available(ins))
+      continue;
+    const int8_t engine = engine_by_midi_inst(vk_instrument_of(ins));
+    const char* sep = reply[n - 1] == '=' ? "" : ",";
+    if (ins >= VK_PS_1 && ins <= VK_PS_3)
+      n += snprintf_P(reply + n, size - n, PSTR("%sPS%u"), sep, ins - VK_PS_1 + 1);
+    else if (engine >= 0)
+      n += snprintf_P(reply + n, size - n, PSTR("%s%s"), sep, engine_get(engine)->short_name);
+    else
+      n += snprintf_P(reply + n, size - n, PSTR("%s%s"), sep, ins == VK_CV1 ? "CV" : "?");
+  }
 }
 
 FLASHMEM void touch_button_inst_up()
