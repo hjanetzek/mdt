@@ -341,3 +341,10 @@ Rings' code and tables: about 23 KB of flash code, 30 KB of flash data; in RAM1 
 - Pitch bend: modal_res has `pitch_bend`, MDT's API none yet.
 - Stereo Auto puts alternating voices hard left / right at polyphony > 1; Mono may be the better default for a synth slot.
 - The S5 mini (step 6), Plaits (step 7: `fast_size` is ready, copies would be needed for its global RNG).
+
+## Name and output (2026-12-02)
+
+- **Named "Resonator"** in MDT (flag `PLUGIN_AMYX_RESONATOR`, test `plugins_resonator.sim`): Mutable Instruments' eurorack README asks derivative works not to use the module's name; tulipcc calls it `modal_res`. The name is what `plugins.json` saves, so it stays.
+- **Stereo defaults to Mono** (the odd and even outputs summed). The module's two outputs are odd / even voices (2 or 4 voices; with 1 voice odd / even partials); Auto / Odd-Even pans them hard left / right.
+- **To do: two mono outputs.** A plugin with two distinct channels should feed two mono mixer strips (own level and pan each) instead of one stereo strip panned hard: a plugin-slot / mixer-strip-pool change (`mixer_strips.*`, `ENGINES_PLAN.md`), with Stereo = Odd/Even then meaning "two strips".
+- **Later: an audio input as exciter** (the module's main use: resonate another engine), e.g. a slot input from an engine or a bus; the adapter fixes the internal exciter for now.
