@@ -18,7 +18,7 @@
 class CAudioTestDevice : public CTeensyAudioDevice
 {
 public:
-	static const unsigned MaxFrames = 4 * 44100;
+	static const unsigned MaxFrames = 4 * 48000;	// 4 s at 48 kHz
 
 	CAudioTestDevice (CInterruptSystem *pInterrupt, CNetSubSystem *pNet);
 

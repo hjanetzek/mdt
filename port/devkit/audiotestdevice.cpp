@@ -127,7 +127,7 @@ void CAudioTestDevice::BlockRendered (const s32 *pOutput, const s32 *pInput)
 	if (nRef != 0)
 	{
 		static const s32 Threshold = 1 << 18;	// -30 dBFS
-		u64 nTicksPerSample = audio_cycle_counter_hz () / 44100;
+		u64 nTicksPerSample = audio_cycle_counter_hz () / (unsigned) AUDIO_SAMPLE_RATE_EXACT;
 		u64 nBlockStart = GetBlockStartTicks ();
 
 		// rendered output: the time the block was rendered

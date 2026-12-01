@@ -3,7 +3,7 @@
 by MDT instrument and effect and estimates what rendering the graph on
 several threads would gain.
 
-  tools/audioprof.py [--threads 2,3,4] [--sync-us 10,30] [--blocks-per-period 3.45]
+  tools/audioprof.py [--threads 2,3,4] [--sync-us 10,30] [--blocks-per-period 3.75]
                      [--scale LABEL=FACTOR ...] LABEL=DUMP ...
 
   e.g. (MDT running, control port 5000):
@@ -108,7 +108,8 @@ def main():
     ap.add_argument("--threads", default="2,3,4")
     ap.add_argument("--sync-us", default="10,30", help="cost of one thread handoff on the target (--scale), us")
     ap.add_argument("--desktop-sync-us", default="2,5", help="cost of one thread handoff on the desktop, us")
-    ap.add_argument("--blocks-per-period", type=float, default=480 / 48000 * 44100 / 128)
+    # 480 frames per period, at the engine's 48 kHz (a 44.1 kHz build: 480 / 48000 * 44100 / 128)
+    ap.add_argument("--blocks-per-period", type=float, default=480 / 128)
     ap.add_argument("--scale", action="append", default=[], help="LABEL=FACTOR: the target CPU's times / these")
     args = ap.parse_args()
     threads = [int(x) for x in args.threads.split(",")]

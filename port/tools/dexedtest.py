@@ -91,8 +91,8 @@ def main():
     check(int(ms["playing"]) == 16, "16 note chord: %s voices playing" % ms["playing"])
     check(int(st["underruns"]) == 0, "underruns during chord: %s" % st["underruns"])
     check(int(ds["xrun"]) == 0, "dexed xruns: %s" % ds["xrun"])
-    print("     cpu %s %% (max %s %%), dexed render max %s us of 2902 us"
-          % (st["cpu"], st["cpumax"], ds["rendermax"]))
+    print("     cpu %s %% (max %s %%), dexed render max %s us of %.0f us"
+          % (st["cpu"], st["cpumax"], ds["rendermax"], 128e6 / devkit.sample_rate()))
 
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1

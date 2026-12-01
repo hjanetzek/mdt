@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location("audiotest", os.path.join(HERE, "a
 at = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(at)
 
-RATE = 44100
+RATE = devkit.sample_rate()   # the kernel's rate (port/sample-rate.mk)
 
 
 def db(x):

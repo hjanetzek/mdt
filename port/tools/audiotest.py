@@ -2,13 +2,14 @@
 """Capture output + loopback input from the audio test kernel and analyze it.
 
 Needs the line-out -> line-in loopback cable. Run with the venv:
-  port/.venv/bin/python port/tools/audiotest.py [--frames 88200] [--save capture.npz]
+  port/.venv/bin/python port/tools/audiotest.py [--frames 96000] [--save capture.npz]
+MDT_SAMPLE_RATE=44100 for a kernel built at 44.1 kHz.
 """
 import argparse, socket, struct, sys, time
 import devkit
 import numpy as np
 
-FS = 44100
+FS = devkit.sample_rate()     # the kernel's rate (port/sample-rate.mk)
 FULL = float(1 << 23)          # 24 bit full scale
 
 
