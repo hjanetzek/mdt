@@ -251,9 +251,10 @@ public:
 	// a task whose head returned k > 1 is split into work items of its
 	// parts and a join (the task's other objects, run by the thread that
 	// finishes the last item) when the task's cost minus its largest part
-	// is at least the split threshold (US microseconds; 0: whenever k > 1);
-	// an item holds parts of about total / (2 x threads), at least the item
-	// minimum (0: one part per item); both reset the statistics
+	// is at least the split threshold (US microseconds, default 20; 0:
+	// whenever k > 1); an item holds parts of about total / (2 x threads),
+	// at least the item minimum (default 2 us; 0: one part per item);
+	// Circle: at most as many items as threads. Both reset the statistics
 	static void parallel_split_set(unsigned us);
 	static unsigned parallel_split(void);
 	static void parallel_item_set(unsigned us);
@@ -264,15 +265,19 @@ public:
 	static uint32_t parallel_joins_helper;		// joins a helper ran
 	static uint32_t parallel_joins_audio;		// joins the audio core ran
 	static uint32_t parallel_joins_late;		// joins still open when the audio core had claimed all
-	// diagnostics, on timed blocks: a split task's wall time (begin to the
-	// end of its join, counter ticks), the ideal (begin + its longest item +
-	// join: the difference is the hand-off), how many; a task with parts not
-	// split: its wall time
-	static uint64_t parallel_split_wall_ticks;
-	static uint64_t parallel_split_ideal_ticks;
-	static uint32_t parallel_split_timed;
-	static uint64_t parallel_whole_wall_ticks;
-	static uint32_t parallel_whole_timed;
+	// diagnostics, on timed blocks (every block with
+	// parallel_diagnostics_set(true)): a split task's wall time (its begin
+	// to the end of its join, counter ticks), the ideal (begin + its longest
+	// item + join: the difference is the hand-off), how many; a task with
+	// parts not split: its wall time. [0]: phases whose helpers were asleep
+	// (the first of a burst), [1]: spinning
+	static uint64_t parallel_split_wall_ticks[2];
+	static uint64_t parallel_split_ideal_ticks[2];
+	static uint32_t parallel_split_timed[2];
+	static uint64_t parallel_whole_wall_ticks[2];
+	static uint32_t parallel_whole_timed[2];
+	static void parallel_diagnostics_set(bool on);	// resets the statistics
+	static void parallel_split_describe(char *text, unsigned size);	// each split task's costs
 	int16_t update_task;				// the object's task, -1: the serial tail
 	bool update_head;				// the first object of its task
 protected:
@@ -311,6 +316,7 @@ private:
 	static void parallel_run_parts(unsigned item, bool per_object);
 	static void parallel_join(unsigned split, unsigned thread, bool per_object, uint32_t stamp);
 	static void parallel_begin_splits(bool per_object, uint32_t stamp);
+	static void parallel_account(bool per_object, bool hot);
 	static void update_serially(bool per_object, bool skip_prerendered);
 	static void parallel_run_tasks(unsigned helper);	// the helpers' function
 	static bool parallel_claim(unsigned thread);

@@ -397,6 +397,8 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	}
 	else if (strncmp (pCommand, "audiothreads", 12) == 0 && (pCommand[12] == '\0' || pCommand[12] == ' '))
 	{
+		auto Mean = [] (uint64_t nTicks, uint32_t nCount)
+			{ return (unsigned) (nTicks / (nCount ? nCount : 1)); };
 		// multi-core rendering: [N] threads (1: off) [overlap 0|1]; the
 		// partition and its use
 		unsigned nThreads;
@@ -438,6 +440,14 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			AudioStream::parallel_item_set (nItem);
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
+		const char *pDiag = strstr (pCommand + 12, "diag");
+		unsigned nDiag;
+		if (pDiag && sscanf (pDiag + 4, " %u", &nDiag) == 1)
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_diagnostics_set (nDiag != 0);	// split wall times every block
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
 		const char *pFTZ = strstr (pCommand + 12, "ftz");
 		int nFTZ;
 		if (pFTZ && sscanf (pFTZ + 3, " %d", &nFTZ) == 1)
@@ -449,7 +459,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		snprintf (Text, sizeof Text, "threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u"
 			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u ftz=%d"
 			  " split_us=%u item_us=%u split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u"
-			  " split_task_ns=%u split_ideal_ns=%u whole_task_ns=%u",
+			  " split_task_ns=%u/%u split_ideal_ns=%u/%u whole_task_ns=%u/%u timed=%u/%u",
 			  AudioStream::parallel_threads (), AudioStream::parallel_tasks,
 			  AudioStream::parallel_items, AudioStream::parallel_serial,
 			  (unsigned) AudioStream::parallel_blocks, (unsigned) AudioStream::parallel_helped,
@@ -465,9 +475,22 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  (unsigned) AudioStream::parallel_split_tasks, (unsigned) AudioStream::parallel_split_items,
 			  (unsigned) AudioStream::parallel_split_blocks, (unsigned) AudioStream::parallel_joins_helper,
 			  (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late,
-			  (unsigned) (AudioStream::parallel_split_wall_ticks / (AudioStream::parallel_split_timed ? AudioStream::parallel_split_timed : 1)),
-			  (unsigned) (AudioStream::parallel_split_ideal_ticks / (AudioStream::parallel_split_timed ? AudioStream::parallel_split_timed : 1)),
-			  (unsigned) (AudioStream::parallel_whole_wall_ticks / (AudioStream::parallel_whole_timed ? AudioStream::parallel_whole_timed : 1)));
+			  Mean (AudioStream::parallel_split_wall_ticks[0], AudioStream::parallel_split_timed[0]),
+			  Mean (AudioStream::parallel_split_wall_ticks[1], AudioStream::parallel_split_timed[1]),
+			  Mean (AudioStream::parallel_split_ideal_ticks[0], AudioStream::parallel_split_timed[0]),
+			  Mean (AudioStream::parallel_split_ideal_ticks[1], AudioStream::parallel_split_timed[1]),
+			  Mean (AudioStream::parallel_whole_wall_ticks[0], AudioStream::parallel_whole_timed[0]),
+			  Mean (AudioStream::parallel_whole_wall_ticks[1], AudioStream::parallel_whole_timed[1]),
+			  (unsigned) (AudioStream::parallel_split_timed[0] + AudioStream::parallel_whole_timed[0]),
+			  (unsigned) (AudioStream::parallel_split_timed[1] + AudioStream::parallel_whole_timed[1]));
+		if (strstr (pCommand + 12, "parts"))
+		{
+			// test aid: each split task's last measured costs
+			const size_t nLen = strlen (Text);
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_split_describe (Text + nLen, sizeof Text - nLen);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
 		*pReply = Text;
 	}
 	else if (strncmp (pCommand, "audiostep", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))
