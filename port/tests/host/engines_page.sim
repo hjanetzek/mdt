@@ -5,7 +5,8 @@
 # setup). A push opens the row's checkbox list of the engines of this build
 # (table order; plugin slots while they hold a plugin; the highlight starts
 # on the first, [BACK] before it). Push: checked = moved to this row,
-# unchecked = to the OFF row (out of the setup; its channel kept). Closed by
+# unchecked on a channel / OMNI = to SEQ, on SEQ = to the OFF row (out of the
+# setup; its channel kept). Closed by
 # [BACK] or the back push (left encoder, the screen's BACK button); a back
 # push in the rows view leaves the page. A long push on a row: its engines
 # to the OFF row (the plugin slots stay). An engine added (it leaves its old
@@ -38,12 +39,13 @@ mdt inject push r
 wait 0.3
 expect control "engines 1" channel 3
 expect control "engines 0" channel 3
-# DX2 unchecked: out of the setup (the OFF row), its channel kept
+# DX2 unchecked on a channel: to SEQ (in the setup, channel OFF: the
+# sequencer still plays it)
 mdt inject push r
 wait 0.3
-expect control "engines 1" enabled 0
-expect control "engines" DX2 3-out
-# checked again: back in, on 3
+expect control "engines 1" enabled 1
+expect control "engines 1" channel 17
+# checked again: on 3
 mdt inject push r
 wait 0.3
 expect control "engines 1" enabled 1
@@ -90,17 +92,18 @@ mdt inject push r
 wait 0.3
 expect control "engines 4" channel 11
 # MS1 already on OMNI (set elsewhere: the list redraws): it can be
-# unchecked (out), not checked here again
+# unchecked (to SEQ), not checked here again
 expect control "engines channel 10 0" channel 0
 wait 0.3
 mdt inject enc r 6
 wait 0.3
 mdt inject push r
 wait 0.3
-expect control "engines 10" enabled 0
+expect control "engines 10" enabled 1
+expect control "engines 10" channel 17
 mdt inject push r
 wait 0.3
-expect control "engines 10" enabled 0
+expect control "engines 10" channel 17
 expect control "engines channel 10 2" channel 2
 expect control "engines enable 10" enabled 1
 # the screen's BACK button closes the list, the page stays

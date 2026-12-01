@@ -12,6 +12,18 @@ bool audio_lock_wait_free (unsigned nMaxUs);	// platform_host.cpp
 #include <time.h>
 #include <unistd.h>
 
+unsigned CHostAudio::DefaultThreads (void)
+{
+	const long nCores = sysconf (_SC_NPROCESSORS_ONLN);
+	unsigned nThreads = 3;
+	if (nCores > 0 && (unsigned) nCores - 1 < nThreads)
+	{
+		nThreads = nCores > 1 ? (unsigned) nCores - 1 : 1;
+	}
+
+	return nThreads;
+}
+
 void CHostAudio::SetThreads (unsigned nThreads)
 {
 	AudioStream::parallel_set (nThreads);
@@ -56,6 +68,8 @@ CHostAudio::CHostAudio (void)
 	m_nNullPeriod (0),
 	m_nNullRate (0)
 {
+	SetThreads (DefaultThreads ());	// main() / the control port may change it
+
 	for (unsigned i = 0; i < SrcHistory; i++)
 	{
 		m_SrcLeft[i] = m_SrcRight[i] = 0.0f;

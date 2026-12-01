@@ -56,8 +56,8 @@ static void Usage (const char *pProgram)
 		 "                  none: connect nothing (only what aconnect or the client connects)\n"
 		 "  --midi-trace    log the messages to and from ALSA MIDI devices\n"
 		 "  --no-alsa       no ALSA sequencer and hidraw (virtual MIDI and HID devices only)\n"
-		 "  --audio-threads N    render the audio graph on N threads (default 1, or\n"
-		 "                  $MDT_AUDIO_THREADS; port/PLUGIN_PLAN.md)\n"
+		 "  --audio-threads N    render the audio graph on N threads (default 3, at most\n"
+		 "                  the cores less one), or $MDT_AUDIO_THREADS (LINUX_BUILD_PLAN.md)\n"
 		 "  --audio-overlap 0|1  with threads: render the next block's instruments during\n"
 		 "                  this block's shared tail, inside a device period (default 1,\n"
 		 "                  or $MDT_AUDIO_OVERLAP; port/LINUX_BUILD_PLAN.md)\n"
@@ -101,7 +101,7 @@ int main (int argc, char **argv)
 				  && strcmp (pMLock, "no") != 0);
 	const char *pRotate = getenv ("MDT_ROTATE");	// the option wins
 	const char *pThreads = getenv ("MDT_AUDIO_THREADS");	// the option wins
-	unsigned nAudioThreads = pThreads ? atoi (pThreads) : 1;
+	unsigned nAudioThreads = pThreads ? atoi (pThreads) : CHostAudio::DefaultThreads ();
 	const char *pOverlap = getenv ("MDT_AUDIO_OVERLAP");	// the option wins
 	const char *pNullPeriod = getenv ("MDT_NULL_PERIOD");	// the option wins
 	bool bNullManual = false;

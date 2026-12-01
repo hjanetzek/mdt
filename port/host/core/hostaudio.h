@@ -37,6 +37,9 @@ public:
 	// nThreads - 1 helper threads (1: off). The caller holds the audio lock,
 	// or the graph isn't running yet.
 	static void SetThreads (unsigned nThreads);
+	// the default: 3 threads (measured on 4x Cortex-A7 phones, LINUX_BUILD_PLAN.md
+	// "Audio threads"), at most the cores less one, at least 1
+	static unsigned DefaultThreads (void);
 	// with threads: the next block's tasks during this block's tail, inside a
 	// period (AudioStream::parallel_overlap_set(); default on)
 	static void SetOverlap (bool bOn);
