@@ -57,8 +57,8 @@ public:
 	// x86 FTZ + DAZ, ARM FZ) set (1) or cleared (0) before its next period,
 	// -1: as the output's thread has them (the default); the helpers take
 	// the render thread's bits (AudioStream.cpp)
-	static void SetFlushToZero (int nOn)	{ s_nFlushToZero = nOn; }
-	static int GetFlushToZero (void)	{ return s_nFlushToZero; }
+	static void SetFlushToZero (int nOn)	{ __atomic_store_n (&s_nFlushToZero, nOn, __ATOMIC_RELAXED); }
+	static int GetFlushToZero (void)	{ return __atomic_load_n (&s_nFlushToZero, __ATOMIC_RELAXED); }
 
 	void SetRecordFile (const char *pFileName);
 
@@ -143,7 +143,7 @@ private:
 	uint32_t m_nRecordedFrames;
 
 	static void (*s_pThreadHandler) (void);
-	static volatile int s_nFlushToZero;	// SetFlushToZero()
+	static int s_nFlushToZero;		// atomic: SetFlushToZero()
 
 public:
 	static volatile bool s_bProfile;	// audioprof on

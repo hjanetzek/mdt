@@ -51,7 +51,7 @@ LOGMODULE ("audio");
 static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");
 
 void (*CHostAudio::s_pThreadHandler) (void) = nullptr;
-volatile int CHostAudio::s_nFlushToZero = -1;
+int CHostAudio::s_nFlushToZero = -1;
 
 void CHostAudio::EnterThread (void)
 {
@@ -68,7 +68,7 @@ void CHostAudio::EnterThread (void)
 		}
 	}
 
-	const int nFlushToZero = s_nFlushToZero;	// test aid (SetFlushToZero())
+	const int nFlushToZero = GetFlushToZero ();	// test aid (SetFlushToZero())
 	if (nFlushToZero >= 0)
 	{
 		const uint32_t nMode = audio_fp_mode ();
