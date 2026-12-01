@@ -29,6 +29,9 @@ extern const mdt_plugin_desc plugin_minisub;
 #ifdef PLUGIN_J6
 extern const mdt_plugin_desc plugin_j6;
 #endif
+#ifdef PLUGIN_AMYX_RINGS
+extern const mdt_plugin_desc plugin_amyx_rings;
+#endif
 
 static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #ifdef PLUGIN_TESTSINE
@@ -39,6 +42,9 @@ static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #endif
 #ifdef PLUGIN_J6
   &plugin_j6,
+#endif
+#ifdef PLUGIN_AMYX_RINGS
+  &plugin_amyx_rings,
 #endif
   NULL
 };
