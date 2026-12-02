@@ -142,7 +142,7 @@ void OB_Engine::setPolyphony(int voices)
         voices_[i].updateSoundingState();
     }
     polyphony_ = voices;
-    nextVoice_ = (uint8_t)(nextVoice_ % voices);
+    nextVoice_ = 0; // upstream: lastAllocatedIdx = -1
 }
 
 void OB_Engine::noteOff(uint8_t note)
