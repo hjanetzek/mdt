@@ -159,17 +159,38 @@ bool CHostWindow::Initialize (unsigned nScale, int nControls, unsigned nRotate, 
 		return false;
 	}
 
+	// the texture's format: RGB565 if the renderer takes it as it is, else a
+	// 32-bit format it does, converted here (Upload()). SDL3's GLES2 renderer
+	// (also through sdl2-compat) backs an RGB565 texture by a 32-bit one and
+	// uploads all of it on every update, whatever rectangle changed (S5 mini:
+	// ~750 KB per update in Mesa's util_copy_box)
+	m_TextureFormat = SDL_PIXELFORMAT_RGB565;
 	SDL_RendererInfo Info;
 	if (SDL_GetRendererInfo (m_pRenderer, &Info) == 0)
 	{
-		LOGNOTE ("Renderer %s", Info.name);
+		static const Uint32 Preferred[] = {SDL_PIXELFORMAT_RGB565, SDL_PIXELFORMAT_ABGR8888,
+						   SDL_PIXELFORMAT_ARGB8888, SDL_PIXELFORMAT_XBGR8888,
+						   SDL_PIXELFORMAT_XRGB8888};
+		bool bFound = false;
+		for (Uint32 Format : Preferred)
+		{
+			for (Uint32 i = 0; !bFound && i < Info.num_texture_formats; i++)
+			{
+				if (Info.texture_formats[i] == Format)
+				{
+					m_TextureFormat = Format;
+					bFound = true;
+				}
+			}
+		}
+		LOGNOTE ("Renderer %s, texture %s", Info.name, SDL_GetPixelFormatName (m_TextureFormat));
 	}
 
 	// keep the aspect ratio and sharp pixels when resized
 	SetLogicalSize ();
 	SDL_SetHint (SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
 
-	m_pTexture = SDL_CreateTexture (m_pRenderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
+	m_pTexture = SDL_CreateTexture (m_pRenderer, m_TextureFormat, SDL_TEXTUREACCESS_STREAMING,
 					CILI9341Emulator::NativeWidth, CILI9341Emulator::NativeHeight);
 	if (!m_pTexture)
 	{
@@ -286,7 +307,7 @@ void CHostWindow::Layout (void)
 				      &nBufferWidth, &nBufferHeight);
 	if (nBufferWidth != m_nBufferWidth || nBufferHeight != m_nBufferHeight || m_Buffer.empty ())
 	{
-		SDL_Texture *pTexture = SDL_CreateTexture (m_pRenderer, SDL_PIXELFORMAT_RGB565,
+		SDL_Texture *pTexture = SDL_CreateTexture (m_pRenderer, m_TextureFormat,
 							   SDL_TEXTUREACCESS_STREAMING, nBufferWidth, nBufferHeight);
 		if (!pTexture)
 		{
@@ -533,15 +554,11 @@ void CHostWindow::Render (bool bForce)
 	{
 		if (bFull)
 		{
-			SDL_UpdateTexture (m_pTexture, nullptr, pEmulator->GetNativeRow (0),
-					   CanvasWidth * sizeof (uint16_t));
-			m_nUploadPixels += CanvasWidth * CanvasHeight;
+			Upload (nullptr, pEmulator->GetNativeRow (0), CanvasWidth, CanvasWidth, CanvasHeight);
 		}
 		else if (bCanvas)
 		{
-			SDL_UpdateTexture (m_pTexture, &Dirty, pEmulator->GetNativeRow (Dirty.y) + Dirty.x,
-					   CanvasWidth * sizeof (uint16_t));
-			m_nUploadPixels += Dirty.w * Dirty.h;
+			Upload (&Dirty, pEmulator->GetNativeRow (Dirty.y) + Dirty.x, CanvasWidth, Dirty.w, Dirty.h);
 		}
 
 		if (bDisplayOn)
@@ -578,12 +595,10 @@ void CHostWindow::Render (bool bForce)
 		}
 		m_Controls.Draw (pPixels, m_nBufferWidth, m_nBufferHeight);
 
-		SDL_UpdateTexture (m_pTexture, nullptr, pPixels, m_nBufferWidth * sizeof (uint16_t));
-		m_nUploadPixels += m_nBufferWidth * m_nBufferHeight;
+		Upload (nullptr, pPixels, m_nBufferWidth, m_nBufferWidth, m_nBufferHeight);
 	}
 	else
 	{
-		const int nPitch = m_nBufferWidth * sizeof (uint16_t);
 		if (bCanvas && bDisplayOn)
 		{
 			for (int y = Dirty.y; y < Dirty.y + Dirty.h; y++)
@@ -592,8 +607,7 @@ void CHostWindow::Render (bool bForce)
 					pEmulator->GetNativeRow (y) + Dirty.x, Dirty.w * sizeof (uint16_t));
 			}
 			SDL_Rect Rect = {Dirty.x + m_nOffsetX, Dirty.y + m_nOffsetY, Dirty.w, Dirty.h};
-			SDL_UpdateTexture (m_pTexture, &Rect, pPixels + Rect.y * m_nBufferWidth + Rect.x, nPitch);
-			m_nUploadPixels += Rect.w * Rect.h;
+			Upload (&Rect, pPixels + Rect.y * m_nBufferWidth + Rect.x, m_nBufferWidth, Rect.w, Rect.h);
 		}
 		if (bControlsDirty)
 		{
@@ -606,8 +620,7 @@ void CHostWindow::Render (bool bForce)
 			{
 				if (Rect.w > 0)
 				{
-					SDL_UpdateTexture (m_pTexture, &Rect, pPixels + Rect.x, nPitch);
-					m_nUploadPixels += Rect.w * Rect.h;
+					Upload (&Rect, pPixels + Rect.x, m_nBufferWidth, Rect.w, Rect.h);
 				}
 			}
 		}
@@ -615,6 +628,38 @@ void CHostWindow::Render (bool bForce)
 
 	Present ();
 	m_nLastPresentMs = nNow;
+}
+
+void CHostWindow::Upload (const SDL_Rect *pRect, const uint16_t *pPixels, int nPitch, int w, int h)
+{
+	m_nUploadPixels += w * h;
+	if (m_TextureFormat == SDL_PIXELFORMAT_RGB565)
+	{
+		SDL_UpdateTexture (m_pTexture, pRect, pPixels, nPitch * sizeof (uint16_t));
+
+		return;
+	}
+
+	// SDL's packed formats name the bits of a 32-bit value: ABGR8888 is
+	// A << 24 | B << 16 | G << 8 | R (bytes R, G, B, A in memory)
+	const bool bBGR =    m_TextureFormat == SDL_PIXELFORMAT_ABGR8888
+			  || m_TextureFormat == SDL_PIXELFORMAT_XBGR8888;
+	m_Convert.resize ((size_t) w * h);
+	uint32_t *pOut = m_Convert.data ();
+	for (int y = 0; y < h; y++)
+	{
+		const uint16_t *pIn = pPixels + y * nPitch;
+		for (int x = 0; x < w; x++)
+		{
+			uint16_t v = pIn[x];
+			uint32_t r = (v >> 11) & 0x1F, g = (v >> 5) & 0x3F, b = v & 0x1F;
+			r = r << 3 | r >> 2;
+			g = g << 2 | g >> 4;
+			b = b << 3 | b >> 2;
+			*pOut++ = 0xFF000000U | (bBGR ? b << 16 | g << 8 | r : r << 16 | g << 8 | b);
+		}
+	}
+	SDL_UpdateTexture (m_pTexture, pRect, m_Convert.data (), w * sizeof (uint32_t));
 }
 
 bool CHostWindow::WindowShot (const char *pFileName)
