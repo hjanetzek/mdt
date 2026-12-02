@@ -57,9 +57,10 @@ struct Cmd { uint8_t type, key, velocity; int8_t semitones; };
 constexpr uint8_t kQueueSize = 32;   // power of two
 constexpr int kPvStep = 32;                      // preview: a min / max pair per 32 samples (0.7 ms)
 constexpr int kPvMax = 2752;                     // up to 2 s
-constexpr int kPvBlocks = 2;                     // audio blocks of preview rendered per update()
-constexpr int kHalf = AUDIO_BLOCK_SAMPLES / 2;   // update() renders a block in two halves: 64 = the engine's control chunk
-static_assert(kHalf == SY_CHUNK, "a half block is one control chunk: the same output as one 128-sample render");
+constexpr int kChunk = SY_CHUNK;                 // update() renders a block in control chunks (64 samples: the engine
+                                                 // re-reads the knobs per chunk, whatever the block size)
+static_assert(AUDIO_BLOCK_SAMPLES % kChunk == 0, "an audio block is a whole number of control chunks");
+constexpr int kPvChunks = 4;                     // chunks of preview rendered per update() (256 samples)
 
 SD_CODE inline int16_t toS16(float x) {
   const float v = x * 32767.0f;
@@ -212,16 +213,16 @@ SD_CODE void AudioSynthDrums::Impl::previewStep() {
     SD_STORE(pvRun, (uint8_t)1);
   }
   if (!pvRun) return;
-  float l[kHalf], r[kHalf], s1[kHalf], s2[kHalf], s3[kHalf];
-  for (int b = 0; b < kPvBlocks * 2 && pvRun; b++) {           // 64 samples at a time
+  float l[kChunk], r[kChunk], s1[kChunk], s2[kChunk], s3[kChunk];
+  for (int b = 0; b < kPvChunks && pvRun; b++) {               // 64 samples at a time
     memset(l, 0, sizeof l);
     memset(r, 0, sizeof r);
     memset(s1, 0, sizeof s1);
     memset(s2, 0, sizeof s2);
     memset(s3, 0, sizeof s3);
-    drumline_render(pv(), l, r, s1, s2, s3, kHalf);
+    drumline_render(pv(), l, r, s1, s2, s3, kChunk);
     uint16_t n = pvN;
-    for (int j = 0; j < kHalf && n < kPvMax; j += kPvStep, n++) {
+    for (int j = 0; j < kChunk && n < kPvMax; j += kPvStep, n++) {
       float mn = l[j] + r[j], mx = mn;
       for (int i = j + 1; i < j + kPvStep; i++) {
         const float x = l[i] + r[i];
@@ -268,17 +269,17 @@ SD_CODE void AudioSynthDrums::update() {
     audio_block_t* delay1Send = allocate();
     audio_block_t* delay2Send = allocate();
     if (left && right && reverbSend && delay1Send && delay2Send) {
-      // Two halves of one control chunk each (the engine re-reads the knobs every 64 samples either way). The buffers
-      // are on the stack: they cost RAM1 only while update() runs.
-      float l[kHalf], r[kHalf], s1[kHalf], s2[kHalf], s3[kHalf];   // s2 -> reverb, s1 -> delay 1, s3 -> delay 2
-      for (int h = 0; h < AUDIO_BLOCK_SAMPLES; h += kHalf) {
+      // A control chunk at a time (two per 128-sample block, one per 64-sample block). The buffers are on the
+      // stack: they cost RAM1 only while update() runs.
+      float l[kChunk], r[kChunk], s1[kChunk], s2[kChunk], s3[kChunk];   // s2 -> reverb, s1 -> delay 1, s3 -> delay 2
+      for (int h = 0; h < AUDIO_BLOCK_SAMPLES; h += kChunk) {
         memset(l, 0, sizeof l);
         memset(r, 0, sizeof r);
         memset(s1, 0, sizeof s1);
         memset(s2, 0, sizeof s2);
         memset(s3, 0, sizeof s3);
-        drumline_render(m->dl(), l, r, s1, s2, s3, kHalf);
-        for (int i = 0; i < kHalf; i++) {
+        drumline_render(m->dl(), l, r, s1, s2, s3, kChunk);
+        for (int i = 0; i < kChunk; i++) {
           left->data[h + i] = toS16(l[i]);
           right->data[h + i] = toS16(r[i]);
           reverbSend->data[h + i] = toS16(s2[i]);
