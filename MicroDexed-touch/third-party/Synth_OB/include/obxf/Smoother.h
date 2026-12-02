@@ -19,6 +19,12 @@
  * PORTED FOR PicoFaceOB (RP2350). Changes against the OB-Xf original:
  *   - host includes (SynthEngine.h / Utils.h / Constants.h / juce_dsp) replaced by ObxfPort.h
  */
+/*
+ * MDT (MicroDexed-touch, third-party/Synth_OB/README.md):
+ *   - the rate correction inverted: the step per sample scales with 44000 / sr,
+ *     so the smoothing time is the same at any rate (upstream's sr / 44000
+ *     made it shorter at higher rates: by (48 / 44)^2 at 48 kHz)
+ */
 
 #ifndef OBXF_SRC_ENGINE_SMOOTHER_H
 #define OBXF_SRC_ENGINE_SMOOTHER_H
@@ -47,7 +53,7 @@ class Smoother
 
     void setStep(float value) { stepValue = value; }
 
-    void setSampleRate(float sr) { srCor = sr / 44000.f; }
+    void setSampleRate(float sr) { srCor = 44000.f / sr; } // MDT: was sr / 44000.f
 };
 
 #endif // OBXF_SRC_ENGINE_SMOOTHER_H

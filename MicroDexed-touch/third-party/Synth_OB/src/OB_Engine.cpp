@@ -4,6 +4,8 @@
 // OB_Engine.cpp - see OB_Engine.h.
 //
 // Part of PicoFaceOB, GPL-3.0-or-later (see instruments/PicoFaceOB/LICENSE).
+//
+// MDT (MicroDexed-touch): see OB_Engine.h; the changes are marked "MDT:".
 
 #include "OB_Engine.h"
 
@@ -27,6 +29,7 @@ void OB_Engine::init(float sampleRate)
     for (int i = 0; i < MAX_VOICES; ++i)
     {
         voices_[i].voiceIndex = i;
+        voices_[i].seedRandom((uint32_t)i); // MDT: the voice's own generator, before setSampleRate()
         voices_[i].setSampleRate(sampleRate);
         // The engine feeds a single global LFO; the per-voice LFO2 of the
         // upstream engine is removed from the render path (see Voice.h).
@@ -43,32 +46,28 @@ void OB_Engine::init(float sampleRate)
 // Notes
 // ---------------------------------------------------------------------------
 
-int OB_Engine::allocateVoice(uint8_t note)
+// MDT: among the polyphony_ voices played, none of taken (the voices a
+// unison key has already); step 1 (the retrigger) moved to noteOn()
+int OB_Engine::allocateVoice(uint8_t note, uint32_t taken)
 {
-    // 1. a voice already holding this note (retrigger)
-    for (int i = 0; i < MAX_VOICES; ++i)
-    {
-        if (voices_[i].midiNote == note && voices_[i].isGatedOrSustainPedaled())
-        {
-            return i;
-        }
-    }
+    (void)note;
+    const int n_voices = polyphony_;
     // 2. a silent voice, starting where the last allocation left off
-    for (int n = 0; n < MAX_VOICES; ++n)
+    for (int n = 0; n < n_voices; ++n)
     {
-        const int i = (nextVoice_ + n) % MAX_VOICES;
-        if (!voices_[i].isSounding())
+        const int i = (nextVoice_ + n) % n_voices;
+        if (!(taken & (1u << i)) && !voices_[i].isSounding())
         {
-            nextVoice_ = (uint8_t)((i + 1) % MAX_VOICES);
+            nextVoice_ = (uint8_t)((i + 1) % n_voices);
             return i;
         }
     }
     // 3. steal: the quietest voice that is no longer gated, else round robin
     int best = -1;
     float bestLevel = 1e9f;
-    for (int i = 0; i < MAX_VOICES; ++i)
+    for (int i = 0; i < n_voices; ++i)
     {
-        if (!voices_[i].isGatedOrSustainPedaled())
+        if (!(taken & (1u << i)) && !voices_[i].isGatedOrSustainPedaled())
         {
             const float lvl = voices_[i].getVoiceAmpEnvStatus();
             if (lvl < bestLevel)
@@ -80,16 +79,70 @@ int OB_Engine::allocateVoice(uint8_t note)
     }
     if (best < 0)
     {
-        best = nextVoice_;
+        for (int n = 0; n < n_voices; ++n)
+        {
+            const int i = (nextVoice_ + n) % n_voices;
+            if (!(taken & (1u << i)))
+            {
+                best = i;
+                break;
+            }
+        }
     }
-    nextVoice_ = (uint8_t)((best + 1) % MAX_VOICES);
+    nextVoice_ = (uint8_t)((best + 1) % n_voices);
     return best;
 }
 
+// MDT: unison: a key takes min(unison_, polyphony_) voices (upstream's
+// voicesPerKey()): first the voices already holding the note (the
+// retrigger, was allocateVoice()'s step 1), then free or stolen ones
 void OB_Engine::noteOn(uint8_t note, uint8_t velocity)
 {
-    const int i = allocateVoice(note);
-    voices_[i].NoteOn((int)note, (float)velocity * (1.f / 127.f), 0);
+    const int per_key = unison_ < polyphony_ ? unison_ : polyphony_;
+    uint32_t taken = 0;
+    int count = 0;
+    for (int i = 0; i < polyphony_ && count < per_key; ++i)
+    {
+        if (voices_[i].midiNote == note && voices_[i].isGatedOrSustainPedaled())
+        {
+            taken |= 1u << i;
+            count++;
+        }
+    }
+    while (count < per_key)
+    {
+        taken |= 1u << allocateVoice(note, taken);
+        count++;
+    }
+    for (int i = 0; i < polyphony_; ++i)
+    {
+        if (taken & (1u << i))
+        {
+            voices_[i].NoteOn((int)note, (float)velocity * (1.f / 127.f), 0);
+        }
+    }
+}
+
+// MDT: the voices played; those above are released and silenced
+void OB_Engine::setPolyphony(int voices)
+{
+    if (voices < 1)
+    {
+        voices = 1;
+    }
+    if (voices > MAX_VOICES)
+    {
+        voices = MAX_VOICES;
+    }
+    for (int i = voices; i < MAX_VOICES; ++i)
+    {
+        voices_[i].NoteOff(0.f);
+        voices_[i].sustOff();
+        voices_[i].ResetEnvelope();
+        voices_[i].updateSoundingState();
+    }
+    polyphony_ = voices;
+    nextVoice_ = (uint8_t)(nextVoice_ % voices);
 }
 
 void OB_Engine::noteOff(uint8_t note)
@@ -173,6 +226,17 @@ int OB_Engine::soundingVoices()
     {                                                                                              \
         voices_[vi].expr;                                                                          \
     }
+
+// MDT: the LFO's pitch and PW destinations (were both oscillators always)
+void OB_Engine::updateLfoRoutes()
+{
+    const int pitch = juce::roundToInt(params_[OB_LFO_PITCH_DEST] * 2.f);
+    const int pw = juce::roundToInt(params_[OB_LFO_PW_DEST] * 2.f);
+    FOR_EACH_VOICE(par.lfo1.osc1Pitch = (pitch != 2) ? 1.f : 0.f);
+    FOR_EACH_VOICE(par.lfo1.osc2Pitch = (pitch != 1) ? 1.f : 0.f);
+    FOR_EACH_VOICE(par.lfo1.osc1PW = (pw != 2) ? 1.f : 0.f);
+    FOR_EACH_VOICE(par.lfo1.osc2PW = (pw != 1) ? 1.f : 0.f);
+}
 
 void OB_Engine::setParam(uint8_t id, float v01)
 {
@@ -280,10 +344,16 @@ void OB_Engine::applyParam(uint8_t id, float v)
         // Five positions: sine, triangle, saw, square, sample and hold. The
         // LFO blends waveform pairs, so each position is one blend at full
         // travel - upstream can mix them, three encoders cannot.
-        const int w = (int)(v * 4.99f);
-        lfo1_.par.wave1blend = (w == 0) ? -1.f : (w == 1 ? 1.f : 0.f);
-        lfo1_.par.wave2blend = (w == 2) ? 1.f : (w == 3 ? -1.f : 0.f);
-        lfo1_.par.wave3blend = (w == 4) ? -1.f : 0.f;
+        // MDT: ten positions: then OB-Xd's sums (its sine, square and S&H
+        // switches: sine + square, sine + S&H, square + S&H, all three) and
+        // off (none of them on).
+        const int w = juce::roundToInt(v * 9.f);
+        const bool sine = w == 0 || w == 5 || w == 6 || w == 8;
+        const bool square = w == 3 || w == 5 || w == 7 || w == 8;
+        const bool sh = w == 4 || w == 6 || w == 7 || w == 8;
+        lfo1_.par.wave1blend = sine ? -1.f : (w == 1 ? 1.f : 0.f);
+        lfo1_.par.wave2blend = square ? -1.f : (w == 2 ? 1.f : 0.f);
+        lfo1_.par.wave3blend = sh ? -1.f : 0.f;
         break;
     }
     // The depth curves are upstream's (amt1 the double logsc, amt2 linear
@@ -292,14 +362,11 @@ void OB_Engine::applyParam(uint8_t id, float v)
     // cutoff targets and routes them on/off, this port gives each target its
     // own depth knob; the cutoff term in Voice.h drops the amt1 factor for
     // that.
+    // MDT: the routes (were 1 on both oscillators here) by the destinations
     case OB_LFO_TO_PITCH:
-        FOR_EACH_VOICE(par.lfo1.osc1Pitch = 1.f);
-        FOR_EACH_VOICE(par.lfo1.osc2Pitch = 1.f);
         updateLfo1PitchDepth();
         break;
     case OB_LFO_TO_PW:
-        FOR_EACH_VOICE(par.lfo1.osc1PW = 1.f);
-        FOR_EACH_VOICE(par.lfo1.osc2PW = 1.f);
         FOR_EACH_VOICE(par.lfo1.amt2 = linsc(v, 0.f, 0.7f));
         break;
     case OB_LFO_TO_CUTOFF:
@@ -316,12 +383,10 @@ void OB_Engine::applyParam(uint8_t id, float v)
     // pitch term anyway, so wiring it costs nothing per sample - and the
     // voice-to-voice drift is most of the "old Oberheim" character. The
     // service manual even specs a 2:1 portamento spread between voices.
+    // MDT: Slop is the cutoff's alone; the others are parameters of their own
+    // (upstream's and OB-Xd's four), so are the unison detune.
     case OB_VOICE_SLOP:
         FOR_EACH_VOICE(par.slop.cutoff = linsc(v, 0.f, 18.f));
-        FOR_EACH_VOICE(par.slop.portamento = linsc(v, 0.f, 0.75f));
-        FOR_EACH_VOICE(par.slop.level = linsc(v, 0.f, 0.67f));
-        FOR_EACH_VOICE(oscs.par.pitch.unisonDetune = logsc(v, 0.001f, 1.f));
-        FOR_EACH_VOICE(setEnvTimingOffset(linsc(v, 0.f, 1.f)));
         break;
     case OB_VOLUME: volume_ = linsc(v, 0.f, 0.30f); break;
     // Service manual bend calibration: Narrow = 0.167 V = 2 semitones,
@@ -331,16 +396,28 @@ void OB_Engine::applyParam(uint8_t id, float v)
         FOR_EACH_VOICE(par.extmod.pbDown = (v > 0.5f ? 12.f : 2.f));
         break;
 
+    // --- MDT: appended (upstream's laws, SynthEngine.h) ---
+    case OB_UNISON: unison_ = 1 + juce::roundToInt(v * (MAX_UNISON - 1)); break;
+    case OB_UNISON_DETUNE: FOR_EACH_VOICE(oscs.par.pitch.unisonDetune = logsc(v, 0.001f, 1.f)); break;
+    case OB_TRANSPOSE:
+        FOR_EACH_VOICE(oscs.par.pitch.transpose = juce::roundToInt((v * 2.f - 1.f) * 24.f));
+        break;
+    case OB_TUNE: FOR_EACH_VOICE(oscs.par.pitch.tune = v * 2.f - 1.f); break;
+    case OB_VEL_TO_AMP: FOR_EACH_VOICE(par.extmod.velToAmp = v); break;
+    case OB_VEL_TO_FILTER: FOR_EACH_VOICE(par.extmod.velToFilter = v); break;
+    case OB_ENV_LEGATO: FOR_EACH_VOICE(par.extmod.envLegatoMode = juce::roundToInt(v * 3.f)); break;
+    case OB_LFO_PITCH_DEST:
+    case OB_LFO_PW_DEST: updateLfoRoutes(); break;
+    case OB_ENV_SLOP: FOR_EACH_VOICE(setEnvTimingOffset(linsc(v, 0.f, 1.f))); break;
+    case OB_PORTA_SLOP: FOR_EACH_VOICE(par.slop.portamento = linsc(v, 0.f, 0.75f)); break;
+    case OB_LEVEL_SLOP: FOR_EACH_VOICE(par.slop.level = linsc(v, 0.f, 0.67f)); break;
+
     default: break;
     }
 }
 
-void OB_Engine::applyPreset(int index)
+void OB_Engine::applyPreset(const uint16_t* value) // MDT: the values (was an index)
 {
-    if (index < 0 || index >= OB_NPRESETS)
-    {
-        return;
-    }
     for (uint8_t i = 0; i < OB_PARAM_COUNT; ++i)
     {
         // The bend range is a performance switch on the bend assembly, not
@@ -350,7 +427,7 @@ void OB_Engine::applyPreset(int index)
         {
             continue;
         }
-        setParam(i, obPresets[index].value[i]);
+        setParam(i, value[i] * (1.f / 65535.f));
     }
 }
 
@@ -394,6 +471,74 @@ void __no_inline_not_in_flash_func(OB_Engine::renderBlock)(float* out, int frame
             mix += v.ProcessSample();
         }
 
+        out[s] = mix * volume_;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MDT: renderBlock() in three steps, for the voices on several cores. The
+// output equals renderBlock()'s: the shared per-sample state (LFO,
+// smoothers) doesn't depend on the voices, so it runs ahead for the block;
+// each voice runs its samples as renderBlock() would (voices are
+// independent; ProcessSample() rounds its result, OB_NOINLINE); the sum
+// starts at 0 and adds the voices in index order, a silent voice's 0.f
+// changing nothing.
+// ---------------------------------------------------------------------------
+
+int OB_Engine::processBegin(int frames)
+{
+    // the sounding states as renderBlock()'s first sample would find them (a
+    // voice whose envelope ended in the last block's last sample turns
+    // silent here, so the allocator sees it as renderBlock() leaves it)
+    int k = 0;
+    for (int i = 0; i < MAX_VOICES; ++i)
+    {
+        if (voices_[i].updateSoundingState())
+        {
+            k = i + 1;
+        }
+    }
+    for (int s = 0; s < frames; ++s)
+    {
+        lfo1_.update();
+        lfoBuf_[s] = lfo1_.getVal();
+        cutoffBuf_[s] = cutoffSmoother_.smoothStep();
+        resBuf_[s] = resSmoother_.smoothStep();
+        modeBuf_[s] = multimodeSmoother_.smoothStep();
+    }
+    return k;
+}
+
+void OB_Engine::processPart(int i, float* out, int frames)
+{
+    Voice& v = voices_[i];
+    for (int s = 0; s < frames; ++s)
+    {
+        if (!v.updateSoundingState())
+        {
+            out[s] = 0.f;
+            continue;
+        }
+
+        v.par.filter.cutoff = cutoffBuf_[s];
+        v.filter.setResonance(resBuf_[s]);
+        v.filter.setMultimode(modeBuf_[s]);
+        v.pitchBend = pitchBend_;
+        v.lfo1In = lfoBuf_[s];
+
+        out[s] = v.ProcessSample();
+    }
+}
+
+void OB_Engine::processMix(const float* const* parts, int k, float* out, int frames)
+{
+    for (int s = 0; s < frames; ++s)
+    {
+        float mix = 0.f;
+        for (int p = 0; p < k; ++p)
+        {
+            mix += parts[p][s];
+        }
         out[s] = mix * volume_;
     }
 }

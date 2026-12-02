@@ -55,7 +55,15 @@
 
 // Upstream allows 32. Six is what fits the cycle budget with room to spare;
 // OB_MAX_VOICES is the one number to raise once the CPU load screen says so.
-constexpr int MAX_VOICES{6};
+// MDT: the voices compiled in (upstream's 32 by default, -D OB_MAX_VOICES=N);
+// OB_Engine::setPolyphony() plays 1..MAX_VOICES of them at run time
+#ifndef OB_MAX_VOICES
+#define OB_MAX_VOICES 32
+#endif
+constexpr int MAX_VOICES{OB_MAX_VOICES};
+static_assert(MAX_VOICES >= 1 && MAX_VOICES <= 32, "a voice mask is 32 bits (OB_Engine::noteOn)");
+// MDT: upstream's unison stacks at most 8 voices per key (configuration.h MAX_UNISON)
+constexpr int MAX_UNISON{8};
 
 // Upstream oversamples 2x optionally. Not here - the switch stays off, and the
 // factor only survives because it sizes a delay line.
@@ -91,14 +99,14 @@ inline int roundToInt(float v) { return (int)(v + (v < 0.f ? -0.5f : 0.5f)); }
 
 // Upstream seeds voice slop and the noise generator from juce::Random. A
 // 32 bit xorshift is plenty for that and costs nothing.
+// MDT: no shared generator (getSystemRandom()'s static, written by every
+// Voice constructor): each voice seeds its own (Voice::seedRandom()), so the
+// voices hold no shared writable state and every instance sounds the same
 class Random
 {
   public:
-    static Random &getSystemRandom()
-    {
-        static Random r;
-        return r;
-    }
+    Random() = default;
+    explicit Random(uint32_t seed) : s(seed ? seed : 0x9E3779B9u) {}
 
     uint32_t nextInt()
     {
@@ -214,5 +222,12 @@ inline float logsc(float param, const float min, const float max, const float ro
 
 // The engine logs through this macro; on the Pico it must vanish completely.
 #define OBLOG(cond, ...)
+
+// MDT: Voice::ProcessSample() stays a function of its own, so its result is
+// rounded to float before OB_Engine sums it: renderBlock() (the sum inline)
+// and the voice parts (each voice into its scratch, summed in processMix())
+// then give the same output bit for bit, also where the compiler would fuse
+// the voice's last multiply into the sum (FMA: aarch64, x86-64-v3)
+#define OB_NOINLINE __attribute__((noinline))
 
 #endif // OBXF_PORT_H

@@ -32,6 +32,14 @@
  *     par.lfo1.volume IS the tremolo depth (upstream's route * amt2norm,
  *     which its 0.7 scale and 1.42857 correction multiplied out to anyway).
  */
+/*
+ * MDT (MicroDexed-touch, third-party/Synth_OB/README.md):
+ *   - no shared random state: the slop offsets and the noise seeds come from
+ *     the voice's own generator (seedRandom(), before setSampleRate()), not
+ *     juce::Random::getSystemRandom() and std::rand()
+ *   - ProcessSample() not inlined (OB_NOINLINE, ObxfPort.h)
+ *   - the voice aligned to a cache line (voices render on different cores)
+ */
 
 #ifndef OBXF_SRC_ENGINE_VOICE_H
 #define OBXF_SRC_ENGINE_VOICE_H
@@ -43,7 +51,7 @@
 #include "Lfo.h"
 #include "Filter.h"
 
-class Voice
+class alignas(64) Voice // MDT: alignas(64)
 {
   private:
     float sampleRate{1.f};
@@ -175,18 +183,30 @@ class Voice
     DelayLine<B_SAMPLES * OVERSAMPLE_FACTOR, float> ampEnvDelayed, filterEnvDelayed, lfo1Delayed,
         lfo2Delayed;
 
-    Voice()
+  private:
+    juce::Random rng; // MDT: the voice's own generator (seedRandom())
+
+  public:
+
+    Voice() { seedRandom(0); }
+
+    // MDT: the voice's own generator (was juce::Random::getSystemRandom(),
+    // shared by all voices and instances, and std::rand() in setSampleRate()):
+    // the slop offsets now, the noise seeds at setSampleRate(). Seed 0 gives
+    // the values the shared generator gave the first voice.
+    void seedRandom(uint32_t seed)
     {
-        slop.level = juce::Random::getSystemRandom().nextFloat() - 0.5f;
-        slop.ampEnv = juce::Random::getSystemRandom().nextFloat() - 0.5f;
-        slop.filterEnv = juce::Random::getSystemRandom().nextFloat() - 0.5f;
-        slop.cutoff = juce::Random::getSystemRandom().nextFloat() - 0.5f;
-        slop.portamento = juce::Random::getSystemRandom().nextFloat() - 0.5f;
+        rng = juce::Random(0x9E3779B9u ^ (seed * 0x85EBCA6Bu));
+        slop.level = rng.nextFloat() - 0.5f;
+        slop.ampEnv = rng.nextFloat() - 0.5f;
+        slop.filterEnv = rng.nextFloat() - 0.5f;
+        slop.cutoff = rng.nextFloat() - 0.5f;
+        slop.portamento = rng.nextFloat() - 0.5f;
     }
 
     ~Voice() {}
 
-    inline float __not_in_flash_func(ProcessSample)()
+    OB_NOINLINE float __not_in_flash_func(ProcessSample)() // MDT: OB_NOINLINE (was inline)
     {
         // Upstream asks a Tuning object per sample, which returns a double.
         // This port is equal temperament only, so the note number IS the
@@ -337,13 +357,13 @@ class Voice
         sampleRate = sr;
         sampleRateInv = 1 / sr;
 
-        oscs.setSampleRate(sr);
+        oscs.setSampleRate(sr, (int32_t)rng.nextInt()); // MDT: its noise seed
         filter.setSampleRate(sr);
         filterEnv.setSampleRate(sr);
         lfo2.setSampleRate(sr);
         ampEnv.setSampleRate(sr);
         noiseGen.setSampleRate(sr);
-        noiseGen.seedWhiteNoise(std::rand());
+        noiseGen.seedWhiteNoise((int32_t)rng.nextInt()); // MDT: was std::rand()
 
         setBrightness(par.osc.brightness);
     }

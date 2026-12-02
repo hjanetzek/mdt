@@ -19,6 +19,10 @@
  * PORTED FOR PicoFaceOB (RP2350). Changes against the OB-Xf original:
  *   - host includes (SynthEngine.h / Utils.h / Constants.h / juce_dsp) replaced by ObxfPort.h
  */
+/*
+ * MDT (MicroDexed-touch, third-party/Synth_OB/README.md):
+ *   - the noise seed from the voice (setSampleRate()'s argument), not std::rand()
+ */
 
 #ifndef OBXF_SRC_ENGINE_OSCILLATORBLOCK_H
 #define OBXF_SRC_ENGINE_OSCILLATORBLOCK_H
@@ -155,13 +159,13 @@ class OscillatorBlock
         gen.osc2Saw.removeDecimation();
     }
 
-    void setSampleRate(float sr)
+    void setSampleRate(float sr, int32_t noiseSeed) // MDT: noiseSeed
     {
         sampleRate = sr;
         sampleRateInv = 1.f / sampleRate;
 
         gen.noise.setSampleRate(sampleRate);
-        gen.noise.seedWhiteNoise(std::rand());
+        gen.noise.seedWhiteNoise(noiseSeed); // MDT: was std::rand()
 
         osc1.tuningSlop = gen.noise.getWhite();
         osc2.tuningSlop = gen.noise.getWhite();

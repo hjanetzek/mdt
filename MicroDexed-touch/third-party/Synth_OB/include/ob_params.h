@@ -16,6 +16,13 @@
 // sample and lets ~200 more OB-Xf factory patches translate.
 //
 // Part of PicoFaceOB, GPL-3.0-or-later (see instruments/PicoFaceOB/LICENSE).
+//
+// MDT (MicroDexed-touch, third-party/Synth_OB/README.md): twelve parameters
+// appended for the OB-Xd 2 patches (port/tools/obxd_fxb.py), each driving a
+// field the voice code already had or upstream's allocator: unison, unison
+// detune, transpose, tune, velocity to amp / filter envelope, envelope
+// legato, the LFO's pitch and PW destinations, and the four slop amounts
+// apart (Slop is now the filter's alone). LFO Wave has OB-Xd's waveform sums.
 #ifndef OB_PARAMS_H
 #define OB_PARAMS_H
 
@@ -77,6 +84,19 @@ enum ObParam : uint8_t {
     OB_VOICE_SLOP,
     OB_VOLUME,
     OB_BEND_RANGE,       // performance switch, applyPreset() leaves it alone
+    // MDT: appended
+    OB_UNISON,           // voices per key, 1..8 (upstream: Unison, Unison Voices)
+    OB_UNISON_DETUNE,    // upstream's per-voice oscillator scatter (was part of Slop)
+    OB_TRANSPOSE,        // -24, -12, 0, +12, +24 semitones
+    OB_TUNE,             // +-1 semitone
+    OB_VEL_TO_AMP,       // velocity to the amp envelope's level
+    OB_VEL_TO_FILTER,    // velocity to the filter envelope's level
+    OB_ENV_LEGATO,       // a gated voice's retrigger: none, amp, filter, both
+    OB_LFO_PITCH_DEST,   // LFO Pitch on both oscillators, osc 1, osc 2
+    OB_LFO_PW_DEST,      // LFO PW on both, osc 1, osc 2
+    OB_ENV_SLOP,         // envelope timing scatter (was part of Slop)
+    OB_PORTA_SLOP,       // portamento scatter (was part of Slop)
+    OB_LEVEL_SLOP,       // level scatter (was part of Slop)
     OB_PARAM_COUNT
 };
 
@@ -141,14 +161,16 @@ inline const ObParamDesc obParams[OB_PARAM_COUNT] = {
     // 0.38 on the upstream logsc(0, 250, 3775) curve is ~1.5 Hz, the same
     // power-on rate the previous 0.30 gave on the old 0.01..50 Hz curve.
     {"LFO Rate",  0.38f,  92, 0},
-    {"LFO Wave",  0.00f,  93, 5},
+    // MDT: 10 positions (was 5): sine, triangle, saw, square, S&H, then
+    // OB-Xd's sums sine + square, sine + S&H, square + S&H, all three, off
+    {"LFO Wave",  0.00f,  93, 10},
     {"LFO Pitch", 0.00f,  94, 0},
     {"LFO PW",    0.00f,  95, 0},
     {"LFO Cutof", 0.00f, 119, 0},
     {"LFO Vol",   0.00f,  26, 0},
 
     {"Portamnto", 0.00f,   5, 0},
-    {"Slop",      0.20f,  86, 0},
+    {"Slop",      0.20f,  86, 0}, // MDT: the filter cutoff's scatter alone
     {"Volume",    0.80f,  87, 0},
 
     // The bend assembly's Narrow/Broad switch: 2 or 12 semitones, the two
@@ -156,6 +178,20 @@ inline const ObParamDesc obParams[OB_PARAM_COUNT] = {
     // Like the hardware switch it is a performance control - applyPreset()
     // leaves it alone.
     {"BendRange", 0.00f,  85, 2},
+
+    // MDT: appended (CCs from the undefined ones the table left free)
+    {"Unison",    0.00f,  30, 8},
+    {"Uni Detune",0.20f,  31, 0},
+    {"Transpose", 0.50f,  88, 5},
+    {"Tune",      0.50f,  89, 0},
+    {"Vel Amp",   0.00f,  90, 0},
+    {"Vel Filter",0.00f,   3, 0},
+    {"Retrigger", 0.00f,   9, 4},
+    {"LFO P Dest",0.00f,  14, 3},
+    {"LFO PW Dst",0.00f,  15, 3},
+    {"Env Slop",  0.20f, 0xFF, 0},
+    {"PortaSlop", 0.20f, 0xFF, 0},
+    {"LevelSlop", 0.20f, 0xFF, 0},
 };
 
 #endif // OB_PARAMS_H
