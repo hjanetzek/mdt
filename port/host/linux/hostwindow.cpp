@@ -19,6 +19,7 @@
 LOGMODULE ("window");
 
 static const int CanvasWidth = CILI9341Emulator::NativeWidth;
+static const unsigned DefaultMaxFPS = 30;	// SetMaxFPS(), --max-fps
 static const int CanvasHeight = CILI9341Emulator::NativeHeight;
 
 // with the controls: the margins of the window's initial size (buffer pixels)
@@ -86,6 +87,9 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 	m_bDisplayOn (true),
 	m_bRedraw (true),
 	m_nPresents (0),
+	m_nMinFrameMs (1000 / DefaultMaxFPS),
+	m_nLastPresentMs (0),
+	m_nUploadPixels (0),
 	m_nCanvasPointer (-1),
 	m_nReplayPos (0),
 	m_nReplayNext (0),
@@ -434,7 +438,7 @@ void CHostWindow::Run (void)
 			m_Controls.Tick ();		// long pushes
 		}
 
-		Render ();
+		Render (s_bWindowShotRequest);
 
 		if (s_bWindowShotRequest)		// after Render(): the buffer is current
 		{
@@ -463,29 +467,81 @@ void CHostWindow::EnableControls (void)
 	Layout ();
 }
 
-void CHostWindow::Render (void)
+void CHostWindow::Render (bool bForce)
 {
 	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
 
 	// only when something changed (or the window needs it): an idle MDT
 	// costs no uploads and presents
+	unsigned nGeneration = pEmulator->GetGeneration ();
+	bool bDisplayOn = pEmulator->IsDisplayOn ();
+	bool bControlsDirty = m_bControls && m_Controls.IsDirty ();
+	if (!m_bRedraw && nGeneration == m_nGeneration && bDisplayOn == m_bDisplayOn && !bControlsDirty)
+	{
+		return;
+	}
+
+	// the frame rate cap: the changes stay pending (the emulator's dirty
+	// rectangle grows) until the next frame
+	Uint32 nNow = SDL_GetTicks ();
+	if (!bForce && !m_bRedraw && m_nMinFrameMs && nNow - m_nLastPresentMs < m_nMinFrameMs)
+	{
+		return;
+	}
+
+	bool bFull = m_bRedraw || bDisplayOn != m_bDisplayOn;
+	m_bRedraw = false;
+	m_bDisplayOn = bDisplayOn;
+
+	// the canvas' changed rectangle (native pixels), as the Circle port's
+	// display update (app/mdt/mdtdisplay.cpp); the GLES2 renderers convert
+	// the RGB565 texture on each upload: only what changed (S5 mini: the
+	// whole canvas ~47 times a second cost 60 % of the main thread)
+	SDL_Rect Dirty = {0, 0, CanvasWidth, CanvasHeight};
+	bool bCanvas = false;
+	unsigned sx0, sy0, sx1, sy1;
+	if (nGeneration != m_nGeneration)
+	{
+		m_nGeneration = nGeneration;
+		if (pEmulator->GetDirtyRect (&sx0, &sy0, &sx1, &sy1))
+		{
+			int dx0 = pEmulator->NativeX (sx0);
+			int dy0 = pEmulator->NativeY (sy0);
+			int dx1 = pEmulator->NativeX (sx1 + 1);		// exclusive
+			int dy1 = pEmulator->NativeY (sy1 + 1);
+			if (dx0 < 0) dx0 = 0;
+			if (dy0 < 0) dy0 = 0;
+			if (dx1 > CanvasWidth) dx1 = CanvasWidth;
+			if (dy1 > CanvasHeight) dy1 = CanvasHeight;
+			if (dx1 > dx0 && dy1 > dy0)
+			{
+				Dirty = {dx0, dy0, dx1 - dx0, dy1 - dy0};
+				bCanvas = true;
+			}
+		}
+		else
+		{
+			bFull = true;		// a change without a rectangle (e.g. inverted)
+		}
+	}
+	else if (bFull)
+	{
+		pEmulator->GetDirtyRect (&sx0, &sy0, &sx1, &sy1);	// all of it is uploaded
+	}
+
 	if (!m_bControls)
 	{
-		unsigned nGeneration = pEmulator->GetGeneration ();
-		bool bDisplayOn = pEmulator->IsDisplayOn ();
-		if (!m_bRedraw && nGeneration == m_nGeneration && bDisplayOn == m_bDisplayOn)
+		if (bFull)
 		{
-			return;
-		}
-		m_bRedraw = false;
-		m_bDisplayOn = bDisplayOn;
-
-		if (nGeneration != m_nGeneration)
-		{
-			m_nGeneration = nGeneration;
-
 			SDL_UpdateTexture (m_pTexture, nullptr, pEmulator->GetNativeRow (0),
-					   CILI9341Emulator::NativeWidth * sizeof (uint16_t));
+					   CanvasWidth * sizeof (uint16_t));
+			m_nUploadPixels += CanvasWidth * CanvasHeight;
+		}
+		else if (bCanvas)
+		{
+			SDL_UpdateTexture (m_pTexture, &Dirty, pEmulator->GetNativeRow (Dirty.y) + Dirty.x,
+					   CanvasWidth * sizeof (uint16_t));
+			m_nUploadPixels += Dirty.w * Dirty.h;
 		}
 
 		if (bDisplayOn)
@@ -498,21 +554,15 @@ void CHostWindow::Render (void)
 			SDL_RenderPresent (m_pRenderer);
 			m_nPresents++;
 		}
+		m_nLastPresentMs = nNow;
 
 		return;
 	}
 
 	// the canvas and the controls in the buffer, as on Android (androidwindow.cpp)
-	unsigned nGeneration = pEmulator->GetGeneration ();
-	bool bDisplayOn = pEmulator->IsDisplayOn ();
-	if (   m_bRedraw || nGeneration != m_nGeneration || bDisplayOn != m_bDisplayOn
-	    || m_Controls.IsDirty ())
+	uint16_t *pPixels = m_Buffer.data ();
+	if (bFull)
 	{
-		m_bRedraw = false;
-		m_nGeneration = nGeneration;
-		m_bDisplayOn = bDisplayOn;
-
-		uint16_t *pPixels = m_Buffer.data ();
 		for (int y = 0; y < m_nBufferHeight; y++)
 		{
 			uint16_t *pRow = pPixels + y * m_nBufferWidth + m_nOffsetX;
@@ -529,13 +579,42 @@ void CHostWindow::Render (void)
 		m_Controls.Draw (pPixels, m_nBufferWidth, m_nBufferHeight);
 
 		SDL_UpdateTexture (m_pTexture, nullptr, pPixels, m_nBufferWidth * sizeof (uint16_t));
+		m_nUploadPixels += m_nBufferWidth * m_nBufferHeight;
 	}
 	else
 	{
-		return;
+		const int nPitch = m_nBufferWidth * sizeof (uint16_t);
+		if (bCanvas && bDisplayOn)
+		{
+			for (int y = Dirty.y; y < Dirty.y + Dirty.h; y++)
+			{
+				memcpy (pPixels + (y + m_nOffsetY) * m_nBufferWidth + m_nOffsetX + Dirty.x,
+					pEmulator->GetNativeRow (y) + Dirty.x, Dirty.w * sizeof (uint16_t));
+			}
+			SDL_Rect Rect = {Dirty.x + m_nOffsetX, Dirty.y + m_nOffsetY, Dirty.w, Dirty.h};
+			SDL_UpdateTexture (m_pTexture, &Rect, pPixels + Rect.y * m_nBufferWidth + Rect.x, nPitch);
+			m_nUploadPixels += Rect.w * Rect.h;
+		}
+		if (bControlsDirty)
+		{
+			// the controls draw the margins beside the canvas only
+			m_Controls.Draw (pPixels, m_nBufferWidth, m_nBufferHeight);
+			int nRightX = m_nOffsetX + CanvasWidth;
+			SDL_Rect Margin[2] = {{0, 0, m_nOffsetX, m_nBufferHeight},
+					      {nRightX, 0, m_nBufferWidth - nRightX, m_nBufferHeight}};
+			for (const SDL_Rect &Rect : Margin)
+			{
+				if (Rect.w > 0)
+				{
+					SDL_UpdateTexture (m_pTexture, &Rect, pPixels + Rect.x, nPitch);
+					m_nUploadPixels += Rect.w * Rect.h;
+				}
+			}
+		}
 	}
 
 	Present ();
+	m_nLastPresentMs = nNow;
 }
 
 bool CHostWindow::WindowShot (const char *pFileName)
@@ -616,9 +695,9 @@ bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 		char Controls[192];
 		m_Controls.Describe (Controls, sizeof Controls);
 		SDL_GetWindowSize (m_pWindow, &m_nWindowWidth, &m_nWindowHeight);
-		snprintf (Text, sizeof Text, "window %dx%d buffer %dx%d canvas %d,%d controls %s presents %u",
+		snprintf (Text, sizeof Text, "window %dx%d buffer %dx%d canvas %d,%d controls %s presents %u uploads %u",
 			  m_nWindowWidth, m_nWindowHeight, m_nBufferWidth, m_nBufferHeight,
-			  m_nOffsetX, m_nOffsetY, m_bControls ? Controls : "off", m_nPresents);
+			  m_nOffsetX, m_nOffsetY, m_bControls ? Controls : "off", m_nPresents, m_nUploadPixels);
 		if (m_nRotate)
 		{
 			size_t nLength = strlen (Text);
@@ -691,7 +770,7 @@ bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 		m_ScreenFile = pCommand + 7;
 		m_bScreenOK = false;
 		m_bRedraw = true;
-		Render ();
+		Render (true);
 		*pReply = m_bScreenOK ? "ok" : "error";
 
 		return true;
@@ -699,7 +778,7 @@ bool CHostWindow::HandleCommand (const char *pCommand, std::string *pReply)
 
 	if (strncmp (pCommand, "winshot ", 8) == 0)
 	{
-		Render ();
+		Render (true);
 		*pReply = WindowShot (pCommand + 8) ? "ok" : "error";
 
 		return true;
