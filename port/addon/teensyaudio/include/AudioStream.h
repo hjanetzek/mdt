@@ -121,7 +121,9 @@ protected:
 	AudioStream::initialize_memory(data, num); \
 })
 
-// Circle port: cpu_cycles are counter ticks >> AUDIO_CYCLES_SHIFT (see audio_cycle_counter())
+// Circle port: cpu_cycles are counter ticks >> AUDIO_CYCLES_SHIFT (see
+// audio_cycle_counter()), 32 bits: the Teensy's 16 bits held 262 us of the
+// host builds' 1 GHz counter (a heavy plugin's task on a Cortex-A7 is ms)
 #define AUDIO_CYCLES_SHIFT 2
 #define CYCLE_COUNTER_APPROX_PERCENT(n) (((float)((uint32_t)(n) << AUDIO_CYCLES_SHIFT) * 100.0f * (float)(AUDIO_SAMPLE_RATE_EXACT / AUDIO_BLOCK_SAMPLES)) / (float)audio_cycle_counter_hz())
 
@@ -154,10 +156,10 @@ public:
 	float processorUsageMax(void) { return CYCLE_COUNTER_APPROX_PERCENT(cpu_cycles_max); }
 	void processorUsageMaxReset(void) { cpu_cycles_max = cpu_cycles; }
 	bool isActive(void) { return active; }
-	uint16_t cpu_cycles;
-	uint16_t cpu_cycles_max;
-	static uint16_t cpu_cycles_total;
-	static uint16_t cpu_cycles_total_max;
+	uint32_t cpu_cycles;
+	uint32_t cpu_cycles_max;
+	static uint32_t cpu_cycles_total;
+	static uint32_t cpu_cycles_total_max;
 	static uint16_t memory_used;
 	static uint16_t memory_used_max;
 protected:

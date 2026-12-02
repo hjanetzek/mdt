@@ -41,8 +41,8 @@ audio_block_t * AudioStream::memory_pool;
 uint32_t AudioStream::memory_pool_available_mask[NUM_MASKS];
 uint16_t AudioStream::memory_pool_first_mask;
 
-uint16_t AudioStream::cpu_cycles_total = 0;
-uint16_t AudioStream::cpu_cycles_total_max = 0;
+uint32_t AudioStream::cpu_cycles_total = 0;
+uint32_t AudioStream::cpu_cycles_total_max = 0;
 uint16_t AudioStream::memory_used = 0;
 uint16_t AudioStream::memory_used_max = 0;
 AudioConnection* AudioStream::unused = NULL; // linked list of unused but not destructed connections
@@ -1712,7 +1712,7 @@ inline void AudioStream::update_object(AudioStream *p, bool per_object)
 	uint64_t cycles = audio_cycle_counter();
 	p->update();
 	cycles = (audio_cycle_counter() - cycles) >> AUDIO_CYCLES_SHIFT;
-	if (cycles > 0xFFFF) cycles = 0xFFFF;
+	if (cycles > 0xFFFFFFFFu) cycles = 0xFFFFFFFFu;
 	p->cpu_cycles = cycles;
 	if (cycles > p->cpu_cycles_max) p->cpu_cycles_max = cycles;
 }
@@ -1748,7 +1748,7 @@ void AudioStream::update_head_object(AudioStream *p, bool per_object)
 	p->join_parts();
 	if (per_object) {
 		uint64_t cycles = (audio_cycle_counter() - start) >> AUDIO_CYCLES_SHIFT;
-		if (cycles > 0xFFFF) cycles = 0xFFFF;
+		if (cycles > 0xFFFFFFFFu) cycles = 0xFFFFFFFFu;
 		p->cpu_cycles = cycles;
 		if (cycles > p->cpu_cycles_max) p->cpu_cycles_max = cycles;
 	}
@@ -2201,7 +2201,7 @@ void AudioStream::parallel_account(bool per_object, bool hot, bool prerender)
 			par_handoff_sample(((wall > ideal ? wall - ideal : 0) >> AUDIO_CYCLES_SHIFT) / s.nitems, hot);
 		}
 		if (!per_object) continue;
-		if (cycles > 0xFFFF) cycles = 0xFFFF;
+		if (cycles > 0xFFFFFFFFu) cycles = 0xFFFFFFFFu;
 		AudioStream *head = par_objects[par_first[s.task]];
 		head->cpu_cycles = cycles;
 		if (cycles > head->cpu_cycles_max) head->cpu_cycles_max = cycles;
@@ -2267,7 +2267,7 @@ void AudioStream::update_all(bool more_follow)
 	// threads, then the serial tail (parallel_set())
 	parallel_update(per_object, more_follow);
 	totalcycles = (audio_cycle_counter() - totalcycles) >> AUDIO_CYCLES_SHIFT;
-	if (totalcycles > 0xFFFF) totalcycles = 0xFFFF;
+	if (totalcycles > 0xFFFFFFFFu) totalcycles = 0xFFFFFFFFu;
 	AudioStream::cpu_cycles_total = totalcycles;
 	if (totalcycles > AudioStream::cpu_cycles_total_max)
 		AudioStream::cpu_cycles_total_max = totalcycles;

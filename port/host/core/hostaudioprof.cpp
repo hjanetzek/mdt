@@ -171,7 +171,7 @@ void CHostAudio::UpdateAllProfiled (void)
 		}
 
 		uint64_t nCycles = nNs >> AUDIO_CYCLES_SHIFT;	// as update_all()
-		if (nCycles > 0xFFFF) nCycles = 0xFFFF;
+		if (nCycles > 0xFFFFFFFFu) nCycles = 0xFFFFFFFFu;
 		p->cpu_cycles = nCycles;
 		if (nCycles > p->cpu_cycles_max) p->cpu_cycles_max = nCycles;
 
@@ -195,7 +195,7 @@ void CHostAudio::UpdateAllProfiled (void)
 	s_ObjectSum.Add (nObjects);
 
 	uint64_t nCycles = nTotal >> AUDIO_CYCLES_SHIFT;
-	if (nCycles > 0xFFFF) nCycles = 0xFFFF;
+	if (nCycles > 0xFFFFFFFFu) nCycles = 0xFFFFFFFFu;
 	AudioStream::cpu_cycles_total = nCycles;
 	if (nCycles > AudioStream::cpu_cycles_total_max)
 		AudioStream::cpu_cycles_total_max = nCycles;
