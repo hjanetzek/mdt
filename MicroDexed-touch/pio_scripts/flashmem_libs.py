@@ -17,7 +17,7 @@ import re
 import subprocess
 import sys
 
-LIBS = ("Synth_AMYX", "Synth_J6")  # third-party/<name>
+LIBS = ("Synth_AMYX", "Synth_J6", "Synth_OB")  # third-party/<name>
 
 
 def rename(objcopy, obj):
