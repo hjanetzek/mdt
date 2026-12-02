@@ -802,9 +802,9 @@ void AudioStream::sort_update_list(void)
 // measured, (a split task's wall time - its ideal) / its items on the
 // blocks with wall times (timed, and every 4th with a split; a pre-render's
 // ideal on the helpers only, the audio core runs the tail meanwhile),
-// averaged (par_handoff_sample()). At each sort a task with parts splits
-// when that shortens the phase's lower bound, max(longest task, work /
-// threads), by more than task / 8 (and stops below task / 32, a decision
+// the interquartile mean of the last 64 (par_handoff_sample()). At each
+// sort a task with parts splits when that shortens the phase's lower
+// bound, max(longest task, work / threads), by more than task / 8 (and stops below task / 32, a decision
 // holding PAR_HOLD_SORTS sorts): its split wall time is predicted as its
 // serial rest + its items' makespan + items x hand-off, and the items
 // number 2 .. min(k, max items, parts / (par_item_k10 / 10 x hand-off)),
@@ -933,10 +933,18 @@ unsigned par_split_us = AudioStream::PARALLEL_AUTO;	// parallel_split_set()
 unsigned par_item_us = AudioStream::PARALLEL_AUTO;	// parallel_item_set()
 unsigned par_item_k10 = 25;			// parallel_item_factor_set(): item minimum 2.5 x hand-off
 // the hand-off: (a split task's wall time - its ideal) / its items, on
-// timed blocks; averages (1/16 per sample, x16 fixed point, cpu_cycles):
-// [0] phases whose helpers were asleep, [1] spinning, [2] all (the
-// decisions use this one: cold and hot in their real proportion)
-uint64_t par_handoff16[3];
+// timed blocks; per kind the last PAR_HANDOFF_WINDOW samples (cpu_cycles)
+// and their interquartile mean (the mean of the middle half), the
+// estimate: [0] phases whose helpers were asleep, [1] spinning, [2] all
+// (the decisions use this one: cold and hot in their real proportion).
+// Robust like a median (a preempted helper or a burst of them, up to a
+// quarter of the window, moves it by ranks, not by their size; the 1/16
+// average with a 4x clamp read 1.7-27.6 us on the S5 mini, PER_VOICE_PLAN.md
+// r114), but closer to the mean cost the decision needs, and it doesn't
+// collapse to 0 where most samples are (a fast hand-off: wall <= ideal)
+const unsigned PAR_HANDOFF_WINDOW = 64;
+uint32_t par_handoff_win[3][PAR_HANDOFF_WINDOW];
+uint64_t par_handoff_est[3];			// cpu_cycles
 uint32_t par_handoff_n[3];
 unsigned par_handoff_age;			// sorts since the last sample
 uint64_t par_item_min;				// the last sort's item minimum, cpu_cycles
@@ -1019,25 +1027,36 @@ void par_pack(par_split_t &s, unsigned first_item, unsigned &seq)
 	}
 }
 
-// a hand-off sample (cpu_cycles per item): the averages (1/16); a sample above 4x
-// the average (a preempted helper) counts as 4x
+// a hand-off sample (cpu_cycles per item) into the windows, their
+// interquartile means again (at most every 4th block: 64 values sorted)
 void par_handoff_sample(uint64_t per_item, bool hot)
 {
 	par_handoff_age = 0;
+	const uint32_t v = per_item > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)per_item;
 	const unsigned which[2] = {hot ? 1u : 0u, 2u};
 	for (unsigned w : which) {
-		uint64_t &avg = par_handoff16[w];
-		uint64_t v = per_item << 4;
-		const uint64_t cap = 4 * avg + (par_us_cycles(1) << 4);
-		if (par_handoff_n[w] >= 8 && v > cap) v = cap;
-		avg = par_handoff_n[w] ? avg + ((int64_t)v - (int64_t)avg) / 16 : v;
+		par_handoff_win[w][par_handoff_n[w] % PAR_HANDOFF_WINDOW] = v;
 		if (par_handoff_n[w] < 0xFFFFFFFF) par_handoff_n[w]++;
+		const unsigned n = par_handoff_n[w] < PAR_HANDOFF_WINDOW ? par_handoff_n[w] : PAR_HANDOFF_WINDOW;
+		uint32_t sorted[PAR_HANDOFF_WINDOW];
+		for (unsigned i = 0; i < n; i++) {
+			const uint32_t x = par_handoff_win[w][i];
+			unsigned j = i;
+			while (j > 0 && sorted[j - 1] > x) {
+				sorted[j] = sorted[j - 1];
+				j--;
+			}
+			sorted[j] = x;
+		}
+		uint64_t sum = 0;
+		for (unsigned i = n / 4; i < n - n / 4; i++) sum += sorted[i];
+		par_handoff_est[w] = sum / (n - 2 * (n / 4));
 	}
 }
 
 void par_handoff_reset(void)
 {
-	for (unsigned w = 0; w < 3; w++) par_handoff16[w] = par_handoff_n[w] = 0;
+	for (unsigned w = 0; w < 3; w++) par_handoff_est[w] = par_handoff_n[w] = 0;
 	par_handoff_age = 0;
 	par_probe_sorts = PAR_PROBE_SORTS;
 }
@@ -1183,7 +1202,7 @@ void par_sort_tasks(void)
 	// which to split, into how many items
 	const bool split_auto = par_split_us == AudioStream::PARALLEL_AUTO;
 	const bool item_auto = par_item_us == AudioStream::PARALLEL_AUTO;
-	const uint64_t handoff = par_handoff_n[2] >= PAR_HANDOFF_MIN ? par_handoff16[2] >> 4 : 0;	// unmeasured: free
+	const uint64_t handoff = par_handoff_n[2] >= PAR_HANDOFF_MIN ? par_handoff_est[2] : 0;	// unmeasured: free
 	const uint64_t split_min = split_auto ? 0 : par_us_cycles(par_split_us);
 	const uint64_t item_min = item_auto ? handoff * par_item_k10 / 10 : par_us_cycles(par_item_us);
 	par_item_min = item_min;
@@ -1509,7 +1528,7 @@ unsigned AudioStream::parallel_handoff_delay(void)
 unsigned AudioStream::parallel_handoff_ns(unsigned which)
 {
 	if (which > 2) which = 2;
-	return (unsigned)(((par_handoff16[which] >> 4) << AUDIO_CYCLES_SHIFT) * 1000000000ull / audio_cycle_counter_hz());
+	return (unsigned)((par_handoff_est[which] << AUDIO_CYCLES_SHIFT) * 1000000000ull / audio_cycle_counter_hz());
 }
 
 unsigned AudioStream::parallel_handoff_samples(unsigned which)
