@@ -77,7 +77,7 @@ const char* const kXpanderMode[NUM_XPANDER_MODES] = {
 const char* const kLfoWave[10] = { "Sine", "Tri", "Saw", "Square", "S&H", "Sn+Sq", "Sn+SH", "Sq+SH", "SnSqSH", "Off" };
 const char* const kRetrigger[4] = { "None", "Amp", "Filter", "Both" };
 const char* const kLfoDest[3] = { "Both", "Osc1", "Osc2" };
-const char* const kBendRange[2] = { "2 st", "12 st" };
+const char* const kBendRange[2] = { "Narrow", "Broad" };  // 2, 12 semitones
 
 // how an engine parameter's 0..1 shows as an integer
 enum Kind : uint8_t { K_CONT, K_SWITCH, K_ENUM, K_SEMI, K_BIPOLAR, K_CENTS, K_COUNT, K_OCT };
