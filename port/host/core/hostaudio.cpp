@@ -36,8 +36,6 @@ void CHostAudio::SetOverlap (bool bOn)
 
 LOGMODULE ("audio");
 
-static_assert (AUDIO_BLOCK_SAMPLES == 128, "m_Block holds 128 frames");
-
 void (*CHostAudio::s_pThreadHandler) (void) = nullptr;
 
 void CHostAudio::EnterThread (void)

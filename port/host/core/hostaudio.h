@@ -2,7 +2,7 @@
 // hostaudio.h
 //
 // The audio "core" of the host builds: runs the Teensy Audio graph
-// (AudioStream::update_all()) every 128 frames at 44.1 kHz, like
+// (AudioStream::update_all()) every AUDIO_BLOCK_SAMPLES frames, like
 // CTeensyAudioDevice::AudioCoreRun() on the Pi:
 //  - the platform's audio output (e.g. linux/sdlaudio.h) calls Render() from
 //    its callback, for as many frames as the device asks for, or
@@ -125,12 +125,12 @@ private:
 
 	unsigned m_nBlockFrames;		// valid frames in m_Block
 	unsigned m_nBlockPos;			// next frame of m_Block to output
-	int16_t m_Block[128 * 2];		// AUDIO_BLOCK_SAMPLES frames
+	int16_t m_Block[AUDIO_BLOCK_SAMPLES * 2];
 
 	// RenderResampled(): the engine's frames from m_fSrcPos - 1 on, as float
 	static const unsigned SrcHistory = 3;	// frames before a new block
-	float m_SrcLeft[SrcHistory + 128];
-	float m_SrcRight[SrcHistory + 128];
+	float m_SrcLeft[SrcHistory + AUDIO_BLOCK_SAMPLES];
+	float m_SrcRight[SrcHistory + AUDIO_BLOCK_SAMPLES];
 	unsigned m_nSrcFrames;			// valid frames
 	double m_fSrcPos;			// position of the next output frame
 

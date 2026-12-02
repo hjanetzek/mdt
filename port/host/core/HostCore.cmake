@@ -34,6 +34,13 @@ mk_sources(HOST_PORT_SOURCES "${HOST_PORT_OBJS};${TEENSYAUDIO_OBJS};${SYNTHDEXED
 
 mk_flag_values(MDT_INCLUDE_DIRS "-I" "${MDT_INCLUDE}")
 set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
+# the audio block (frames per update of the audio graph, AudioStream.h);
+# empty: 128. Smaller blocks: less latency where the block is the period
+# (Circle), finer timing; more per-block cost
+set(MDT_AUDIO_BLOCK_SAMPLES "" CACHE STRING "the audio block in frames (empty: 128)")
+if(MDT_AUDIO_BLOCK_SAMPLES)
+	list(APPEND HOST_DEFINES -DAUDIO_BLOCK_SAMPLES=${MDT_AUDIO_BLOCK_SAMPLES})
+endif()
 # the engine's sample rate (MicroDexed-touch's sample_rate.h; its third-party
 # engines follow it) and the audio library's (AudioStream.h); empty: 44100
 set(MDT_SAMPLE_RATE "" CACHE STRING "the engine's sample rate in Hz (empty: 44100)")
