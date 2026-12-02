@@ -81,6 +81,9 @@ private:
 	// uploads what changed (the canvas' dirty rectangle, the controls'
 	// margins) and presents; bForce: now, regardless of the frame rate cap
 	void Render (bool bForce = false);
+	// RGB565 pixels (nPitch in pixels) to the texture's rectangle (nullptr:
+	// all of it, w x h), converted to the texture's format
+	void Upload (const SDL_Rect *pRect, const uint16_t *pPixels, int nPitch, int w, int h);
 	bool WindowShot (const char *pFileName);
 	bool ReadScreen (const char *pFileName);
 	void Screenshot (bool bWindow);		// mdt[-window]-N.png
@@ -97,6 +100,8 @@ private:
 	SDL_Window *m_pWindow;
 	SDL_Renderer *m_pRenderer;
 	SDL_Texture *m_pTexture;
+	Uint32 m_TextureFormat;			// RGB565, else a 32-bit format of the renderer
+	std::vector<uint32_t> m_Convert;	// Upload(): the rectangle in m_TextureFormat
 
 	unsigned m_nGeneration;
 	unsigned m_nScreenshots;
