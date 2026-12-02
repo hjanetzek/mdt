@@ -390,7 +390,10 @@ void OB_Engine::applyParam(uint8_t id, float v)
     case OB_VOICE_SLOP:
         FOR_EACH_VOICE(par.slop.cutoff = linsc(v, 0.f, 18.f));
         break;
-    case OB_VOLUME: volume_ = linsc(v, 0.f, 0.30f); break;
+    // MDT: the mono sum is upstream's (L + R) / 2: each voice goes to L by
+    // 1 - pan and to R by pan, so half the voices' sum (the port summed them
+    // without the half: 6 dB hotter than OB-Xf, 16 voices clipped)
+    case OB_VOLUME: volume_ = linsc(v, 0.f, 0.30f) * 0.5f; break;
     // Service manual bend calibration: Narrow = 0.167 V = 2 semitones,
     // Broad = 1.000 V = one octave. Symmetrical, like the lever.
     case OB_BEND_RANGE:
