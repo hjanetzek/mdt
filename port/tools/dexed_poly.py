@@ -12,6 +12,7 @@
 #       [--period 480 48000]   desktop null output: audioprof's period mode
 #       [--counts 1,4,8,12,16,24,32,48,64] [--configs 1,3never,3auto]
 #       [--dump /tmp/dexed_poly]  where audioprof dumps (on the MDT's machine)
+#       [--engine msfa|mki|opl]   Dexed's FM engine (System menu) for the run
 # Output per window: block_us (mean / max) and, with a period, period_us
 # (mean / max) and load = period mean / period length; at the end a table
 # (no dump file readable, e.g. MDT on another machine: the times are left
@@ -28,6 +29,7 @@ ap.add_argument('--period', type=int, nargs=2, metavar=('FRAMES', 'RATE'))
 ap.add_argument('--counts', default='1,4,8,12,16,24,32,48,64')
 ap.add_argument('--configs', default='1,3never,3auto')
 ap.add_argument('--dump', default='/tmp/dexed_poly')
+ap.add_argument('--engine', default='', help='msfa|mki|opl (Dexed\'s FM engine, all instances; default: as configured)')
 args = ap.parse_args()
 
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(10)
@@ -90,6 +92,8 @@ def window(label):
     return r
 
 for i in range(INSTANCES):
+    if args.engine:
+        ctl('dexed engine %d %s' % (i, args.engine))
     patch(i)
     ctl('dexed split %d on' % i)
 results = {}
@@ -114,7 +118,8 @@ for c in configs:
     time.sleep(2)
 ctl('audiothreads split auto')
 
-print('\nnotes | ' + ' | '.join(configs) + '   (block us mean%s)' % (', period load mean' if args.period else ''))
+print('\nengine %s' % (field(ctl('dexed 0'), 'engine') or '?'))
+print('notes | ' + ' | '.join(configs) + '   (block us mean%s)' % (', period load mean' if args.period else ''))
 for count in counts:
     cells = []
     for c in configs:
