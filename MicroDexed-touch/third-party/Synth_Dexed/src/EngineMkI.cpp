@@ -281,6 +281,7 @@ void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, 
 void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
     const int32_t kLevelThresh = ENV_MAX-100;
     FmAlgorithm alg = algorithms[algorithm];
+    AlignedBuf<int32_t, _N_> buf_[2];  // MDT: the buses, per call (fm_core.h)
     bool has_contents[3] = { true, false, false };
     bool fb_on = feedback_shift < 16;
 

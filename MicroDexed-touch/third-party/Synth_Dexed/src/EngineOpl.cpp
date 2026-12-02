@@ -167,6 +167,7 @@ void EngineOpl::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
 void EngineOpl::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
     const int32_t kLevelThresh = 507;  // really ????
     const FmAlgorithm alg = algorithms[algorithm];
+    AlignedBuf<int32_t, _N_> buf_[2];  // MDT: the buses, per call (fm_core.h)
     bool has_contents[3] = { true, false, false };
     for (uint8_t op = 0; op < 6; op++) {
         int32_t flags = alg.ops[op];

@@ -52,7 +52,10 @@ class FmCore {
     static uint8_t get_carrier_operators(uint8_t algorithm);
     virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
   protected:
-    AlignedBuf<int32_t, _N_>buf_[2];
+    // MDT: the two operator buses are local to render() (buf_ there), no
+    // longer members: the engine is shared by an instance's voices, which
+    // the ports render on several threads at once (voice parts); render()
+    // writes a bus before it reads it, so nothing carried over between calls
     const static FmAlgorithm algorithms[32];
 };
 
