@@ -25,6 +25,12 @@
 #        rings and a second chord (4 parts: split; the swap's fade), Modal at
 #        polyphony 1 (1 part: not split) and String+Reverb at polyphony 4 (the
 #        reverb's tail). The slot must report silence (is_silent) at the end.
+#   MDT_SPLIT_PLUGIN=OB tests/host/plugin_split.sh: OB (the OB-Xf engine,
+#        third-party/Synth_OB): poly16: Voices 16, the init patch with the LFO
+#        on pitch and cutoff, resonance, velocity and unison detune, 16 notes,
+#        then four released and three struck (stealing), a cutoff change;
+#        uni8: Keys 1 (unison 8 per key) at Voices 16, two keys, then a third
+#        (stealing 8), Voices 32 and a fourth. Both must end silent.
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
@@ -40,6 +46,7 @@ PLUGIN=${MDT_SPLIT_PLUGIN:-J6}
 case "$PLUGIN" in
 J6) VARIANTS="arp0 arp1" ;;	# the arpeggiator off (6 parts), on (1 part)
 Resonator) VARIANTS="poly4 poly1 verb4" ;;
+OB) VARIANTS="poly16 uni8" ;;
 *) echo "plugin_split: no cases for $PLUGIN" >&2; exit 1 ;;
 esac
 
@@ -73,14 +80,26 @@ if plugin == 'J6':
     notes = (48, 55, 60, 64, 67, 70)
     print(ctl('plugin param 0 Arp %d' % (variant == 'arp1')))
     print(ctl('plugin param 0 Chorus 2'))	# the chorus on (both lines)
+elif plugin == 'OB':
+    print(ctl('plugin param 0 Voices 16'))
+    if variant == 'poly16':
+        notes = (36, 43, 48, 52, 55, 58, 60, 62, 64, 67, 70, 72, 74, 76, 79, 84)
+        # by index (names with spaces): LFO Pitch, LFO Cutof, LFO Rate, Resonance,
+        # Cutoff, Env Amt, Vel Amp, A Release, Osc2 Mix, Uni Detune
+        for index, value in ((44, 50), (46, 60), (42, 70), (21, 80), (20, 70), (23, 30),
+                             (56, 64), (41, 40), (4, 90), (53, 60)):
+            print(ctl('plugin set 0 %d %d' % (index, value)))
+    else:
+        notes = (57, 64)
+        print(ctl('plugin set 0 0 1'))	# Keys 1: unison 8
 else:			# Resonator
     notes = (48, 55, 60, 64)
     print(ctl('plugin bg 0 sync'))	# model swaps at a fixed block
     print(ctl('plugin param 0 Poly %d' % (0 if variant == 'poly1' else 2)))
     print(ctl('plugin param 0 Model %d' % (5 if variant == 'verb4' else 0)))
 step(10)
-for n in notes:
-    ctl('plugin note 0 %d 110' % n)
+for i, n in enumerate(notes):
+    ctl('plugin note 0 %d %d' % (n, 110 - 3 * i if plugin == 'OB' else 110))
 step(30)			# 0.3 s (the scheduler has sorted the split)
 print(ctl('plugin 0'))
 print(ctl('audiothreads'))
@@ -90,6 +109,25 @@ if plugin == 'Resonator' and variant == 'poly4':
     for n in (50, 57, 62, 65):
         ctl('plugin note 0 %d 90' % n)
     step(130)
+elif plugin == 'OB':
+    step(60)
+    if variant == 'poly16':
+        for n in notes[:4]:
+            ctl('plugin note 0 %d 0' % n)
+        step(20)
+        for n in (61, 63, 65):		# into released voices, then stealing
+            ctl('plugin note 0 %d 100' % n)
+        notes = notes[4:] + (61, 63, 65)
+        step(40)
+        print(ctl('plugin param 0 Cutoff 40'))
+    else:
+        ctl('plugin note 0 69 100')	# a third key: steals 8 voices
+        notes = notes + (69,)
+        step(40)
+        print(ctl('plugin param 0 Voices 32'))
+        ctl('plugin note 0 72 100')
+        notes = notes + (72,)
+    step(50)
 else:
     step(170)		# 2 s
 for n in notes:
@@ -143,10 +181,10 @@ for variant in $VARIANTS; do
 		elif ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' guard=0'; then
 			echo "FAIL plugin_split: $label: a part wrote past its scratch ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
 			failed=1
-		elif [ $PLUGIN = Resonator ] && ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' parts=0/'; then
+		elif [ $PLUGIN != J6 ] && ! grep '^slot=0 ' "$OUT/$label.log" | tail -1 | grep -q ' parts=0/'; then
 			echo "FAIL plugin_split: $label: not silent at the end ($(grep '^slot=0 ' "$OUT/$label.log" | tail -1))"
 			failed=1
-		elif { [ $variant = arp0 ] || [ $variant = poly4 ] || [ $variant = verb4 ]; } \
+		elif { [ $variant = arp0 ] || [ $variant = poly4 ] || [ $variant = verb4 ] || [ $variant = poly16 ] || [ $variant = uni8 ]; } \
 			&& [ $threads -gt 1 ] && [ "$SPLIT$ITEM$GATE" = 000 ] \
 			&& { [ "${splits:-0}" -lt 1 ] || [ "${joins:-0}" -lt 1 ]; }; then
 			echo "FAIL plugin_split: $label: not split by the scheduler ($stats)"
