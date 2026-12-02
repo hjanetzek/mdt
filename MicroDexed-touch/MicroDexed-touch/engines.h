@@ -131,4 +131,10 @@ void engine_count_message(uint8_t message, int8_t index);  // index -1: ignored
 // sequencer's output)
 void engines_command(const char* args, char* reply, size_t size);
 
+// test aid of the ports' control command "dexed": I (status: split=MODE
+// parts=K/POLYPHONY live=N guard=G xrun=X), split I on|off|reverse (the
+// voice parts; off: getSamples() as before), note I N V (0: off), data I
+// ADDR V (a voice parameter), init I (the init voice)
+void dexed_command(const char* args, char* reply, size_t size);
+
 #endif

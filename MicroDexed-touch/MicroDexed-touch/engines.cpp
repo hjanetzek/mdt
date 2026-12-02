@@ -587,3 +587,62 @@ FLASHMEM void engines_command(const char* args, char* reply, size_t size)
            one, engine_present(one) ? 1 : 0, engine_enabled(one) ? 1 : 0, e.kind, e.instance, e.useq, e.midi_inst,
            engine_channel(one), e.name, e.short_name, e.label);
 }
+
+// test aid "dexed" (engines.h): one Dexed instance's voice parts and notes
+FLASHMEM void dexed_command(const char* args, char* reply, size_t size)
+{
+  long i, a, b;
+  const bool split = cmd_word(args, PSTR("split")), note = !split && cmd_word(args, PSTR("note"));
+  const bool data = !split && !note && cmd_word(args, PSTR("data")), init = !split && !note && !data && cmd_word(args, PSTR("init"));
+  if (!cmd_number(args, i) || i < 0 || i >= NUM_DEXED || !MicroDexed[i]) {
+    snprintf(reply, size, PSTR("error: dexed [I|split I on|off|reverse|note I N V|data I ADDR V|init I] (I < %u)"), NUM_DEXED);
+    return;
+  }
+  AudioSynthDexed& d = *MicroDexed[i];
+  if (split) {  // the voice parts: on, off (getSamples(), as before), reverse
+    if (cmd_word(args, PSTR("on")))
+      d.set_split(AudioSynthDexed::SPLIT_ON);
+    else if (cmd_word(args, PSTR("off")))
+      d.set_split(AudioSynthDexed::SPLIT_OFF);
+    else if (cmd_word(args, PSTR("reverse")))
+      d.set_split(AudioSynthDexed::SPLIT_REVERSE);
+    else {
+      snprintf(reply, size, PSTR("error: dexed split I on|off|reverse"));
+      return;
+    }
+  } else if (note) {  // note N, velocity V (0: off), with the audio held off
+    if (!cmd_number(args, a) || !cmd_number(args, b)) {
+      snprintf(reply, size, PSTR("error: dexed note I N V"));
+      return;
+    }
+    AudioNoInterrupts();
+    if (b > 0)
+      d.keydown(a, b);
+    else
+      d.keyup(a);
+    AudioInterrupts();
+  } else if (data) {  // a voice parameter (Dexed's address), refreshed at the next block
+    if (!cmd_number(args, a) || !cmd_number(args, b) || a < 0 || a >= NUM_VOICE_PARAMETERS) {
+      snprintf(reply, size, PSTR("error: dexed data I ADDR V"));
+      return;
+    }
+    AudioNoInterrupts();
+    d.setVoiceDataElement(a, b);
+    AudioInterrupts();
+  } else if (init) {  // the init voice (notes off)
+    AudioNoInterrupts();
+    d.loadInitVoice();
+    AudioInterrupts();
+  }
+  // status: split mode, the last block's parts / the polyphony, live voices, guard hits
+  static const char* const split_names[] = { "on", "off", "reverse" };
+  unsigned live = 0;
+  AudioNoInterrupts();
+  for (uint8_t v = 0; v < d.getMaxNotes(); v++)
+    live += d.voices[v].live ? 1 : 0;
+  const unsigned parts = d.parts();
+  AudioInterrupts();
+  snprintf(reply, size, PSTR("dexed=%ld split=%s parts=%u/%u live=%u guard=%lu xrun=%lu"),
+           i, split_names[d.split()], parts, d.getMaxNotes(), live, (unsigned long)d.guard_hits(),
+           (unsigned long)d.getXRun());
+}
