@@ -594,8 +594,9 @@ FLASHMEM void dexed_command(const char* args, char* reply, size_t size)
   long i, a, b;
   const bool split = cmd_word(args, PSTR("split")), note = !split && cmd_word(args, PSTR("note"));
   const bool data = !split && !note && cmd_word(args, PSTR("data")), init = !split && !note && !data && cmd_word(args, PSTR("init"));
+  const bool engine = !split && !note && !data && !init && cmd_word(args, PSTR("engine"));
   if (!cmd_number(args, i) || i < 0 || i >= NUM_DEXED || !MicroDexed[i]) {
-    snprintf(reply, size, PSTR("error: dexed [I|split I on|off|reverse|note I N V|data I ADDR V|init I] (I < %u)"), NUM_DEXED);
+    snprintf(reply, size, PSTR("error: dexed [I|split I on|off|reverse|note I N V|data I ADDR V|init I|engine I msfa|mki|opl] (I < %u)"), NUM_DEXED);
     return;
   }
   AudioSynthDexed& d = *MicroDexed[i];
@@ -633,9 +634,25 @@ FLASHMEM void dexed_command(const char* args, char* reply, size_t size)
     AudioNoInterrupts();
     d.loadInitVoice();
     AudioInterrupts();
+  } else if (engine) {  // the FM engine of this instance (the System menu sets all; notes off)
+    uint8_t t;
+    if (cmd_word(args, PSTR("msfa")))
+      t = MSFA;
+    else if (cmd_word(args, PSTR("mki")))
+      t = MKI;
+    else if (cmd_word(args, PSTR("opl")))
+      t = OPL;
+    else {
+      snprintf(reply, size, PSTR("error: dexed engine I msfa|mki|opl"));
+      return;
+    }
+    AudioNoInterrupts();
+    d.setEngineType(t);
+    AudioInterrupts();
   }
   // status: split mode, the last block's parts / the polyphony, live voices, guard hits
   static const char* const split_names[] = { "on", "off", "reverse" };
+  static const char* const engine_names[] = { "msfa", "mki", "opl" };
   unsigned live = 0;
   AudioNoInterrupts();
   for (uint8_t v = 0; v < d.getMaxNotes(); v++)
@@ -643,6 +660,7 @@ FLASHMEM void dexed_command(const char* args, char* reply, size_t size)
   const unsigned parts = d.parts();
   const unsigned long guard = d.guard_hits(), xrun = d.getXRun();
   AudioInterrupts();
-  snprintf(reply, size, PSTR("dexed=%ld split=%s parts=%u/%u live=%u guard=%lu xrun=%lu"),
-           i, split_names[d.split()], parts, d.getMaxNotes(), live, guard, xrun);
+  const uint8_t et = d.getEngineType();
+  snprintf(reply, size, PSTR("dexed=%ld split=%s parts=%u/%u live=%u guard=%lu xrun=%lu engine=%s"),
+           i, split_names[d.split()], parts, d.getMaxNotes(), live, guard, xrun, et <= OPL ? engine_names[et] : "?");
 }
