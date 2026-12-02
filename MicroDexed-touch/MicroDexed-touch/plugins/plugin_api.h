@@ -65,7 +65,7 @@ struct mdt_dsp;
 // what MDT offers a plugin
 typedef struct mdt_host {
   float sample_rate;            // the audio library's AUDIO_SAMPLE_RATE_EXACT
-  uint16_t block;               // AUDIO_BLOCK_SAMPLES (128): the frames of each render()
+  uint16_t block;               // AUDIO_BLOCK_SAMPLES (128, or 64): the frames of each render()
   const struct mdt_dsp *dsp;    // the shared DSP library (plugin_dsp.h)
   float (*tempo)(void);         // the sequencer's BPM, for synced LFOs and delays
   void (*log)(const char *text);

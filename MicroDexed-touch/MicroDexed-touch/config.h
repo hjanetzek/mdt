@@ -366,9 +366,10 @@ typedef uint8_t mdt_byte;
 #include "sample_rate.h"   // SAMPLE_RATE
 
 #ifdef PSRAM
-#define AUDIO_MEM SAMPLE_RATE *NUM_DEXED * 70 / 128000 + 36 + 14
+// (the delays' blocks: SAMPLE_RATE * ms / 1000 / AUDIO_BLOCK_SAMPLES)
+#define AUDIO_MEM SAMPLE_RATE *NUM_DEXED * 70 / (AUDIO_BLOCK_SAMPLES * 1000) + 36 + 14
 #else
-#define AUDIO_MEM SAMPLE_RATE *NUM_DEXED *DELAY_MAX_TIME / 128000 + 36 + 14
+#define AUDIO_MEM SAMPLE_RATE *NUM_DEXED *DELAY_MAX_TIME / (AUDIO_BLOCK_SAMPLES * 1000) + 36 + 14
 #endif
 
 //#define AUDIO_MEM SAMPLE_RATE *NUM_DEXED * 200 / 128000 + 36 + 14 // tested to work on all versions, including old resistive touch 2/2025

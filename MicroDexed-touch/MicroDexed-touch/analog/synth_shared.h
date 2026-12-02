@@ -4,8 +4,13 @@
 #pragma once
 #include <stdint.h>
 
+#ifdef __cplusplus
+#include <Arduino.h>                  /* (the Teensy's AudioStream.h needs it first) */
+#include <AudioStream.h>              /* AUDIO_BLOCK_SAMPLES */
+#endif
+
 #ifndef CTL
-#define CTL 128                       /* must equal AUDIO_BLOCK_SAMPLES */
+#define CTL AUDIO_BLOCK_SAMPLES       /* the control block: an audio block */
 #endif
 
 

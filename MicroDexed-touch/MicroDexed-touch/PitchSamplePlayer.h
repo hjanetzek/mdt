@@ -4,8 +4,6 @@
 #include "Arduino.h"
 #include "AudioStream.h"
 
-// Define a block size for audio processing
-#define AUDIO_BLOCK_SAMPLES 128
 
 typedef enum loop_type
 {
