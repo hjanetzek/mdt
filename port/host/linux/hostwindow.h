@@ -47,8 +47,13 @@ public:
 	// called on every pass of Run(), e.g. the control port
 	void SetPollHandler (void (*pHandler) (void *pParam), void *pParam);
 
+	// at most nFPS presents per second while the canvas keeps changing (0:
+	// every change); changes in between are drawn with the next one
+	void SetMaxFPS (unsigned nFPS)		{ m_nMinFrameMs = nFPS ? 1000 / nFPS : 0; }
+
 	// the window's control port commands (test aids, CHostControl::SetCommandHandler()):
-	//   window                       the layout: window, buffer, canvas, the controls' rectangles
+	//   window                       the layout: window, buffer, canvas, the controls' rectangles,
+	//                                presents, the pixels uploaded to the texture
 	//   window WxH                   resizes the window (e.g. as maximized by the compositor)
 	//   pointer down|move|up N X Y   pointer N (e.g. 100) at buffer pixels, routed as the mouse
 	//   finger down|move|up N X Y    an SDL finger event N at window pixels (through the
@@ -73,7 +78,9 @@ private:
 	void SetLogicalSize (void);	// the renderer's: the (rotated) buffer
 	void Present (void);		// the texture, rotated, and SDL_RenderPresent()
 	void ToBuffer (int *pX, int *pY) const;		// renderer logical -> buffer pixels
-	void Render (void);
+	// uploads what changed (the canvas' dirty rectangle, the controls'
+	// margins) and presents; bForce: now, regardless of the frame rate cap
+	void Render (bool bForce = false);
 	bool WindowShot (const char *pFileName);
 	bool ReadScreen (const char *pFileName);
 	void Screenshot (bool bWindow);		// mdt[-window]-N.png
@@ -105,6 +112,9 @@ private:
 	bool m_bDisplayOn;
 	bool m_bRedraw;			// the window needs a present
 	unsigned m_nPresents;		// test aid ("window")
+	unsigned m_nMinFrameMs;		// SetMaxFPS()
+	Uint32 m_nLastPresentMs;
+	unsigned m_nUploadPixels;	// test aid ("window"): pixels uploaded to the texture
 	int m_nCanvasPointer;			// the pointer on the canvas, -1: none
 
 	std::string m_Replay;

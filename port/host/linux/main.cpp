@@ -68,6 +68,8 @@ static void Usage (const char *pProgram)
 		 "  --headless      no window (and no audio output unless --audio)\n"
 		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
 		 "                  (default: on with a touch screen, also when first touched)\n"
+		 "  --max-fps N     at most N presents per second while the screen keeps\n"
+		 "                  changing (default 30; 0: every change)\n"
 		 "  --cursor, --no-cursor  the mouse cursor (default: off with a touch screen\n"
 		 "                  or on kmsdrm, else on)\n"
 		 "  --rotate 0|90|180|270  draw the window rotated clockwise, e.g. 90 or 270 for\n"
@@ -137,6 +139,7 @@ int main (int argc, char **argv)
 	bool bHeadless = false;
 	int nControls = -1;		// -1: with a touch screen
 	int nCursor = -1;		// -1: off with a touch screen or kmsdrm
+	int nMaxFPS = -1;		// -1: the window's default
 	const char *pReplay = nullptr;
 	unsigned nReplayDelayMs = 5000;
 	unsigned nPort = 5000;
@@ -187,6 +190,10 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--controls") == 0 || strcmp (argv[i], "--no-controls") == 0)
 		{
 			nControls = strcmp (argv[i], "--controls") == 0;
+		}
+		else if (strcmp (argv[i], "--max-fps") == 0 && i + 1 < argc)
+		{
+			nMaxFPS = atoi (argv[++i]);
 		}
 		else if (strcmp (argv[i], "--cursor") == 0 || strcmp (argv[i], "--no-cursor") == 0)
 		{
@@ -407,6 +414,10 @@ int main (int argc, char **argv)
 	}
 
 	CHostWindow Window (host_app_input ());
+	if (!bHeadless && nMaxFPS >= 0)
+	{
+		Window.SetMaxFPS (nMaxFPS);
+	}
 	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1, nControls, nRotate, nCursor))
 	{
 		return 1;
