@@ -641,8 +641,8 @@ FLASHMEM void dexed_command(const char* args, char* reply, size_t size)
   for (uint8_t v = 0; v < d.getMaxNotes(); v++)
     live += d.voices[v].live ? 1 : 0;
   const unsigned parts = d.parts();
+  const unsigned long guard = d.guard_hits(), xrun = d.getXRun();
   AudioInterrupts();
   snprintf(reply, size, PSTR("dexed=%ld split=%s parts=%u/%u live=%u guard=%lu xrun=%lu"),
-           i, split_names[d.split()], parts, d.getMaxNotes(), live, (unsigned long)d.guard_hits(),
-           (unsigned long)d.getXRun());
+           i, split_names[d.split()], parts, d.getMaxNotes(), live, guard, xrun);
 }
