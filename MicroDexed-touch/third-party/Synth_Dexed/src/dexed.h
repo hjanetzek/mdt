@@ -155,6 +155,11 @@ enum ENGINES {
   OPL
 };
 
+// MDT: the longest block the voice parts take (Dexed::beginParts())
+#ifndef DEXED_PARTS_MAX_SAMPLES
+#define DEXED_PARTS_MAX_SAMPLES 128
+#endif
+
 // GLOBALS
 
 //==============================================================================
@@ -366,6 +371,28 @@ protected:
   // instead of getSamples() while !hasLiveVoice() and the output is silent:
   // what keeps running without voices (the LFO, a pending voice refresh)
   void skipSamples(uint16_t n_samples);
+  // MDT: getSamples(float*) in three steps (voice parts), so one instance's
+  // voices can render on several cores (the ports' render threads; serially,
+  // in voice order, on the Teensy). The same output as getSamples(), bit for
+  // bit, in any order of the parts.
+  //   beginParts(): serial, first: the voice refresh and the LFO of every
+  //     _N_ chunk (its state stays serial); returns k, the voices' span (the
+  //     last live voice + 1), 0: no live voice or n_samples above
+  //     DEXED_PARTS_MAX_SAMPLES (then use getSamples(); beginParts() changed
+  //     nothing).
+  //   computePart(v, out): voice v < k into out[0..n_samples), as the term
+  //     getSamples() adds; nothing for a voice that isn't live. Any thread,
+  //     any order, concurrently: reads what beginParts() wrote and the
+  //     instance's parameters, writes only voice v's state and out.
+  //   mixParts(): serial, last: buffer = the live voices' parts summed in
+  //     voice order from 0.0, then the effects (fx).
+  // Voices go live / silent only between blocks (keydown(), keyup(),
+  // getNumNotesPlaying()), never between beginParts() and mixParts().
+  uint8_t beginParts(uint16_t n_samples);
+  void computePart(uint8_t v, float* out, uint16_t n_samples);
+  void mixParts(float* buffer, const float* const* parts, uint8_t k, uint16_t n_samples);
+  int32_t part_lfo_value[DEXED_PARTS_MAX_SAMPLES / _N_];  // beginParts(): per chunk
+  int32_t part_lfo_delay[DEXED_PARTS_MAX_SAMPLES / _N_];
   uint8_t velocity_offset;
   uint8_t velocity_max;
   float velocity_diff;

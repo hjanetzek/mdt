@@ -230,6 +230,80 @@ void Dexed::skipSamples(uint16_t n_samples)
   }
 }
 
+// MDT: voice parts (dexed.h): getSamples(float*) split in three
+uint8_t Dexed::beginParts(uint16_t n_samples)
+{
+  if (n_samples > DEXED_PARTS_MAX_SAMPLES)
+    return 0;
+  uint8_t k = 0;
+  for (uint8_t i = 0; i < used_notes; i++)
+  {
+    if (voices[i].live)
+      k = i + 1;
+  }
+  if (k == 0)
+    return 0;
+
+  if (refreshVoice)
+  {
+    for (uint8_t i = 0; i < used_notes; i++)
+    {
+      if (voices[i].live)
+        voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
+    }
+    lfo.reset(data + 137);
+    refreshVoice = false;
+  }
+
+  for (uint16_t i = 0, c = 0; i < n_samples; i += _N_, c++)
+  {
+    part_lfo_value[c] = lfo.getsample();
+    part_lfo_delay[c] = lfo.getdelay();
+  }
+  return k;
+}
+
+void Dexed::computePart(uint8_t v, float* out, uint16_t n_samples)
+{
+  if (!voices[v].live)
+    return;
+  for (uint16_t i = 0, c = 0; i < n_samples; i += _N_, c++)
+  {
+    AlignedBuf<int32_t, _N_> audiobuf;
+
+    for (uint8_t j = 0; j < _N_; ++j)
+    {
+      audiobuf.get()[j] = 0;
+    }
+
+    voices[v].dx7_note->compute(audiobuf.get(), part_lfo_value[c], part_lfo_delay[c], &controllers);
+
+    // exact as a float: at most 24 bits over a power of two
+    for (uint8_t j = 0; j < _N_; ++j)
+      out[i + j] = signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
+  }
+}
+
+void Dexed::mixParts(float* buffer, const float* const* parts, uint8_t k, uint16_t n_samples)
+{
+  // getSamples() adds each term in the type of "x / 32768.0" (double, or
+  // float with -fsingle-precision-constant), so the sum here does too
+  typedef decltype(int32_t(0) / 32768.0) term_t;
+
+  arm_fill_f32(0.0, buffer, n_samples);
+  for (uint8_t v = 0; v < k; v++)
+  {
+    if (voices[v].live)
+    {
+      const float* part = parts[v];
+      for (uint16_t i = 0; i < n_samples; i++)
+        buffer[i] += term_t(part[i]);
+    }
+  }
+
+  fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+}
+
 void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
 {
   float tmp[n_samples];
