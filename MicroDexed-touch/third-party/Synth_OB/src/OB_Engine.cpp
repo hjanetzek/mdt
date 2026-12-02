@@ -281,8 +281,10 @@ void OB_Engine::applyParam(uint8_t id, float v)
     // back: 69 - 93 + 24 = 0. Upstream hides this in processOsc1Pitch(),
     // which maps the normalised parameter to val * 48; leaving pitch1 at its
     // declared default of 0 puts the whole instrument two octaves down.
-    case OB_OSC1_PITCH:  FOR_EACH_VOICE(oscs.par.osc.pitch1 = (float)(int)(v * 48.f + 0.5f)); break;
-    case OB_OSC2_PITCH:  FOR_EACH_VOICE(oscs.par.osc.pitch2 = (float)(int)(v * 48.f + 0.5f)); break;
+    // MDT: continuous, as upstream (the port rounded to semitones; OB-Xd
+    // patches tune their oscillators between them, drums especially)
+    case OB_OSC1_PITCH:  FOR_EACH_VOICE(oscs.par.osc.pitch1 = v * 48.f); break;
+    case OB_OSC2_PITCH:  FOR_EACH_VOICE(oscs.par.osc.pitch2 = v * 48.f); break;
     case OB_BRIGHTNESS:  FOR_EACH_VOICE(setBrightness(linsc(v, 7000.f, 26000.f))); break;
 
     // --- filter ---

@@ -57,6 +57,8 @@ dropped unison, OB-Xf's voice priority modes and its modulation matrix.
   osc 1, osc 2), and envelope / portamento / level slop apart from `Slop`
   (now the cutoff's alone). `LFO Wave` has ten positions: the port's five,
   OB-Xd's sums of sine, square and S&H, and off.
+- **Oscillator pitch** continuous (`v * 48` semitones, as upstream; the port
+  rounded it to semitones, which OB-Xd patches don't keep to).
 - **Presets:** `applyPreset()` takes the values (0..65535); the table is
   MDT's (`ob_volkov.h`, see below).
 
