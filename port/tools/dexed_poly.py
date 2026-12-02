@@ -13,7 +13,9 @@
 #       [--counts 1,4,8,12,16,24,32,48,64] [--configs 1,3never,3auto]
 #       [--dump /tmp/dexed_poly]  where audioprof dumps (on the MDT's machine)
 # Output per window: block_us (mean / max) and, with a period, period_us
-# (mean / max) and load = period mean / period length; at the end a table.
+# (mean / max) and load = period mean / period length; at the end a table
+# (no dump file readable, e.g. MDT on another machine: the times are left
+# out; read B/Q in pw-top per window).
 # The instance's notes go through the test aid "dexed note I N V".
 import argparse, os, re, socket, sys, time
 
@@ -112,11 +114,13 @@ for c in configs:
     time.sleep(2)
 ctl('audiothreads split auto')
 
-key = 'load' if args.period else 'block'
-print('\nnotes | ' + ' | '.join(configs) + '   (%s)' % ('period load mean (max)' if args.period else 'block us mean (max)'))
+print('\nnotes | ' + ' | '.join(configs) + '   (block us mean%s)' % (', period load mean' if args.period else ''))
 for count in counts:
     cells = []
     for c in configs:
         r = results.get((c, count), {})
-        cells.append(('%.2f (%.2f)' if key == 'load' else '%.1f (%.1f)') % r[key] if key in r else '-')
+        cell = '%.1f' % r['block'][0] if 'block' in r else '-'
+        if 'load' in r:
+            cell += ' / %.2f' % r['load'][0]
+        cells.append(cell)
     print('%5d | %s' % (count, ' | '.join(cells)))
