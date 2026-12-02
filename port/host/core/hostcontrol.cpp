@@ -484,12 +484,25 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			AudioStream::parallel_item_factor_set ((unsigned) (fItemK * 10.0f + 0.5f));
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
-		const char *pDelay = Arg ("handoff_delay");	// test aid: a helper's slow hand-off
+		const char *pMust = Arg ("must");	// auto: a task above US splits regardless
+		unsigned nMust;
+		if (pMust && Threshold (pMust, &nMust))
+		{
+			audio_lock_set (AUDIO_LOCK_NOINT);
+			AudioStream::parallel_must_set (nMust);
+			audio_lock_clear (AUDIO_LOCK_NOINT);
+		}
+		// test aid: a helper's slow hand-off, US [all] (all: every item, else
+		// the voice items)
+		const char *pDelay = Arg ("handoff_delay");
 		unsigned nDelay;
 		if (pDelay && sscanf (pDelay, "%u", &nDelay) == 1)
 		{
+			const char *pAll = pDelay;
+			while (*pAll >= '0' && *pAll <= '9') pAll++;
+			const bool bAll = strncmp (pAll, " all", 4) == 0 && (pAll[4] == '\0' || pAll[4] == ' ');
 			audio_lock_set (AUDIO_LOCK_NOINT);
-			AudioStream::parallel_handoff_delay_set (nDelay);
+			AudioStream::parallel_handoff_delay_set (nDelay, bAll);
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
 		const char *pDiag = Arg ("diag");
@@ -508,7 +521,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		}
 		const unsigned nBlocks = AudioStream::parallel_blocks ? AudioStream::parallel_blocks : 1;
 		const unsigned nOverlapBlocks = AudioStream::parallel_overlap_blocks;
-		char SplitText[12], ItemText[12];
+		char SplitText[12], ItemText[12], MustText[12];
 		auto Format = [] (char *pText, size_t nSize, unsigned nUs)
 		{
 			if (nUs == AudioStream::PARALLEL_AUTO)
@@ -522,10 +535,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		};
 		Format (SplitText, sizeof SplitText, AudioStream::parallel_split ());
 		Format (ItemText, sizeof ItemText, AudioStream::parallel_item ());
+		Format (MustText, sizeof MustText, AudioStream::parallel_must ());
 		snprintf (Text, sizeof Text, "threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u"
 			  " phase_ns=%u tail_ns=%u overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u ftz=%d"
 			  " split_us=%s item_us=%s itemk=%.1f handoff_ns=%u handoff_cold_hot_ns=%u/%u handoff_n=%u item_min_ns=%u"
-			  " decided=%u/%u flips=%u probes=%u handoff_delay_us=%u"
+			  " decided=%u/%u flips=%u probes=%u musts=%u refs=%u must_us=%s handoff_delay_us=%u handoff_all=%u"
 			  " split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u"
 			  " split_task_ns=%u/%u split_ideal_ns=%u/%u whole_task_ns=%u/%u timed=%u/%u",
 			  AudioStream::parallel_threads (), AudioStream::parallel_tasks,
@@ -545,7 +559,8 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			  AudioStream::parallel_item_min_ns (),
 			  (unsigned) AudioStream::parallel_split_decided[0], (unsigned) AudioStream::parallel_split_decided[1],
 			  (unsigned) AudioStream::parallel_split_flips, (unsigned) AudioStream::parallel_split_probes,
-			  AudioStream::parallel_handoff_delay (),
+			  (unsigned) AudioStream::parallel_split_musts, (unsigned) AudioStream::parallel_split_refs, MustText,
+			  AudioStream::parallel_handoff_delay (), AudioStream::parallel_handoff_delay_all () ? 1u : 0u,
 			  (unsigned) AudioStream::parallel_split_tasks, (unsigned) AudioStream::parallel_split_items,
 			  (unsigned) AudioStream::parallel_split_blocks, (unsigned) AudioStream::parallel_joins_helper,
 			  (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late,

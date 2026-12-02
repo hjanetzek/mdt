@@ -252,11 +252,13 @@ public:
 	virtual bool parts_reversed(void) { return false; }
 	// a task whose head returned k > 1 is split into work items of its
 	// parts and a join (the task's other objects, run by the thread that
-	// finishes the last item). PARALLEL_AUTO (the default for both): from
-	// the measured hand-off per item, the split when it shortens the phase
-	// (the task is its critical path and the saving beats the items'
-	// hand-offs, with hysteresis), items of at least the item factor
-	// (tenths, default 25) x the hand-off. Fixed: split when the task's cost
+	// finishes the last item). PARALLEL_AUTO (the default for both): the
+	// task's measured wall times whole and split decide (fresh: re-measured
+	// when its cost or k changes), the model (the measured hand-off per
+	// item, the phase's bound) only picks the first try and the items; a
+	// task longer than the must-split limit (default half a block) splits
+	// regardless; items of at least the item factor (tenths, default 25) x
+	// the hand-off. Fixed: split when the task's cost
 	// minus its largest part is at least the split threshold (US
 	// microseconds; 0: whenever k > 1); an item holds parts of about total
 	// / (2 x threads), at least the item minimum (US; 0: one part per
@@ -277,12 +279,20 @@ public:
 	static unsigned parallel_item_min_ns(void);
 	static uint32_t parallel_split_decided[2];	// auto: per task and sort, [0] not split, [1] split
 	static uint32_t parallel_split_flips;		// auto: decisions that changed
-	static uint32_t parallel_split_probes;		// auto: splits to measure the hand-off
-	// test aid: a helper spins US microseconds before each item it claims
-	// (a slow hand-off, e.g. a Cortex-A7's, on a fast machine); resets the
-	// hand-off estimate
-	static void parallel_handoff_delay_set(unsigned us);
+	static uint32_t parallel_split_probes;		// auto: trials (split to measure split against whole)
+	static uint32_t parallel_split_musts;		// auto: sorts a task had to split (longer than the limit)
+	static uint32_t parallel_split_refs;		// whole references taken while split
+	// auto: a task whose whole cost exceeds US microseconds splits
+	// regardless of the margins (PARALLEL_AUTO, the default: half a block's
+	// period; 0: never); resets the statistics
+	static void parallel_must_set(unsigned us);
+	static unsigned parallel_must(void);
+	// test aid: a helper spins US microseconds before each voice item it
+	// claims (all: before every item, tasks too; a slow hand-off, e.g. a
+	// Cortex-A7's, on a fast machine); resets the hand-off estimate
+	static void parallel_handoff_delay_set(unsigned us, bool all = false);
 	static unsigned parallel_handoff_delay(void);
+	static bool parallel_handoff_delay_all(void);
 	static uint16_t parallel_split_tasks;		// the last sort: tasks split
 	static uint16_t parallel_split_items;		// their work items per block
 	static uint32_t parallel_split_blocks;		// blocks (phases) with split tasks
@@ -293,9 +303,9 @@ public:
 	// parallel_diagnostics_set(true)): a split task's wall time (its begin
 	// to the end of its join, counter ticks), the ideal (begin + its longest
 	// item + join: the difference is the hand-off), how many; a task with
-	// parts not split, and a split one's unsplit reference (every 1024th
-	// split phase, on a timed block, one item renders all its parts): its
-	// wall time. [0]: phases whose helpers were asleep (the first of a
+	// parts not split, and a split one's unsplit reference (when its whole
+	// time is stale, on a block with wall times, one item renders all its
+	// parts): its wall time. [0]: phases whose helpers were asleep (the first of a
 	// burst), [1]: spinning
 	static uint64_t parallel_split_wall_ticks[2];
 	static uint64_t parallel_split_ideal_ticks[2];

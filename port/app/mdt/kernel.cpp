@@ -360,12 +360,25 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			AudioStream::parallel_item_factor_set (nWhole * 10 + nTenth);
 			AudioInterrupts ();
 		}
-		const char *pDelay = Arg ("handoff_delay");	// test aid: a slower hand-off
+		const char *pMust = Arg ("must");	// auto: a task above US splits regardless
+		unsigned nMust;
+		if (pMust && Threshold (pMust, &nMust))
+		{
+			AudioNoInterrupts ();
+			AudioStream::parallel_must_set (nMust);
+			AudioInterrupts ();
+		}
+		// test aid: a slower hand-off, US [all] (all: every item, else the
+		// voice items)
+		const char *pDelay = Arg ("handoff_delay");
 		unsigned nDelay;
 		if (pDelay && sscanf (pDelay, "%u", &nDelay) == 1)
 		{
+			const char *pAll = pDelay;
+			while (*pAll >= '0' && *pAll <= '9') pAll++;
+			const bool bAll = strncmp (pAll, " all", 4) == 0 && (pAll[4] == '\0' || pAll[4] == ' ');
 			AudioNoInterrupts ();
-			AudioStream::parallel_handoff_delay_set (nDelay);
+			AudioStream::parallel_handoff_delay_set (nDelay, bAll);
 			AudioInterrupts ();
 		}
 		const char *pDiag = Arg ("diag");
@@ -382,7 +395,9 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		// counter ticks to ns, the mean of COUNT
 		auto Mean = [nHz] (u64 nTicks, u32 nCount)
 			{ return (unsigned) (nTicks / (nCount ? nCount : 1) * 1000000000ULL / nHz); };
-		CString SplitText, ItemText;
+		CString SplitText, ItemText, MustText;
+		if (AudioStream::parallel_must () == AudioStream::PARALLEL_AUTO) MustText = "auto";
+		else MustText.Format ("%u", AudioStream::parallel_must ());
 		if (AudioStream::parallel_split () == AudioStream::PARALLEL_AUTO) SplitText = "auto";
 		else SplitText.Format ("%u", AudioStream::parallel_split ());
 		if (AudioStream::parallel_item () == AudioStream::PARALLEL_AUTO) ItemText = "auto";
@@ -391,7 +406,7 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 		Text.Format ("threads=%u tasks=%u items=%u serial=%u blocks=%u helped=%u phase_ns=%u tail_ns=%u"
 			     " overlap=%u overlap_blocks=%u overlap_ns=%u gate_us=%u gated=%u gate_opened=%u fp=0x%x fp_set=%u"
 			     " split_us=%s item_us=%s itemk=%u.%u handoff_ns=%u handoff_cold_hot_ns=%u/%u handoff_n=%u item_min_ns=%u"
-			     " decided=%u/%u flips=%u probes=%u handoff_delay_us=%u"
+			     " decided=%u/%u flips=%u probes=%u musts=%u refs=%u must_us=%s handoff_delay_us=%u handoff_all=%u"
 			     " split_tasks=%u split_items=%u split_blocks=%u joins_helper=%u joins_audio=%u joins_late=%u"
 			     " split_task_ns=%u/%u split_ideal_ns=%u/%u whole_task_ns=%u/%u timed=%u/%u",
 			     AudioStream::parallel_threads (), (unsigned) AudioStream::parallel_tasks,
@@ -411,7 +426,9 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 			     AudioStream::parallel_item_min_ns (),
 			     (unsigned) AudioStream::parallel_split_decided[0], (unsigned) AudioStream::parallel_split_decided[1],
 			     (unsigned) AudioStream::parallel_split_flips, (unsigned) AudioStream::parallel_split_probes,
-			     AudioStream::parallel_handoff_delay (),
+			     (unsigned) AudioStream::parallel_split_musts, (unsigned) AudioStream::parallel_split_refs,
+			     (const char *) MustText,
+			     AudioStream::parallel_handoff_delay (), AudioStream::parallel_handoff_delay_all () ? 1u : 0u,
 			     (unsigned) AudioStream::parallel_split_tasks, (unsigned) AudioStream::parallel_split_items,
 			     (unsigned) AudioStream::parallel_split_blocks, (unsigned) AudioStream::parallel_joins_helper,
 			     (unsigned) AudioStream::parallel_joins_audio, (unsigned) AudioStream::parallel_joins_late,
