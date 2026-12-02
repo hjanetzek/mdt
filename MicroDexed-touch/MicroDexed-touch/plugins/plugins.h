@@ -72,6 +72,10 @@ public:
                               SPLIT_REVERSE };
   void set_split(split_mode mode);
   split_mode split(void) const { return split_mode_; }
+  // test aid "plugin slow": each part busy-waits this long per block (a
+  // heavier plugin on a fast machine; the output unchanged)
+  void set_slow(uint16_t us);
+  uint16_t slow(void) const { return slow_us_; }
   uint8_t parts(void) const { return parts_; }               // the last block's k
   uint32_t guard_hits(void) const { return guard_hits_; }  // scratch overruns seen
   uint32_t silent_blocks(void) const { return silent_blocks_; }  // blocks the plugin reported silent
@@ -89,6 +93,7 @@ private:
   uint8_t parts_ = 0;
   bool mixing = false;  // the block comes from the parts (else render() wrote it)
   volatile split_mode split_mode_ = SPLIT_ON;
+  volatile uint16_t slow_us_ = 0;
   uint32_t guard_hits_ = 0;
   uint32_t silent_blocks_ = 0;
 };

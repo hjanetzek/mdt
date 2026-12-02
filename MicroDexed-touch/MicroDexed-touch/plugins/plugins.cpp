@@ -251,6 +251,11 @@ void AudioPluginSlot::update_part(uint8_t p)
 {
   const plugin_slot_t& s = plugin_slot[this - plugin_audio];
   s.desc->part(s.inst, p, s.scratch[p], AUDIO_BLOCK_SAMPLES);
+  if (slow_us_) {  // test aid "plugin slow"
+    const uint32_t start = micros();
+    while (micros() - start < slow_us_)
+      ;
+  }
 }
 
 void AudioPluginSlot::join_parts(void)
@@ -317,6 +322,12 @@ FLASHMEM void AudioPluginSlot::set_split(split_mode mode)
 {
   AudioHold hold;
   split_mode_ = mode;
+}
+
+FLASHMEM void AudioPluginSlot::set_slow(uint16_t us)
+{
+  AudioHold hold;
+  slow_us_ = us;
 }
 
 FLASHMEM void AudioPluginSlot::read_stats(float* peak, float* bright)
@@ -617,19 +628,20 @@ FLASHMEM void plugins_reset(void)
 
 // the slot's status: "slot=S plugin=NAME params=N midi=CH volume=V reverb=R
 // delay1=D delay2=D strip=NAME split=on|off|reverse parts=K/MAX guard=G
-// bg=loop|sync silent=B" (parts: the last block's and the plugin's most,
-// guard: scratch overruns, silent: blocks the plugin reported silent)
+// bg=loop|sync silent=B slow=US" (parts: the last block's and the plugin's
+// most, guard: scratch overruns, silent: blocks the plugin reported silent,
+// slow: the test aid's busy-wait per part)
 FLASHMEM static void slot_status(uint8_t slot, char* reply, size_t size)
 {
   const plugin_slot_t& s = plugin_slot[slot];
   const AudioPluginSlot& a = plugin_audio[slot];
   const uint8_t strip = mixer_strip_of_slot(slot);
   static const char* const split_names[] = { "on", "off", "reverse" };
-  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu",
+  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu slow=%u",
            slot, s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
            s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip),
            split_names[a.split()], s.scratch ? a.parts() : 0, s.scratch ? s.desc->max_parts : 0,
-           (unsigned long)a.guard_hits(), s.bg_sync ? "sync" : "loop", (unsigned long)a.silent_blocks());
+           (unsigned long)a.guard_hits(), s.bg_sync ? "sync" : "loop", (unsigned long)a.silent_blocks(), (unsigned)a.slow());
 }
 
 namespace {
@@ -780,6 +792,9 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
     else if (is_word(s, "reverse"))
       plugin_audio[a].set_split(AudioPluginSlot::SPLIT_REVERSE);
     slot_status(a, reply, size);
+  } else if (is_word(s, "slow") && is_slot(s, a) && is_number(s, b) && b >= 0 && b <= 10000) {  // test aid: US busy-wait per part
+    plugin_audio[a].set_slow(b);
+    slot_status(a, reply, size);
   } else if (is_word(s, "bg") && is_slot(s, a)) {  // background(): from loop(), or sync after each call
     if (is_word(s, "sync")) {
       bg_take(a, true);
@@ -797,6 +812,6 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|bg S sync|loop|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
 }
 #endif
