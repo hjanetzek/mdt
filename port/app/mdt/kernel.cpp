@@ -18,6 +18,8 @@
 #include "plugins/plugins.h"
 AUDIO_PARTS_CHECK (AudioPluginSlot);	// its voice part methods override AudioStream's
 #endif
+#include "synth_dexed.h"
+AUDIO_PARTS_CHECK (AudioSynthDexed);	// its voice part methods too (Dexed's voices)
 #include "engines.h"
 void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <circle/new.h>
@@ -440,6 +442,16 @@ boolean CKernel::CommandHandler (const char *pCommand, CString *pReply, void *pP
 	{
 		char Text[400];
 		engines_command (pCommand + 7, Text, sizeof Text);
+		*pReply = Text;
+
+		return TRUE;
+	}
+
+	// test aid: a Dexed instance's voice parts and notes (engines.h)
+	if (strncmp (pCommand, "dexed", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	{
+		char Text[200];
+		dexed_command (pCommand + 5, Text, sizeof Text);
 		*pReply = Text;
 
 		return TRUE;

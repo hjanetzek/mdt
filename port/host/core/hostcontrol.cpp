@@ -26,6 +26,8 @@ void audio_lock_trace_min (long nUs);
 #include "plugins/plugins.h"
 AUDIO_PARTS_CHECK (AudioPluginSlot);	// its voice part methods override AudioStream's
 #endif
+#include "synth_dexed.h"
+AUDIO_PARTS_CHECK (AudioSynthDexed);	// its voice part methods too (Dexed's voices)
 #include "engines.h"
 void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <LCDMenuLib2.h>
@@ -278,6 +280,11 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strncmp (pCommand, "engines", 7) == 0 && (pCommand[7] == '\0' || pCommand[7] == ' '))
 	{
 		engines_command (pCommand + 7, Text, sizeof Text);	// the engine table (test aid)
+		*pReply = Text;
+	}
+	else if (strncmp (pCommand, "dexed", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
+	{
+		dexed_command (pCommand + 5, Text, sizeof Text);	// a Dexed instance's voice parts, notes (test aid)
 		*pReply = Text;
 	}
 	else if (strncmp (pCommand, "mixer", 5) == 0 && (pCommand[5] == '\0' || pCommand[5] == ' '))
