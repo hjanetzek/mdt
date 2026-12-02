@@ -1,0 +1,102 @@
+# simulator: jam_sim.py
+# Synth plugin OB (the OB-Xf engine of PicoVintageSynthCollection,
+# third-party/Synth_OB): registered, its parameters (Program, Bank, Voices,
+# the engine's table), a chord sounds (one voice part per note), silence
+# after the release, a program from a Volkov bank (unison: 8 voices per key),
+# the polyphony (Voices), CCs through the engine's map, plugins.json
+expect control "plugin list" 4 OB
+expect control "plugin select 0 OB" plugin OB
+expect control "plugin params 0" count 64
+expect control "plugin 0" parts 0/32
+expect control "plugin get 0 0" text 0
+expect control "plugin get 0 1" text Keys
+expect control "plugin get 0 2" text 16
+expect control "plugin get 0 43" text Sine
+expect control "plugin get 0 51" text Narrow
+# a chord of four: four parts, sounding
+mdt plugin note 0 48 100
+mdt plugin note 0 55 100
+mdt plugin note 0 60 100
+mdt plugin note 0 64 100
+expect control "plugin 0" parts 4/32
+wait 0.5
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 20..80
+mdt plugin note 0 48 0
+mdt plugin note 0 55 0
+mdt plugin note 0 60 0
+mdt plugin note 0 64 0
+# the release (init patch: about 0.3 s), then silent: nothing rendered
+expect control "plugin 0" parts 0/32 within 4
+expect control "plugin 0" silent 10..100000000
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 0
+# a program: Keys 1 (Accordion 1): pulse oscillators, osc 2 up an octave, 4 pole, unison 8
+expect control "plugin set 0 0 1" value 1
+expect control "plugin get 0 6" text Off
+expect control "plugin get 0 7" text On
+expect control "plugin get 0 18" text 12st
+expect control "plugin get 0 22" text On
+expect control "plugin get 0 52" text 8
+# two keys of 8 unison voices fill the 16 voices
+mdt plugin note 0 57 100
+mdt plugin note 0 64 100
+expect control "plugin 0" parts 16/32
+wait 0.3
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 10..90
+# a third key steals (16 voices played: the parts stay at 16)
+mdt plugin note 0 69 100
+expect control "plugin 0" parts 16/32
+# Voices 32: three keys take 24 voices (the allocation from voice 0 again)
+mdt plugin note 0 57 0
+mdt plugin note 0 64 0
+mdt plugin note 0 69 0
+expect control "plugin 0" parts 0/32 within 6
+expect control "plugin set 0 2 32" value 32
+mdt plugin note 0 57 100
+mdt plugin note 0 64 100
+mdt plugin note 0 69 100
+expect control "plugin 0" parts 24/32
+mdt plugin note 0 57 0
+mdt plugin note 0 64 0
+mdt plugin note 0 69 0
+# Voices 2, unison off: six keys, at most two voices
+expect control "plugin set 0 2 2" value 2
+expect control "plugin param 0 Unison 1" Unison 1
+mdt plugin note 0 60 100
+mdt plugin note 0 62 100
+mdt plugin note 0 64 100
+mdt plugin note 0 65 100
+mdt plugin note 0 67 100
+mdt plugin note 0 69 100
+expect control "plugin 0" parts 2/32
+mdt plugin note 0 60 0
+mdt plugin note 0 62 0
+mdt plugin note 0 64 0
+mdt plugin note 0 65 0
+mdt plugin note 0 67 0
+mdt plugin note 0 69 0
+expect control "plugin 0" parts 0/32 within 6
+# a bank: its program of that number (Bass 1, a program number beyond a bank clamps)
+expect control "plugin set 0 1 2" value 2
+expect control "plugin get 0 0" text 1
+expect control "plugin set 0 0 121" value 76
+# CC 74 (the engine's map: Cutoff) on the slot's MIDI channel (15)
+mdt plugin cc 15 74 0
+wait 0.3
+expect control "plugin get 0 20" text 0
+# plugins.json keeps OB, the bank, the program, the voices and the edited value
+expect control "plugin param 0 Resonance 99" Resonance 99
+expect control "plugin save 8" saved 1
+mdt plugin select 0 none
+expect control "plugin load 8" loaded 1
+expect control "plugin 0" plugin OB
+expect control "plugin get 0 1" text Bass
+expect control "plugin get 0 0" text 76
+expect control "plugin get 0 2" text 2
+expect control "plugin get 0 20" text 0
+expect control "plugin get 0 21" text 99
