@@ -18836,8 +18836,8 @@ FLASHMEM static void mx_draw_channels()
       display.setCursor(x + 1, y);
       display.print(buf);
       if (tx < end)
-        display.drawFastHLine(tx, y + 3, end - tx, GREY2);
-      display.drawFastVLine(end - 1, y + 3, 4, GREY2);   // the group's end
+        display.fillRect(tx, y + 3, end - tx, 1, GREY2);   // (fillRect: every display driver has it, the ESP's no drawFast*Line)
+      display.fillRect(end - 1, y + 3, 1, 4, GREY2);     // the group's end
     }
   }
 }
