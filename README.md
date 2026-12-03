@@ -8,7 +8,8 @@
 [MicroDexed-touch](https://codeberg.org/positionhigh/MicroDexed-touch) (MDT)
 is a synthesizer and groovebox for the Teensy 4.1 (Dexed FM, ePiano,
 MicroSynth, Braids, drums, samples, sequencer, live sequencer, ...). This
-repository runs the same MDT sources on other platforms:
+repository contains MDT itself, in `MicroDexed-touch/` with its history, and
+runs the same MDT sources on other platforms:
 
 | Platform | Status | What works |
 |---|---|---|
@@ -29,17 +30,33 @@ Controllers, written once in MDT so they work on every platform:
 The principle: features live in MDT (Teensy-compatible Arduino C++), the ports
 only provide the platform underneath. See `port/MDT_FIRST_PLAN.md`.
 
+## MicroDexed-touch in this repository
+
+`MicroDexed-touch/` is MDT's own tree, a fork of upstream's: upstream's
+history (from 2021) plus ours, in this repository since 2026-12-03 (before, it
+was a submodule). The history is filtered: no release binaries (`release/`),
+no PDF manuals or zip archives, no git-lfs, and of generated files over 1 MB
+(e.g. `drumsamples.h`) only the current versions. So the commit ids differ
+from upstream's; `port/MDT_COMMIT_MAP.txt` maps them. Firmware releases and the
+manual are in [upstream's repository](https://codeberg.org/positionhigh/MicroDexed-touch).
+
+Changes to MDT are commits of their own (not mixed with port changes), so
+they can go upstream: `git format-patch --relative=MicroDexed-touch ... --
+MicroDexed-touch/` makes patches for upstream's tree. MDT's branches from
+the submodule time are kept in
+[hjanetzek/MicroDexed-touch](https://github.com/hjanetzek/MicroDexed-touch).
+
 ## Getting the sources
 
 ```sh
-git clone --recursive <this repository>
+git clone --recursive https://github.com/hjanetzek/mdt.git
 ```
 
-The submodules are forks on port branches:
+MicroDexed-touch is part of the repository. The submodules are forks on port
+branches:
 
 | Submodule | Branch |
 |---|---|
-| `MicroDexed-touch` | `circle-port` |
 | `teensy-audio` | `circle` |
 | `circle-stdlib` (with `libs/circle` on `mdt-ni`) | `master` |
 | `arduino_midi_library` | upstream `master` |
@@ -128,7 +145,7 @@ control port, `tools/sd-install.sh`) is described in `port/README.md`; copy
 
 ### Teensy 4.1
 
-The MicroDexed-touch submodule builds with PlatformIO as upstream does;
+`MicroDexed-touch/` builds with PlatformIO as upstream does;
 `port/tools/teensy-build.sh [-f "-D MY_KONTROL"]` compiles the usual
 environments and prints the memory use.
 
@@ -136,7 +153,7 @@ environments and prints the memory use.
 
 | Path | What |
 |---|---|
-| `MicroDexed-touch/` | MDT (submodule, branch `circle-port`): the features, including the controller support |
+| `MicroDexed-touch/` | MDT (with its history; see above): the features, including the controller support |
 | `port/app/mdt`, `port/hal`, `port/addon`, `port/devkit` | the Circle port: kernel, Zynthian V4 drivers, Arduino and Teensy Audio layers |
 | `port/host/` | the shared host core (`core/`) and the Linux front end (`linux/`) |
 | `port/android/` | the Android front end (NDK, a small Java activity, Gradle project) |
