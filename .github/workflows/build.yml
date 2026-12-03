@@ -81,6 +81,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
+          fetch-depth: 0        # the commit count is the app's versionCode
       - name: Circle (for its FatFs)
         run: git -C circle-stdlib submodule update --init libs/circle
       - name: Packages
@@ -99,7 +100,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mdt.keystore"
             export MDT_KEYSTORE="$RUNNER_TEMP/mdt.keystore"
           fi
-          echo "NDK: $(ls "$ANDROID_HOME/ndk" | tr '\n' ' ') build tools: $(ls "$ANDROID_HOME/build-tools" | tail -1)"
+          echo "NDK: $(ls "$ANDROID_HOME/ndk" | xargs) build tools: $(ls "$ANDROID_HOME/build-tools" | tail -1)"
           port/ci/android.sh out
       - uses: actions/upload-artifact@v7
         with:

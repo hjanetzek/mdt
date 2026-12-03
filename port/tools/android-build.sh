@@ -81,8 +81,12 @@ python3 "$PORT/tools/android-icon.py" "$OUT/res"
 "$TOOLS/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
 
 # the version: MDT's firmware version, the commit count of the port
-VERSION_NAME="$(sed -n 's/^firmware_version *= *//p' "$PORT/../MicroDexed-touch/platformio.ini" | head -1)-android"
+# (and the commit: the app's info shows which build it is); a shallow clone
+# has no commit count (CI checks out the whole history)
 VERSION_CODE="$(git -C "$PORT" rev-list --count HEAD)"
+VERSION_NAME="$(sed -n 's/^firmware_version *= *//p' "$PORT/../MicroDexed-touch/platformio.ini" | head -1)-android.$VERSION_CODE.$(git -C "$PORT" rev-parse --short=8 HEAD)"
+[ "$(git -C "$PORT" rev-parse --is-shallow-repository)" = false ] ||
+	echo "warning: a shallow clone: versionCode $VERSION_CODE is too low to update an installed app" >&2
 
 # the manifest has no package (the Gradle build has it as namespace) and
 # leaves extractNativeLibs to the build (libraries mapped from the APK)
