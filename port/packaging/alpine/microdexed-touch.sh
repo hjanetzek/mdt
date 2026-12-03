@@ -9,7 +9,9 @@
 # (MDT's own client "microdexed-touch", connected to the playback ports),
 # else SDL; options: --audio-driver jack|sdl|none, --jack-connect none (see
 # mdt --help).
-share=/usr/share/microdexed-touch
+# MDT_SHARE, MDT_BIN: another installation (the CI's tarball: its run.sh)
+share="${MDT_SHARE:-/usr/share/microdexed-touch}"
+bin="${MDT_BIN:-/usr/libexec/microdexed-touch/mdt}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}/microdexed-touch"
 image="$data/sd.img"
 rate="$(cat "$share/sample-rate" 2>/dev/null)"
@@ -30,4 +32,4 @@ elif [ -n "$rate" ] && [ "$(cat "$image.rate" 2>/dev/null || echo 44100)" != "$r
 	done
 	echo "$rate" > "$image.rate"
 fi
-exec /usr/libexec/microdexed-touch/mdt --sd "$image" "$@"
+exec "$bin" --sd "$image" "$@"
