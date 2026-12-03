@@ -14,7 +14,7 @@ DRY=
 [ "${1:-}" = "-n" ] && DRY=1
 
 # the order matters: a submodule before its parent
-REPOS="circle-stdlib/libs/circle circle-stdlib MicroDexed-touch teensy-audio arduino_midi_library ."
+REPOS="circle-stdlib/libs/circle circle-stdlib teensy-audio arduino_midi_library ."
 
 for repo in $REPOS; do
 	dir="$ROOT/$repo"

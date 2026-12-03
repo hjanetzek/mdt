@@ -31,7 +31,6 @@ cp "$HERE/APKBUILD" "$HERE/$PKG.post-install" "$OUT/"
 {
 	echo "package $PKG $VERSION-r$(sed -n 's/^pkgrel=//p' "$HERE/APKBUILD")"
 	echo "parent $(git -C "$TOP" rev-parse HEAD)"
-	echo "MicroDexed-touch $(git -C "$TOP" rev-parse HEAD:MicroDexed-touch)"
 	echo "sha512 $SUM"
 	echo "made $(date -Iseconds)"
 } > "$OUT/BUILDINFO"

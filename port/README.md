@@ -6,7 +6,7 @@ Features are developed in MicroDexed-touch, the ports only provide the platform:
 
 ## One-time setup (done 2026-10-24)
 - **Universal Ctags** (`ctags --output-format=json`) for every build: `tools/ino2cpp.py` converts the sketch with it.
-- Submodules (2026-10-26): `MicroDexed-touch` (branch `circle-port`), `teensy-audio` (branch `circle`), `circle-stdlib` (with `libs/circle` on branch `mdt-ni`), `arduino_midi_library`. The URLs are the upstream repositories, which don't have the port's commits yet: a fresh clone needs them pushed to forks and the URLs in `.gitmodules` changed. `teensy-cores/` stays an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`).
+- MDT is the directory `MicroDexed-touch/` (its history merged in, 2026-12-03; a submodule before). Submodules: `teensy-audio` (branch `circle`), `circle-stdlib` (with `libs/circle` on branch `mdt-ni`), `arduino_midi_library`, the first two on forks (`.gitmodules`). `git clone --recursive git@github.com:hjanetzek/mdt.git`. `teensy-cores/` stays an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`).
 - Toolchain: `../toolchain/arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf/bin` (add to `PATH`)
 - `../circle-stdlib` (same Circle 51.1.1 as `../circle`), configured with
   `./configure -r 4 -p aarch64-none-elf- -o ARM_ALLOW_MULTI_CORE -o SAVE_VFP_REGS_ON_IRQ --kernel-max-size 32`
@@ -29,8 +29,8 @@ tools/deploy.sh tests/device/t23_audio/kernel8-rpi4.img   # copy to TFTP + reboo
 tools/mdtctl.py ping | uptime | reboot | hang | panic | <app commands>
 .venv/bin/python tools/audiotest.py          # loopback capture + analysis (cable out -> in)
 ```
-- Pushing: `tools/push-all.sh [-n]` pushes the current branch of each repository (submodules first, then the parent) to `origin`, if that is one of your forks (`FORK_OWNER` in `devkit.conf`); others are skipped, as are branches behind their remote. `-n`: what would be pushed.
-- Parallel work (agents, a second feature): `tools/worktree.sh add NAME [BASE]` makes `.claude/worktrees/NAME`, the parent on branch NAME, MDT on branch NAME (existing, else new from `circle-port`), the other submodules and `circle-stdlib/libs/circle` detached at the recorded commits, all as worktrees of the main checkout's repos (commits land there; about 200 MB plus builds). Build there in its own `port/host/build`; tests on another control port: `MDT_TEST_PORT=5120 port/tests/host/run.sh`. `tools/worktree.sh remove NAME` (refuses with uncommitted changes; the branches stay), `list`.
+- Pushing: `tools/push-all.sh [-n]` pushes the current branch of each repository (submodules first, then this one) to `origin`, if that is one of your forks (`FORK_OWNER` in `devkit.conf`); others are skipped, as are branches behind their remote. `-n`: what would be pushed.
+- Parallel work (agents, a second feature): `tools/worktree.sh add NAME [BASE]` makes `.claude/worktrees/NAME` on branch NAME (from BASE, default `main`; MDT is part of it), the submodules and `circle-stdlib/libs/circle` detached at the recorded commits, all as worktrees of the main checkout's repos (commits land there; about 200 MB plus builds). Build there in its own `port/host/build`; tests on another control port: `MDT_TEST_PORT=5120 port/tests/host/run.sh`. `tools/worktree.sh remove NAME` (refuses with uncommitted changes; the branches stay), `list`.
 - If `start.sh` is not running, the Pi falls back to the SD card after about 20 s. That is now the MDT card (see below); the Zynthian OS card is kept for EEPROM changes (`ssh root@PI_HOST`).
 
 ## Android build (`android/`, in progress)
