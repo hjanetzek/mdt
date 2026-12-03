@@ -19,7 +19,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: true
       - name: Circle (for its FatFs)
@@ -31,13 +31,13 @@ jobs:
             libjack-jackd2-dev zlib1g-dev universal-ctags python3 dosfstools mtools sox
       - name: Build, test, package
         run: port/ci/linux.sh out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: out/*.tar.gz
       - name: Test logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-test-logs
           path: port/tests/host/*.log
@@ -47,14 +47,14 @@ jobs:
     env:
       TOOLCHAIN: arm-gnu-toolchain-15.2.rel1-x86_64-aarch64-none-elf
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Packages
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy universal-ctags python3 zip wget sox
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         id: toolchain
         with:
           path: ~/toolchain
@@ -69,7 +69,7 @@ jobs:
         run: |
           export PATH="$HOME/toolchain/$TOOLCHAIN/bin:$PATH"
           port/ci/circle.sh out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rpi4-zynthian-v4
           path: out/*.zip
@@ -79,7 +79,7 @@ jobs:
     outputs:
       envs: ${{ steps.envs.outputs.envs }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: envs
         run: |
           echo "envs=$(sed -n 's/^\[env:\(.*\)\]$/\1/p' MicroDexed-touch/platformio.ini | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
@@ -92,8 +92,8 @@ jobs:
       matrix:
         env: ${{ fromJSON(needs.teensy-envs.outputs.envs) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: ~/.platformio
           key: platformio-${{ hashFiles('MicroDexed-touch/platformio.ini') }}
@@ -101,7 +101,7 @@ jobs:
         run: pip install --user -q platformio
       - name: Build
         run: port/ci/teensy.sh -o out ${{ matrix.env }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: teensy-${{ matrix.env }}
           path: out/*.hex
@@ -113,7 +113,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
