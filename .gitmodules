@@ -1,7 +1,3 @@
-[submodule "MicroDexed-touch"]
-	path = MicroDexed-touch
-	url = https://github.com/hjanetzek/MicroDexed-touch.git
-	branch = circle-port
 [submodule "teensy-audio"]
 	path = teensy-audio
 	url = https://github.com/hjanetzek/teensy-audio.git
