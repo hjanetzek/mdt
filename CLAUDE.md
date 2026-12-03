@@ -6,7 +6,7 @@ MicroDexed-touch (MDT, a Teensy 4.1 synth) runs bare-metal on a Pi 4 with Zynthi
 
 Plan: `port/MDT_FIRST_PLAN.md`.
 
-- **Feature code goes in `MicroDexed-touch/`** (submodule, branch `circle-port`), as Arduino C++ that also builds on the Teensy. This covers controllers (My Kontrol, Maschine Jam), UI and sound. The test: if MDT on a Teensy would need the code to have the feature, it belongs in MDT.
+- **Feature code goes in `MicroDexed-touch/`** (submodule, branch `useq`), as Arduino C++ that also builds on the Teensy. This covers controllers (My Kontrol, Maschine Jam), UI and sound. The test: if MDT on a Teensy would need the code to have the feature, it belongs in MDT.
 - **The ports only provide the platform.** The Circle port (`port/app`, `port/hal`, `port/addon`) and the Linux build (`port/host`) implement the Teensy APIs MDT uses (Arduino core, USBHost_t36 `MIDIDevice` and HID, `ILI9341_t3n`, touch, SD, Audio), the board drivers (encoders, buttons, display, DAC) and the test tooling. Feature logic does not go there.
 - **Feature code in MDT** uses only Teensy APIs: no Circle types, no `MDT_CIRCLE`, no `MDT_HOST`. Optional features get a flag in `config.h` (like `APC`). `MDT_CIRCLE` in MDT marks only renderer and platform hooks. `MDT_HOST` never appears in MDT.
 - **Bug fixes the port finds** (64-bit addresses, undefined behaviour) are unconditional: no `#ifdef`.
@@ -17,8 +17,10 @@ Plan: `port/MDT_FIRST_PLAN.md`.
 
 `MicroDexed-touch`, `teensy-audio`, `circle-stdlib` (with `libs/circle` on branch `mdt-ni`) and `arduino_midi_library` are submodules, each on its own port branch. `teensy-cores/` is an unversioned reference checkout (Circle itself is `circle-stdlib/libs/circle`). `ni-usb/` holds the My Kontrol firmware and protocol (`ni-usb/my-kontrol/docs/protocol.md`).
 
-- **No patch files for MDT.** The branch history is the patch (`git -C MicroDexed-touch format-patch 1879220a..circle-port`; 1879220a is upstream's Release 2.0.1 in its LFS history).
-- **MDT's history before upstream moved releases to git-lfs** (2026-11) is in `/home/jeff/bastel/mdt-pre-lfs-2026-11-09.bundle` (old `circle-port`, `main`, tags): parent commits before the replug point to submodule commits only found there (`git -C MicroDexed-touch fetch <bundle> circle-port:circle-port-pre-lfs`). The submodule skips LFS release binaries (`lfs.fetchexclude release/**`).
+- **MDT is our own history on GitHub** (`github.com/hjanetzek/MicroDexed-touch`, since 2026-12-03): upstream's history filtered without release binaries, PDFs, zips and old versions of generated files over 1 MB, no git-lfs. Every commit hash differs from upstream's; `port/MDT_COMMIT_MAP.txt` maps the old (Codeberg) hashes to the new ones (parent commits before the switch record old hashes: they are on `codeberg.org/hjanetzek/MicroDexed-touch`, remote `codeberg`).
+- **Upstream PRs go through `~/bastel/github/MicroDexed-touch`**, a clone of the Codeberg fork with upstream's history (remotes `origin` = Codeberg fork, `upstream` = positionhigh): replay our commits there (`git format-patch` here, `git am` there), as for `upstream-fixes` and `upstream-audio-lock`.
+- **No patch files for MDT.** The branch history is the patch (`git -C MicroDexed-touch format-patch 37a27d80..useq`; 37a27d80 is upstream's Release 2.0.1, 1879220a in Codeberg's history).
+- **MDT's history before upstream moved releases to git-lfs** (2026-11) is in `/home/jeff/bastel/mdt-pre-lfs-2026-11-09.bundle` (old `circle-port`, `main`, tags): parent commits before the replug point to submodule commits only found there (`git -C MicroDexed-touch fetch <bundle> circle-port:circle-port-pre-lfs`).
 - **Commit at every milestone in every touched repo**, split by kind (bug fix / port hook / feature), so an upstream PR is a cherry-pick. Commit the submodule first, then the parent.
 - **Don't push:** the submodule URLs point to upstream, and the forks are the user's call.
 
