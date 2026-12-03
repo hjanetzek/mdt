@@ -1,4 +1,6 @@
 /.pio
+# firmware the Teensy builds copy there (pio_scripts/copy_hex.py): not in git
+/release/
 
 # Prerequisites
 *.d
