@@ -1,6 +1,7 @@
 # Builds of every push and pull request: the Linux desktop build with its
 # regression tests, the Circle kernel for the Raspberry Pi 4 with Zynthian V4
-# hardware, and the Teensy 4.1 firmware of all PlatformIO environments. A
+# hardware, the Android app, and the Teensy 4.1 firmware of all PlatformIO
+# environments. A
 # push to main replaces the pre-release "continuous" with the packages.
 # The steps are port/ci/*.sh (they run locally too).
 name: build
@@ -74,6 +75,37 @@ jobs:
           name: rpi4-zynthian-v4
           path: out/*.zip
 
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Circle (for its FatFs)
+        run: git -C circle-stdlib submodule update --init libs/circle
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy cmake ninja-build universal-ctags python3 dosfstools mtools sox
+      - name: Build, package
+        env:
+          KEYSTORE_B64: ${{ secrets.MDT_KEYSTORE_B64 }}
+          MDT_KEYSTORE_PASS: ${{ secrets.MDT_KEYSTORE_PASS }}
+          MDT_KEY_ALIAS: ${{ secrets.MDT_KEY_ALIAS }}
+        run: |
+          # the release key from the secrets (the same key for every build:
+          # updates install over the previous app), else a debug key
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mdt.keystore"
+            export MDT_KEYSTORE="$RUNNER_TEMP/mdt.keystore"
+          fi
+          echo "NDK: $(ls "$ANDROID_HOME/ndk" | tr '\n' ' ') build tools: $(ls "$ANDROID_HOME/build-tools" | tail -1)"
+          port/ci/android.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: out/*.apk
+
   teensy-envs:
     runs-on: ubuntu-24.04
     outputs:
@@ -108,7 +140,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [linux, circle, teensy]
+    needs: [linux, circle, android, teensy]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -129,4 +161,5 @@ jobs:
             --notes "Automatic pre-release of main at $GITHUB_SHA (experimental, untested on hardware).
           - microdexed-touch-linux-x86_64.tar.gz: Linux desktop (Ubuntu 24.04 build); unpack, ./run.sh
           - microdexed-touch-rpi4-zynthian-v4.zip: Raspberry Pi 4 + Zynthian V4 (Circle); unzip to a FAT32 SD card
+          - microdexed-touch-android.apk: Android 10+ (arm64 phones, x86_64 emulator)
           - mdt_*.hex: Teensy 4.1 firmware per hardware variant (Teensy Loader)"
