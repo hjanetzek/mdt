@@ -43,7 +43,8 @@ jobs:
           path: out/*.apk
       - name: Build log
         if: failure()
-        run: grep -n -B40 -E "ninja: subcommand failed|build failed" port/ci/build/alpine-${{ matrix.arch }}/build.log | head -120 || true
+        run: |
+          grep -n -B40 -E "ninja: subcommand failed|build failed" port/ci/build/alpine-${{ matrix.arch }}/build.log | head -120 || true
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
