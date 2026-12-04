@@ -12176,15 +12176,18 @@ FLASHMEM static void mfx_gauge_fill(int16_t x, int16_t a, int16_t b)
 {
   if (a < MFX_GAUGE_YEL) {
     const int16_t e = b < MFX_GAUGE_YEL ? b : MFX_GAUGE_YEL;
+    checkWebRemote();
     display.fillRect(x + a, MFX_GAUGE_Y, e - a, MFX_GAUGE_H, GREEN);
   }
   if (b > MFX_GAUGE_YEL && a < MFX_GAUGE_RED) {
     const int16_t s = a > MFX_GAUGE_YEL ? a : MFX_GAUGE_YEL;
     const int16_t e = b < MFX_GAUGE_RED ? b : MFX_GAUGE_RED;
+    checkWebRemote();
     display.fillRect(x + s, MFX_GAUGE_Y, e - s, MFX_GAUGE_H, YELLOW);
   }
   if (b > MFX_GAUGE_RED) {
     const int16_t s = a > MFX_GAUGE_RED ? a : MFX_GAUGE_RED;
+    checkWebRemote();
     display.fillRect(x + s, MFX_GAUGE_Y, b - s, MFX_GAUGE_H, RED);
   }
 }
@@ -12200,6 +12203,7 @@ FLASHMEM static void mfx_gauge(uint8_t i, float peak)
   }
   else if (shown > 0) {
     const uint8_t fall = shown >= 2 ? 2 : 1;
+    checkWebRemote();
     display.fillRect(x + shown - fall, MFX_GAUGE_Y, fall, MFX_GAUGE_H, COLOR_BACKGROUND);
     shown -= fall;
   }
@@ -12209,6 +12213,7 @@ FLASHMEM static void mfx_gauge(uint8_t i, float peak)
 FLASHMEM static void mfx_gauges_init(void)
 {
   for (uint8_t i = 0; i < 3; i++) {
+    checkWebRemote();
     display.fillRect(mfx_gauge_x[i], MFX_GAUGE_Y, MFX_GAUGE_W, MFX_GAUGE_H, COLOR_BACKGROUND);
     mfx_gauge_shown[i] = 0;
   }
