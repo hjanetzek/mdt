@@ -35,6 +35,9 @@ jobs:
           fetch-depth: 0
       - name: Circle (for its FatFs)
         run: git -C circle-stdlib submodule update --init libs/circle
+      - name: 32-bit ARM through QEMU where the runner's CPU has no AArch32
+        if: matrix.arch == 'armv7'
+        run: docker run --rm --privileged tonistiigi/binfmt --install arm
       - name: Build
         run: port/ci/alpine.sh ${{ matrix.arch }} out
       - uses: actions/upload-artifact@v7
