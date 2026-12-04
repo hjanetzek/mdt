@@ -1,0 +1,86 @@
+# Pushes to testing-* branches: Alpine / postmarketOS packages of the Linux
+# build (port/ci/alpine.sh: the APKBUILD in alpine:edge, as the nura devices
+# run postmarketOS edge) per architecture, natively on the ARM runners, and
+# the pre-release "<branch>" with them. The packages are signed with a
+# throwaway key: `apk add --allow-untrusted microdexed-touch-*.apk`; their
+# version has the commit's date (_pYYYYMMDDHHMM). More architectures: the
+# matrix below. Also: nura-builds builds the same commit, signed with the
+# nura key, into its repository .../nura-builds/releases/download/mdt-testing
+# (its workflow mdt-testing.yml; needs the secret NURA_DISPATCH_TOKEN, a
+# fine-grained token for hjanetzek/nura-builds with Contents: read and write).
+name: testing
+
+on:
+  push:
+    branches: ["testing-*"]
+  workflow_dispatch:
+
+concurrency:
+  group: testing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  alpine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+          - { arch: armv7, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+      - name: Circle (for its FatFs)
+        run: git -C circle-stdlib submodule update --init libs/circle
+      - name: Build
+        run: port/ci/alpine.sh ${{ matrix.arch }} out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alpine-${{ matrix.arch }}
+          path: out/*.apk
+      - name: Build log
+        if: failure()
+        run: tail -100 port/ci/build/alpine-${{ matrix.arch }}/build.log || true
+
+  nura-builds:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Signed packages in nura-builds (mdt-testing)
+        env:
+          TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::NURA_DISPATCH_TOKEN not set: no signed nura-builds packages"
+            exit 0
+          fi
+          curl -sf -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/hjanetzek/nura-builds/dispatches \
+            -d '{"event_type":"mdt-testing","client_payload":{"ref":"'"$GITHUB_SHA"'","arches":"aarch64 armv7"}}'
+          echo "nura-builds mdt-testing started for $GITHUB_SHA: https://github.com/hjanetzek/nura-builds/actions/workflows/mdt-testing.yml" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: alpine
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Pre-release "${{ github.ref_name }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          gh release delete "$TAG" --cleanup-tag -y || true
+          gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" \
+            --title "Testing $TAG $(echo $GITHUB_SHA | cut -c1-8)" \
+            --notes "Alpine / postmarketOS (edge) packages of branch $TAG at $GITHUB_SHA, unsigned:
+          apk add --allow-untrusted microdexed-touch-<version>-<arch>.apk
+          (aarch64 and armv7; the -dbg packages hold the debug info). The version has the commit's date, so a later nura-builds release replaces it only with a higher version: apk del or apk add microdexed-touch=<version> to go back."
