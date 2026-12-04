@@ -1,13 +1,12 @@
-# Pushes to testing-* branches: Alpine / postmarketOS packages of the Linux
-# build (port/ci/alpine.sh: the APKBUILD in alpine:edge, as the nura devices
-# run postmarketOS edge) per architecture, natively on the ARM runners, and
-# the pre-release "<branch>" with them. The packages are signed with a
-# throwaway key: `apk add --allow-untrusted microdexed-touch-*.apk`; their
-# version has the commit's date (_pYYYYMMDDHHMM). More architectures: the
-# matrix below. Also: nura-builds builds the same commit, signed with the
-# nura key, into its repository .../nura-builds/releases/download/mdt-testing
-# (its workflow mdt-testing.yml; needs the secret NURA_DISPATCH_TOKEN, a
-# fine-grained token for hjanetzek/nura-builds with Contents: read and write).
+# Pushes to testing-* branches: nura-builds builds the commit as postmarketOS
+# packages (aarch64, armv7: its pmbootstrap setup, armv7 with NEON), signed
+# with the nura key, into its own repository
+#   https://github.com/hjanetzek/nura-builds/releases/download/mdt-testing
+# (add it to /etc/apk/repositories on a device; remove it to go back), not the
+# main package repository (nura-builds' workflow mdt-testing.yml). This job
+# starts that run and waits for it, so its result shows here. Needs the
+# secret NURA_DISPATCH_TOKEN: a fine-grained token for hjanetzek/nura-builds
+# with Contents: read and write (the dispatch) and Actions: read (the run).
 name: testing
 
 on:
@@ -20,40 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  alpine:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: aarch64, runner: ubuntu-24.04-arm }
-          - { arch: armv7, runner: ubuntu-24.04-arm }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-          fetch-depth: 0
-      - name: Circle (for its FatFs)
-        run: git -C circle-stdlib submodule update --init libs/circle
-      - name: 32-bit ARM through QEMU where the runner's CPU has no AArch32
-        if: matrix.arch == 'armv7'
-        run: docker run --rm --privileged tonistiigi/binfmt --install arm
-      - name: Build
-        run: port/ci/alpine.sh ${{ matrix.arch }} out
-      - uses: actions/upload-artifact@v7
-        with:
-          name: alpine-${{ matrix.arch }}
-          path: out/*.apk
-      - name: Build log
-        if: failure()
-        run: |
-          grep -n -B40 -E "ninja: subcommand failed|build failed" port/ci/build/alpine-${{ matrix.arch }}/build.log | head -120 || true
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: alpine-${{ matrix.arch }}-build-log
-          path: port/ci/build/alpine-${{ matrix.arch }}/build.log
-
   nura-builds:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -93,27 +58,3 @@ jobs:
             exit 1
           }
           echo "signed packages: https://github.com/$NB/releases/download/mdt-testing" >> "$GITHUB_STEP_SUMMARY"
-
-  release:
-    needs: alpine
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Pre-release "${{ github.ref_name }}"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          ls -l dist
-          gh release delete "$TAG" --cleanup-tag -y || true
-          gh release create "$TAG" dist/* --prerelease --target "$GITHUB_SHA" \
-            --title "Testing $TAG $(echo $GITHUB_SHA | cut -c1-8)" \
-            --notes "Alpine / postmarketOS (edge) packages of branch $TAG at $GITHUB_SHA, unsigned:
-          apk add --allow-untrusted microdexed-touch-<version>-<arch>.apk
-          (aarch64 and armv7; the -dbg packages hold the debug info). The version has the commit's date, so a later nura-builds release replaces it only with a higher version: apk del or apk add microdexed-touch=<version> to go back."
