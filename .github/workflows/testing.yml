@@ -33,9 +33,14 @@ jobs:
             exit 0
           fi
           t0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          curl -sf -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$NB/dispatches" \
-            -d '{"event_type":"mdt-testing","client_payload":{"ref":"'"$GITHUB_SHA"'","arches":"aarch64 armv7"}}'
+          code=$(curl -sS -o dispatch.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$NB/dispatches" \
+            -d '{"event_type":"mdt-testing","client_payload":{"ref":"'"$GITHUB_SHA"'","arches":"aarch64 armv7"}}')
+          if [ "$code" != 204 ]; then
+            echo "::error::nura-builds dispatch: HTTP $code (the token needs Contents: read and write on $NB)"
+            cat dispatch.json
+            exit 1
+          fi
           # its run: the one whose title has this commit (nura-builds' run-name), else the first
           # repository_dispatch run created after the dispatch
           export GH_TOKEN="$TOKEN"
