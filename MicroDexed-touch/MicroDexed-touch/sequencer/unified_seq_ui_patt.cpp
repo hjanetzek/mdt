@@ -241,6 +241,8 @@ namespace {   // local: all methods are plain functions in flash
     void periodic() override;
     UseqEncResult encoder(const EncoderEvents& r, const EncoderEvents& l) override;
     void touch(const UseqTouch& t) override;
+    bool hwInfo(UseqHwInfo& h) override;          // MAM OLEDs / LED ring
+    void hwEditValue(UseqHwInfo& h) const;     // the edited value (hwInfo)
     // on-screen keyboard (KEYS, top right) in TRK and ROLL: the editor uses the
     // upper part, the firmware's virtual keyboard the lower part. Its notes go
     // through useq_midi_input(): with REC armed and stopped they are step
@@ -1909,6 +1911,90 @@ USEQ_FLASHMEM void UseqPattView::infoText(char* b, size_t n) {
   if (sub_ == SUB_TRK) trkInfo(b, n);   // step column shows the pattern summary
   else if (sub_ == SUB_GRID) grInfo(b, n);
   else rlInfo(b, n);
+}
+
+// MAM OLEDs / LED ring:
+//   header:   the field's two lines as on its button; PATT and LEN on the ring
+//   editing:  the edited value's name (as the value bar) and the step
+//   else:     the editor (TRK / GRID / ROLL), pattern and step
+USEQ_FLASHMEM bool UseqPattView::hwInfo(UseqHwInfo& h) {
+  h.ring = false;
+  if (tools_) { strcpy(h.l1, PSTR("TOOLS")); snprintf(h.l2, sizeof h.l2, PSTR("PATT %02u"), (unsigned)pat()); return true; }
+  if (hdrFocus_) {
+    char a[12], b[12];
+    headerLines(hfield_, a, b);
+    strlcpy(h.l1, a, sizeof h.l1);
+    strlcpy(h.l2, b, sizeof h.l2);
+    if (hfield_ == HF_PAT) { h.ring = true; h.v = pat(); h.lo = 0; h.hi = USEQ_NUM_PATTERNS - 1; }
+    else if (hfield_ == HF_LEN) { h.ring = true; h.v = len(); h.lo = 1; h.hi = USEQ_MAX_STEPS; }
+    return true;
+  }
+  if (editingNow() && !kb_) {
+    BarSpec bs;
+    bs.field = "";
+    barSpec(bs);
+    strlcpy(h.l1, bs.field ? bs.field : "", sizeof h.l1);
+  }
+  else snprintf(h.l1, sizeof h.l1, PSTR("%s P%02u"), kSubNames[sub_], (unsigned)pat());
+  if (detail_) strcpy(h.l2, PSTR("STEP EDIT"));
+  else snprintf(h.l2, sizeof h.l2, PSTR("STEP %02u"), (unsigned)(trkStep_ + 1));
+  if (editingNow() && !kb_ && !detail_) hwEditValue(h);
+  return true;
+}
+
+// the value being edited, for the OLED and the LED ring: a note's pitch or
+// velocity, an FX value (tracker), the selected note's pitch / velocity (roll).
+// Sounds from a list (drum samples, chord types, FX commands) have no ring.
+USEQ_FLASHMEM void UseqPattView::hwEditValue(UseqHwInfo& h) const {
+  char nb[6];
+  if (sub_ == SUB_TRK && trkCol_ >= 0 && trkCol_ < 6) {
+    const int32_t idx = findTarget();
+    if (idx < 0) return;
+    const UseqNote& n = useqStore.notes(pat())[idx];
+    const bool second = trkCol_ & 1;
+    if (n.kind() == USEQ_KIND_PITCHED_DRUM) {
+      if (!second) return;                                   // the sample
+      ug_note_name(n.note, nb);
+      strlcpy(h.l2, nb, sizeof h.l2);
+      h.ring = true; h.v = n.note; h.lo = 12; h.hi = 108;
+      return;
+    }
+    if (!second) {
+      if (drumStyle() && n.kind() == USEQ_KIND_NOTE) {        // the drum sample: its name
+        strlcpy(h.l2, sndName(n.note), sizeof h.l2);
+        return;
+      }
+      ug_note_name(n.note, nb);
+      strlcpy(h.l2, nb, sizeof h.l2);
+      h.ring = true; h.v = n.note; h.lo = 0; h.hi = 127;
+      return;
+    }
+    if (n.kind() == USEQ_KIND_CHORD) return;                 // chord type / voices
+    snprintf(h.l2, sizeof h.l2, PSTR("VEL %u"), (unsigned)n.vel);
+    h.ring = true; h.v = n.vel; h.lo = 1; h.hi = 127;
+    return;
+  }
+  if (sub_ == SUB_TRK && trkCol_ >= 6 && trkCol_ < 10 && ((trkCol_ - 6) & 1)) {   // an FX value
+    const int32_t fi = useqStore.findFx(pat(), trkStep_, tgtFxSlot_);
+    if (fi < 0) return;
+    const UseqFx& f = useqStore.fx(pat())[fi];
+    if (f.cmd >= USEQ_FX_COUNT) return;
+    snprintf(h.l2, sizeof h.l2, PSTR("%u"), (unsigned)f.val);
+    h.ring = useq_fx_param_max[f.cmd] > 0;
+    h.v = f.val; h.lo = 0; h.hi = useq_fx_param_max[f.cmd];
+    return;
+  }
+  if (sub_ == SUB_ROLL && rlSel_ && rlEdit_) {
+    if (rlField_ == 0) {                                     // MOVE: the pitch (R)
+      ug_note_name(tgt_.note, nb);
+      strlcpy(h.l2, nb, sizeof h.l2);
+      h.ring = true; h.v = tgt_.note; h.lo = 0; h.hi = 127;
+    }
+    else if (rlField_ == 2) {                                // VELOCITY
+      snprintf(h.l2, sizeof h.l2, PSTR("VEL %u"), (unsigned)tgt_.vel);
+      h.ring = true; h.v = tgt_.vel; h.lo = 1; h.hi = 127;
+    }
+  }
 }
 
 USEQ_FLASHMEM void UseqPattView::drawInfo() {

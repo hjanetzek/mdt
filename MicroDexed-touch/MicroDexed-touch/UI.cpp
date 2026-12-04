@@ -368,6 +368,9 @@ extern AudioAnalyzePeak drum_mixer_peak_l;
 extern AudioAnalyzePeak drum_mixer_peak_r;
 extern AudioAnalyzePeak reverb_return_peak_l;
 extern AudioAnalyzePeak reverb_return_peak_r;
+extern AudioAnalyzePeak delay_in_peak[2];
+extern AudioAnalyzePeak reverb_in_peak_l;
+extern AudioAnalyzePeak reverb_in_peak_r;
 
 // #ifdef GRANULAR
 // extern AudioMixer<11> reverb_mixer_r;
@@ -409,6 +412,21 @@ extern const float midi_ticks_factor[10];
 extern uint8_t midi_bpm;
 extern elapsedMillis save_sys;
 extern bool save_sys_flag;
+
+// System settings item indices (render_label/render_value/edit switches)
+#ifdef NEW_INTERFACE
+#define SYS_ITEM_BASE_COUNT 37
+#else
+#define SYS_ITEM_BASE_COUNT 36
+#endif
+#ifdef GALACTIC_REVERBS
+#define SYS_ITEM_REVERB_TYPE SYS_ITEM_BASE_COUNT
+#define SYS_ITEM_COUNT (SYS_ITEM_BASE_COUNT + 1)
+// Master effects page: reverb TYPE row (navigated between items 34 and 35)
+#define MASTER_FX_REVERB_TYPE 49
+#else
+#define SYS_ITEM_COUNT SYS_ITEM_BASE_COUNT
+#endif
 extern sdcard_t sdcard_infos;
 extern ts_t ts;
 
@@ -696,12 +714,18 @@ LCDML_addAdvanced(66, LCDML_0, 25, COND_hide, "Volume", UI_func_volume, 0, _LCDM
 LCDML_addAdvanced(67, LCDML_0, 26, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(68, LCDML_0, 27, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(69, LCDML_0, 28, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
+#if defined NEW_INTERFACE
+LCDML_addAdvanced(70, LCDML_0, 29, COND_hide, "NEW UI", UI_func_ni_main, 0, _LCDML_TYPE_default);
+#endif
 #else
 LCDML_add(60, LCDML_0, 23, "Info", UI_func_information);
 LCDML_addAdvanced(61, LCDML_0, 24, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(62, LCDML_0, 25, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(63, LCDML_0, 26, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
 LCDML_addAdvanced(64, LCDML_0, 27, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
+#if defined NEW_INTERFACE
+LCDML_addAdvanced(65, LCDML_0, 28, COND_hide, "NEW UI", UI_func_ni_main, 0, _LCDML_TYPE_default);
+#endif
 #endif
 
 FLASHMEM void registerScope(uint16_t x, uint16_t y, uint16_t w, uint16_t h = 65, bool onlyDrawWhenRunning = false) {
@@ -1318,7 +1342,7 @@ FLASHMEM const EncoderEvents getEncoderEvents(uint8_t id) {
   // ENC_R call consumes the shared BT_enter flag and ENC_L never sees its
   // press. For that page, read encoderDir[ENC_L] directly instead.
   if (id == ENC_L &&
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)) {
+      (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) || ni_page_active())) {
     if (encoderDir[id].ButtonShort()) {
       result.pressed = true;
     }
@@ -1432,6 +1456,10 @@ bool ui_dpad_edit_mode(void)
     LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midi_soft_thru))
     return true;               // legacy 2-line pages change the value directly
   if (direct_value_page())
+    return true;
+  // mixer: the faders run left to right, so up = next fader to the right,
+  // the same direction as up = more level in edit mode
+  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer))
     return true;
 
   return global_edit_state != 0;
@@ -2828,6 +2856,7 @@ public:
 
   bool instance_select_flag;
   uint8_t editorCount() const { return num_editors; }
+  Editor* selectedEditor();                      // the editor at generic_temp_select_menu (NULL if none)
 
   // MIDI CC mapping (midi_cc_mapping.h). Defined below the class: a FLASHMEM
   // function defined inside the class body is implicitly inline and clashes
@@ -3101,6 +3130,34 @@ public:
 // ---- UI members for the MIDI CC mapping (midi_cc_mapping.h) ----
 
 // value pointer of the selected editor (NULL if none) - MIDI CC auto-learn
+FLASHMEM Editor* UI::selectedEditor()
+{
+  if (generic_temp_select_menu >= num_editors) return NULL;
+  return &editors[generic_temp_select_menu];
+}
+
+/* OLEDs of a page built from editors (ui.addEditor ...): left BACK, right the
+ * selected editor's name and value. A page can name or format a value itself
+ * with 'text' (return true when it filled l1 / l2, 10 characters each).      */
+typedef bool (*ui_oled_text_fn)(uint8_t index, Editor* e, char* l1, char* l2);
+FLASHMEM void ui_editor_oled(ui_oled_text_fn text)
+{
+#ifdef OLED_DISPLAYS
+  Editor* e = ui.selectedEditor();
+  char l1[12], l2[12];
+  l1[0] = l2[0] = 0;
+  if (e) {
+    if (!(text && text(generic_temp_select_menu, e, l1, l2))) {
+      strlcpy(l1, e->name ? e->name : "", sizeof l1);
+      snprintf(l2, sizeof l2, PSTR("%d"), e->get());
+    }
+  }
+  oled_info(back_text, l1, l2, global_edit_state && e);
+#else
+  (void)text;
+#endif
+}
+
 FLASHMEM void* UI::selectedValuePtr() const
 {
   return (generic_temp_select_menu < num_editors) ? editors[generic_temp_select_menu].value : NULL;
@@ -3158,6 +3215,24 @@ extern void setLEDRing(uint8_t ring, uint8_t led, uint8_t r, uint8_t g, uint8_t 
 
 #endif
 
+#ifdef NEW_INTERFACE
+FLASHMEM uint8_t ni_led_ring_value(int16_t& value, int16_t& minVal, int16_t& maxVal);   // new_ui.h
+#endif
+
+// Pages that use neither the editor stack (ui.addEditor...) nor the glow helpers
+// (print_small_scaled_bar ...) can feed the right LED ring themselves: in their
+// setup they call set_led_ring_source(fn), in their close set_led_ring_source(NULL).
+// fn returns 1 = nothing to show (ring off), 2 = value / minVal / maxVal set.
+// The source is only used while the page that set it is shown.
+// (led_ring_source_fn: UI.h)
+static led_ring_source_fn led_ring_page_fn = NULL;
+static uint8_t led_ring_page_id = 255;
+FLASHMEM void set_led_ring_source(led_ring_source_fn fn)
+{
+  led_ring_page_fn = fn;
+  led_ring_page_id = fn ? LCDML.FUNC_getID() : 255;
+}
+
 #if defined LED_RINGS || defined LED_DEBUG
 
 
@@ -3187,11 +3262,28 @@ FLASHMEM void update_right_led_ring() {
 #if defined LED_RINGS || defined LED_DEBUG
   if (oled_ring_screensaver_active) return;
 #endif
-  static int16_t lastShownValue = -1;
+  // what the ring shows (a value of -1 is a real value: signed parameters)
+  static bool shown = false;
+  static int16_t lastShownValue = 0, lastShownMin = 0, lastShownMax = 0;
 
-  if (!global_edit_state) {
-    if (lastShownValue != -1) {
-      lastShownValue = -1;
+  int16_t value = 0, minVal = 0, maxVal = 100;
+  bool hasValue = false;
+
+  // The new UI (new_ui.h) and pages with their own source (set_led_ring_source())
+  // do not use the editor stack or the glow: they report the parameter being
+  // changed themselves. 0 = none of them is shown, 1 = shown, nothing to show
+  // on the ring, 2 = value / min / max set.
+  uint8_t niState = 0;
+#ifdef NEW_INTERFACE
+  niState = ni_led_ring_value(value, minVal, maxVal);
+#endif
+  if (niState == 0 && led_ring_page_fn && LCDML.FUNC_getID() == led_ring_page_id)
+    niState = led_ring_page_fn(value, minVal, maxVal);       // a page's own source (mixer ...)
+  if (niState == 2) hasValue = true;
+
+  if (niState == 0 && !global_edit_state) {
+    if (shown) {
+      shown = false;
       for (uint8_t i = 0; i < 24; i++) setLEDRing(1, i, 0, 0, 0);
     }
     return;
@@ -3200,10 +3292,10 @@ FLASHMEM void update_right_led_ring() {
   // Determine current value from the active editor (or glow)
     // MDTracker first: it has its own edit state and cursor and does not
   // feed the generic UI editor stack.
-  int16_t value = 0, minVal = 0, maxVal = 100;
-  bool hasValue = false;
-
-  if (!hasValue && ui.hasEditors()) {
+  if (niState == 1) {
+    // new UI: nothing is being changed
+  }
+  else if (!hasValue && ui.hasEditors()) {
     value = ui.getLEDRingValue();
     minVal = ui.getLEDRingMin();
     maxVal = ui.getLEDRingMax();
@@ -3217,14 +3309,16 @@ FLASHMEM void update_right_led_ring() {
   }
 
   if (!hasValue) {
-    if (lastShownValue != -1) {
-      lastShownValue = -1;
+    if (shown) {
+      shown = false;
       for (uint8_t i = 0; i < 24; i++) setLEDRing(1, i, 0, 0, 0);
     }
     return;
   }
 
-  if (value == lastShownValue) return;
+  // the same value of another parameter (another range) is drawn again
+  if (shown && value == lastShownValue && minVal == lastShownMin && maxVal == lastShownMax) return;
+  if (maxVal <= minVal) maxVal = minVal + 1;
 
   uint8_t start = configuration.sys.led_ring_start_offset;
   uint8_t grad = configuration.sys.led_brightness_gradient;
@@ -3232,7 +3326,8 @@ FLASHMEM void update_right_led_ring() {
   uint8_t custom_start = configuration.sys.right_edit_custom_start;
   uint8_t custom_end = configuration.sys.right_edit_custom_end;
 
-  uint8_t lit = map(value, minVal, maxVal, 0, 24);
+  const int16_t shownValue = constrain(value, minVal, maxVal);   // never a negative count
+  uint8_t lit = map(shownValue, minVal, maxVal, 0, 24);
   if (lit > 24) lit = 24;
 
   for (uint8_t i = 0; i < 24; i++) {
@@ -3279,7 +3374,10 @@ FLASHMEM void update_right_led_ring() {
     setLEDRing(1, physIdx, r, g, b);
   }
 
+  shown = true;
   lastShownValue = value;
+  lastShownMin = minVal;
+  lastShownMax = maxVal;
 }
 
 
@@ -4019,6 +4117,7 @@ FLASHMEM void lcdml_menu_control(void)
       else if (btn == 15) {
         encoderDir[ENC_R].ButtonLong(true);
         if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
+          || ni_page_active()
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
           || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
@@ -4068,6 +4167,11 @@ FLASHMEM void lcdml_menu_control(void)
 
     // Row 7 -enc l
   case 14: // EXIT - Col 0
+    if (ni_page_active()) {            // the new interface goes back itself
+      encoderDir[ENC_L].ButtonShort(true);
+      esp_buttonNumber = 99;
+      break;
+    }
     ui_back();
     // LCDML.SCREEN_resetTimer();
     //encoderDir[ENC_L].ButtonShort(true);
@@ -4124,13 +4228,14 @@ FLASHMEM void lcdml_menu_control(void)
     g_LCDML_CONTROL_Encoder_position[ENC_R] = -ra_panel_enc_r;
     ra_panel_enc_r = 0;
   }
-  if (ra_panel_btn_l) { ui_back(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
+  if (ra_panel_btn_l) { if (!ni_page_active()) ui_back(); encoderDir[ENC_L].ButtonShort(true); ra_panel_btn_l = false; }
   if (ra_panel_btn_r) { LCDML.BT_enter(); encoderDir[ENC_R].ButtonShort(true); ra_panel_btn_r = false; }
   // Virtual L/R are handled here — outside the gamepad_millis gate — so fast repeat
   // from the joystick isn't throttled by gamepad_speed.
   if (ra_panel_virt_right || ra_panel_virt_left) {
     const bool xy = !global_edit_state &&
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay);
+    ni_pad(ra_panel_virt_right ? NI_DIR_RIGHT : NI_DIR_LEFT);
     if (ra_panel_virt_right) { ra_panel_virt_right = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = -4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = -4; }
     if (ra_panel_virt_left) { ra_panel_virt_left = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = 4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = 4; }
   }
@@ -4374,6 +4479,7 @@ FLASHMEM void lcdml_menu_control(void)
     {
       if (key_up())
       {
+        ni_pad(NI_DIR_UP);
         if (reverse_y)
           g_LCDML_CONTROL_Encoder_position[ENC_R] = -4;
         else
@@ -4387,6 +4493,7 @@ FLASHMEM void lcdml_menu_control(void)
       }
       else if (key_down())
       {
+        ni_pad(NI_DIR_DOWN);
         if (reverse_y)
           g_LCDML_CONTROL_Encoder_position[ENC_R] = 4;
         else
@@ -4400,6 +4507,7 @@ FLASHMEM void lcdml_menu_control(void)
       }
       else if (key_right())
       {
+        ni_pad(NI_DIR_RIGHT);
         if (xy_navigation)
           g_LCDML_CONTROL_Encoder_position[ENC_L] = -4;
         else
@@ -4409,6 +4517,7 @@ FLASHMEM void lcdml_menu_control(void)
       }
       else if (key_left())
       {
+        ni_pad(NI_DIR_LEFT);
         if (xy_navigation)
           g_LCDML_CONTROL_Encoder_position[ENC_L] = 4;
         else
@@ -4550,6 +4659,7 @@ FLASHMEM void lcdml_menu_control(void)
 #endif 
     encoderDir[ENC_R].ButtonLong(true);
     if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
+      || ni_page_active()
       || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
       LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) ||
@@ -4596,6 +4706,7 @@ FLASHMEM void lcdml_menu_control(void)
       if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)
 
         && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)
+        && !ni_page_active()
         )
       {
         // MultiSamplePlayer: left ENC selects the zone
@@ -4640,6 +4751,7 @@ FLASHMEM void lcdml_menu_control(void)
       if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)
 
         && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)
+        && !ni_page_active()
         )
       {
         // MultiSamplePlayer: left ENC selects the zone
@@ -4699,7 +4811,7 @@ FLASHMEM void lcdml_menu_control(void)
         // Unified sequencer: the page handles ENC_L itself (first press:
         // editor -> tab strip, second press: close page). Don't let the
         // menu close it via BT_quit on the first press.
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)) {
+        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) || ni_page_active()) {
           LCDML.SCREEN_resetTimer();
           return;
         }
@@ -4783,6 +4895,8 @@ FLASHMEM void lcdml_menu_clear(void)
 
 FLASHMEM void lcdml_menu_display(void)
 {
+  if (ni_menu_redirect())   // new interface switched on: it replaces the text menu
+    return;
 #if defined ESP_DISPLAY
   sendGlowClear();
 #endif
@@ -5015,6 +5129,141 @@ FLASHMEM void reverb_level(int8_t change)
   master_mixer_r.gain(MASTER_MIX_CH_REVERB, volume_transform(mapfloat(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT)));
   master_mixer_l.gain(MASTER_MIX_CH_REVERB, volume_transform(mapfloat(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, VOL_MAX_FLOAT)));
 }
+
+#ifdef GALACTIC_REVERBS
+// Airwindows Galactic, Galactic2 and Galactic3 as alternative master reverbs
+// (Linux/Circle ports only). The type and every reverb's controls are stored
+// with the performance (fx data), next to the plate reverb controls.
+FLASHMEM void apply_reverb_type(void)
+{
+  reverb.galactic_params(configuration.fx.galactic_replace / 100.0f,
+    configuration.fx.galactic_brightness / 100.0f,
+    configuration.fx.galactic_detune / 100.0f,
+    configuration.fx.galactic_bigness / 100.0f);
+  reverb.galactic2_params(configuration.fx.galactic2_drive / 100.0f,
+    configuration.fx.galactic2_sustain / 100.0f,
+    configuration.fx.galactic2_darken / 100.0f);
+  reverb.galactic3_params(configuration.fx.galactic3_replace / 100.0f,
+    configuration.fx.galactic3_brightness / 100.0f,
+    configuration.fx.galactic3_detune / 100.0f,
+    configuration.fx.galactic3_derez / 100.0f,
+    configuration.fx.galactic3_bigness / 100.0f);
+  reverb.set_algorithm(configuration.fx.reverb_type);
+  // set_algorithm falls back to the plate if the delay lines can't be allocated
+  configuration.fx.reverb_type = reverb.get_algorithm();
+}
+
+FLASHMEM static bool reverb_is_galactic(void)
+{
+  return configuration.fx.reverb_type != REVERB_TYPE_PLATE;
+}
+
+// The master effects page's reverb rows 35..39 (screen rows 4..8) for the
+// Galactic types: label (9 characters) and value, nullptr: the row is unused
+// (hidden and skipped).
+FLASHMEM static uint8_t* galactic_row(uint8_t item, const char** label)
+{
+  static const char* const names[4][5] = {
+    { nullptr, nullptr, nullptr, nullptr, nullptr },
+    { "BIGNESS  ", "BRIGHT   ", "REPLACE  ", "DETUNE   ", nullptr },
+    { "DRIVE    ", "SUSTAIN  ", "DARKEN   ", nullptr, nullptr },
+    { "BIGNESS  ", "BRIGHT   ", "REPLACE  ", "DETUNE   ", "DEREZ    " },
+  };
+  fx_t& fx = configuration.fx;
+  uint8_t* const values[4][5] = {
+    { nullptr, nullptr, nullptr, nullptr, nullptr },
+    { &fx.galactic_bigness, &fx.galactic_brightness, &fx.galactic_replace, &fx.galactic_detune, nullptr },
+    { &fx.galactic2_drive, &fx.galactic2_sustain, &fx.galactic2_darken, nullptr, nullptr },
+    { &fx.galactic3_bigness, &fx.galactic3_brightness, &fx.galactic3_replace, &fx.galactic3_detune, &fx.galactic3_derez },
+  };
+  const uint8_t t = configuration.fx.reverb_type;
+  if (t > REVERB_TYPE_MAX || item < 35 || item > 39) { *label = nullptr; return nullptr; }
+  *label = names[t][item - 35];
+  return values[t][item - 35];
+}
+
+FLASHMEM static const __FlashStringHelper* reverb_type_name(uint8_t type)
+{
+  switch (type) {
+  case REVERB_TYPE_GALACTIC:  return F("GALACTIC ");
+  case REVERB_TYPE_GALACTIC2: return F("GALACTIC2");
+  case REVERB_TYPE_GALACTIC3: return F("GALACTIC3");
+  default:                    return F("PLATE    ");
+  }
+}
+
+// When the type is changed in the UI (not when a performance is loaded), the
+// controls the old and the new reverb have in common are carried over:
+//   size        plate ROOMSIZE, Galactic/Galactic3 BIGNESS
+//   decay       plate ROOMSIZE, Galactic/Galactic3 100 - REPLACE, Galactic2 SUSTAIN
+//   brightness  plate LOWPASS, Galactic/Galactic3 BRIGHT, Galactic2 100 - DARKEN
+//   detune      Galactic DETUNE <-> Galactic3 DETUNE
+// The others (plate LODAMP, HIDAMP, DIFFUSION, Galactic2 DRIVE, Galactic3
+// DEREZ) keep their values. Converted REPLACE and BRIGHT stay at 10 or more:
+// 0 freezes or closes Galactic, both silent.
+FLASHMEM static void reverb_convert_params(uint8_t from, uint8_t to)
+{
+  fx_t& fx = configuration.fx;
+  int size = -1, decay = -1, bright = -1, detune = -1;   // -1: not in the old type
+
+  switch (from) {
+  case REVERB_TYPE_PLATE:
+    size = fx.reverb_roomsize; decay = fx.reverb_roomsize; bright = fx.reverb_lowpass;
+    break;
+  case REVERB_TYPE_GALACTIC:
+    size = fx.galactic_bigness; decay = 100 - fx.galactic_replace;
+    bright = fx.galactic_brightness; detune = fx.galactic_detune;
+    break;
+  case REVERB_TYPE_GALACTIC2:
+    decay = fx.galactic2_sustain; bright = 100 - fx.galactic2_darken;
+    break;
+  case REVERB_TYPE_GALACTIC3:
+    size = fx.galactic3_bigness; decay = 100 - fx.galactic3_replace;
+    bright = fx.galactic3_brightness; detune = fx.galactic3_detune;
+    break;
+  }
+
+  auto audible = [](int v) -> uint8_t { return v < 10 ? 10 : (v > 100 ? 100 : v); };
+  switch (to) {
+  case REVERB_TYPE_PLATE:
+    if (decay >= 0) fx.reverb_roomsize = decay;
+    else if (size >= 0) fx.reverb_roomsize = size;
+    if (bright >= 0) fx.reverb_lowpass = bright;
+    break;
+  case REVERB_TYPE_GALACTIC:
+    if (size >= 0) fx.galactic_bigness = size;
+    if (decay >= 0) fx.galactic_replace = audible(100 - decay);
+    if (bright >= 0) fx.galactic_brightness = audible(bright);
+    if (detune >= 0) fx.galactic_detune = detune;
+    break;
+  case REVERB_TYPE_GALACTIC2:
+    if (decay >= 0) fx.galactic2_sustain = decay;
+    if (bright >= 0) fx.galactic2_darken = 100 - bright;
+    break;
+  case REVERB_TYPE_GALACTIC3:
+    if (size >= 0) fx.galactic3_bigness = size;
+    if (decay >= 0) fx.galactic3_replace = audible(100 - decay);
+    if (bright >= 0) fx.galactic3_brightness = audible(bright);
+    if (detune >= 0) fx.galactic3_detune = detune;
+    break;
+  }
+}
+
+// the type changed in the system settings or on the master effects page:
+// convert, then switch the running reverb at once
+FLASHMEM static void reverb_change_type(int8_t dir)
+{
+  const uint8_t from = configuration.fx.reverb_type;
+  const uint8_t to = constrain(from + dir, REVERB_TYPE_PLATE, REVERB_TYPE_MAX);
+  if (to == from)
+    return;
+  reverb_convert_params(from, to);
+  configuration.fx.reverb_type = to;
+  reverb_roomsize(0);                // the plate's values to the plate (also when converted)
+  reverb_lowpass(0);
+  apply_reverb_type();               // the Galactic controls, then the switch
+}
+#endif
 
 FLASHMEM void master_effects_set_delay_time(uint8_t instance, int8_t change)
 {
@@ -7244,6 +7493,33 @@ extern int16_t lastLineColor;
 
 // Create drum UI.
 // The drum UI needs to be redrawn if activesample changes.
+// DRUMS page, right OLED: the editors without a name, and short names
+FLASHMEM static bool drums_oled_text(uint8_t index, Editor* e, char* l1, char* l2)
+{
+  if (index == 0) {                                   // the sample
+    strcpy(l1, PSTR("SAMPLE"));
+    snprintf(l2, 11, PSTR("%02u %s"), (unsigned)activeSample, basename(drum_config[activeSample].name));
+    return true;
+  }
+  const char* n = e->name ? e->name : "";
+  if (n[0] == 0) {
+    strcpy(l1, e->limit_max == 3 ? PSTR("FLT MODE") : PSTR("V GROUP"));
+    snprintf(l2, 11, PSTR("%d"), e->get());
+    return true;
+  }
+  if (strncmp(n, PSTR("DRM MAIN"), 8) == 0) { strcpy(l1, PSTR("MAIN VOL")); snprintf(l2, 11, PSTR("%d"), e->get()); return true; }
+  if (strncmp(n, PSTR("DRM MIDI"), 8) == 0) {
+    strcpy(l1, PSTR("MIDI CH"));
+    const int16_t c = e->get();
+    if (c == MIDI_CHANNEL_OMNI) strcpy(l2, PSTR("OMNI"));
+    else if (c >= MIDI_CHANNEL_OFF) strcpy(l2, PSTR("OFF"));
+    else snprintf(l2, 11, PSTR("%d"), c);
+    return true;
+  }
+  if (strncmp(n, PSTR("SMART"), 5) == 0) { strcpy(l1, PSTR("SMART FLT")); strcpy(l2, e->get() ? PSTR("ON") : PSTR("OFF")); return true; }
+  return false;
+}
+
 FLASHMEM void UI_func_drums(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
@@ -7443,6 +7719,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
     ui.handle_input();
     handleCustomSliceEditor(isCustomSample(activeSample), false); // jump over custom sample fields if not visible
     checkDrawFilterText();
+    ui_editor_oled(drums_oled_text);                // MAM OLEDs (the LED ring follows the editors)
 #ifdef ESP_DISPLAY
     if (activeSample != lastESPSample)
       sampleChangeTimer = 0;
@@ -11370,6 +11647,43 @@ FLASHMEM void print_delay_sync_status(uint8_t instance)
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 }
 
+// Reverb column labels. On the Linux/Circle ports the TYPE row selects
+// PLATE or GALACTIC and rows 4-8 change to that reverb's controls.
+FLASHMEM void print_master_effects_reverb_labels()
+{
+  display.setTextColor(GREY1, GREY4);
+#ifdef GALACTIC_REVERBS
+  setCursor_textGrid_small(33, 3);
+  display.print(F("TYPE"));
+  if (reverb_is_galactic()) {
+    for (uint8_t item = 35; item <= 39; item++) {
+      const char* label;
+      const uint8_t row = item - 31;
+      uint8_t* value = galactic_row(item, &label);
+      setCursor_textGrid_small(33, row);
+      display.print(label ? label : "         ");
+      if (!value)
+        display.fillRect(CHAR_width_small * 43, 10 * row, CHAR_width_small * 10, 8, GREY4);
+    }
+  }
+  else
+#endif
+  {
+    setCursor_textGrid_small(33, 4);
+    display.print(F("ROOMSIZE "));
+    setCursor_textGrid_small(33, 5);
+    display.print(F("LOWPASS  "));
+    setCursor_textGrid_small(33, 6);
+    display.print(F("LODAMP   "));
+    setCursor_textGrid_small(33, 7);
+    display.print(F("HIDAMP   "));
+    setCursor_textGrid_small(33, 8);
+    display.print(F("DIFFUSION"));
+  }
+  setCursor_textGrid_small(33, 9);
+  display.print(F("LEVEL"));
+}
+
 FLASHMEM void print_static_text_master_effects()
 {
   if (configuration.fx.delay_multiplier[0] == 0)
@@ -11439,19 +11753,7 @@ FLASHMEM void print_static_text_master_effects()
   display.setTextColor(COLOR_SYSTEXT, GREY4);
   setCursor_textGrid_small(33, 2);
   display.print(F("REVERB"));
-  display.setTextColor(GREY1, GREY4);
-  setCursor_textGrid_small(33, 4);
-  display.print(F("ROOMSIZE"));
-  setCursor_textGrid_small(33, 5);
-  display.print(F("LOWPASS"));
-  setCursor_textGrid_small(33, 6);
-  display.print(F("LODAMP"));
-  setCursor_textGrid_small(33, 7);
-  display.print(F("HIDAMP"));
-  setCursor_textGrid_small(33, 8);
-  display.print(F("DIFFUSION"));
-  setCursor_textGrid_small(33, 9);
-  display.print(F("LEVEL"));
+  print_master_effects_reverb_labels();
 
   display.setTextColor(GREY2, GREY4);
   setCursor_textGrid_small(1, 12);
@@ -11777,16 +12079,34 @@ FLASHMEM void update_selective_values_master_effects()
   if (menu_item_check(34))
     print_small_intbar(22, 22, configuration.fx.delay_to_reverb[1], 34, 1, 0);
 
-  if (menu_item_check(35))
-    print_small_intbar(43, 4, configuration.fx.reverb_roomsize, 35, 1, 0);
-  if (menu_item_check(36))
-    print_small_intbar(43, 5, configuration.fx.reverb_lowpass, 36, 1, 0);
-  if (menu_item_check(37))
-    print_small_intbar(43, 6, configuration.fx.reverb_lodamp, 37, 1, 0);
-  if (menu_item_check(38))
-    print_small_intbar(43, 7, configuration.fx.reverb_hidamp, 38, 1, 0);
-  if (menu_item_check(39))
-    print_small_intbar(43, 8, configuration.fx.reverb_diffusion, 39, 1, 0);
+#ifdef GALACTIC_REVERBS
+  if (menu_item_check(MASTER_FX_REVERB_TYPE)) {
+    setModeColor(MASTER_FX_REVERB_TYPE);
+    setCursor_textGrid_small(43, 3);
+    display.print(reverb_type_name(configuration.fx.reverb_type));
+  }
+  if (reverb_is_galactic()) {
+    for (uint8_t item = 35; item <= 39; item++) {
+      const char* label;
+      uint8_t* value = galactic_row(item, &label);
+      if (value && menu_item_check(item))
+        print_small_intbar(43, item - 31, *value, item, 1, 1);
+    }
+  }
+  else
+#endif
+  {
+    if (menu_item_check(35))
+      print_small_intbar(43, 4, configuration.fx.reverb_roomsize, 35, 1, 0);
+    if (menu_item_check(36))
+      print_small_intbar(43, 5, configuration.fx.reverb_lowpass, 36, 1, 0);
+    if (menu_item_check(37))
+      print_small_intbar(43, 6, configuration.fx.reverb_lodamp, 37, 1, 0);
+    if (menu_item_check(38))
+      print_small_intbar(43, 7, configuration.fx.reverb_hidamp, 38, 1, 0);
+    if (menu_item_check(39))
+      print_small_intbar(43, 8, configuration.fx.reverb_diffusion, 39, 1, 0);
+  }
   if (menu_item_check(40))
     print_small_intbar(43, 9, configuration.fx.reverb_level, 40, 1, 0);
 
@@ -11825,6 +12145,87 @@ FLASHMEM void update_selective_values_master_effects()
   display.print(Gate[1]->get_threshold());
 }
 
+// ---- master effects page: input level gauges right of the DELAY A, DELAY B
+// and REVERB headers. -48 .. 0 dB like the mixer's meters: green, yellow from
+// -12 dB, red from about -5 dB (close to clipping); the peak falls back slowly.
+static constexpr int16_t MFX_GAUGE_W = 38;              // pixels for -48 .. 0 dB
+static constexpr int16_t MFX_GAUGE_H = 5;
+static constexpr int16_t MFX_GAUGE_Y = 2 * 10 + 1;      // in the header row (row 2)
+static constexpr int16_t MFX_GAUGE_YEL = MFX_GAUGE_W * 3 / 4;    // -12 dB
+static constexpr int16_t MFX_GAUGE_RED = MFX_GAUGE_W * 9 / 10;   // ~-5 dB
+static const int16_t mfx_gauge_x[3] = { CHAR_width_small * 9, CHAR_width_small * 25, CHAR_width_small * 40 };
+static uint8_t mfx_gauge_shown[3];
+
+FLASHMEM static float mfx_peak(AudioAnalyzePeak& p)
+{
+  return p.available() ? p.read() : 0.0f;
+}
+
+FLASHMEM static uint8_t mfx_gauge_len(float p)
+{
+  if (!(p > 0.004f)) // also catches NaN
+    return 0;
+  if (p >= 1.0f)
+    return MFX_GAUGE_W;
+  const float w = (20.0f * log10f(p) + 48.0f) * (MFX_GAUGE_W / 48.0f);
+  return (w <= 0.0f) ? 0 : (w >= MFX_GAUGE_W) ? MFX_GAUGE_W : (uint8_t)w;
+}
+
+// fill gauge pixels [a, b) using the green / yellow / red zones
+FLASHMEM static void mfx_gauge_fill(int16_t x, int16_t a, int16_t b)
+{
+  if (a < MFX_GAUGE_YEL) {
+    const int16_t e = b < MFX_GAUGE_YEL ? b : MFX_GAUGE_YEL;
+    display.fillRect(x + a, MFX_GAUGE_Y, e - a, MFX_GAUGE_H, GREEN);
+  }
+  if (b > MFX_GAUGE_YEL && a < MFX_GAUGE_RED) {
+    const int16_t s = a > MFX_GAUGE_YEL ? a : MFX_GAUGE_YEL;
+    const int16_t e = b < MFX_GAUGE_RED ? b : MFX_GAUGE_RED;
+    display.fillRect(x + s, MFX_GAUGE_Y, e - s, MFX_GAUGE_H, YELLOW);
+  }
+  if (b > MFX_GAUGE_RED) {
+    const int16_t s = a > MFX_GAUGE_RED ? a : MFX_GAUGE_RED;
+    display.fillRect(x + s, MFX_GAUGE_Y, b - s, MFX_GAUGE_H, RED);
+  }
+}
+
+FLASHMEM static void mfx_gauge(uint8_t i, float peak)
+{
+  const int16_t x = mfx_gauge_x[i];
+  const uint8_t len = mfx_gauge_len(peak);
+  uint8_t& shown = mfx_gauge_shown[i];
+  if (len > shown) {
+    mfx_gauge_fill(x, shown, len);
+    shown = len;
+  }
+  else if (shown > 0) {
+    const uint8_t fall = shown >= 2 ? 2 : 1;
+    display.fillRect(x + shown - fall, MFX_GAUGE_Y, fall, MFX_GAUGE_H, COLOR_BACKGROUND);
+    shown -= fall;
+  }
+}
+
+// empty gauges (dark tracks); forget peaks from before the page was opened
+FLASHMEM static void mfx_gauges_init(void)
+{
+  for (uint8_t i = 0; i < 3; i++) {
+    display.fillRect(mfx_gauge_x[i], MFX_GAUGE_Y, MFX_GAUGE_W, MFX_GAUGE_H, COLOR_BACKGROUND);
+    mfx_gauge_shown[i] = 0;
+  }
+  mfx_peak(delay_in_peak[0]);
+  mfx_peak(delay_in_peak[1]);
+  mfx_peak(reverb_in_peak_l);
+  mfx_peak(reverb_in_peak_r);
+}
+
+FLASHMEM static void mfx_update_gauges(void)
+{
+  mfx_gauge(0, mfx_peak(delay_in_peak[0]));
+  mfx_gauge(1, mfx_peak(delay_in_peak[1]));
+  const float l = mfx_peak(reverb_in_peak_l), r = mfx_peak(reverb_in_peak_r);
+  mfx_gauge(2, l > r ? l : r);
+}
+
 FLASHMEM void UI_func_master_effects(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
@@ -11852,6 +12253,8 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
     display.fillRect(193, 15, 127, 214, GREY4);
 
     print_static_text_master_effects();
+    mfx_gauges_init();
+    LCDML.FUNC_setLoopInterval(50);   // 20 Hz: the input level gauges
     if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
       generic_temp_select_menu = 1;
     }
@@ -11877,6 +12280,42 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
       if (global_edit_state == 0) {
+#ifdef GALACTIC_REVERBS
+        // TYPE (item MASTER_FX_REVERB_TYPE) sits between 34 and 35;
+        // rows a Galactic type does not use are skipped.
+        const uint8_t prev = generic_temp_select_menu;
+        if (e.down) {
+          if (prev == 34) generic_temp_select_menu = MASTER_FX_REVERB_TYPE;
+          else if (prev == MASTER_FX_REVERB_TYPE) generic_temp_select_menu = 35;
+          else if (prev >= 35 && prev < 40 && reverb_is_galactic()) {
+            const char* label;
+            uint8_t next = prev + 1;
+            while (next < 40 && !galactic_row(next, &label)) next++;   // unused rows
+            generic_temp_select_menu = next;
+          }
+          else if (prev < 48) generic_temp_select_menu++;
+          else generic_temp_select_menu = 1;
+        }
+        else if (e.up) {
+          if (prev == 35) generic_temp_select_menu = MASTER_FX_REVERB_TYPE;
+          else if (prev == MASTER_FX_REVERB_TYPE) generic_temp_select_menu = 34;
+          else if (prev > 35 && prev <= 40 && reverb_is_galactic()) {
+            const char* label;
+            uint8_t next = prev - 1;
+            while (next > 35 && !galactic_row(next, &label)) next--;   // unused rows
+            generic_temp_select_menu = next;
+          }
+          else if (prev > 1) generic_temp_select_menu--;
+          else generic_temp_select_menu = 48;
+        }
+        // the neighbour redraw in menu_item_check() only knows numeric
+        // neighbours, so jumps redraw the old and new item explicitly
+        if (generic_temp_select_menu != prev && abs((int)generic_temp_select_menu - (int)prev) != 1) {
+          menu_item_force = prev;
+          update_selective_values_master_effects();
+          menu_item_force = -1;
+        }
+#else
         if (e.down && generic_temp_select_menu < 48)
           generic_temp_select_menu++;
         else if (e.down)
@@ -11885,6 +12324,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
           generic_temp_select_menu--;
         else if (e.up)
           generic_temp_select_menu = 48;
+#endif
         update_selective_values_master_effects();
       }
       else {
@@ -12115,6 +12555,38 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
           print_small_intbar(22, 22, configuration.fx.delay_to_reverb[1], 34, 1, 0);
           break;
 
+#ifdef GALACTIC_REVERBS
+        case MASTER_FX_REVERB_TYPE:
+          reverb_change_type(e.dir);
+          print_master_effects_reverb_labels();
+          generic_full_draw_required = true;
+          update_selective_values_master_effects();
+          generic_full_draw_required = false;
+          break;
+#endif
+
+#ifdef GALACTIC_REVERBS
+        case 35: case 36: case 37: case 38: case 39:
+          if (reverb_is_galactic()) {
+            const char* label;
+            uint8_t* value = galactic_row(generic_temp_select_menu, &label);
+            if (value) {
+              *value = constrain(*value + e.dir * e.speed, 0, GALACTIC_PARAM_MAX);
+              apply_reverb_type();
+              print_small_intbar(43, generic_temp_select_menu - 31, *value, generic_temp_select_menu, 1, 1);
+            }
+            break;
+          }
+          // the plate's rows
+          switch (generic_temp_select_menu) {
+          case 35: reverb_roomsize(e.dir * e.speed); print_small_intbar(43, 4, configuration.fx.reverb_roomsize, 35, 1, 0); break;
+          case 36: reverb_lowpass(e.dir * e.speed); print_small_intbar(43, 5, configuration.fx.reverb_lowpass, 36, 1, 0); break;
+          case 37: reverb_lodamp(e.dir * e.speed); print_small_intbar(43, 6, configuration.fx.reverb_lodamp, 37, 1, 0); break;
+          case 38: reverb_hidamp(e.dir * e.speed); print_small_intbar(43, 7, configuration.fx.reverb_hidamp, 38, 1, 0); break;
+          case 39: reverb_diffusion(e.dir * e.speed); print_small_intbar(43, 8, configuration.fx.reverb_diffusion, 39, 1, 0); break;
+          }
+          break;
+#else
         case 35:
           // reverb room size
           reverb_roomsize(e.dir * e.speed);
@@ -12140,6 +12612,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
           reverb_diffusion(e.dir * e.speed);
           print_small_intbar(43, 8, configuration.fx.reverb_diffusion, 39, 1, 0);
           break;
+#endif
 
         case 40:
           reverb_level(e.dir * e.speed);
@@ -12197,6 +12670,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
         }
       }
     }
+    mfx_update_gauges();
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
@@ -13546,6 +14020,63 @@ FLASHMEM void UI_func_set_braids_name(uint8_t param)
   }
 }
 
+// BRAIDS page, MAM OLEDs: left BACK, right the selected setting and its value
+// (the LED ring already follows the page: print_small_scaled_bar)
+static const char braids_oled_names[26][11] PROGMEM = {
+  "PRESET", "SAVE TO", "NAME", "LEVEL", "ALGO", "COLOR", "TIMBRE", "COARSE",
+  "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "FLT MODE", "FLT FROM", "FLT TO", "FLT RES",
+  "FLT SPEED", "LFO INT", "LFO SPEED", "REVERB", "FLANGER", "FLG SPREAD", "DELAY1", "DELAY2",
+  "PAN", "MIDI CH"
+};
+
+FLASHMEM static void braids_oled()
+{
+#ifdef OLED_DISPLAYS
+  const uint8_t m = generic_temp_select_menu;
+  if (m >= 26) return;
+  char l2[12];
+  int32_t v = 0;
+  switch (m) {
+  case 0:  snprintf(l2, sizeof l2, PSTR("P%02u %s"), braids_presetno, braids_osc.name); break;
+  case 1:  snprintf(l2, sizeof l2, PSTR("P%02u"), seq.cycle_touch_element); break;
+  case 2:  strcpy(l2, PSTR("PUSH:EDIT")); break;
+  case 25:
+    if (braids_osc.midi_channel == MIDI_CHANNEL_OMNI) strcpy(l2, PSTR("OMNI"));
+    else if (braids_osc.midi_channel >= MIDI_CHANNEL_OFF) strcpy(l2, PSTR("OFF"));
+    else snprintf(l2, sizeof l2, PSTR("%u"), braids_osc.midi_channel);
+    break;
+  default:
+    switch (m) {
+    case 3:  v = braids_osc.sound_intensity; break;
+    case 4:  v = braids_osc.algo; break;
+    case 5:  v = braids_osc.color; break;
+    case 6:  v = braids_osc.timbre; break;
+    case 7:  v = braids_osc.coarse; break;
+    case 8:  v = braids_osc.env_attack; break;
+    case 9:  v = braids_osc.env_decay; break;
+    case 10: v = braids_osc.env_sustain; break;
+    case 11: v = braids_osc.env_release; break;
+    case 12: v = braids_osc.filter_mode; break;
+    case 13: v = braids_osc.filter_freq_from; break;
+    case 14: v = braids_osc.filter_freq_to; break;
+    case 15: v = braids_osc.filter_resonance; break;
+    case 16: v = braids_osc.filter_speed; break;
+    case 17: v = braids_osc.filter_lfo_intensity; break;
+    case 18: v = braids_osc.filter_lfo_speed; break;
+    case 19: v = braids_osc.rev_send; break;
+    case 20: v = braids_osc.flanger; break;
+    case 21: v = braids_osc.flanger_spread; break;
+    case 22: v = braids_osc.delay_send_1; break;
+    case 23: v = braids_osc.delay_send_2; break;
+    case 24: v = (int32_t)braids_osc.pan - (PANORAMA_MIN + PANORAMA_MAX) / 2; break;
+    }
+    snprintf(l2, sizeof l2, (m == 7 || m == 24) ? PSTR("%+ld") : PSTR("%ld"), (long)v);
+    break;
+  }
+  oled_info(back_text, braids_oled_names[m], l2, global_edit_state);
+#endif
+}
+
 FLASHMEM void UI_func_braids(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
@@ -13571,6 +14102,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
     generic_full_draw_required = true;
     update_selective_values_braids();
     generic_full_draw_required = false;
+    braids_oled();
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
@@ -13696,6 +14228,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
     // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
     braids_update_single_setting();
     update_selective_values_braids();
+    braids_oled();
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
@@ -17329,6 +17862,26 @@ FLASHMEM void _system_settings_long_help_texts()
     setCursor_textGrid_small(2, 19);
     display.print(F("OFF = RINGS DISABLED "));
   }
+#ifdef NEW_INTERFACE
+  else if (generic_temp_select_menu == 36) {
+    setCursor_textGrid_small(2, 18);
+    display.print(F("TRACK CENTRED MAIN PAGE INSTEAD OF THE MENU."));
+    setCursor_textGrid_small(2, 19);
+    display.print(F("CHANGES WHEN YOU LEAVE THIS PAGE."));
+  }
+#endif
+#ifdef GALACTIC_REVERBS
+  else if (generic_temp_select_menu == SYS_ITEM_REVERB_TYPE) {
+    setCursor_textGrid_small(2, 18);
+    display.print(F("PLATE OR GALACTIC 1-3. SAVED WITH PERFORMANCE."));
+    setCursor_textGrid_small(2, 19);
+#if defined(MDT_CIRCLE)
+    display.print(F("SETTINGS: MASTER EFFECTS > DELAY+REVERB.      "));
+#else
+    display.print(F("GALACTIC NEEDS PSRAM. SETTINGS: MASTER EFFECTS"));
+#endif
+  }
+#endif
 }
 
 #if defined (RGB_ENCODERS) && defined (MCP_23008) || defined (RGB_ENCODERS) && defined (MCP_23017) 
@@ -17458,6 +18011,12 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     case 33: base = F("LED BRIGHTNESS GRADIENT"); break;
     case 34: base = F("GLOBAL LED RING BRIGHTNESS"); break;
     case 35: base = F("XIAO BLUETOOTH BRIDGE"); break;
+#ifdef NEW_INTERFACE
+    case 36: base = F("NEW TRACK INTERFACE"); break;
+#endif
+#ifdef GALACTIC_REVERBS
+    case SYS_ITEM_REVERB_TYPE: base = F("MASTER REVERB TYPE"); break;
+#endif
 
     }
 
@@ -17802,6 +18361,19 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
+#ifdef NEW_INTERFACE
+    case 36: {
+      left_justify(val_buf, configuration.sys.new_interface ? "ON " : "OFF", VALUE_WIDTH);
+      break;
+    }
+#endif
+#ifdef GALACTIC_REVERBS
+    case SYS_ITEM_REVERB_TYPE: {
+      static const char* const names[] = { "PLATE", "GALACTIC", "GALACT 2", "GALACT 3" };
+      left_justify(val_buf, names[configuration.fx.reverb_type <= REVERB_TYPE_MAX ? configuration.fx.reverb_type : 0], VALUE_WIDTH);
+      break;
+    }
+#endif
 
 
     } // end switch
@@ -17838,7 +18410,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 FLASHMEM void UI_func_system_settings(uint8_t param)
 {
   static uint8_t scroll_position = 0;
-  static uint8_t total_menu_items = 36;
+  static uint8_t total_menu_items = SYS_ITEM_COUNT;
 
   if (LCDML.FUNC_setup())
   {
@@ -17999,6 +18571,18 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
           save_sys_flag = true;
           save_sys = 0;
           break;
+#ifdef NEW_INTERFACE
+        case 36:   // takes effect when this page is left
+          configuration.sys.new_interface = !configuration.sys.new_interface;
+          save_sys_flag = true;
+          save_sys = 0;
+          break;
+#endif
+#ifdef GALACTIC_REVERBS
+        case SYS_ITEM_REVERB_TYPE:
+          reverb_change_type(e.dir);
+          break;
+#endif
 
         }
       }
@@ -18294,6 +18878,11 @@ FLASHMEM float engine_peak(uint8_t index)
 static constexpr uint8_t MX_REV = ENGINE_COUNT;
 static constexpr uint8_t MX_MST = ENGINE_COUNT + 1;
 static constexpr uint8_t MX_IDS = ENGINE_COUNT + 2;   // ids, also the most strips there can be
+// the strips of the MIXER lines of midi_cc_params.h (the levels no instrument parameter covers)
+static constexpr uint8_t MX_SP1 = ENGINE_ROW_MP1;
+static constexpr uint8_t MX_SP2 = ENGINE_ROW_MP2;
+static constexpr uint8_t MX_DRM = ENGINE_ROW_DRM;
+static constexpr uint8_t MX_SDR = ENGINE_ROW_SDR;
 
 // ---- group colors (RGB565) ----
 static constexpr uint16_t MX_C_DEXED = 0x3CDF;  // sky blue
@@ -18956,6 +19545,11 @@ FLASHMEM static void mx_draw_info_value()
     display.fillRect(MX_INFO_BAR_X + f, MX_INFO_BAR_Y, bw - f, MX_INFO_BAR_H, COLOR_BACKGROUND);
 }
 
+// a MIDI CC mapping message (midi_cc_mapping.h) shown in the hint bar for a while
+#define MX_MSG_MS 2500
+static char mx_msg_buf[31];          // the hint bar holds 30 small characters
+static uint32_t mx_msg_until = 0;
+
 FLASHMEM static void mx_draw_info_hint()
 {
   const uint16_t bg = global_edit_state ? RED : COLOR_BACKGROUND;
@@ -18964,7 +19558,11 @@ FLASHMEM static void mx_draw_info_hint()
   display.setTextSize(1);
   display.setTextColor(global_edit_state ? COLOR_SYSTEXT : GREY2, bg);
   display.setCursor(MX_INFO_BAR_X + 4, MX_INFO_HINT_Y + 4);
-  if (global_edit_state)
+  if (mx_msg_buf[0]) {
+    display.setTextColor(global_edit_state ? COLOR_SYSTEXT : YELLOW, bg);
+    display.print(mx_msg_buf);
+  }
+  else if (global_edit_state)
     display.print(F("TURN:LEVEL  PUSH:DONE HOLD:M/S"));
   else
     display.print(F("TURN:SELECT PUSH:EDIT HOLD:M/S"));
@@ -19128,11 +19726,67 @@ FLASHMEM static void mx_refresh_all_states()
   mx_draw_ms_buttons();
 }
 
+// ---- right LED ring and OLEDs (MAM boards) ----
+// The ring shows the selected channel's level while it is edited and for a moment
+// after a level change without edit mode (touch fader, LEVEL - / + buttons).
+#define MX_LED_HOLD_MS 1500
+static uint32_t mx_led_until = 0;
+
+FLASHMEM static uint8_t mx_led_ring_value(int16_t& value, int16_t& minVal, int16_t& maxVal)
+{
+  if (!global_edit_state && (int32_t)(millis() - mx_led_until) >= 0) return 1;
+  value = mx_level(mx.sel);
+  minVal = 0;
+  maxVal = 100;
+  return 2;
+}
+
+// left OLED: BACK (and START / STOP SEQ.); right OLED: the selected channel, its
+// level ("LVL 80"), M = muted, S = solo; "> 80" while the level is edited
+FLASHMEM static void mx_oled_update()
+{
+#ifdef OLED_DISPLAYS
+  helptext_oled_l(back_text);
+  char out[21], l2[11];
+  const char* ms = (mx.mute & mx_bit(mx.sel)) ? PSTR(" M") : ((mx.solo & mx_bit(mx.sel)) ? PSTR(" S") : PSTR(""));
+  snprintf(l2, sizeof l2, global_edit_state ? PSTR("> %d%s") : PSTR("LVL %d%s"), mx_level(mx.sel), ms);   // "LVL 100 M": 9
+  const int8_t p = mx_pos(mx.sel);
+  snprintf(out, sizeof out, PSTR("%-10.10s%s"), p >= 0 ? mx_name(p) : PSTR(""), l2);
+  helptext_oled_r(out);
+#endif
+}
+
+// ---- MIDI CC mappings (midi_cc_mapping.h, included further down) ----
+// Level access (by strip id) for the MIXER lines of midi_cc_params.h: through the mixer, so a
+// silenced (MUTE / SOLO) channel only remembers the new level. Before the
+// mixer page was ever opened its RAM2 state is garbage: then the engine level.
+FLASHMEM static uint8_t mx_cc_get(uint8_t i)
+{
+  if (i >= MX_IDS) return 0;
+  return mx_state_valid() ? mx_level(i) : mx_raw_get(i);
+}
+
+FLASHMEM static bool mx_cc_set(uint8_t i, int16_t value)
+{
+  if (i >= MX_IDS) return false;
+  return mx_state_valid() ? mx_set_level(i, value) : mx_raw_set(i, value);
+}
+
+// a message in the info panel's hint bar (only called while the mixer is shown)
+FLASHMEM static void mx_show_msg(const char* m)
+{
+  strlcpy(mx_msg_buf, m, sizeof(mx_msg_buf));
+  mx_msg_until = millis() + MX_MSG_MS;
+  mx_draw_info_hint();
+}
+
 FLASHMEM static void mx_change(uint8_t id, int16_t value)
 {
+  mx_led_until = millis() + MX_LED_HOLD_MS;
   const int8_t p = mx_pos(id);
   if (mx_set_level(id, value) && p >= 0)
     mx_refresh(p);
+  mx_oled_update();
 }
 
 FLASHMEM static void mx_toggle_mute(uint8_t i)
@@ -19273,6 +19927,7 @@ FLASHMEM static void mx_update_meters()
 // called by handle_touchscreen_mixer() (touch.cpp) every TOUCH_MAX_REFRESH_RATE_MS
 FLASHMEM void mixer_touch_update(void)
 {
+  mx_oled_update();     // selection, level, edit mode, MUTE / SOLO (only a changed text is sent)
   if (numTouchPoints > 0) {
     const int16_t tx = ts.p.x;
     const int16_t ty = ts.p.y;
@@ -19366,6 +20021,10 @@ FLASHMEM void mixer_touch_update(void)
       mx_refresh_all_states();
     for (uint8_t p = 0; p < mx.l.n; p++)
       mx_refresh(p);
+    if (mx_msg_buf[0] && (int32_t)(millis() - mx_msg_until) >= 0) {   // MIDI CC message over
+      mx_msg_buf[0] = '\0';
+      mx_draw_info_hint();
+    }
   }
 }
 
@@ -19382,12 +20041,15 @@ FLASHMEM void UI_func_mixer(uint8_t param)
     mx.touch = MX_T_IDLE;
     mx.t_poll = millis();
     mx_rebuild(true);
+    mx_msg_buf[0] = '\0';         // no MIDI CC message left from the last visit
     mx_adopt_outside_changes();   // e.g. a performance was loaded meanwhile
     mx_apply_mutes();
 
     display.fillScreen(COLOR_BACKGROUND);
     mx_draw_page();
     registerTouchHandler(handle_touchscreen_mixer);
+    set_led_ring_source(mx_led_ring_value);       // right LED ring: the selected level
+    mx_oled_update();
   }
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
@@ -19409,11 +20071,13 @@ FLASHMEM void UI_func_mixer(uint8_t param)
         mx_draw_frame(p);
       mx_draw_info_hint();
     }
+    mx_oled_update();
   }
 
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
     unregisterTouchHandler();
+    set_led_ring_source(NULL);
     encoderDir[ENC_R].reset();
     global_edit_state = false;
     display.fillScreen(COLOR_BACKGROUND);
@@ -26512,6 +27176,11 @@ FLASHMEM const char* as_preset_step(uint8_t inst, bool trio, int dir)
   scc_full_redraw = true;
   return trio ? TRIO_PRESETS[idx].name : ANALOG_PRESETS[idx].name;
 }
+
+// NEW_INTERFACE: the alternative, track centred user interface. It edits
+// the instruments through the parameter table of midi_cc_mapping.h (static
+// to this file), so it is included here, after it.
+#include "new_ui.h"
 
 bool ui_screensaver_running(void)
 {

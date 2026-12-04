@@ -2493,6 +2493,7 @@ FLASHMEM void UI_func_ambient_garden(uint8_t param)
 
     if (LCDML.FUNC_loop()) {
         ui.handle_input();
+        ui_editor_oled(NULL);                        // MAM OLEDs: the selected editor (the LED ring follows the editors)
         ag_drain_midi_out();
     }
 

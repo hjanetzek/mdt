@@ -25,11 +25,22 @@
 #ifndef _UI_H_
 #define _UI_H_
 
+// the options (NEW_INTERFACE ...) must be known before the menu count below
+#include "config.h"
+
 // highest menu id (UI.cpp, LCDML_add): every id 0.._LCDML_DISP_cnt is set up
 #if defined MUSIKANDMORE
+  #if defined NEW_INTERFACE
+    #define _LCDML_DISP_cnt 70  // + the hidden page of the new interface (after Save LXR Kit)
+  #else
     #define _LCDML_DISP_cnt 69  // = the highest menu ID (Save LXR Kit, last in menu order); the library registers entries up to it
+  #endif
 #else
+  #if defined NEW_INTERFACE
+    #define _LCDML_DISP_cnt 65
+  #else
     #define _LCDML_DISP_cnt 64
+  #endif
 #endif
 
 
@@ -152,6 +163,26 @@ void UI_refresh_bluetooth_status(void);
 void UI_func_ambient_garden(uint8_t param);
 void UI_func_unified_sequencer(uint8_t param);   // the sequencer (unified_seq_ui.cpp)
 
+// ---- NEW_INTERFACE hooks (new_ui.h). With the option off (or not compiled
+// in) they do nothing, so the classic menu behaves as before.
+enum : uint8_t { NI_DIR_NONE = 0, NI_DIR_UP, NI_DIR_DOWN, NI_DIR_LEFT, NI_DIR_RIGHT };
+#ifdef NEW_INTERFACE
+void UI_func_ni_main(uint8_t param);
+bool ni_enabled();          // switched on in the system settings
+bool ni_page_active();      // the new interface is the running page
+bool ni_menu_redirect();    // lcdml_menu_display(): open the new interface instead of the text menu
+bool ni_boot_jump();        // setup(): start on the new interface (true if it did)
+void ni_boot_done();        // end of setup(): from now on the menu redirects
+void ni_pad(uint8_t dir);   // lcdml_menu_control(): direction of a gamepad / button event
+#else
+inline bool ni_enabled() { return false; }
+inline bool ni_page_active() { return false; }
+inline bool ni_menu_redirect() { return false; }
+inline bool ni_boot_jump() { return false; }
+inline void ni_boot_done() {}
+inline void ni_pad(uint8_t) {}
+#endif
+
 void setup_ui(void);
 #if defined SMFPLAYER
 void midiCallback(midi_event* pev);
@@ -221,6 +252,12 @@ bool ui_has_editors();
 int16_t ui_get_led_ring_value();
 int16_t ui_get_led_ring_min();
 int16_t ui_get_led_ring_max();
+
+// a page's own source for the right LED ring (UI.cpp update_right_led_ring()):
+// returns 1 = nothing to show, 2 = value / minVal / maxVal set. Set in the
+// page's setup, NULL in its close; only used while that page is shown.
+typedef uint8_t (*led_ring_source_fn)(int16_t& value, int16_t& minVal, int16_t& maxVal);
+void set_led_ring_source(led_ring_source_fn fn);
 
 void setModeColor(uint8_t selected_option);
 void print_small_intbar(uint8_t x, uint8_t y, uint8_t input_value, uint8_t selected_option, boolean show_bar, boolean show_zero);

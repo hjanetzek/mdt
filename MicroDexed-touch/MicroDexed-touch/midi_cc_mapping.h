@@ -46,7 +46,7 @@
  * ===================================================================== */
 enum : uint8_t {           // instruments
   SCC_I_ANALOG = 0, SCC_I_TRIO, SCC_I_BRAIDS, SCC_I_GRANULAR, SCC_I_DEXED, SCC_I_EPIANO,
-  SCC_I_MSYNTH, SCC_I_DRUMS, SCC_I_SDRUMS, SCC_I_AMBIENT, SCC_I_COUNT
+  SCC_I_MSYNTH, SCC_I_DRUMS, SCC_I_SDRUMS, SCC_I_AMBIENT, SCC_I_MIXER, SCC_I_COUNT
 };
 
 enum : uint8_t {           // how a value is reached
@@ -55,7 +55,8 @@ enum : uint8_t {           // how a value is reached
   SCC_VT_DXVOICE,          // Dexed voice data, arg = address
   SCC_VT_SDKNOB,           // Synth Drums knob, arg = knob
   SCC_VT_SDPARAM,          // Synth Drums key setting, arg = KeyParam
-  SCC_VT_AMB               // Ambient Garden, arg = engine parameter
+  SCC_VT_AMB,              // Ambient Garden, arg = engine parameter
+  SCC_VT_MIXER             // main mixer level, arg = mixer strip (UI.cpp MX_*)
 };
 
 enum : uint8_t {           // Dexed: what has to be pushed to the engine (arg of CC_DEXED / CC_DEXED_FX)
@@ -127,6 +128,8 @@ FLASHMEM static void scc_ap_msynth(const scc_param_t& p, uint8_t sub, int16_t v)
 #define CC_SDRUM_KNOB(id, name, knob) { id, SCC_I_SDRUMS, SCC_VT_SDKNOB, knob, 0, 127, NULL, 0, name, NULL }
 #define CC_SDRUM_PARAM(id, name, lo, hi, param) { id, SCC_I_SDRUMS, SCC_VT_SDPARAM, (uint8_t)(param), lo, hi, NULL, 0, name, NULL }
 #define CC_AMBIENT(id, name, param) { id, SCC_I_AMBIENT, SCC_VT_AMB, (uint8_t)(param), 0, 0, NULL, 0, name, NULL }
+// main mixer level (0..100) of a strip, read / written through the mixer (UI.cpp mx_cc_get / mx_cc_set)
+#define CC_MIXER(id, name, strip) { id, SCC_I_MIXER, SCC_VT_MIXER, (uint8_t)(strip), 0, 100, NULL, 0, name, NULL }
 
 #include "midi_cc_params.h"
 
@@ -203,7 +206,8 @@ FLASHMEM static int16_t scc_get(uint8_t i, uint8_t sub)
   case SCC_VT_SDKNOB:  return synth_drums().knob(sub, p.arg);
   case SCC_VT_SDPARAM: return synth_drums().keyParam(sub, (AudioSynthDrums::KeyParam)p.arg);
   case SCC_VT_AMB:     return ag_par[p.arg];
-  case SCC_VT_I8:      return *(const int8_t*)scc_addr(p, sub);
+  case SCC_VT_MIXER:   return mx_cc_get(p.arg);
+  case SCC_VT_I8:     return *(const int8_t*)scc_addr(p, sub);
   case SCC_VT_U16:     return (int16_t)*(const uint16_t*)scc_addr(p, sub);
   case SCC_VT_INT:     return (int16_t)*(const int*)scc_addr(p, sub);
   case SCC_VT_BOOL:    return *(const bool*)scc_addr(p, sub) ? 1 : 0;
@@ -231,7 +235,8 @@ FLASHMEM static void scc_name(uint8_t i, uint8_t sub, char* buf, uint8_t len)
   case SCC_I_MSYNTH:   snprintf_P(pre, sizeof pre, PSTR("MS%u"), (unsigned)(sub + 1)); break;
   case SCC_I_DRUMS:    snprintf_P(pre, sizeof pre, PSTR("SMP%u"), (unsigned)sub); break;
   case SCC_I_SDRUMS:   snprintf_P(pre, sizeof pre, PSTR("SD%u"), (unsigned)(sub + 1)); break;
-  default:             strlcpy(pre, PSTR("AMB"), sizeof pre); break;
+  case SCC_I_MIXER:    strlcpy(pre, PSTR("MIX"), sizeof pre); break;
+  default:            strlcpy(pre, PSTR("AMB"), sizeof pre); break;
   }
   if (p.vt == SCC_VT_SDKNOB && sub < AudioSynthDrums::kKeys) {
     // the knob as the key's model names it
@@ -291,6 +296,9 @@ FLASHMEM static bool scc_set(uint8_t i, uint8_t sub, int16_t v)
   case SCC_VT_AMB:
     if (!scc_ambient_open()) return false;
     ag_set(p.arg, v);
+    break;
+  case SCC_VT_MIXER:
+    if (!mx_cc_set(p.arg, v)) return false;
     break;
   case SCC_VT_I8:   *(int8_t*)scc_addr(p, sub) = (int8_t)v; break;
   case SCC_VT_U16:  *(uint16_t*)scc_addr(p, sub) = (uint16_t)v; break;
@@ -541,7 +549,9 @@ FLASHMEM static void mm_status_draw_blank()
  * ===================================================================== */
 enum : uint8_t {
   PG_NONE = 0, PG_MAPPINGS, PG_ANALOG, PG_BRAIDS, PG_GRANULAR, PG_DX_SELECT, PG_DEXED_ED, PG_DX_VOICE, PG_DX_CUTOFF,
-  PG_DX_RESO, PG_EPIANO, PG_MSYNTH, PG_DRUMS, PG_SDRUMS, PG_AMBIENT
+  PG_DX_RESO, PG_EPIANO, PG_MSYNTH, PG_DRUMS, PG_SDRUMS, PG_AMBIENT,
+  PG_NI,                         // the new interface (new_ui.h, NEW_INTERFACE)
+  PG_MIXER                       // the main mixer (UI.cpp UI_func_mixer)
 };
 
 // The Dexed voice page (UI_func_voice_select) numbers its rows itself:
@@ -584,11 +594,24 @@ FLASHMEM static inline bool scc_voice_select_plain()
   return seq.cycle_touch_element == 0 && !category_mode_active && dexed_live_mod.active_button == 0;
 }
 
+#ifdef NEW_INTERFACE
+// defined in new_ui.h (included after this file):
+//   the SCC parameter the new interface has selected (knob grid of a track's
+//   SOUND page); false when the selection is no SCC parameter
+bool ni_scc_selection(uint8_t& idx, uint8_t& sub);
+//   a message in the new interface's hint line
+void ni_scc_msg(const char* m);
+#endif
+
 FLASHMEM static uint8_t scc_page()
 {
   const uint8_t id = LCDML.FUNC_getID();
 #define SCC_PG(fn, pg) if (id == LCDML.OTHER_getIDFromFunction(fn)) return pg
   SCC_PG(UI_func_custom_mappings, PG_MAPPINGS);
+  SCC_PG(UI_func_mixer, PG_MIXER);
+#ifdef NEW_INTERFACE
+  SCC_PG(UI_func_ni_main, PG_NI);
+#endif
   SCC_PG(UI_func_analog_synths, PG_ANALOG);
   SCC_PG(UI_func_braids, PG_BRAIDS);
   SCC_PG(UI_func_granular, PG_GRANULAR);
@@ -656,6 +679,35 @@ FLASHMEM static uint8_t scc_find_ptr(const void* ptr, uint8_t inst_a, uint8_t in
   return MM_NONE;
 }
 
+// the main mixer: the parameter of the selected strip. The instrument strips
+// take the instrument's own VOLUME / LEVEL (the same mapping as learned on the
+// instrument's page), the others the MIXER lines of midi_cc_params.h.
+FLASHMEM static bool scc_mixer_selection(uint8_t& idx, uint8_t& sub)
+{
+  enum : uint8_t {           // ids of midi_cc_params.h (they never change)
+    ID_ANALOG_LEVEL = 17, ID_TRIO_LEVEL = 41, ID_BRAIDS_LEVEL = 47, ID_DX_VOLUME = 85,
+    ID_EP_VOLUME = 116, ID_MS_VOLUME = 138
+  };
+  const uint8_t s = mx.sel;
+  uint8_t id = MM_NONE;
+  sub = 0;
+  const mdt_engine* e = (s < ENGINE_COUNT) ? engine_get(s) : NULL;   // strip id: the engine row (UI.cpp)
+  switch (e ? e->kind : 0xFF) {
+  case ENGINE_DEXED:      id = ID_DX_VOLUME; sub = e->instance; break;
+  case ENGINE_EPIANO:     id = ID_EP_VOLUME; break;
+  case ENGINE_MICROSYNTH: id = ID_MS_VOLUME; sub = e->instance; break;
+  case ENGINE_BRAIDS:     id = ID_BRAIDS_LEVEL; break;
+  case ENGINE_TRIO:       id = ID_TRIO_LEVEL; sub = e->instance; break;
+  case ENGINE_ANALOG:     id = ID_ANALOG_LEVEL; sub = e->instance; break;
+  default:                                             // MIXER lines: arg = the strip
+    for (uint8_t i = 0; i < SCC_NUM; i++)
+      if (SCC_PARAMS[i].vt == SCC_VT_MIXER && SCC_PARAMS[i].arg == s) { idx = i; return true; }
+    break;
+  }
+  idx = (id == MM_NONE) ? MM_NONE : scc_index_of_id(id);
+  return idx != MM_NONE;
+}
+
 // the parameter (table index + instance/key/sample) the page has selected
 FLASHMEM static bool scc_page_selection(uint8_t pg, uint8_t& idx, uint8_t& sub)
 {
@@ -715,6 +767,14 @@ FLASHMEM static bool scc_page_selection(uint8_t pg, uint8_t& idx, uint8_t& sub)
   case PG_AMBIENT:
     if (sel < sizeof(AG_EDITOR_PARAM) && AG_EDITOR_PARAM[sel] != 0xFF)
       idx = scc_find(SCC_I_AMBIENT, SCC_VT_AMB, AG_EDITOR_PARAM[sel]);
+    break;
+#ifdef NEW_INTERFACE
+  case PG_NI:
+    if (!ni_scc_selection(idx, sub)) { idx = MM_NONE; sub = 0; }
+    break;
+#endif
+  case PG_MIXER:
+    if (!scc_mixer_selection(idx, sub)) { idx = MM_NONE; sub = 0; }
     break;
   default:
     break;
@@ -956,6 +1016,40 @@ FLASHMEM static void scc_page_tick(uint8_t pg)
     scc_last_pg = pg;
     scc_last_sel = MM_NONE;
     mm_status_visible = false;
+  }
+  // pages with their own message area (new interface: hint line, mixer: info
+  // panel hint bar): the status goes there, not to the classic bottom line
+  void (*own_msg)(const char*) = NULL;
+#ifdef NEW_INTERFACE
+  if (pg == PG_NI) own_msg = ni_scc_msg;
+#endif
+  if (pg == PG_MIXER) own_msg = mx_show_msg;
+  if (own_msg) {
+    uint8_t i, sub;
+    const bool has = scc_page_selection(pg, i, sub);
+    const uint8_t sel = has ? i : MM_NONE;
+    if (sel != scc_last_sel || (uint8_t)global_edit_state != scc_last_edit || sub != scc_last_sub) {
+      scc_last_sel = sel;
+      scc_last_edit = (uint8_t)global_edit_state;
+      scc_last_sub = sub;
+      if (!mm_status_pending && has && global_edit_state) {
+        char name[24];
+        scc_name(i, sub, name, sizeof name);
+        mm_status(PSTR("MOVE KNOB: %s"), name);
+      }
+    }
+    if (mm_status_pending) {
+      mm_status_pending = false;
+      uint8_t a = 0, b = MM_STATUS_W;
+      while (a < b && mm_status_buf[a] == ' ') a++;
+      while (b > a && mm_status_buf[b - 1] == ' ') b--;
+      char t[MM_STATUS_W + 1];
+      memcpy(t, mm_status_buf + a, b - a);
+      t[b - a] = '\0';
+      if (t[0]) own_msg(t);
+    }
+    mm_status_visible = false;
+    return;
   }
   if (!scc_page_has_status(pg)) {
     mm_status_pending = false;

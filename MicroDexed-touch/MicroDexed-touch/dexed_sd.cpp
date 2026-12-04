@@ -1507,6 +1507,38 @@ FLASHMEM bool load_sd_fx_json(uint8_t number)
         configuration.fx.reverb_hidamp = data_json["reverb_hidamp"];
         configuration.fx.reverb_diffusion = data_json["reverb_diffusion"];
         configuration.fx.reverb_level = data_json["reverb_level"];
+        // the reverb type: absent in older performances (the plate)
+        configuration.fx.reverb_type = data_json["reverb_type"] | REVERB_TYPE_PLATE;
+#ifdef GALACTIC_REVERBS
+        if (configuration.fx.reverb_type > REVERB_TYPE_MAX)
+          configuration.fx.reverb_type = REVERB_TYPE_PLATE;
+#else
+        // the Galactic reverbs need the ports' RAM or the Teensy's PSRAM: a
+        // Teensy build without PSRAM falls back to the plate, with the plate
+        // settings stored alongside
+        if (configuration.fx.reverb_type != REVERB_TYPE_PLATE)
+        {
+#ifdef DEBUG
+          LOG.println(F("Galactic reverb in this performance: using the plate reverb"));
+#endif
+          configuration.fx.reverb_type = REVERB_TYPE_PLATE;
+        }
+#endif
+#ifdef GALACTIC_REVERBS
+        // Galactic reverbs' controls (absent in older performances: Airwindows' defaults)
+        configuration.fx.galactic_replace = data_json["galactic_replace"] | GALACTIC_REPLACE_DEFAULT;
+        configuration.fx.galactic_brightness = data_json["galactic_brightness"] | GALACTIC_BRIGHTNESS_DEFAULT;
+        configuration.fx.galactic_detune = data_json["galactic_detune"] | GALACTIC_DETUNE_DEFAULT;
+        configuration.fx.galactic_bigness = data_json["galactic_bigness"] | GALACTIC_BIGNESS_DEFAULT;
+        configuration.fx.galactic2_drive = data_json["galactic2_drive"] | GALACTIC2_DRIVE_DEFAULT;
+        configuration.fx.galactic2_sustain = data_json["galactic2_sustain"] | GALACTIC2_SUSTAIN_DEFAULT;
+        configuration.fx.galactic2_darken = data_json["galactic2_darken"] | GALACTIC2_DARKEN_DEFAULT;
+        configuration.fx.galactic3_replace = data_json["galactic3_replace"] | GALACTIC3_REPLACE_DEFAULT;
+        configuration.fx.galactic3_brightness = data_json["galactic3_brightness"] | GALACTIC3_BRIGHTNESS_DEFAULT;
+        configuration.fx.galactic3_detune = data_json["galactic3_detune"] | GALACTIC3_DETUNE_DEFAULT;
+        configuration.fx.galactic3_derez = data_json["galactic3_derez"] | GALACTIC3_DEREZ_DEFAULT;
+        configuration.fx.galactic3_bigness = data_json["galactic3_bigness"] | GALACTIC3_BIGNESS_DEFAULT;
+#endif
         configuration.fx.ep_chorus_frequency = data_json["ep_chorus_frequency"];
         configuration.fx.ep_chorus_waveform = data_json["ep_chorus_waveform"];
         configuration.fx.ep_chorus_depth = data_json["ep_chorus_depth"];
@@ -1596,6 +1628,21 @@ FLASHMEM bool save_sd_fx_json(uint8_t number)
       data_json["reverb_hidamp"] = configuration.fx.reverb_hidamp;
       data_json["reverb_diffusion"] = configuration.fx.reverb_diffusion;
       data_json["reverb_level"] = configuration.fx.reverb_level;
+      data_json["reverb_type"] = configuration.fx.reverb_type;
+#ifdef GALACTIC_REVERBS
+      data_json["galactic_replace"] = configuration.fx.galactic_replace;
+      data_json["galactic_brightness"] = configuration.fx.galactic_brightness;
+      data_json["galactic_detune"] = configuration.fx.galactic_detune;
+      data_json["galactic_bigness"] = configuration.fx.galactic_bigness;
+      data_json["galactic2_drive"] = configuration.fx.galactic2_drive;
+      data_json["galactic2_sustain"] = configuration.fx.galactic2_sustain;
+      data_json["galactic2_darken"] = configuration.fx.galactic2_darken;
+      data_json["galactic3_replace"] = configuration.fx.galactic3_replace;
+      data_json["galactic3_brightness"] = configuration.fx.galactic3_brightness;
+      data_json["galactic3_detune"] = configuration.fx.galactic3_detune;
+      data_json["galactic3_derez"] = configuration.fx.galactic3_derez;
+      data_json["galactic3_bigness"] = configuration.fx.galactic3_bigness;
+#endif
       data_json["ep_chorus_frequency"] = configuration.fx.ep_chorus_frequency;
       data_json["ep_chorus_waveform"] = configuration.fx.ep_chorus_waveform;
       data_json["ep_chorus_depth"] = configuration.fx.ep_chorus_depth;
@@ -1852,6 +1899,10 @@ FLASHMEM bool load_sd_sys_json(void)
         configuration.sys.send_midi_cc = data_json["send_midi_cc"];
         configuration.sys.swap_midi_leds = data_json["swap_midi_leds"];
         configuration.sys.bluetooth_enabled = data_json["bluetooth_enabled"] | false;
+#ifdef NEW_INTERFACE
+        configuration.sys.new_interface = data_json["new_interface"] | false;
+        configuration.sys.ni_compact_grid = data_json[PSTR("ni_compact_grid")] | (bool)NI_GRID_COMPACT_DEFAULT;
+#endif
 
         configuration.sys.vol_control = data_json["vol_control"];
         configuration.sys.sus_pedal = data_json["sus_pedal"];
@@ -2002,6 +2053,10 @@ FLASHMEM bool save_sd_sys_json(void)
       data_json["sus_pedal"] = configuration.sys.sus_pedal;
       data_json["ext_clock"] = configuration.sys.ext_clock;
       data_json["bluetooth_enabled"] = configuration.sys.bluetooth_enabled;
+#ifdef NEW_INTERFACE
+      data_json["new_interface"] = configuration.sys.new_interface;
+      data_json[PSTR("ni_compact_grid")] = configuration.sys.ni_compact_grid;
+#endif
 
       data_json["cvtranspose"] = configuration.sys.dac_cv_transpose;
       data_json["cv2cc"] = configuration.sys.dac_cv_2;

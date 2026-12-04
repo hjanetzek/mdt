@@ -17,7 +17,7 @@
 #define SYSEX_HEADER_SIZE 3
 
 // Minimum ESP firmware version required by this Teensy firmware
-#define MIN_VERSION_ESP_DISPLAY "2.0.13"
+#define MIN_VERSION_ESP_DISPLAY "2.0.16"   // 2.0.16: CMD_DRAW_NI_KNOB / CMD_DRAW_NI_DOT
 
 // Command codes (renumbered consecutively, same as on ESP)
 #define CMD_FILLRECT      2
@@ -56,6 +56,8 @@
 #define CMD_DRAW_PARAM_BAR16  36
 #define CMD_DRAW_PIANO_ROLL_BG_REGION  37
 #define CMD_DRAW_PIANO_ROLL_KEYS  38
+#define CMD_DRAW_NI_KNOB   39   // new UI knob, rendered by the ESP at its resolution
+#define CMD_DRAW_NI_DOT    40   // new UI step dot, rendered by the ESP at its resolution
 #define CMD_TOUCH          41   // Touch coordinates (2 bytes: X, Y)
 #define CMD_TOUCH_RELEASE  42   // Touch release (no payload)
 #define CMD_BUTTON_PRESS   43   // Button press (1 byte: button index 0‑15)
@@ -96,6 +98,10 @@ public:
   void drawESPParamBar(uint8_t x, uint8_t y, uint8_t value, uint8_t min, uint8_t max,
     uint8_t highlight, bool show_bar, const char* zero_name = nullptr);
   void drawESPPanBar(uint8_t x, uint8_t y, uint8_t value, uint8_t highlight);
+  // new UI gauges (new_ui.h): rendered anti-aliased by the ESP at 2 x resolution
+  void drawESPKnob(int16_t cx, int16_t cy, uint8_t r, int16_t pm, int16_t cpm,
+    uint16_t track, uint16_t accent, uint16_t body, uint16_t bodyHi, uint16_t bg);
+  void drawESPDot(int16_t x, int16_t y, uint16_t color, uint16_t bg);
   void drawESPParamBar16(uint8_t x, uint8_t y, uint16_t value, uint16_t min, uint16_t max,
                        uint8_t highlight, bool show_bar, const char* zero_name);
   void fillRect(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);

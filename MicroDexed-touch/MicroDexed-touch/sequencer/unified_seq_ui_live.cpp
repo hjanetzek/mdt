@@ -168,6 +168,74 @@ namespace {   // local: all methods are plain functions in flash
       if (sub_ != SUB_KEYS) dirty = true;             // states change while playing; the cache keeps it cheap
     }
 
+    // MAM OLEDs / LED ring: PART rows (START / END / CONT), the zones (CHORD, SONG KEYS)
+    USEQ_FLASHMEM bool hwInfo(UseqHwInfo& h) override {
+      h.ring = false;
+      const UseqSong& s = useqStore.song();
+      char nb[6];
+      snprintf(h.l1, sizeof h.l1, PSTR("TRACK L%u"), (unsigned)(useqSel.track - USEQ_LIVE_FIRST + 1));
+      if (hdrFocus_) { strcpy(h.l2, PSTR("HEADER")); return true; }
+      switch (sub_) {
+      case SUB_TRK:
+        if (curRow_ == 0) strcpy(h.l2, PSTR("INSTRUMENT"));
+        else snprintf(h.l2, sizeof h.l2, PSTR("LAYER %u"), (unsigned)curRow_);
+        return true;
+      case SUB_MTX: {
+        const uint8_t t = mtxTrack(mtx_);
+        if (useq_is_live_track(t)) snprintf(h.l1, sizeof h.l1, PSTR("TRACK L%u"), (unsigned)(t - USEQ_LIVE_FIRST + 1));
+        else snprintf(h.l1, sizeof h.l1, PSTR("TRACK %u"), (unsigned)(t + 1));
+        strcpy(h.l2, PSTR("PUSH:MUTE"));
+        return true;
+      }
+      case SUB_PART: {
+        if (partField_ == PF_KEYS) { strcpy(h.l1, PSTR("SONG KEYS")); strcpy(h.l2, s.songZoneOn ? PSTR("ON") : PSTR("OFF")); return true; }
+        if (partField_ == PF_ZONE) {
+          strcpy(h.l1, PSTR("SONG ZONE"));
+          ug_note_name(s.songZoneLo, nb);
+          strlcpy(h.l2, nb, sizeof h.l2);
+          h.ring = true; h.v = s.songZoneLo; h.lo = 0; h.hi = 127 - USEQ_SONG_PARTS;
+          return true;
+        }
+        const uint8_t i = partField_ / PF_PER_ROW, k = partField_ % PF_PER_ROW;
+        static const char kF[3][6] PROGMEM = { "START", "END", "CONT" };
+        snprintf(h.l1, sizeof h.l1, PSTR("%.4s %s"), partName(i), kF[k]);
+        const UseqSongPart& p = s.parts[i];
+        const uint8_t v = k == PF_START ? p.startRow : (k == PF_END ? p.endRow : p.contRow);
+        if (v == USEQ_NONE) strcpy(h.l2, PSTR("---"));
+        else snprintf(h.l2, sizeof h.l2, PSTR("ROW %u"), (unsigned)(v + 1));
+        const int16_t last = (int16_t)(useqStore.songLength() > 0 ? useqStore.songLength() - 1 : USEQ_SONG_ROWS - 1);
+        h.ring = true;
+        h.v = v == USEQ_NONE ? -1 : v;
+        h.lo = k == PF_CONT ? -1 : 0;
+        h.hi = k == PF_CONT ? USEQ_SONG_ROWS - 1 : last;
+        return true;
+      }
+      case SUB_CHORD:
+        if (chSel_ < 3) {
+          static const char kZ[3][11] PROGMEM = { "CHORD LOW", "CHORD HIGH", "SONG ZONE" };
+          strcpy(h.l1, kZ[chSel_]);
+          const bool chordOff = s.chordZoneHi <= s.chordZoneLo;
+          if (chSel_ < 2 && chordOff) { strcpy(h.l2, PSTR("OFF")); return true; }
+          if (chSel_ == 2 && !s.songZoneOn) { strcpy(h.l2, PSTR("OFF")); return true; }
+          const uint8_t n = chSel_ == 0 ? s.chordZoneLo : (chSel_ == 1 ? s.chordZoneHi : s.songZoneLo);
+          ug_note_name(n, nb);
+          strlcpy(h.l2, nb, sizeof h.l2);
+          h.ring = true; h.v = n; h.lo = 0; h.hi = chSel_ == 2 ? 127 - USEQ_SONG_PARTS : 127;
+        }
+        else {
+          snprintf(h.l1, sizeof h.l1, PSTR("HARM L%u"), (unsigned)(chSel_ - 2));
+          strcpy(h.l2, PSTR("PUSH:NEXT"));
+        }
+        return true;
+      case SUB_TAPE:
+        snprintf(h.l2, sizeof h.l2, PSTR("TAPE %u"), (unsigned)(tapeSel_ + 1));
+        return true;
+      default:
+        strcpy(h.l2, PSTR("KEYS"));
+        return true;
+      }
+    }
+
     USEQ_FLASHMEM UseqEncResult encoder(const EncoderEvents& r, const EncoderEvents& l) override {
       if (hdrFocus_) {
         if (l.turned) { hbtn_ = (uint8_t)clampi((int32_t)hbtn_ + (int8_t)l.dir, 0, HDR_N - 1); dirty = true; }

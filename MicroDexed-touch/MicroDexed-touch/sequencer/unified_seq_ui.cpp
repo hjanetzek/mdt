@@ -1024,6 +1024,69 @@ FLASHMEM void useq_open_live(uint8_t mode) {
 
 FLASHMEM uint8_t useq_page_tab(void) { return s_pageOpen ? s_tab : 0xFF; }
 
+// ---------------------------------------------------------------------------
+//  MAM boards: the two OLEDs above the encoders and the right LED ring
+//  left OLED:  what a push of ENC L does (DONE / TABS / BACK)
+//  right OLED: what is selected and its value (the view's hwInfo(), else the
+//              tab and the selection); "> " while a value is edited
+//  LED ring:   a value the view reports (hwInfo().ring), while it is edited
+//              and for a moment after it changed
+// ---------------------------------------------------------------------------
+#define USEQ_HW_HOLD_MS 1500
+static uint32_t s_hwHoldUntil = 0;
+static int16_t  s_hwLastV = 0;
+static uint32_t s_hwLastKey = 0;
+
+// default: no own text (the shell shows the tab and the selection)
+USEQ_FLASHMEM bool UseqView::hwInfo(UseqHwInfo& h) { (void)h; return false; }
+
+// the track as the views name it: 1..12 (SONG), L1..L12 (LIVE)
+USEQ_FLASHMEM static void useq_hw_track(char* b, size_t n) {
+  const uint8_t t = useqSel.track;
+  if (useq_is_live_track(t)) snprintf(b, n, PSTR("TRACK L%u"), (unsigned)(t - USEQ_LIVE_FIRST + 1));
+  else snprintf(b, n, PSTR("TRACK %u"), (unsigned)(t + 1));
+}
+
+USEQ_FLASHMEM static void useq_hw_info(UseqHwInfo& h) {
+  h.l1[0] = h.l2[0] = 0;
+  h.ring = false;
+  if (s_tabsFocused) {
+    snprintf(h.l1, sizeof h.l1, PSTR("TAB %s"), view()->label());
+    strcpy(h.l2, PSTR("PUSH:OPEN"));
+    return;
+  }
+  if (view()->hwInfo(h)) return;
+  switch (s_tab) {                                // the shell's default: the selection
+  case USEQ_TAB_SONG:  snprintf(h.l1, sizeof h.l1, PSTR("SONG ROW%u"), (unsigned)(useqSel.row + 1)); break;
+  case USEQ_TAB_CHAIN: snprintf(h.l1, sizeof h.l1, PSTR("CHAIN %02u"), (unsigned)useqSel.chain); break;
+  default:             strlcpy(h.l1, view()->label(), sizeof h.l1); break;
+  }
+  useq_hw_track(h.l2, sizeof h.l2);
+}
+
+// the right LED ring (set_led_ring_source): 1 = off, 2 = value
+USEQ_FLASHMEM static uint8_t useq_hw_ring(int16_t& v, int16_t& lo, int16_t& hi) {
+  UseqHwInfo h;
+  useq_hw_info(h);
+  if (!h.ring) { s_hwLastKey = 0; return 1; }
+  const uint32_t key = useq_hash(h.l1, 2166136261UL + s_tab);   // the same field: the same name
+  if (key == s_hwLastKey && h.v != s_hwLastV) s_hwHoldUntil = millis() + USEQ_HW_HOLD_MS;
+  s_hwLastKey = key;
+  s_hwLastV = h.v;
+  if (!global_edit_state && (int32_t)(millis() - s_hwHoldUntil) >= 0) return 1;
+  v = h.v; lo = h.lo; hi = h.hi;
+  return 2;
+}
+
+USEQ_FLASHMEM static void useq_hw_oleds() {
+#ifdef OLED_DISPLAYS
+  UseqHwInfo h;
+  useq_hw_info(h);
+  const char* left = s_tabsFocused ? PSTR("BACK") : (global_edit_state ? PSTR("DONE") : PSTR("TABS"));
+  oled_info(left, h.l1, h.l2, global_edit_state && !s_tabsFocused);
+#endif
+}
+
 FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
   (void)param;
 
@@ -1044,6 +1107,8 @@ FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
     s_needFull = true;
     fullRedraw();
     LCDML.FUNC_setLoopInterval(20);
+    set_led_ring_source(useq_hw_ring);              // MAM: right LED ring
+    s_hwLastKey = 0;
   }
 
   if (LCDML.FUNC_loop()) {
@@ -1092,6 +1157,7 @@ FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
     prefSaveService(false);
     useq_activity_service();
     view()->periodic();
+    useq_hw_oleds();                                // MAM: OLEDs (only a changed text is sent)
 
     if (s_needFull) {
       fullRedraw();
@@ -1117,6 +1183,7 @@ FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
     // work on every page; notes held through the selected track are released
     if (!s_keepInput) useq_input_all_off();
     unregisterTouchHandler();
+    set_led_ring_source(NULL);
     display.fillScreen(COLOR_BACKGROUND);
   }
 }
@@ -1162,6 +1229,20 @@ USEQ_FLASHMEM void UseqListView::valueText(uint8_t i, char* buf) {
   const int16_t v = it.get();
   if (it.format) it.format(v, buf);
   else sprintf(buf, "%d", v);
+}
+
+// OLEDs / LED ring: the row's label and value; a value row gives its range to the ring
+USEQ_FLASHMEM bool UseqListView::hwInfo(UseqHwInfo& h) {
+  if (cursor_ >= count_) return false;
+  const UseqListItem& it = items_[cursor_];
+  strlcpy(h.l1, it.label ? it.label : "", sizeof h.l1);
+  char buf[24];
+  valueText(cursor_, buf);
+  if (!it.get && it.action && confirmItem_ != (int8_t)cursor_) strcpy(buf, PSTR("PUSH:RUN"));
+  strlcpy(h.l2, buf, sizeof h.l2);
+  h.ring = it.get && it.maxV > it.minV;
+  if (h.ring) { h.v = it.get(); h.lo = it.minV; h.hi = it.maxV; }
+  return true;
 }
 
 USEQ_FLASHMEM void UseqListView::enter() {

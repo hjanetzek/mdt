@@ -131,6 +131,27 @@ namespace {
       syncEditState();
       return res;
     }
+    // MAM OLEDs / LED ring: a selected note's pitch (edit), else the cursor
+    USEQ_FLASHMEM bool hwInfo(UseqHwInfo& h) override {
+      h.ring = false;
+      char nb[6];
+      if (tape_ >= 0) snprintf(h.l1, sizeof h.l1, PSTR("TAPE %u"), (unsigned)(tape_ + 1));
+      else snprintf(h.l1, sizeof h.l1, PSTR("TRACK L%u"), (unsigned)(useqSel.track - USEQ_LIVE_FIRST + 1));
+      if (hdrFocus_) { strcpy(h.l2, PSTR("HEADER")); return true; }
+      if (all_) { snprintf(h.l2, sizeof h.l2, PSTR("TRACK L%u"), (unsigned)(allSel_ + 1)); return true; }
+      if (sel_) {
+        strcpy(h.l1, PSTR("NOTE"));
+        ug_note_name(selNote_.note, nb);
+        strlcpy(h.l2, nb, sizeof h.l2);
+        h.ring = true; h.v = selNote_.note; h.lo = 0; h.hi = 127;
+        return true;
+      }
+      if (mutes_) { snprintf(h.l2, sizeof h.l2, PSTR("MUTE L%u"), (unsigned)(laneRow_ + 1)); return true; }
+      ug_note_name(curPitch_, nb);
+      snprintf(h.l2, sizeof h.l2, PSTR("%s S%lu"), nb, (unsigned long)(curStep_ + 1));
+      return true;
+    }
+
     USEQ_FLASHMEM UseqEncResult encoderImpl(const EncoderEvents& r, const EncoderEvents& l) {
       const int8_t d = r.turned ? (int8_t)r.dir : 0;
       if (hdrFocus_) {

@@ -47,6 +47,13 @@
 #include "Audio.h"
 #include "AudioStream.h"
 #include "arm_math.h"
+#include "effect/effect_galactic_mem.h"
+#ifdef GALACTIC_REVERBS
+#include "effect/effect_galactic.h"
+#include "effect/effect_galactic2.h"
+#include "effect/effect_galactic3.h"
+#include <new>
+#endif
 
 
 // if uncommented will place all the buffers in the DMAMEM section of the memory
@@ -113,11 +120,76 @@ public:
     }
 
     float32_t get_size(void) {return rv_time_k;}
+
+#ifdef GALACTIC_REVERBS
+    // Linux/Circle ports and Teensy 4.1 with PSRAM: Airwindows Galactic,
+    // Galactic2 and Galactic3 as alternative algorithms (effect_galactic*.h),
+    // in this object, so routing and callers stay the same. 0 = plate (this
+    // reverb), 1..3 = Galactic 1..3. Their delay lines are allocated when the
+    // algorithm is first selected (galactic_alloc(): the ports' RAM, the
+    // Teensy's PSRAM; ports about 530 KB, 460 KB, 1 MB, Teensy 530, 230, 530 KB).
+    enum : uint8_t { ALGO_PLATE = 0, ALGO_GALACTIC = 1, ALGO_GALACTIC2 = 2, ALGO_GALACTIC3 = 3 };
+    void set_algorithm(uint8_t a)
+    {
+        // allocate on first use; no memory: stay on the plate
+        if (a == ALGO_GALACTIC && !galactic.ready() && !galactic.begin())
+            a = ALGO_PLATE;
+        if (a == ALGO_GALACTIC2 && !galactic2 && !(galactic2 = galactic_new<Galactic2Reverb>()))
+            a = ALGO_PLATE;
+        if (a == ALGO_GALACTIC3 && !galactic3 && !(galactic3 = galactic_new<Galactic3Reverb>()))
+            a = ALGO_PLATE;
+        if (a > ALGO_GALACTIC3)
+            a = ALGO_PLATE;
+        if (a == algorithm)
+            return;
+        // the new algorithm starts without an old tail; it is not running yet,
+        // so it is cleared before the switch, outside the audio lock
+        if (a == ALGO_GALACTIC) galactic.clear();
+        if (a == ALGO_GALACTIC2) { galactic2->reset(); galactic2->set(g2_drive, g2_sustain, g2_darken); }
+        if (a == ALGO_GALACTIC3) { galactic3->reset(); galactic3->set(g3_replace, g3_brightness, g3_detune, g3_derez, g3_bigness); }
+        __disable_irq();
+        algorithm = a;
+        __enable_irq();
+    }
+    uint8_t get_algorithm(void) const { return algorithm; }
+    // the controls, 0..1 each (see GalacticReverb::set, Galactic2Reverb::set,
+    // Galactic3Reverb::set); kept until the algorithm is allocated
+    void galactic_params(float replace, float brightness, float detune, float bigness)
+    {
+        galactic.set(replace, brightness, detune, bigness);
+    }
+    void galactic2_params(float drive, float sustain, float darken)
+    {
+        g2_drive = drive; g2_sustain = sustain; g2_darken = darken;
+        if (galactic2) galactic2->set(drive, sustain, darken);
+    }
+    void galactic3_params(float replace, float brightness, float detune, float derez, float bigness)
+    {
+        g3_replace = replace; g3_brightness = brightness; g3_detune = detune; g3_derez = derez; g3_bigness = bigness;
+        if (galactic3) galactic3->set(replace, brightness, detune, derez, bigness);
+    }
+#endif
     bool get_bypass(void) {return bypass;}
     void set_bypass(bool state) {bypass = state;};
     void tgl_bypass(void) {bypass ^=1;}
 private:
     bool bypass = false;
+#ifdef GALACTIC_REVERBS
+    volatile uint8_t algorithm = ALGO_PLATE;
+    // an algorithm object in galactic_alloc() memory (never freed)
+    template <class T> static T *galactic_new(void)
+    {
+        void *p = galactic_alloc(sizeof(T));
+        return p ? new (p) T : nullptr;
+    }
+    GalacticReverb galactic;
+    Galactic2Reverb *galactic2 = nullptr;
+    Galactic3Reverb *galactic3 = nullptr;
+    float g2_drive = 0.5f, g2_sustain = 0.5f, g2_darken = 0.5f;
+    float g3_replace = 0.5f, g3_brightness = 0.5f, g3_detune = 0.5f, g3_derez = 1.0f, g3_bigness = 1.0f;
+    float32_t galactic_outL[AUDIO_BLOCK_SAMPLES];
+    float32_t galactic_outR[AUDIO_BLOCK_SAMPLES];
+#endif
     audio_block_t *inputQueueArray[2];
 #ifndef REVERB_USE_DMAMEM
     float32_t input_blockL[AUDIO_BLOCK_SAMPLES];

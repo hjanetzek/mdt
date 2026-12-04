@@ -9,7 +9,7 @@
  *    destination list. Reorder freely.
  *  - ID: the number stored in the performance's mapping file. It must be
  *    unique (0..254) and must never be reused for something else, or old
- *    mappings would control the wrong parameter. Free ids: 234..254
+ *    mappings would control the wrong parameter. Free ids: 240..254
  *    (and any id of a line you deleted, once you know no saved
  *    performance uses it any more).
  *  - NAME: up to 11 characters, shown after the instrument
@@ -305,4 +305,17 @@ static const scc_param_t SCC_PARAMS[] PROGMEM = {
   CC_AMBIENT(     231, "BASS OCT",      P_BASSOCT),
   CC_AMBIENT(     232, "ECHO TIME",     P_ETIME),
   CC_AMBIENT(     233, "ROOM SIZE",     P_SIZE),
+
+  // ------------------------------------------------------------------ MIXER
+  // the main mixer's levels that no instrument parameter above covers (the
+  // instrument strips use the instruments' own VOLUME / LEVEL). They go
+  // through the mixer (UI.cpp mx_*), so a muted / soloed-out channel keeps
+  // its MUTE and the CC only changes the level it gets back.
+  //               ID   NAME           MIXER STRIP (UI.cpp)
+  CC_MIXER(       234, "MSP1 LEVEL",    MX_SP1),
+  CC_MIXER(       235, "MSP2 LEVEL",    MX_SP2),
+  CC_MIXER(       236, "DRUMS LEVEL",   MX_DRM),
+  CC_MIXER(       237, "SDRUM LEVEL",   MX_SDR),
+  CC_MIXER(       238, "REVERB LVL",    MX_REV),
+  CC_MIXER(       239, "MASTER VOL",    MX_MST),
 };

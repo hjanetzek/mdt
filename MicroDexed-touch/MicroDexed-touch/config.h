@@ -470,6 +470,19 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #endif
 #endif
 
+// NEW USER INTERFACE (new_ui.h): an alternative, track centred user interface.
+// This define compiles it in; it is switched on and off in
+// SYSTEM SETTINGS -> "NEW TRACK INTERFACE" (off by default). When it is off,
+// the classic text menu works exactly as without this define.
+#define NEW_INTERFACE
+
+// knob grid of the new interface's instrument / track pages:
+//   1 = compact, 3 rows x 7 knobs (with a scrollbar)
+//   0 = large,   2 rows x 6 knobs (the original layout)
+// Only the default: tapping the page number ("1/3") on a track page
+// switches between the two, the choice is stored with the system settings.
+#define NI_GRID_COMPACT_DEFAULT 1
+
 #define VOICE_SELECTION_MS 60000
 #define BACK_FROM_VOLUME_MS 2000
 #define MESSAGE_WAIT_TIME 1000
@@ -761,6 +774,37 @@ const char back_clear[5] = { ' ', ' ', ' ', ' ' };
 #define REVERB_SEND_MIN 0
 #define REVERB_SEND_MAX 100
 #define REVERB_SEND_DEFAULT 0
+
+// Airwindows Galactic, Galactic2 and Galactic3 as alternatives to the plate
+// reverb (effect/effect_galactic*.h): in the Linux/Circle ports and in Teensy
+// 4.1 builds with PSRAM (GALACTIC_REVERBS, effect_galactic_mem.h). The type
+// (fx.reverb_type) and every reverb's controls are stored with the
+// performance's effects; older performances have no type: the plate. A
+// Teensy without PSRAM (build or chip) uses the plate for a Galactic type
+// (the plate settings are always stored too). Controls 0..100, the defaults are Airwindows'. Replace 0 freezes the tail
+// (no new sound), brightness 0 closes its lowpass: both silent, as in the original.
+#include "effect/effect_galactic_mem.h"     // GALACTIC_REVERBS: the builds with them
+#define REVERB_TYPE_PLATE 0
+#define REVERB_TYPE_GALACTIC 1
+#define REVERB_TYPE_GALACTIC2 2
+#define REVERB_TYPE_GALACTIC3 3
+#define REVERB_TYPE_MAX 3
+#define GALACTIC_REPLACE_DEFAULT 50
+#define GALACTIC_BRIGHTNESS_DEFAULT 50
+#define GALACTIC_DETUNE_DEFAULT 50
+#define GALACTIC_BIGNESS_DEFAULT 100
+#define GALACTIC_PARAM_MAX 100
+// Galactic2 (drive, sustain, darken) and Galactic3 (replace, brightness,
+// detune, derez, bigness): the same scheme, 0..100, Airwindows' defaults.
+// Galactic3's derez 0 is its lowest internal rate (grainiest), not silence.
+#define GALACTIC2_DRIVE_DEFAULT 50
+#define GALACTIC2_SUSTAIN_DEFAULT 50
+#define GALACTIC2_DARKEN_DEFAULT 50
+#define GALACTIC3_REPLACE_DEFAULT 50
+#define GALACTIC3_BRIGHTNESS_DEFAULT 50
+#define GALACTIC3_DETUNE_DEFAULT 50
+#define GALACTIC3_DEREZ_DEFAULT 100
+#define GALACTIC3_BIGNESS_DEFAULT 100
 
 #define FILTER_CUTOFF_MIN 0
 #define FILTER_CUTOFF_MAX 100
@@ -1100,6 +1144,21 @@ typedef struct fx_s
   uint8_t reverb_sidechain_send;
   uint8_t delay1_sidechain_send;
   uint8_t delay2_sidechain_send;
+  uint8_t reverb_type;           // REVERB_TYPE_*, per performance; the Teensy: always the plate
+#ifdef GALACTIC_REVERBS
+  uint8_t galactic_replace;      // Galactic reverb controls, 0..100 (GALACTIC_*)
+  uint8_t galactic_brightness;
+  uint8_t galactic_detune;
+  uint8_t galactic_bigness;
+  uint8_t galactic2_drive;
+  uint8_t galactic2_sustain;
+  uint8_t galactic2_darken;
+  uint8_t galactic3_replace;
+  uint8_t galactic3_brightness;
+  uint8_t galactic3_detune;
+  uint8_t galactic3_derez;
+  uint8_t galactic3_bigness;
+#endif
 } fx_t;
 
 typedef struct epiano_s
@@ -1314,6 +1373,11 @@ typedef struct sys_s
   //#endif
 
   bool bluetooth_enabled;   // XIAO_BLUETOOTH_MIDI bridge on/off
+
+#ifdef NEW_INTERFACE
+  bool new_interface;       // the new track centred user interface instead of the text menu
+  bool ni_compact_grid;     // knob grid: 3 x 7 (true) or 2 x 6 (false)
+#endif
 
 } sys_t;
 

@@ -386,6 +386,43 @@ void AudioEffectPlateReverb::update()
   arm_q15_to_float((q15_t *)blockL->data, input_blockL, AUDIO_BLOCK_SAMPLES);
   arm_q15_to_float((q15_t *)blockR->data, input_blockR, AUDIO_BLOCK_SAMPLES);
 
+#ifdef GALACTIC_REVERBS
+  // the alternative algorithms: Airwindows Galactic, Galactic2, Galactic3
+  if (algorithm != ALGO_PLATE)
+  {
+    if (algorithm == ALGO_GALACTIC)
+      galactic.process(input_blockL, input_blockR, galactic_outL, galactic_outR, AUDIO_BLOCK_SAMPLES);
+    else if (algorithm == ALGO_GALACTIC2)
+      galactic2->process(input_blockL, input_blockR, galactic_outL, galactic_outR, AUDIO_BLOCK_SAMPLES);
+    else
+      galactic3->process(input_blockL, input_blockR, galactic_outL, galactic_outR, AUDIO_BLOCK_SAMPLES);
+    // makeup gain: the Airwindows reverbs are made as inserts and come out
+    // quieter than the plate. Measured with the same input (a noise burst),
+    // the first 1.25 s of each at its default settings: plate size 50 -15.9 dB,
+    // size 80 -11.8 dB; Galactic -17.7, Galactic2 -24.1, Galactic3 -14.9 dB.
+    // These gains put all three at about -9 dB: louder than a large plate at
+    // the same LEVEL. At extreme settings (Galactic2 DRIVE 100 %, small bright
+    // rooms) a loud send can clip: the send levels set the input.
+    static const float32_t makeup[4] = { 1.0f, 2.818f, 5.623f, 1.995f };   // -, +9, +15, +6 dB
+    const float32_t gain = makeup[algorithm] * 32767.0f;
+    for (i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+    {
+      float32_t l = galactic_outL[i] * gain, r = galactic_outR[i] * gain;
+      outblockL->data[i] = (int16_t)(l > 32767.0f ? 32767.0f : (l < -32768.0f ? -32768.0f : l));
+      outblockR->data[i] = (int16_t)(r > 32767.0f ? 32767.0f : (r < -32768.0f ? -32768.0f : r));
+    }
+    transmit(outblockL, 0);
+    transmit(outblockR, 1);
+    release(outblockL);
+    release(outblockR);
+    if (blockL != &zeroblock)
+      release((audio_block_t *)blockL);
+    if (blockR != &zeroblock)
+      release((audio_block_t *)blockR);
+    return;
+  }
+#endif
+
   rv_time = rv_time_k;
 
   for (i = 0; i < AUDIO_BLOCK_SAMPLES; i++)

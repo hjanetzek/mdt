@@ -865,6 +865,37 @@ FLASHMEM void do_action(uint8_t what) {
   build();
 }
 
+// MAM OLEDs (ui_editor_oled): the knobs under the model's names, the settings in their units
+FLASHMEM static bool oled_text(uint8_t index, Editor* e, char* l1, char* l2) {
+  const uint8_t model = synth_drums().model(key);
+  const int16_t v = e->get();
+  if (index == ID_MODEL) {
+    strcpy(l1, PSTR("MODEL"));
+    strlcpy(l2, D::modelName(model), 11);
+    return true;
+  }
+  if (index == ID_NOTE) {
+    strcpy(l1, PSTR("NOTE"));
+    note_name((uint8_t)v, l2);
+    return true;
+  }
+  if (index >= kFirstKnob && index < firstParam()) {    // a knob of the model (or its sample row)
+    const uint8_t k = index - kFirstKnob;
+    if ((int8_t)k == built_sk) strcpy(l1, PSTR("SAMPLE"));
+    else strlcpy(l1, D::knobName(model, k), 11);
+    snprintf(l2, 11, PSTR("%d"), v);
+    return true;
+  }
+  if (index >= firstParam() && index < firstParam() + sizeof(kParams) / sizeof(kParams[0])) {
+    const D::KeyParam p = kParams[index - firstParam()];
+    strlcpy(l1, e->name, 11);
+    if (p == D::P_PAN || p == D::P_FILTER_ENV) snprintf(l2, 11, PSTR("%+d"), v - 64);
+    else if (!param_text(p, v, l2, 11)) snprintf(l2, 11, PSTR("%d"), v);
+    return true;
+  }
+  return false;                                         // KIT, SAVE, NAME, PERF, MIDI CH: name and number
+}
+
 }  // namespace synth_page
 
 // A controller's kit step (My Kontrol's preset buttons): from the kit that plays to the next used global preset
@@ -947,6 +978,7 @@ FLASHMEM void UI_func_synth_drums(uint8_t param)
         else if (sel == ID_SAVE) do_action(A_SAVE);
         else if (sel == ID_NAME || sel == ID_PERF) {}
       }
+      ui_editor_oled(oled_text);                    // MAM OLEDs (the LED ring follows the editors)
     }
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********

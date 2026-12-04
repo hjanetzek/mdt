@@ -245,6 +245,18 @@ enum UseqEncResult : uint8_t {
   USEQ_ENC_TO_TABS = 1     // the view hands the focus back to the tab strip
 };
 
+// MAM boards (OLED_DISPLAYS, LED_RINGS): what a view tells the two OLEDs and
+// the right LED ring. l1 / l2: the right OLED's two lines (10 characters each),
+// what is selected and its value; ring: v / lo / hi is a value the right LED
+// ring can show (it does while the value is edited, and for a moment after it
+// changed).
+struct UseqHwInfo {
+  char    l1[12];
+  char    l2[12];
+  bool    ring;
+  int16_t v, lo, hi;
+};
+
 //  Encoders:
 //    tabs focused:     turn R or L = change tab, press R = into the view,
 //                      press L = leave the sequencer page
@@ -266,6 +278,9 @@ public:
   // 0 = hidden, 1 = shown; toggleKeyboard() shows / hides it
   virtual int8_t keyboardState() const { return -1; }
   virtual void toggleKeyboard() {}
+  // OLEDs / LED ring (see UseqHwInfo): false = the shell's default text
+  // (the tab, the selected track ...)
+  virtual bool hwInfo(UseqHwInfo& h);         // (unified_seq_ui.cpp, in flash)
   void invalidate() { dirty = true; }
   bool dirty = true;
 };
@@ -349,6 +364,7 @@ public:
   void periodic() override;
   UseqEncResult encoder(const EncoderEvents& r, const EncoderEvents& l) override;
   void touch(const UseqTouch& t) override;
+  bool hwInfo(UseqHwInfo& h) override;
   bool backToMenu() override {
     if (global_edit_state) {
       global_edit_state = false;

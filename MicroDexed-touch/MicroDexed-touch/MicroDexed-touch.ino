@@ -396,6 +396,11 @@ AudioAnalyzePeak microdexed_peak_3;
 
 AudioMixer<REVERB_MIX_CH_MAX> reverb_mixer_r;
 AudioMixer<REVERB_MIX_CH_MAX> reverb_mixer_l;
+// input levels of the master effects (gauges on the master effects page):
+// what each delay records (send mix + feedback) and the reverb's send mix
+AudioAnalyzePeak delay_in_peak[2];
+AudioAnalyzePeak reverb_in_peak_r;
+AudioAnalyzePeak reverb_in_peak_l;
 
 AudioEffectPlateReverb reverb;
 
@@ -552,6 +557,8 @@ const AudioConnection patchCord[] = {
   // Audio chain tail
   {reverb_mixer_r, 0, reverb, 0},
   {reverb_mixer_l, 0, reverb, 1},
+  {reverb_mixer_r, 0, reverb_in_peak_r, 0},
+  {reverb_mixer_l, 0, reverb_in_peak_l, 0},
 
   //normal reverb
    {reverb, 0, master_mixer_r, MASTER_MIX_CH_REVERB},
@@ -833,6 +840,7 @@ FLASHMEM void create_audio_dexed_chain(uint8_t instance_id)
 
     dynamicConnections.emplace_back(new AudioConnection(*delay_fb_mixer[instance_id], 0, *Gate[instance_id], 0));
     dynamicConnections.emplace_back(new AudioConnection(*delay_fb_mixer[instance_id], 0, *Gate[instance_id], 1));
+    dynamicConnections.emplace_back(new AudioConnection(*delay_fb_mixer[instance_id], 0, delay_in_peak[instance_id], 0));   // input level gauge
 
     dynamicConnections.emplace_back(new AudioConnection(*delay_fx[instance_id], 0, *delay_fb_mixer[instance_id], 1));
 
@@ -2394,7 +2402,8 @@ FLASHMEM void setup()
         {
           if (configuration.sys.boot_anim_skip == 0)
             boot_animation();
-          // Menu Startup
+          // Menu Startup (the new interface, if switched on, starts on its track list)
+          if (!ni_boot_jump())
           switch (configuration.sys.load_at_startup_page)
           {
           case 0:
@@ -2436,6 +2445,7 @@ FLASHMEM void setup()
           }
         }
     }
+  ni_boot_done();
 
 #ifdef MIDI_ACTIVITY_LIGHTS
   digitalWrite(LED_MIDI_IN, LOW);
@@ -3612,7 +3622,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
     if (touchHandler) {
       touchHandler();
     }
-    else if (LCDML.FUNC_getID() > _LCDML_DISP_cnt) {
+    else if (LCDML.FUNC_getID() > _LCDML_DISP_cnt && !ni_enabled()) {
       // menu
       handle_touchscreen_menu();
       scope.draw_scope(230, 18, 87, 64);
@@ -6678,6 +6688,26 @@ FLASHMEM void check_configuration_fx(void)
 
   configuration.fx.reverb_roomsize = constrain(configuration.fx.reverb_roomsize, REVERB_ROOMSIZE_MIN, REVERB_ROOMSIZE_MAX);
   configuration.fx.reverb_level = constrain(configuration.fx.reverb_level, REVERB_LEVEL_MIN, REVERB_LEVEL_MAX);
+#ifdef GALACTIC_REVERBS
+  if (configuration.fx.reverb_type > REVERB_TYPE_MAX)
+    configuration.fx.reverb_type = REVERB_TYPE_PLATE;
+#else
+  configuration.fx.reverb_type = REVERB_TYPE_PLATE;   // no Galactic reverbs in this build (Teensy without PSRAM)
+#endif
+#ifdef GALACTIC_REVERBS
+  configuration.fx.galactic_replace = constrain(configuration.fx.galactic_replace, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic_brightness = constrain(configuration.fx.galactic_brightness, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic_detune = constrain(configuration.fx.galactic_detune, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic_bigness = constrain(configuration.fx.galactic_bigness, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic2_drive = constrain(configuration.fx.galactic2_drive, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic2_sustain = constrain(configuration.fx.galactic2_sustain, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic2_darken = constrain(configuration.fx.galactic2_darken, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic3_replace = constrain(configuration.fx.galactic3_replace, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic3_brightness = constrain(configuration.fx.galactic3_brightness, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic3_detune = constrain(configuration.fx.galactic3_detune, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic3_derez = constrain(configuration.fx.galactic3_derez, 0, GALACTIC_PARAM_MAX);
+  configuration.fx.galactic3_bigness = constrain(configuration.fx.galactic3_bigness, 0, GALACTIC_PARAM_MAX);
+#endif
 
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
@@ -6794,6 +6824,21 @@ FLASHMEM void init_configuration(void)
   configuration.fx.reverb_diffusion = REVERB_DIFFUSION_DEFAULT;
   configuration.fx.reverb_roomsize = REVERB_ROOMSIZE_DEFAULT;
   configuration.fx.reverb_level = REVERB_LEVEL_DEFAULT;
+  configuration.fx.reverb_type = REVERB_TYPE_PLATE;
+#ifdef GALACTIC_REVERBS
+  configuration.fx.galactic_replace = GALACTIC_REPLACE_DEFAULT;
+  configuration.fx.galactic_brightness = GALACTIC_BRIGHTNESS_DEFAULT;
+  configuration.fx.galactic_detune = GALACTIC_DETUNE_DEFAULT;
+  configuration.fx.galactic_bigness = GALACTIC_BIGNESS_DEFAULT;
+  configuration.fx.galactic2_drive = GALACTIC2_DRIVE_DEFAULT;
+  configuration.fx.galactic2_sustain = GALACTIC2_SUSTAIN_DEFAULT;
+  configuration.fx.galactic2_darken = GALACTIC2_DARKEN_DEFAULT;
+  configuration.fx.galactic3_replace = GALACTIC3_REPLACE_DEFAULT;
+  configuration.fx.galactic3_brightness = GALACTIC3_BRIGHTNESS_DEFAULT;
+  configuration.fx.galactic3_detune = GALACTIC3_DETUNE_DEFAULT;
+  configuration.fx.galactic3_derez = GALACTIC3_DEREZ_DEFAULT;
+  configuration.fx.galactic3_bigness = GALACTIC3_BIGNESS_DEFAULT;
+#endif
 
   configuration.fx.ep_chorus_frequency = EP_CHORUS_FREQUENCY_DEFAULT;
   configuration.fx.ep_chorus_waveform = EP_CHORUS_WAVEFORM_DEFAULT;
@@ -6892,6 +6937,10 @@ FLASHMEM void init_configuration(void)
 #endif
 
   configuration.sys.bluetooth_enabled = false;
+#ifdef NEW_INTERFACE
+  configuration.sys.new_interface = false;
+  configuration.sys.ni_compact_grid = NI_GRID_COMPACT_DEFAULT;
+#endif
 
 }
 
@@ -7040,6 +7089,9 @@ FLASHMEM uint8_t get_sample_env_release(uint8_t sample)
   return (drum_config[sample].env_release);
 }
 
+#ifdef GALACTIC_REVERBS
+extern void apply_reverb_type(void);
+#endif
 FLASHMEM void set_fx_params(void)
 {
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
@@ -7150,6 +7202,9 @@ FLASHMEM void set_fx_params(void)
   reverb.lodamp(mapfloat(configuration.fx.reverb_lodamp, REVERB_LODAMP_MIN, REVERB_LODAMP_MAX, 0.0, 1.0));
   reverb.hidamp(mapfloat(configuration.fx.reverb_hidamp, REVERB_HIDAMP_MIN, REVERB_HIDAMP_MAX, 0.0, 1.0));
   reverb.diffusion(mapfloat(configuration.fx.reverb_diffusion, REVERB_DIFFUSION_MIN, REVERB_DIFFUSION_MAX, 0.0, 1.0));
+#ifdef GALACTIC_REVERBS
+  apply_reverb_type();               // Galactic's controls and the reverb type (UI.cpp)
+#endif
 
   reverb_mixer_r.gain(REVERB_MIX_CH_DRUMS, 1.0); // Drums Reverb-Send
   reverb_mixer_l.gain(REVERB_MIX_CH_DRUMS, 1.0); // Drums Reverb-Send

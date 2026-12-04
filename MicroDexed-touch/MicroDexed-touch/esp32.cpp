@@ -392,6 +392,38 @@ FLASHMEM void espdisplay::drawESPPanBar(uint8_t x, uint8_t y, uint8_t value, uin
   sendPacket(CMD_DRAW_PANBAR, payload, 4);
 }
 
+// new UI knob (new_ui.h ni_knob): one command, the ESP renders it at its resolution
+FLASHMEM void espdisplay::drawESPKnob(int16_t cx, int16_t cy, uint8_t r, int16_t pm, int16_t cpm,
+  uint16_t track, uint16_t accent, uint16_t body, uint16_t bodyHi, uint16_t bg)
+{
+  if (!esp_draw) return;
+  cx += _originx;
+  cy += _originy;
+  uint8_t p[19];
+  p[0] = lowByte(cx);  p[1] = highByte(cx);
+  p[2] = lowByte(cy);  p[3] = highByte(cy);
+  p[4] = r;
+  p[5] = lowByte(pm);  p[6] = highByte(pm);
+  p[7] = lowByte(cpm); p[8] = highByte(cpm);
+  p[9] = lowByte(track);   p[10] = highByte(track);
+  p[11] = lowByte(accent); p[12] = highByte(accent);
+  p[13] = lowByte(body);   p[14] = highByte(body);
+  p[15] = lowByte(bodyHi); p[16] = highByte(bodyHi);
+  p[17] = lowByte(bg);     p[18] = highByte(bg);
+  sendPacket(CMD_DRAW_NI_KNOB, p, sizeof(p));
+}
+
+// new UI step dot (new_ui.h ni_dot): 3 x 3 pixels at x, y, the ESP draws an anti-aliased disc
+FLASHMEM void espdisplay::drawESPDot(int16_t x, int16_t y, uint16_t color, uint16_t bg)
+{
+  if (!esp_draw) return;
+  x += _originx;
+  y += _originy;
+  uint8_t p[8] = { lowByte(x), highByte(x), lowByte(y), highByte(y),
+                   lowByte(color), highByte(color), lowByte(bg), highByte(bg) };
+  sendPacket(CMD_DRAW_NI_DOT, p, sizeof(p));
+}
+
 FLASHMEM void espdisplay::drawESPParamBar16(uint8_t x, uint8_t y, uint16_t value, uint16_t min, uint16_t max,
                                    uint8_t highlight, bool show_bar, const char* zero_name) {
   uint8_t zero_len = (zero_name != nullptr) ? strlen(zero_name) : 0;

@@ -123,6 +123,13 @@ FLASHMEM void helptext_c(const __FlashStringHelper* str);
 FLASHMEM void helptext_oled(const char* str, uint8_t position);
 FLASHMEM void helptext_oled_l(const char* str);
 FLASHMEM void helptext_oled_r(const char* str);
+// both OLEDs at once (MAM boards; nothing without OLED_DISPLAYS):
+//   left:  what a push of the left encoder does (NULL: unchanged); its second
+//          line START / STOP SEQ. is added by helptext_oled()
+//   right: two lines of 10 characters (size 2 text), r1 = what is selected,
+//          r2 = its value; edit = true puts "> " before the value
+// Only a changed text is sent to an OLED.
+FLASHMEM void oled_info(const char* left, const char* r1, const char* r2, bool edit = false);
 
 void update_latch_button();
 void draw_back_touchbutton();

@@ -410,6 +410,28 @@ FLASHMEM void helptext_oled(const char* str, uint8_t position)
 FLASHMEM void helptext_oled_l(const char* str) { helptext_oled(str, 0); }
 FLASHMEM void helptext_oled_r(const char* str) { helptext_oled(str, 1); }
 
+FLASHMEM void oled_info(const char* left, const char* r1, const char* r2, bool edit)
+{
+#ifdef OLED_DISPLAYS
+  if (left) helptext_oled(left, 0);
+  // line 1 padded to 10 characters: the size 2 text wraps there, line 2 starts on row 2
+  char out[21];
+  uint8_t n = 0;
+  if (!r1) r1 = "";
+  if (!r2) r2 = "";
+  for (; r1[n] && n < 10; n++) out[n] = (r1[n] >= 'a' && r1[n] <= 'z') ? (char)(r1[n] - 32) : r1[n];
+  while (n < 10) out[n++] = ' ';
+  uint8_t i = 0;
+  if (edit) { out[n++] = '>'; out[n++] = ' '; i = 2; }
+  for (uint8_t k = 0; r2[k] && i < 10; k++, i++) out[n++] = (r2[k] >= 'a' && r2[k] <= 'z') ? (char)(r2[k] - 32) : r2[k];
+  while (n > 10 && out[n - 1] == ' ') n--;          // (helptext_oled pads nothing; no trailing blanks needed)
+  out[n] = 0;
+  helptext_oled(out, 1);
+#else
+  (void)left; (void)r1; (void)r2; (void)edit;
+#endif
+}
+
 extern void clear_bottom_half_screen_without_backbutton();
 
 FLASHMEM void draw_back_touchbutton()

@@ -157,6 +157,43 @@ namespace {   // local: all methods are plain functions in flash
       if (dHeader_ || dGrid_ || dBar_) dirty = true;
     }
 
+    // MAM OLEDs / LED ring: the cell's chain (ring: -1 = empty .. last chain)
+    USEQ_FLASHMEM bool hwInfo(UseqHwInfo& h) override {
+      h.ring = false;
+      const uint8_t t = useqSel.track;
+      if (hdrFocus_) {
+        static const char kHdr[HB_COUNT][11] PROGMEM = { "PLAY SONG", "LOOP START", "LOOP END", "NO LOOP", "INS ROW",
+          "DEL ROW", "COPY ROWS", "PASTE ROWS", "NEW CHAIN", "CLONE CHN" };
+        strcpy(h.l1, PSTR("SONG"));
+        strlcpy(h.l2, kHdr[hbtn_ < HB_COUNT ? hbtn_ : 0], sizeof h.l2);
+        return true;
+      }
+      if (trkFocus_) {
+        snprintf(h.l1, sizeof h.l1, PSTR("TRACK %u"), (unsigned)(t + 1));
+        strcpy(h.l2, isMuted(t) ? PSTR("MUTED") : PSTR("PLAYS"));
+        return true;
+      }
+      {
+        // l1 holds 11 characters: rows 100..255 drop the space ("ROW123TRK24")
+        char l1[16];
+        const unsigned row = (unsigned)useqSel.row + 1, trk = (unsigned)t + 1;
+        if (row < 100)
+          snprintf(l1, sizeof l1, PSTR("ROW%u TRK%u"), row, trk);
+        else
+          snprintf(l1, sizeof l1, PSTR("ROW%uTRK%u"), row, trk);
+        strlcpy(h.l1, l1, sizeof h.l1);
+      }
+      if (isTape(t)) { strlcpy(h.l2, offGridMsg(t), sizeof h.l2); return true; }
+      const uint8_t c = useqStore.songCell(useqSel.row, t);
+      if (c == USEQ_NONE) strcpy(h.l2, PSTR("---"));
+      else snprintf(h.l2, sizeof h.l2, PSTR("CHAIN %02u"), (unsigned)c);
+      h.ring = true;
+      h.v = c == USEQ_NONE ? -1 : c;
+      h.lo = -1;
+      h.hi = USEQ_NUM_CHAINS - 1;
+      return true;
+    }
+
     USEQ_FLASHMEM UseqEncResult encoder(const EncoderEvents& r, const EncoderEvents& l) override {
       UseqEncResult res = USEQ_ENC_DONE;
       if (hdrFocus_) res = headerEncoder(r, l);
@@ -697,6 +734,45 @@ namespace {   // local: all methods are plain functions in flash
         if (ps >= 0) drawRow((uint8_t)ps);
       }
       if (dHeader_ || dRows_ || dBar_) dirty = true;
+    }
+
+    // MAM OLEDs / LED ring: the chain number (bar), a slot's PAT / TRSP / REP
+    USEQ_FLASHMEM bool hwInfo(UseqHwInfo& h) override {
+      h.ring = false;
+      if (hdrFocus_) {
+        static const char kHdr[HB_COUNT][11] PROGMEM = { "CHAIN", "PLAY", "NEW", "CLONE", "INS SLOT",
+          "DEL SLOT", "COPY", "PASTE", "PATTERN" };
+        strlcpy(h.l1, kHdr[hbtn_ < HB_COUNT ? hbtn_ : 0], sizeof h.l1);
+        snprintf(h.l2, sizeof h.l2, PSTR("CHAIN %02u"), (unsigned)C());
+        if (hbtn_ == HB_CHAIN) { h.ring = true; h.v = C(); h.lo = 0; h.hi = USEQ_NUM_CHAINS - 1; }
+        return true;
+      }
+      if (slot_ >= len()) {
+        snprintf(h.l1, sizeof h.l1, PSTR("SLOT %u"), (unsigned)(slot_ + 1));
+        strcpy(h.l2, slot_ == len() ? PSTR("PUSH:NEW") : PSTR("---"));
+        return true;
+      }
+      const UseqChainSlot& x = cs(slot_);
+      static const char kCol[COLS][5] PROGMEM = { "PAT", "TRSP", "REP", "SLOT" };
+      snprintf(h.l1, sizeof h.l1, PSTR("S%u %.4s"), (unsigned)(slot_ + 1), kCol[col_ < COLS ? col_ : 0]);   // names: 4 characters at most
+      switch (col_) {
+      case C_PAT:
+        snprintf(h.l2, sizeof h.l2, PSTR("P%02u"), (unsigned)x.pattern);
+        h.ring = true; h.v = x.pattern; h.lo = 0; h.hi = USEQ_USER_PATTERNS - 1;
+        break;
+      case C_TRSP:
+        snprintf(h.l2, sizeof h.l2, PSTR("%+d"), (int)x.transpose);
+        h.ring = true; h.v = x.transpose; h.lo = -48; h.hi = 48;
+        break;
+      case C_REP:
+        snprintf(h.l2, sizeof h.l2, PSTR("%u"), (unsigned)x.repeat);
+        h.ring = true; h.v = x.repeat; h.lo = 0; h.hi = 15;
+        break;
+      default:
+        snprintf(h.l2, sizeof h.l2, PSTR("%u STEPS"), (unsigned)(useqStore.header(x.pattern).length * (x.repeat + 1)));
+        break;
+      }
+      return true;
     }
 
     USEQ_FLASHMEM UseqEncResult encoder(const EncoderEvents& r, const EncoderEvents& l) override {
