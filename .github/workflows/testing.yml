@@ -43,9 +43,12 @@ jobs:
           path: out/*.apk
       - name: Build log
         if: failure()
-        run: |
-          log=port/ci/build/alpine-${{ matrix.arch }}/build.log
-          grep -n -B3 -A12 -E "error:|Error [0-9]|FAILED:" "$log" | head -150 || tail -100 "$log" || true
+        run: grep -n -B40 -E "ninja: subcommand failed|build failed" port/ci/build/alpine-${{ matrix.arch }}/build.log | head -120 || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: alpine-${{ matrix.arch }}-build-log
+          path: port/ci/build/alpine-${{ matrix.arch }}/build.log
 
   nura-builds:
     runs-on: ubuntu-24.04
