@@ -326,10 +326,12 @@ FLASHMEM static float ni_arc_cov(const NiArc& a, float d, float t, float px, flo
  * CILI9341Emulator::WriteNative().
  * Teensy with an ESP display (ESP_DISPLAY): the ESP shows the screen at 2 x as
  * well, so a gauge is sent as one command (CMD_DRAW_NI_KNOB / CMD_DRAW_NI_DOT)
- * and the ESP renders it at its resolution with the same geometry. The web
- * remote, if active, still gets the 320 x 240 rendering (esp_draw off).
- * Every other build (Teensy with ILI9341 or RA8875; the ZynScreen build) draws
- * them at 320 x 240 as before.                                                 */
+ * and the ESP renders it at its resolution with the same geometry.
+ * The web remote (Teensy builds, remote_active) gets a gauge the same way: one
+ * sysex render command (NI_REMOTE_KNOB / NI_REMOTE_DOT), rendered by the web
+ * page at its canvas' resolution (pages: js/renderWEBGL.js). The display
+ * itself (ILI9341, RA8875) draws it at 320 x 240 as before, those pixels are
+ * not sent to the remote.                                                      */
 #if defined(MDT_CIRCLE) && defined(MDT_HOST)
 #define NI_NATIVE 1
 // output pixels per logical pixel: 2 on the 640 x 480 canvas, 3.33 on the
@@ -417,6 +419,43 @@ FLASHMEM static void ni_kgeo_row(const NiKGeo& g, int16_t j, uint16_t* row)
   }
 }
 
+#ifndef NI_NATIVE
+// ---- the web remote: a gauge as one sysex render command ----
+// The page (js/renderWEBGL.js) renders it with this geometry (ni_kgeo,
+// ni_kgeo_row) at its canvas' resolution. Values: two 7 bit bytes each
+// (fillSysexData), colors RGB565 in three 7 bit bytes.
+#define NI_REMOTE_KNOB 100   // cx, cy, r, pm, cpm + 1 (0 = none), track, accent, body, bodyHi, bg
+#define NI_REMOTE_DOT  101   // x, y (the 3 x 3 cell), color, bg
+
+FLASHMEM static void ni_remote_color(uint8_t* p, uint16_t c)
+{
+  p[0] = (c >> 14) & 0x7F;
+  p[1] = (c >> 7) & 0x7F;
+  p[2] = c & 0x7F;
+}
+
+FLASHMEM static void ni_remote_knob(int16_t cx, int16_t cy, int16_t r, int16_t pm, int16_t cpm, const NiKGeo& g)
+{
+  uint8_t p[10 + 5 * 3];
+  display.fillSysexData(p, 5, (int)cx, (int)cy, (int)r, (int)pm, (int)(cpm + 1));
+  ni_remote_color(p + 10, g.track);
+  ni_remote_color(p + 13, g.accent);
+  ni_remote_color(p + 16, g.body);
+  ni_remote_color(p + 19, g.bodyHi);
+  ni_remote_color(p + 22, g.bg);
+  display.sendSysEx(NI_REMOTE_KNOB, sizeof(p), p, true);
+}
+
+FLASHMEM static void ni_remote_dot(int16_t x, int16_t y, uint16_t col, uint16_t bg)
+{
+  uint8_t p[4 + 2 * 3];
+  display.fillSysexData(p, 2, (int)x, (int)y);
+  ni_remote_color(p + 4, col);
+  ni_remote_color(p + 7, bg);
+  display.sendSysEx(NI_REMOTE_DOT, sizeof(p), p, true);
+}
+#endif
+
 FLASHMEM static void ni_knob(NiKnob& k, int16_t cx, int16_t cy, int16_t r, int16_t pm, int16_t cpm,
   uint16_t accent, uint16_t body, uint16_t bg)
 {
@@ -430,11 +469,21 @@ FLASHMEM static void ni_knob(NiKnob& k, int16_t cx, int16_t cy, int16_t r, int16
 #if defined(ESP_DISPLAY)
   checkWebRemote();
   display.drawESPKnob(cx, cy, (uint8_t)r, pm, cpm, gn.track, gn.accent, gn.body, gn.bodyHi, gn.bg);
-  if (!(display.console && remote_active)) {       // no web remote: the ESP has it all
-    k.pm = pm; k.cpm = cpm; k.acc = accent; k.body = body; k.bg = bg; k.r = (uint8_t)r; k.st = 2;
-    return;
+  if (display.console && remote_active)             // the web remote renders it itself
+    ni_remote_knob(cx, cy, r, pm, cpm, gn);
+  display.console = false;
+  k.pm = pm; k.cpm = cpm; k.acc = accent; k.body = body; k.bg = bg; k.r = (uint8_t)r; k.st = 2;
+  return;
+#endif
+#ifndef NI_NATIVE
+  // the web remote renders the knob itself; the pixels below go only to the display
+  checkWebRemote();
+  const bool remote_was = remote_active;
+  if (display.console && remote_active) {
+    ni_remote_knob(cx, cy, r, pm, cpm, gn);
+    remote_active = false;                          // ug_fill() would send them to the remote too
   }
-  esp_draw = false;                                 // the web remote: 320 x 240, as before
+  display.console = false;
 #endif
   // what is on screen now: 2 = the old knob, 1 = plain background, 0 = unknown
   uint8_t base = 0;
@@ -476,8 +525,9 @@ FLASHMEM static void ni_knob(NiKnob& k, int16_t cx, int16_t cy, int16_t r, int16
       i = e;
     }
   }
-#if defined(ESP_DISPLAY)
-  esp_draw = true;
+#ifndef NI_NATIVE
+  remote_active = remote_was;
+  display.console = false;
 #endif
   k.pm = pm; k.cpm = cpm; k.acc = accent; k.body = body; k.bg = bg; k.r = (uint8_t)r; k.st = 2;
 }
@@ -503,14 +553,21 @@ FLASHMEM static void ni_dot(int16_t x, int16_t y, uint16_t col, uint16_t bg)
 #elif defined(ESP_DISPLAY)
   checkWebRemote();
   display.drawESPDot(x, y, col, bg);
-  if (display.console && remote_active) {           // the web remote: 320 x 240, as before
-    esp_draw = false;
-    ug_fill(x, y, 3, 3, col);
-    esp_draw = true;
-  }
+  if (display.console && remote_active)             // the web remote renders it itself
+    ni_remote_dot(x, y, col, bg);
+  display.console = false;
 #else
-  (void)bg;
-  ug_fill(x, y, 3, 3, col);
+  // the web remote renders the dot itself; the square goes only to the display
+  checkWebRemote();
+  if (display.console && remote_active) {
+    ni_remote_dot(x, y, col, bg);
+    remote_active = false;                          // ug_fill() would send it to the remote too
+    ug_fill(x, y, 3, 3, col);
+    remote_active = true;
+  }
+  else
+    ug_fill(x, y, 3, 3, col);
+  display.console = false;
 #endif
 }
 
