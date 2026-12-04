@@ -43,7 +43,9 @@ jobs:
           path: out/*.apk
       - name: Build log
         if: failure()
-        run: tail -100 port/ci/build/alpine-${{ matrix.arch }}/build.log || true
+        run: |
+          log=port/ci/build/alpine-${{ matrix.arch }}/build.log
+          grep -n -B3 -A12 -E "error:|Error [0-9]|FAILED:" "$log" | head -150 || tail -100 "$log" || true
 
   nura-builds:
     runs-on: ubuntu-24.04

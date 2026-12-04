@@ -33,6 +33,11 @@ sed -e "s/^pkgver=.*/pkgver=$VERSION/" -e '/^sha512sums=/,/^"/d' "$HERE/APKBUILD
 docker run --rm --platform "$PLATFORM" -v "$STAGE:/pkg" -w /pkg alpine:edge sh -c '
 	set -e
 	apk add -q alpine-sdk >/dev/null
+	# nura-builds CPU baseline (its scripts/abuild-cpu.conf): armv7 with NEON,
+	# VFPv4 (Cortex-A7 and newer); Alpine'"'"'s own armv7 baseline has no NEON
+	if [ "$(apk --print-arch)" = armv7 ]; then
+		echo '"'"'export CFLAGS="$CFLAGS -mfpu=neon-vfpv4 -mtune=cortex-a7" CXXFLAGS="$CXXFLAGS -mfpu=neon-vfpv4 -mtune=cortex-a7"'"'"' >> /etc/abuild.conf
+	fi
 	abuild-keygen -a -n -q >/dev/null 2>&1
 	abuild -F checksum
 	# (its index step fails with the throwaway key: "Failed to create index", harmless)
