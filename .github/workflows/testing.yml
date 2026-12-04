@@ -23,43 +23,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
+      - uses: actions/checkout@v7
       - name: Signed packages in nura-builds (mdt-testing), and their result
         env:
           TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
-          NB: hjanetzek/nura-builds
-        run: |
-          if [ -z "$TOKEN" ]; then
-            echo "::notice::NURA_DISPATCH_TOKEN not set: no signed nura-builds packages"
-            exit 0
-          fi
-          t0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          code=$(curl -sS -o dispatch.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" \
-            -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$NB/dispatches" \
-            -d '{"event_type":"mdt-testing","client_payload":{"ref":"'"$GITHUB_SHA"'","arches":"aarch64 armv7"}}')
-          if [ "$code" != 204 ]; then
-            echo "::error::nura-builds dispatch: HTTP $code (the token needs Contents: read and write on $NB)"
-            cat dispatch.json
-            exit 1
-          fi
-          # its run: the one whose title has this commit (nura-builds' run-name), else the first
-          # repository_dispatch run created after the dispatch
-          export GH_TOKEN="$TOKEN"
-          run=
-          for i in $(seq 36); do
-            sleep 10
-            list=$(gh run list -R "$NB" --workflow mdt-testing.yml --event repository_dispatch \
-              --created ">=$t0" --json databaseId,displayTitle,createdAt) || continue
-            run=$(echo "$list" | jq -r --arg sha "$GITHUB_SHA" \
-              '[.[] | select(.displayTitle | contains($sha))][0].databaseId // empty')
-            [ -n "$run" ] || [ "$i" -lt 6 ] || run=$(echo "$list" | jq -r 'sort_by(.createdAt)[0].databaseId // empty')
-            [ -z "$run" ] || break
-          done
-          [ -n "$run" ] || { echo "::error::no nura-builds mdt-testing run found"; exit 1; }
-          url="https://github.com/$NB/actions/runs/$run"
-          echo "nura-builds mdt-testing for $GITHUB_SHA: $url" | tee -a "$GITHUB_STEP_SUMMARY"
-          gh run watch "$run" -R "$NB" --exit-status --interval 30 > /dev/null || {
-            echo "::error::nura-builds mdt-testing failed: $url"
-            gh run view "$run" -R "$NB" --log-failed | tail -60 || true
-            exit 1
-          }
-          echo "signed packages: https://github.com/$NB/releases/download/mdt-testing" >> "$GITHUB_STEP_SUMMARY"
+        run: port/ci/nura-dispatch.sh mdt-testing "aarch64 armv7"

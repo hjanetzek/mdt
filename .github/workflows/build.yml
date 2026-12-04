@@ -139,6 +139,21 @@ jobs:
           name: teensy-${{ matrix.env }}
           path: out/*.hex
 
+  # pushes to main: nura-builds' mdt-release publishes a package into its main
+  # repository when port/packaging/alpine/APKBUILD's version is newer than its
+  # recipe's (bump pkgrel for a new package), else nothing; waited for here
+  nura-builds:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - name: nura-builds mdt-release, and its result
+        env:
+          TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
+        run: port/ci/nura-dispatch.sh mdt-release
+
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [linux, circle, android, teensy]
