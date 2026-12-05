@@ -4068,6 +4068,29 @@ FLASHMEM void processIncomingSerial() {
 extern bool livemod_touch_state;
 
 #include "virtual_input.h"
+// The menu for the web remote's quick-jump buttons: every entry shown in this build
+// (entries of other builds, e.g. MAM, are not compiled in; hidden ones are skipped),
+// sent by the file manager ("menu!"). A button sends CC 102 on channel 16 = the entry's ID.
+static void remote_menu_level(LCDMenuLib2_menu* m, uint8_t parent, void (*emit)(uint8_t id, uint8_t parent, uint8_t flags, const char* name))
+{
+  for (; m != NULL; m = m->getSibling(1)) {
+    if (!m->checkCondition() || !m->checkType_menu())
+      continue;
+    char name[32] = { 0 };
+    LCDML_getContent(name, m->getID());
+    LCDMenuLib2_menu* child = m->getChild(0);
+    const uint8_t flags = child != NULL ? 2 : 1;   // 2: a submenu (LCDML gives those a default callback), 1: a page
+    emit(m->getID(), parent, flags, name);
+    if (child != NULL)
+      remote_menu_level(child, m->getID(), emit);
+  }
+}
+FLASHMEM void remote_menu_walk(void (*emit)(uint8_t id, uint8_t parent, uint8_t flags, const char* name))
+{
+  LCDMenuLib2_menu* root = LCDML.MENU_getRootObj();
+  if (root != NULL)
+    remote_menu_level(root->getChild(0), 255, emit);
+}
 
 FLASHMEM void lcdml_menu_control(void)
 {
@@ -4345,6 +4368,12 @@ FLASHMEM void lcdml_menu_control(void)
       remote_MIDI_CC = 0;
       remote_touched = false;
       touchX = touchY = 0;
+      break;
+    case 102: // web remote quick-jump: go to the menu entry with this ID (see remote_menu_walk)
+      remote_MIDI_CC = 0;
+      buttons = 0;
+      if (remote_MIDI_CC_value < _LCDML_DISP_cnt + 1)
+        LCDML.OTHER_jumpToID(remote_MIDI_CC_value);
       break;
     default:
       break;

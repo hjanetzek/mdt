@@ -3550,6 +3550,8 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
       sd_filemanager();
     }
   }
+  // the same over MIDI SysEx (browsers without Web Serial)
+  fm_midi_loop();
 
 #if 1//defined APC  //only necessary for APC since it is conflicting with Interrupt Timer
   // MIDI input handling
@@ -5655,6 +5657,15 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
       }
     }
 
+    // web remote: jump to a menu entry (CC 102 on channel 16, value = its LCDML ID, see
+    // remote_menu_walk in UI.cpp); only on channel 16, CC 102 is otherwise undefined
+    if (!midi_targeted() && inChannel == 16 && inCtrl == 102)
+    {
+      remote_MIDI_CC = inCtrl;
+      remote_MIDI_CC_value = inValue;
+      return;
+    }
+
     // MDT internal CC (MIDI input only)
     if (!midi_targeted() && inCtrl >= 20 && inCtrl <= 31)
     {
@@ -5795,6 +5806,10 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
 {
   for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
   {
+    // a single voice goes to every instance on its channel (the web remote's DX7 editor
+    // sends to the channel of the instance it plays); other dumps as before
+    if (len == 163 && !checkMidiChannelDexed((sysex[2] & 0x0f) + 1, instance_id))
+      continue;
     if (!checkMidiChannelDexed((sysex[2] & 0x0f) + 1, instance_id))
     {
 #ifdef DEBUG

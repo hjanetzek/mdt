@@ -3853,13 +3853,15 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
         // Serial.println("SMP: unload done");
 
         for (int i = 0; i < NUM_CUSTOM_SAMPLES; i++) {
-          strcpy(drum_config[i + NUM_STATIC_PITCHED_SAMPLES].name, data_json[i]["name"]);
+          // missing entries or too long strings (samples.json edited by hand or in the web remote)
+          strlcpy(drum_config[i + NUM_STATIC_PITCHED_SAMPLES].name, data_json[i]["name"] | "", FILENAME_MAX_LEN);
 
           char fullpath[FULLPATH_MAX_LEN] = { 0 };
-          strcpy(fullpath, data_json[i]["filename"]);
+          strlcpy(fullpath, data_json[i]["filename"] | "", sizeof(fullpath));
+          drum_config[i + NUM_STATIC_PITCHED_SAMPLES].filename[0] = '\0';
           char* lastSlash = strrchr(fullpath, '/');
           if (lastSlash != nullptr) {
-            strcpy(drum_config[i + NUM_STATIC_PITCHED_SAMPLES].filename, lastSlash + 1);
+            strlcpy(drum_config[i + NUM_STATIC_PITCHED_SAMPLES].filename, lastSlash + 1, FILENAME_MAX_LEN);
             *lastSlash = '\0';
             strcpy(customSamples[i].filepath, fullpath);
           }
@@ -3926,6 +3928,22 @@ FLASHMEM bool save_sd_samples_json(uint8_t number)
       for (int i = 0; i < NUM_CUSTOM_SAMPLES; i++) {
         // Create the full path safely using character arrays
         char fullpath[FULLPATH_MAX_LEN];
+
+        // an empty slot (nothing loaded, or the file could not be loaded): no file, so
+        // that it is not saved as "/CUSTOM01" and reported missing later
+        const drum_config_t& dc = drum_config[i + NUM_STATIC_PITCHED_SAMPLES];
+        if (dc.drum_data == nullptr || dc.len == 0 || dc.len > 10000000) {
+          char defname[FILENAME_MAX_LEN];
+          snprintf(defname, sizeof(defname), "CUSTOM%02d", i + 1);
+          data_json[json_index]["name"] = defname;
+          data_json[json_index]["filename"] = "/";
+          data_json[json_index]["start"] = 0;
+          data_json[json_index]["end"] = 1000;
+          data_json[json_index]["loop"] = 0;
+          data_json[json_index]["class"] = DRUM_POLY;
+          json_index++;
+          continue;
+        }
 
         // Check if the combined path will fit in the buffer
         const char* filepath = customSamples[i].filepath;

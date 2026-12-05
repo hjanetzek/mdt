@@ -1268,8 +1268,12 @@ FLASHMEM void handleAfterTouchPoly_MIDI_DEVICE_USB(byte inChannel, byte inNoteNu
   handle_generic(inChannel, inNoteNumber, inVelocity, MIDI_BY_USB, midi::AfterTouchPoly);
 }
 
+extern bool fm_midi_sysex(const uint8_t* data, unsigned len);
+
 FLASHMEM void handleSystemExclusive_MIDI_DEVICE_USB(byte* data, uint len)
 {
+  if (fm_midi_sysex(data, len))      // the web remote's file manager over MIDI (not a voice dump, no MIDI thru)
+    return;
   handleSystemExclusive_generic(data, len, MIDI_BY_USB);
 }
 
