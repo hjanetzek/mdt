@@ -72,15 +72,15 @@ namespace {   // local: all methods are plain functions in flash
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
     const int8_t e = engine_by_useq_any(dest);   // an internal instrument: the engine table (engines.h)
     if (e >= 0) strcpy(out, engine_get(e)->short_name);
-    else if (dest == USEQ_DEST_CV) strcpy(out, "CV");
-    else sprintf(out, "%c%u", dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
+    else if (dest == USEQ_DEST_CV) strcpy(out, PSTR("CV"));
+    else sprintf(out, PSTR("%c%u"), dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
       (dest - USEQ_DEST_USB_BASE) % 16 + 1);
   }
 
   class UseqLiveView : public UseqView {
   public:
 
-    USEQ_FLASHMEM const char* label() const override { return "LIVE"; }
+    USEQ_FLASHMEM const char* label() const override { return PSTR("LIVE"); }
     // MIDI of any channel to the selected track: TRK, MTX and KEYS (its keyboard)
     USEQ_FLASHMEM bool routesInput() const { return sub_ == SUB_TRK || sub_ == SUB_MTX || sub_ == SUB_KEYS; }
     USEQ_FLASHMEM uint8_t sub() const { return sub_; }
@@ -329,15 +329,19 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM static uint8_t mtxTrack(uint8_t i) {
       return i < USEQ_LIVE_TRACKS ? (uint8_t)(USEQ_LIVE_FIRST + i) : (uint8_t)(i - USEQ_LIVE_TRACKS);
     }
-    USEQ_FLASHMEM static int16_t mtxX(uint8_t col) { return (int16_t)((int32_t)col * W / MTX_COLS); }
-    USEQ_FLASHMEM static int16_t mtxW(uint8_t col) { return (int16_t)(mtxX(col + 1) - mtxX(col) - 2); }
+    // 6 columns as LIVE TRK with 6 tracks: even 2 px gaps, ending at the right border
+    USEQ_FLASHMEM static int16_t mtxX(uint8_t col) { return COLS6.x(col); }
+    USEQ_FLASHMEM static int16_t mtxW(uint8_t col) { return COLS6.w(col); }
+    static_assert(COLS6.n == MTX_COLS, "MTX columns");
     USEQ_FLASHMEM static int16_t mtxY(uint8_t i) {
       const uint8_t r = (uint8_t)((i % USEQ_LIVE_TRACKS) / MTX_COLS);
       return (int16_t)((i < USEQ_LIVE_TRACKS ? MTX_LIVE_Y : MTX_SONG_Y) + r * MTX_H);
     }
     static constexpr uint16_t TAPE_LAYER_COLOR = DARKGREEN;   // TAPE1-4 playing (content, not muted): dark green
     static constexpr uint8_t HARM_COLS = USEQ_LIVE_TRACKS / 2;
-    static constexpr int16_t HARM_W = W / HARM_COLS;
+    static constexpr int16_t CH_ZONE_STEP = 108;              // CHORD: zone width 104 + 4 px gap
+    static_assert(2 * CH_ZONE_STEP + 104 == W, "CHORD zones end at the right border");
+    static_assert(COLS6.n == HARM_COLS, "CHORD harmonize columns (as MTX)");
     UseqDrawCache cache_{ CI_N };              // keys in PSRAM
     uint8_t sub_ = SUB_TRK, hbtn_ = 0, mtx_ = 0, part_ = 0;
     // MTX cursor frame: shown while moving with the encoder and while the
@@ -357,8 +361,9 @@ namespace {   // local: all methods are plain functions in flash
     // (SUB_*), or SUB_COUNT + context button 0..2.
     static constexpr uint8_t kHdrItem[HDR_N] = { SUB_TRK, SUB_MTX, SUB_KEYS, SUB_TAPE,
       SUB_COUNT + 0, SUB_COUNT + 1, SUB_COUNT + 2, SUB_PART, SUB_CHORD };
-    USEQ_FLASHMEM int16_t hx(uint8_t i) const { return (int16_t)((int32_t)i * W / HDR_N); }
-    USEQ_FLASHMEM int16_t hw(uint8_t i) const { return i + 1 >= HDR_N ? (int16_t)(W - hx(i)) : (int16_t)(hx(i + 1) - hx(i) - 2); }
+    // spread over W + 2 (one gap more): equal widths +-1 px, the last ends at 319
+    USEQ_FLASHMEM int16_t hx(uint8_t i) const { return (int16_t)((int32_t)i * (W + 2) / HDR_N); }
+    USEQ_FLASHMEM int16_t hw(uint8_t i) const { return (int16_t)(hx(i + 1) - hx(i) - 2); }
     USEQ_FLASHMEM uint8_t headerHit(int16_t x) const {
       for (uint8_t i = 0; i < HDR_N; i++) if (x >= hx(i) && x < hx(i) + hw(i)) return i;
       return 0xFF;
@@ -369,30 +374,30 @@ namespace {   // local: all methods are plain functions in flash
       b[0] = 0;
       switch (sub_) {
       case SUB_TRK:
-        if (i == 0) strcpy(b, all16_ ? "" : (page_ ? "7-12" : "1-6"));
-        else if (i == 1) strcpy(b, all16_ ? "x6" : "x12");
-        else { strcpy(b, "-AUTO"); active = adOpen_; }
+        if (i == 0) strcpy(b, all16_ ? "" : (page_ ? PSTR("7-12") : PSTR("1-6")));
+        else if (i == 1) strcpy(b, all16_ ? PSTR("x6") : PSTR("x12"));
+        else { strcpy(b, PSTR("-AUTO")); active = adOpen_; }
         break;
       case SUB_MTX:
         if (i == 0) { static const char* const w[3] = { "NOW", "PATT", "ROW" }; strcpy(b, w[muteWhen_ % 3]); active = true; }
-        else if (i == 1) strcpy(b, "UNMUT");
-        else strcpy(b, "MUTE");
+        else if (i == 1) strcpy(b, PSTR("UNMUT"));
+        else strcpy(b, PSTR("MUTE"));
         break;
       case SUB_PART:
-        if (i == 0) { strcpy(b, "ARR"); active = s.arranger; }
-        else if (i == 1) strcpy(b, s.partSwitch == USEQ_PARTSW_NEXT_ROW ? "@ROW" : "@END");
-        else strcpy(b, "CLEAR");
+        if (i == 0) { strcpy(b, PSTR("ARR")); active = s.arranger; }
+        else if (i == 1) strcpy(b, s.partSwitch == USEQ_PARTSW_NEXT_ROW ? PSTR("@ROW") : PSTR("@END"));
+        else strcpy(b, PSTR("CLEAR"));
         break;
       case SUB_CHORD:
-        if (i == 0) { strcpy(b, "AUTO"); active = s.chordAutostart; }
-        else if (i == 1) { strcpy(b, "SONG"); active = s.songZoneOn; }
-        else strcpy(b, "CLEAR");
+        if (i == 0) { strcpy(b, PSTR("AUTO")); active = s.chordAutostart; }
+        else if (i == 1) { strcpy(b, PSTR("SONG")); active = s.songZoneOn; }
+        else strcpy(b, PSTR("CLEAR"));
         break;
       case SUB_TAPE:                               // SONG: song track (TAPE1-4) or song grid
-        if (i == 0) { strcpy(b, s.gridMode ? "GRID" : "TAPE"); active = true; }
+        if (i == 0) { strcpy(b, s.gridMode ? PSTR("GRID") : PSTR("TAPE")); active = true; }
         else if (s.gridMode) b[0] = 0;
         else if (i == 1) b[0] = 0;                // REC / PLAY / MUTE: on the TAPE buttons
-        else { strcpy(b, "CLEAR"); active = tapeConfirm_ >= 0; }
+        else { strcpy(b, PSTR("CLEAR")); active = tapeConfirm_ >= 0; }
         break;
       default:
         break;                                    // the keyboard has its own buttons
@@ -429,25 +434,25 @@ namespace {   // local: all methods are plain functions in flash
         if (c == 0) muteWhen_ = (uint8_t)((muteWhen_ + 1) % 3);
         else {                                     // all 24 tracks: LIVE and SONG
           for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) useqEngine.requestMute(t, c == 2, muteWhen_);
-          useq_ui_message(c == 2 ? "ALL TRACKS: MUTE" : "ALL TRACKS: UNMUTE");
+          useq_ui_message(c == 2 ? PSTR("ALL TRACKS: MUTE") : PSTR("ALL TRACKS: UNMUTE"));
         }
         break;
       case SUB_PART:
         if (c == 0) s.arranger = !s.arranger;
         else if (c == 1) s.partSwitch = s.partSwitch == USEQ_PARTSW_NEXT_ROW ? USEQ_PARTSW_PART_END : USEQ_PARTSW_NEXT_ROW;
-        else { s.parts[part_] = UseqSongPart(); useq_ui_message("PART CLEARED"); }
+        else { s.parts[part_] = UseqSongPart(); useq_ui_message(PSTR("PART CLEARED")); }
         break;
       case SUB_CHORD:
         if (c == 0) s.chordAutostart = !s.chordAutostart;
         else if (c == 1) { s.songZoneOn = !s.songZoneOn; zonesChanged(); }
-        else { useqEngine.clearChord(); useq_ui_message("CHORD CLEARED"); }
+        else { useqEngine.clearChord(); useq_ui_message(PSTR("CHORD CLEARED")); }
         break;
       case SUB_TAPE:
         if (c == 0) {                              // the song: song track (TAPE1-4) or song grid
           s.gridMode = !s.gridMode;
           useqEngine.gridChanged();
           useqStore.songAutoChanged();             // the layers follow the other mode at once
-          useq_ui_message(s.gridMode ? "SONG GRID" : "SONG TRACK (TAPE1-4)");
+          useq_ui_message(s.gridMode ? PSTR("SONG GRID") : PSTR("SONG TRACK (TAPE1-4)"));
           gDirty_ = true;
           clearBody();
           break;
@@ -455,7 +460,7 @@ namespace {   // local: all methods are plain functions in flash
         if (s.gridMode || c == 1) break;           // (the TAPE buttons set REC / PLAY / MUTE)
         else {                                     // a second press within 3 s clears
           if (tapeConfirm_ == tapeSel_ && millis() - tapeConfirmMs_ < 3000) { tapeClear(tapeSel_, true); tapeConfirm_ = -1; }
-          else { tapeConfirm_ = tapeSel_; tapeConfirmMs_ = millis(); useq_ui_message("PRESS AGAIN"); }
+          else { tapeConfirm_ = tapeSel_; tapeConfirmMs_ = millis(); useq_ui_message(PSTR("PRESS AGAIN")); }
         }
         tapeStatsMs_ = 0;
         break;
@@ -504,22 +509,25 @@ namespace {   // local: all methods are plain functions in flash
         uint8_t k = 0;
         for (; name[k] && k < 19; k++) up[k] = (char)toupper(name[k]);
         up[k] = 0;
-        ug_text2(4, CH_NAME_Y + 1, k ? up : "NO CHORD", k ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
+        ug_text2(4, CH_NAME_Y + 1, k ? up : PSTR("NO CHORD"), k ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
       }
       // zone values: - LO + - HI + - SG +
       char v[3][8];
       char n1[5];
-      if (s.chordZoneHi > s.chordZoneLo) { ug_note_name(s.chordZoneLo, n1); snprintf(v[0], 8, "LO %s", n1); ug_note_name(s.chordZoneHi, n1); snprintf(v[1], 8, "HI %s", n1); }
-      else { strcpy(v[0], "LO --"); strcpy(v[1], "HI --"); }
-      if (s.songZoneOn) { ug_note_name(s.songZoneLo, n1); snprintf(v[2], 8, "SG %s", n1); }
-      else strcpy(v[2], "SG --");
+      if (s.chordZoneHi > s.chordZoneLo) { ug_note_name(s.chordZoneLo, n1); snprintf(v[0], 8, PSTR("LO %s"), n1); ug_note_name(s.chordZoneHi, n1); snprintf(v[1], 8, PSTR("HI %s"), n1); }
+      else { strcpy(v[0], PSTR("LO --")); strcpy(v[1], PSTR("HI --")); }
+      if (s.songZoneOn) { ug_note_name(s.songZoneLo, n1); snprintf(v[2], 8, PSTR("SG %s"), n1); }
+      else strcpy(v[2], PSTR("SG --"));
+      // 3 zones of 104 px (- 32, value 36, + 32, 2 px gaps), 4 px between the
+      // zones: the last + ends at the right border (3 x 104 + 2 x 4 = 320)
       for (uint8_t z = 0; z < 3; z++) {
         const bool sel = !hdrFocus_ && chSel_ == z;
         const uint16_t zc = z < 2 ? DARKGREEN : COLOR_ARP;
-        ug_field_c(cache_, CI_CH_VAL + z * 3, z * 106, CH_VAL_Y, 32, BUTTON_H, "-", C_BTNTXT, C_BTN);
-        ug_field_c(cache_, CI_CH_VAL + z * 3 + 1, z * 106 + 34, CH_VAL_Y, 36, BUTTON_H, v[z], COLOR_SYSTEXT,
+        const int16_t zx = (int16_t)(z * CH_ZONE_STEP);
+        ug_field_c(cache_, CI_CH_VAL + z * 3, zx, CH_VAL_Y, 32, BUTTON_H, "-", C_BTNTXT, C_BTN);
+        ug_field_c(cache_, CI_CH_VAL + z * 3 + 1, zx + 34, CH_VAL_Y, 36, BUTTON_H, v[z], COLOR_SYSTEXT,
           sel ? (chEdit_ ? RED : C_CURSOR) : zc);
-        ug_field_c(cache_, CI_CH_VAL + z * 3 + 2, z * 106 + 72, CH_VAL_Y, 32, BUTTON_H, "+", C_BTNTXT, C_BTN);
+        ug_field_c(cache_, CI_CH_VAL + z * 3 + 2, zx + 72, CH_VAL_Y, 32, BUTTON_H, "+", C_BTNTXT, C_BTN);
       }
       // zone labels and bars (only when the zones change)
       const uint32_t zk = ((uint32_t)s.chordZoneLo << 24) | ((uint32_t)s.chordZoneHi << 16) | ((uint32_t)s.songZoneLo << 8) | s.songZoneOn;
@@ -528,13 +536,13 @@ namespace {   // local: all methods are plain functions in flash
         if (s.chordZoneHi > s.chordZoneLo) {
           const int16_t x0 = keyX(s.chordZoneLo), x1 = keyX(s.chordZoneHi > 95 ? 95 : s.chordZoneHi) + 4;
           ug_fill(x0, CH_BAR_Y, x1 - x0, 4, DARKGREEN);
-          ug_text(x0, CH_LBL_Y, "CHORD", DARKGREEN, COLOR_BACKGROUND);
+          ug_text(x0, CH_LBL_Y, PSTR("CHORD"), DARKGREEN, COLOR_BACKGROUND);
         }
         if (s.songZoneOn && s.songZoneLo <= 95) {
           const uint8_t hi = s.songZoneLo + USEQ_SONG_PARTS - 1 > 95 ? 95 : s.songZoneLo + USEQ_SONG_PARTS - 1;
           const int16_t x0 = keyX(s.songZoneLo), x1 = keyX(hi) + 4;
           ug_fill(x0, CH_BAR_Y, x1 - x0, 4, COLOR_ARP);
-          ug_text(x0, CH_LBL_Y, "SONG", COLOR_ARP, COLOR_BACKGROUND);
+          ug_text(x0, CH_LBL_Y, PSTR("SONG"), COLOR_ARP, COLOR_BACKGROUND);
         }
         for (uint8_t n = 0; n < 96; n++) cache_.forget(CI_CH_KEY + n);   // key colors follow the zones
       }
@@ -564,14 +572,14 @@ namespace {   // local: all methods are plain functions in flash
         const uint8_t m = useqStore.track(t).harmonize % USEQ_HARM_COUNT;
         const bool sel = !hdrFocus_ && chSel_ == i + 3;
         char b[10];
-        snprintf(b, sizeof(b), "%u %s", i + 1, hn[m]);
+        snprintf(b, sizeof(b), PSTR("%u %s"), i + 1, hn[m]);
         uint16_t bg = m ? C_PLAY : (hasData_[t] ? C_BTN : GREY4);
         if (sel) bg = chEdit_ ? RED : C_CURSOR;
-        ug_field_c(cache_, CI_CH_HARM + i, (i % HARM_COLS) * HARM_W, CH_HARM_Y + (i / HARM_COLS) * 24, HARM_W - 2, BUTTON_H, b,
+        ug_field_c(cache_, CI_CH_HARM + i, COLS6.x(i % HARM_COLS), CH_HARM_Y + (i / HARM_COLS) * 24, COLS6.w(i % HARM_COLS), BUTTON_H, b,
           m || sel ? COLOR_SYSTEXT : (hasData_[t] ? C_BTNTXT : GREY2), bg);
       }
-      const char* info = chSel_ < 2 ? "CHORD ZONE: KEYS HERE SET THE CHORD" : (chSel_ == 2 ? "SONG ZONE: 10 KEYS = SONG PARTS 1-10"
-        : "TAP: OFF TRANSFORM MELODY BASS ROOT");
+      const char* info = chSel_ < 2 ? PSTR("CHORD ZONE: KEYS HERE SET THE CHORD") : (chSel_ == 2 ? PSTR("SONG ZONE: 10 KEYS = SONG PARTS 1-10")
+        : PSTR("TAP: OFF TRANSFORM MELODY BASS ROOT"));
       ug_field(cache_, CI_CH_INFO, 0, CH_INFO_Y, W, H - CH_INFO_Y, info, 2, 3, GREY2, COLOR_BACKGROUND);
     }
 
@@ -616,7 +624,10 @@ namespace {   // local: all methods are plain functions in flash
     }
     USEQ_FLASHMEM void chordTouch(const UseqTouch& t) {
       if (t.y >= CH_VAL_Y && t.y < CH_VAL_Y + BUTTON_H) {
-        const uint8_t z = (uint8_t)(t.x / 106), part = (uint8_t)((t.x % 106) / 34);
+        // - 0..31, value 34..69, + 72..103 (a touch in a gap: the nearer button)
+        const uint8_t z = (uint8_t)(t.x / CH_ZONE_STEP);
+        const int16_t rel = (int16_t)(t.x % CH_ZONE_STEP);
+        const uint8_t part = rel < 33 ? 0 : (rel < 71 ? 1 : 2);
         if (z > 2) return;
         chSel_ = z;
         if (part == 0) changeZone(z, -1);
@@ -625,7 +636,7 @@ namespace {   // local: all methods are plain functions in flash
         return;
       }
       if (t.y >= CH_HARM_Y && t.y < CH_HARM_Y + 48) {
-        const uint8_t col = (uint8_t)(t.x / HARM_W), row = (uint8_t)((t.y - CH_HARM_Y) / 24);
+        const uint8_t col = COLS6.index(t.x), row = (uint8_t)((t.y - CH_HARM_Y) / 24);
         if (col >= HARM_COLS || row > 1) return;
         const uint8_t tr = (uint8_t)(row * HARM_COLS + col);
         chSel_ = (uint8_t)(tr + 3);
@@ -647,11 +658,13 @@ namespace {   // local: all methods are plain functions in flash
     static constexpr int16_t TB_Y = BODY_Y, TB_H8 = 34, LY_Y8 = BODY_Y + 36, LY_H8 = 26, MODE_Y = LY_Y8 + 4 * LY_H8 + 2;
 
     USEQ_FLASHMEM void clearBody() { ug_fill(0, BODY_Y, W, H - BODY_Y, COLOR_BACKGROUND); cache_.clear(); gBgValid_ = false; dirty = true; }
-    // 12 tracks: 6 per page (columns 53 px) or all 12 (columns 26 px)
+    // 12 tracks: 6 per page (51 / 52 px) or all 12 (24 / 25 px), even 2 px gaps:
+    // both end exactly at the right border (UseqCols)
     static constexpr uint8_t PAGE_TRACKS = USEQ_LIVE_TRACKS / 2;
     USEQ_FLASHMEM uint8_t firstTrack() const { return (uint8_t)(USEQ_LIVE_FIRST + (all16_ ? 0 : page_ * PAGE_TRACKS)); }
-    USEQ_FLASHMEM int16_t colW() const { return all16_ ? (int16_t)(W / USEQ_LIVE_TRACKS) : (int16_t)(W / PAGE_TRACKS); }
+    USEQ_FLASHMEM const UseqCols& cols() const { return all16_ ? COLS12 : COLS6; }
     USEQ_FLASHMEM uint8_t shownTracks() const { return all16_ ? (uint8_t)USEQ_LIVE_TRACKS : PAGE_TRACKS; }
+    static_assert(COLS12.n == USEQ_LIVE_TRACKS && COLS6.n == PAGE_TRACKS, "LIVE TRK columns");
 
     // layers of the track's current pattern that contain events (cached by version)
     USEQ_FLASHMEM uint8_t layerContent(uint8_t t) {
@@ -745,13 +758,13 @@ namespace {   // local: all methods are plain functions in flash
         const uint8_t t = first + i;
         char num[10], ins[6];
         const bool tape = useqStore.track(t).mode == USEQ_TRACK_TAPE;      // a song (TAPE) track
-        if (tape) snprintf(num, sizeof(num), all16_ ? "%uT" : "%u TAPE", t - USEQ_LIVE_FIRST + 1);
-        else if (songRec_[t]) snprintf(num, sizeof(num), all16_ ? "%uS" : "%u S", t - USEQ_LIVE_FIRST + 1);   // + song recordings
-        else snprintf(num, sizeof(num), "%u", t - USEQ_LIVE_FIRST + 1);         // LIVE tracks 1-12
+        if (tape) snprintf(num, sizeof(num), all16_ ? PSTR("%uT") : PSTR("%u TAPE"), t - USEQ_LIVE_FIRST + 1);
+        else if (songRec_[t]) snprintf(num, sizeof(num), all16_ ? PSTR("%uS") : PSTR("%u S"), t - USEQ_LIVE_FIRST + 1);   // + song recordings
+        else snprintf(num, sizeof(num), PSTR("%u"), t - USEQ_LIVE_FIRST + 1);         // LIVE tracks 1-12
         destShort(useq_track_dest(useqStore.track(t)), ins);           // 3 letters fit in both views
         uint16_t fg, bg;
         trackColors(t, t == useqSel.track, fg, bg);
-        const int16_t x = i * colW(), w = colW() - 2;
+        const int16_t x = cols().x(i), w = cols().w(i);
         const char* lines[3] = { num, ins, noteLine_[t] };
         int16_t y = TB_Y;
         for (uint8_t k = 0; k < 3; k++) {
@@ -783,16 +796,16 @@ namespace {   // local: all methods are plain functions in flash
           if (cur) { bg = C_PLAY; fg = COLOR_SYSTEXT; }          // encoder cursor
           char b[8];
           if (has && edit && !all16_) {                           // drawLayerButton() labels
-            if (act_ == LA_MERGE) snprintf(b, sizeof(b), l ? "MRG ^" : "L%u", l + 1);
-            else if (act_ == LA_DEL) strcpy(b, "DEL x");
-            else strcpy(b, act_ == LA_CLRCC ? "CLR CC" : "CLR PB");
+            if (act_ == LA_MERGE) snprintf(b, sizeof(b), l ? PSTR("MRG ^") : PSTR("L%u"), l + 1);
+            else if (act_ == LA_DEL) strcpy(b, PSTR("DEL x"));
+            else strcpy(b, act_ == LA_CLRCC ? PSTR("CLR CC") : PSTR("CLR PB"));
           }
-          else if (has || cur) snprintf(b, sizeof(b), tapeTrk ? (all16_ ? "T%u" : "TAPE%u") : "L%u", l + 1);
+          else if (has || cur) snprintf(b, sizeof(b), tapeTrk ? (all16_ ? PSTR("T%u") : PSTR("TAPE%u")) : PSTR("L%u"), l + 1);
           else b[0] = 0;                                         // empty: no label
-          if (songTrk && l == 0 && hasData_[t]) { strcpy(b, all16_ ? "S" : "SONG"); fg = GREY2; }
+          if (songTrk && l == 0 && hasData_[t]) { strcpy(b, all16_ ? "S" : PSTR("SONG")); fg = GREY2; }
           // label field, and a 3 px note indicator at the right border (ui_livesequencer.cpp:
           // a white bar from the bottom, 6 px per sounding note, the rest in the button color)
-          const int16_t cx = i * colW(), cy = LY_Y8 + l * LY_H8, cw = colW() - 2, ch = LY_H8 - 2;
+          const int16_t cx = cols().x(i), cy = LY_Y8 + l * LY_H8, cw = cols().w(i), ch = LY_H8 - 2;
           ug_field_c(cache_, 60 + i * 4 + l, cx, cy, cw - 3, ch, (all16_ && b[0] && !tapeTrk) ? b + 1 : b, fg, bg);
           const uint8_t nn = has ? useq_ui_layer_notes(t, l) : 0;
           int16_t bar = (int16_t)(nn * 6);
@@ -808,18 +821,18 @@ namespace {   // local: all methods are plain functions in flash
       char tapeHelp[48];
       const int8_t tl = useq_tape_input_layer();
       if (tl >= 0) {                                 // the input goes to a TAPE, not this track
-        snprintf(tapeHelp, sizeof(tapeHelp), "INPUT: TAPE%u (SONG)  REC OFF: TRACKS", tl + 1);
+        snprintf(tapeHelp, sizeof(tapeHelp), PSTR("INPUT: TAPE%u (SONG)  REC OFF: TRACKS"), tl + 1);
         help = tapeHelp;
       }
       else if (!useqRecorder.armed() && useqSel.track < USEQ_NUM_TRACKS && songRec_[useqSel.track]) {
         snprintf(tapeHelp, sizeof(tapeHelp), useqStore.song().tapeMute == 0x0F
-          ? "S: TAPE REC (TAPE1-4 MUTED)  TAP HERE: EDIT" : "S: TAPE REC PLAYS  TAP HERE: EDIT");
+          ? PSTR("S: TAPE REC (TAPE1-4 MUTED)  TAP HERE: EDIT") : PSTR("S: TAPE REC PLAYS  TAP HERE: EDIT"));
         help = tapeHelp;
       }
-      else if (!useqRecorder.armed()) help = "TAP SELECTED TRACK: INSTRUMENT  HOLD: EDITOR";
-      else if (act_ == LA_MUTE) help = useqRecorder.takeActive() ? "TAP SELECTED TRACK: DISCARD TAKE"
-        : "TAP SELECTED TRACK: LAYER MODE";
-      else help = "TAP A LAYER OF THE SELECTED TRACK";
+      else if (!useqRecorder.armed()) help = PSTR("TAP SELECTED TRACK: INSTRUMENT  HOLD: EDITOR");
+      else if (act_ == LA_MUTE) help = useqRecorder.takeActive() ? PSTR("TAP SELECTED TRACK: DISCARD TAKE")
+        : PSTR("TAP SELECTED TRACK: LAYER MODE");
+      else help = PSTR("TAP A LAYER OF THE SELECTED TRACK");
       ug_field(cache_, 130, 0, MODE_Y, W, H - MODE_Y, help, 2, 6, act_ == LA_MUTE ? GREY2 : COLOR_SYSTEXT, COLOR_BACKGROUND);
     }
 
@@ -851,21 +864,21 @@ namespace {   // local: all methods are plain functions in flash
     static constexpr int16_t AD_Y = BODY_Y + 28, AD_H = 30;
     USEQ_FLASHMEM void drawAutoDlg() {
       char b[44];
-      ug_field(cache_, 10, 0, BODY_Y + 4, W, 10, "CLEAR MUTE AUTOMATION (LIVE PART)", 4, 1, COLOR_SYSTEXT, COLOR_BACKGROUND);
-      ug_field(cache_, 11, 0, BODY_Y + 15, W, 10, "TAP TWICE TO CLEAR, ENTRIES IN BRACKETS", 4, 1, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 10, 0, BODY_Y + 4, W, 10, PSTR("CLEAR MUTE AUTOMATION (LIVE PART)"), 4, 1, COLOR_SYSTEXT, COLOR_BACKGROUND);
+      ug_field(cache_, 11, 0, BODY_Y + 15, W, 10, PSTR("TAP TWICE TO CLEAR, ENTRIES IN BRACKETS"), 4, 1, GREY2, COLOR_BACKGROUND);
       const uint8_t lt = (uint8_t)(useqSel.track - USEQ_LIVE_FIRST + 1);
       for (uint8_t i = 0; i < 3; i++) {
         const bool armed = adArmed_ == i;
-        if (armed) snprintf(b, sizeof(b), "TAP AGAIN: CLEAR (%u)", adCount(i));
-        else if (i == 0) snprintf(b, sizeof(b), "ALL LIVE TRACKS (%u)", adCount(0));
-        else if (i == 1) snprintf(b, sizeof(b), "TRACK L%u (%u)", lt, adCount(1));
-        else snprintf(b, sizeof(b), "L%u PASS %u/%u (%u)", lt, adPass_ + 1, adPasses(), adCount(2));
+        if (armed) snprintf(b, sizeof(b), PSTR("TAP AGAIN: CLEAR (%u)"), adCount(i));
+        else if (i == 0) snprintf(b, sizeof(b), PSTR("ALL LIVE TRACKS (%u)"), adCount(0));
+        else if (i == 1) snprintf(b, sizeof(b), PSTR("TRACK L%u (%u)"), lt, adCount(1));
+        else snprintf(b, sizeof(b), PSTR("L%u PASS %u/%u (%u)"), lt, adPass_ + 1, adPasses(), adCount(2));
         const int16_t x = i == 2 ? 46 : 0, w = i == 2 ? W - 92 : W;
         ug_field_c(cache_, 12 + i, x, AD_Y + i * (AD_H + 4), w, AD_H, b, COLOR_SYSTEXT, armed ? RED : C_BTN);
       }
       ug_field_c(cache_, 15, 0, AD_Y + 2 * (AD_H + 4), 44, AD_H, "-", C_BTNTXT, C_BTN);
       ug_field_c(cache_, 16, W - 44, AD_Y + 2 * (AD_H + 4), 44, AD_H, "+", C_BTNTXT, C_BTN);
-      ug_field_c(cache_, 17, 0, AD_Y + 3 * (AD_H + 4) + 4, W, AD_H, "CLOSE", C_BTNTXT, C_BTN);
+      ug_field_c(cache_, 17, 0, AD_Y + 3 * (AD_H + 4) + 4, W, AD_H, PSTR("CLOSE"), C_BTNTXT, C_BTN);
     }
     USEQ_FLASHMEM void autoDlgTouch(const UseqTouch& t) {
       const int16_t row = (int16_t)((t.y - AD_Y) / (AD_H + 4));
@@ -891,7 +904,7 @@ namespace {   // local: all methods are plain functions in flash
         n = useqStore.clearSongAutoRange(useqSel.track, from, from + adPassTicks());
       }
       char m[24];
-      snprintf(m, sizeof(m), "%u MUTES CLEARED", n);
+      snprintf(m, sizeof(m), PSTR("%u MUTES CLEARED"), n);
       useq_ui_message(m);
       adArmed_ = -1;
       dirty = true;
@@ -900,9 +913,8 @@ namespace {   // local: all methods are plain functions in flash
     // which track button / layer cell is at x,y (-1 none); layer -1 = track button
     USEQ_FLASHMEM bool trkHit(int16_t x, int16_t y, int8_t& track, int8_t& layer) const {
       track = -1; layer = -1;
-      const int16_t cw = colW();
-      const int8_t i = (int8_t)(x / cw);
-      if (i < 0 || i >= shownTracks() || x % cw >= cw - 2) return false;
+      const int8_t i = cols().at(x);                    // -1 in a gap
+      if (i < 0 || i >= shownTracks()) return false;
       if (y >= TB_Y && y < TB_Y + TB_H8) { track = (int8_t)(firstTrack() + i); return true; }
       if (y >= LY_Y8 && y < LY_Y8 + 4 * LY_H8) { track = (int8_t)(firstTrack() + i); layer = (int8_t)((y - LY_Y8) / LY_H8); return true; }
       return false;
@@ -936,7 +948,7 @@ namespace {   // local: all methods are plain functions in flash
       // a LIVE track whose notes come only from its tape recording (an old
       // Live Sequencer song recording): show that, so the notes can be found
       if ((p == USEQ_NONE || useqStore.isPatternEmpty(p)) && t < USEQ_NUM_TRACKS && songRec_[t]) { openTapeRec(t); return; }
-      if (p == USEQ_NONE) { useq_ui_message("NO PATTERN ON TRACK"); return; }
+      if (p == USEQ_NONE) { useq_ui_message(PSTR("NO PATTERN ON TRACK")); return; }
       useq_patt_open(t, p);
     }
     // the song track editor (PATT tab) on this LIVE track's tape recording,
@@ -970,16 +982,16 @@ namespace {   // local: all methods are plain functions in flash
     }
     USEQ_FLASHMEM void layerAction(uint8_t t, uint8_t l) {
       UseqTrack& trk = useqStore.track(t);
-      if (trk.mode == USEQ_TRACK_PATTERN) { useq_ui_message("SONG TRACK: 1 LAYER"); return; }   // layers: LIVE / TAPE
+      if (trk.mode == USEQ_TRACK_PATTERN) { useq_ui_message(PSTR("SONG TRACK: 1 LAYER")); return; }   // layers: LIVE / TAPE
       if (act_ == LA_MUTE) {
         if (useqRecorder.armed() && useq_running() && useqEngine.playMode() == USEQ_PLAY_SONG) {
           // recorded into the song (Live Sequencer song mutes)
           const bool nowMuted = ((trk.layerMute | useqEngine.autoLayerMutes(t)) >> l) & 1;
           const uint8_t tr = useqStore.song().tapeRec;   // recorded into that TAPE layer
           if (useqStore.addSongAuto(useqEngine.songTick(), t, l, !nowMuted, tr < USEQ_NUM_LAYERS ? (uint8_t)(tr + 1) : 0))
-            useq_ui_message(nowMuted ? "UNMUTE RECORDED" : "MUTE RECORDED");
+            useq_ui_message(nowMuted ? PSTR("UNMUTE RECORDED") : PSTR("MUTE RECORDED"));
           else
-            useq_ui_message("AUTOMATION FULL");
+            useq_ui_message(PSTR("AUTOMATION FULL"));
           return;
         }
         trk.layerMute ^= (uint8_t)(1 << l);
@@ -987,7 +999,7 @@ namespace {   // local: all methods are plain functions in flash
       }
       const uint8_t mask = (uint8_t)(1 << l);
       if (trk.mode == USEQ_TRACK_TAPE) {                  // a song (TAPE) track: every segment of the tape
-        if (act_ == LA_MERGE && l == 0) { useq_ui_message("LAYER 1: NO MERGE"); return; }
+        if (act_ == LA_MERGE && l == 0) { useq_ui_message(PSTR("LAYER 1: NO MERGE")); return; }
         int32_t total = 0;
         for (uint8_t sg = 0; sg < USEQ_TAPE_SEGMENTS; sg++) {
           const uint8_t sp = useqStore.tapeSegment(t, sg);
@@ -1000,19 +1012,19 @@ namespace {   // local: all methods are plain functions in flash
         }
         if (act_ == LA_MERGE || act_ == LA_DEL) trk.layerMute = useq_layer_mutes_after_remove(trk.layerMute, l);
         char m[24];
-        snprintf(m, sizeof(m), "TAPE %ld EV", (long)total);   // all segments: no UNDO
+        snprintf(m, sizeof(m), PSTR("TAPE %ld EV"), (long)total);   // all segments: no UNDO
         useq_ui_message(m);
         act_ = LA_MUTE;
         return;
       }
       const uint8_t p = targetPatternOf(t);
-      if (p == USEQ_NONE) { useq_ui_message("NO PATTERN ON TRACK"); return; }
+      if (p == USEQ_NONE) { useq_ui_message(PSTR("NO PATTERN ON TRACK")); return; }
       useqStore.snapshot(p);
       int32_t n = 0;
       switch (act_) {
         // as the Live Sequencer: MERGE into the layer below, DELETE; upper layers move down
       case LA_MERGE:
-        if (l == 0) { useq_ui_message("LAYER 1: NO MERGE"); return; }
+        if (l == 0) { useq_ui_message(PSTR("LAYER 1: NO MERGE")); return; }
         n = useq_tool_remove_layer(useqStore, p, l, true);
         trk.layerMute = useq_layer_mutes_after_remove(trk.layerMute, l);
         break;
@@ -1024,7 +1036,7 @@ namespace {   // local: all methods are plain functions in flash
       default:       n = useq_tool_clear_kinds(useqStore, p, 1 << USEQ_KIND_PITCHBEND, mask); break;
       }
       char m[24];
-      snprintf(m, sizeof(m), "P%u: %ld EVENTS", p, (long)(n < 0 ? 0 : n));
+      snprintf(m, sizeof(m), PSTR("P%u: %ld EVENTS"), p, (long)(n < 0 ? 0 : n));
       useq_ui_message(m);
       act_ = LA_MUTE;                                       // as the original: one action, then MUTE again
     }
@@ -1064,7 +1076,7 @@ namespace {   // local: all methods are plain functions in flash
         if (tr2 != useqSel.track) { selectTrack(tr2); dirty = true; }
         else if (useqRecorder.armed()) {                   // onTrackButtonPressed() while recording
           if (useqRecorder.takeActive()) {
-            if (useqRecorder.discardTake()) useq_ui_message("TAKE DISCARDED");
+            if (useqRecorder.discardTake()) useq_ui_message(PSTR("TAKE DISCARDED"));
           }
           else {
             act_ = (uint8_t)((act_ + 1) % LA_COUNT);        // MUTE MERGE DEL CLR CC CLR PB
@@ -1086,8 +1098,8 @@ namespace {   // local: all methods are plain functions in flash
       refreshHasData();
       refreshNotes();
       // captions (cache 90, 91)
-      ug_field(cache_, 90, 0, BODY_Y, W, MTX_CAP_H, "LIVE TRACKS", 2, 1, GREY2, COLOR_BACKGROUND);
-      ug_field(cache_, 91, 0, MTX_SONG_CAP_Y, W, MTX_CAP_H, "SONG TRACKS (CHAINS)", 2, 1, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 90, 0, BODY_Y, W, MTX_CAP_H, PSTR("LIVE TRACKS"), 2, 1, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 91, 0, MTX_SONG_CAP_Y, W, MTX_CAP_H, PSTR("SONG TRACKS (CHAINS)"), 2, 1, GREY2, COLOR_BACKGROUND);
       if (mtxActing_ && !useqEngine.mutePending(mtxTrack(mtx_))) mtxFrame_ = mtxActing_ = false;   // switched: frame off
       const int16_t lh = (MTX_H - 2) / 2;
       for (uint8_t i = 0; i < MTX_N; i++) {
@@ -1099,7 +1111,7 @@ namespace {   // local: all methods are plain functions in flash
         const bool m = trk.flags & USEQ_TRK_MUTE, pend = useqEngine.mutePending(t), cur = i == mtx_ && !hdrFocus_ && mtxFrame_;
         char d[6], b[14];
         destShort(useq_track_dest(trk), d);
-        snprintf(b, sizeof(b), "%u %s", (unsigned)(i % USEQ_LIVE_TRACKS) + 1, d);
+        snprintf(b, sizeof(b), PSTR("%u %s"), (unsigned)(i % USEQ_LIVE_TRACKS) + 1, d);
         uint16_t bg = m ? RED : (hasData_[t] ? C_PLAY : GREY4);
         if (pend) bg = blink_ ? C_CURSOR : GREY3;
         const uint16_t fg = (!m && !pend && !hasData_[t]) ? GREY2 : COLOR_SYSTEXT;
@@ -1134,7 +1146,7 @@ namespace {   // local: all methods are plain functions in flash
       if (t.y >= MTX_LIVE_Y && t.y < MTX_LIVE_Y + 2 * MTX_H) { base = MTX_LIVE_Y; first = 0; }
       else if (t.y >= MTX_SONG_Y && t.y < MTX_SONG_Y + 2 * MTX_H) { base = MTX_SONG_Y; first = USEQ_LIVE_TRACKS; }
       else return;                                         // a caption line
-      const uint8_t col = (uint8_t)((int32_t)t.x * MTX_COLS / W), row = (uint8_t)((t.y - base) / MTX_H);
+      const uint8_t col = COLS6.index(t.x), row = (uint8_t)((t.y - base) / MTX_H);
       if (col >= MTX_COLS || row > 1) return;
       const uint8_t i = (uint8_t)(first + row * MTX_COLS + col);
       if (i >= MTX_N || mtxTrack(i) >= USEQ_NUM_TRACKS) return;
@@ -1199,14 +1211,14 @@ namespace {   // local: all methods are plain functions in flash
         const bool used = p.startRow != USEQ_NONE;
         const uint16_t ci = (uint16_t)(10 + i * 7);
         // number in the part's color, name
-        snprintf(b, sizeof(b), "%u", (i + 1) % 10);
+        snprintf(b, sizeof(b), PSTR("%u"), (i + 1) % 10);
         ug_field(cache_, ci, PX_NUM, y, PX_NAME - 2, PT_H - 1, b, 3, 2, COLOR_BACKGROUND, used ? partColor(i) : GREY3);
         ug_field(cache_, ci + 1, PX_NAME, y, PX_START - PX_NAME - 2, PT_H - 1, partName(i), 2, 2, used ? COLOR_SYSTEXT : GREY2, C_BTN);
         // START / END / CONT
         for (uint8_t k = 0; k < PF_PER_ROW; k++) {
           const uint8_t v = k == PF_START ? p.startRow : (k == PF_END ? p.endRow : p.contRow);
-          if (v == USEQ_NONE) strcpy(b, k == PF_CONT && used ? "LOOP" : "--");
-          else snprintf(b, sizeof(b), "%3u", v + 1);
+          if (v == USEQ_NONE) strcpy(b, k == PF_CONT && used ? PSTR("LOOP") : PSTR("--"));
+          else snprintf(b, sizeof(b), PSTR("%3u"), v + 1);
           uint16_t fg = used || k == PF_START ? COLOR_SYSTEXT : GREY2, bg;
           partFieldBg((uint8_t)(i * PF_PER_ROW + k), fg, bg, COLOR_BACKGROUND);
           const int16_t x = k == PF_START ? PX_START : (k == PF_END ? PX_END : PX_CONT);
@@ -1219,18 +1231,18 @@ namespace {   // local: all methods are plain functions in flash
         // STATE: PLAY (the playing part), NEXT (requested, blinking)
         const bool playing = useq_running() && s.arranger && useqEngine.currentPart() == i;
         const bool next = useqEngine.requestedPart() == i;
-        const char* st = playing ? "PLAY" : (next ? "NEXT" : "");
+        const char* st = playing ? PSTR("PLAY") : (next ? PSTR("NEXT") : "");
         const uint16_t sbg = playing ? C_PLAY : (next ? (blink_ ? C_CURSOR : GREY3) : COLOR_BACKGROUND);
         ug_field(cache_, ci + 6, PX_STATE, y, W - PX_STATE, PT_H - 1, st, 6, 2, COLOR_SYSTEXT, sbg);
       }
       // bottom: the keyboard zone, - +
       uint16_t fg = COLOR_SYSTEXT, bg;
       partFieldBg(PF_KEYS, fg, bg, s.songZoneOn ? C_PLAY : C_BTN);
-      ug_field_c(cache_, 80, 0, PT_BTN_Y, 78, 24, s.songZoneOn ? "KEYS ON" : "KEYS OFF", fg, bg);
+      ug_field_c(cache_, 80, 0, PT_BTN_Y, 78, 24, s.songZoneOn ? PSTR("KEYS ON") : PSTR("KEYS OFF"), fg, bg);
       char n0[6], n1[6];
       ug_note_name(s.songZoneLo, n0);
       ug_note_name((uint8_t)(s.songZoneLo + USEQ_SONG_PARTS - 1), n1);
-      snprintf(b, sizeof(b), "ZONE %s-%s", n0, n1);
+      snprintf(b, sizeof(b), PSTR("ZONE %s-%s"), n0, n1);
       fg = C_BTNTXT;
       partFieldBg(PF_ZONE, fg, bg, C_BTN);
       ug_field_c(cache_, 81, 80, PT_BTN_Y, 118, 24, b, fg, bg);
@@ -1314,8 +1326,8 @@ namespace {   // local: all methods are plain functions in flash
       if (i >= USEQ_SONG_PARTS) return;
       part_ = i;
       if (t.x < PX_START || t.x >= PX_STATE) {          // number / name / state: play the part next
-        if (s.parts[i].startRow == USEQ_NONE) { useq_ui_message("SET ITS START FIRST"); return; }
-        if (!s.arranger) useq_ui_message("ARR IS OFF");
+        if (s.parts[i].startRow == USEQ_NONE) { useq_ui_message(PSTR("SET ITS START FIRST")); return; }
+        if (!s.arranger) useq_ui_message(PSTR("ARR IS OFF"));
         useqEngine.requestPart(i);
         return;
       }
@@ -1434,72 +1446,72 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM void drawTape() {
       tapeStats();
       if (tapeConfirm_ >= 0 && millis() - tapeConfirmMs_ >= 3000) tapeConfirm_ = -1;
-      const int16_t cw = W / USEQ_NUM_LAYERS;
+      // 4 even columns (COLS4: 77 px, 4 px gaps, the last ends at the right border)
       const bool recNow = useqRecorder.recording();
       for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) {
-        const int16_t x = l * cw;
+        const int16_t x = COLS4.x(l), cw = COLS4.w(l);
         const bool sel = !hdrFocus_ && tapeSel_ == l;
         const uint8_t st = useq_tape_state(l);
         const bool has = tapeNotes_[l] || tapeAuto_[l] || tapeOld_[l];
         char n1[8], n2[12];
-        snprintf(n1, sizeof(n1), "TAPE%u", l + 1);
+        snprintf(n1, sizeof(n1), PSTR("TAPE%u"), l + 1);
         uint16_t bg;
         if (st == USEQ_TAPE_REC) {
           const bool armed = useqRecorder.armed();
-          strcpy(n2, !armed ? "REC OFF" : (recNow ? "RECORDING" : "REC"));
+          strcpy(n2, !armed ? PSTR("REC OFF") : (recNow ? PSTR("RECORDING") : PSTR("REC")));
           bg = !armed ? 0x6000 : ((recNow && blink_) ? MIDDLEGREEN : RED);
         }
-        else if (st == USEQ_TAPE_MUTE) { strcpy(n2, "MUTED"); bg = GREY3; }
-        else if (has && tNote_[l][0]) { snprintf(n2, sizeof(n2), "PLAYS %s", tNote_[l]); bg = TAPE_LAYER_COLOR; }
-        else { strcpy(n2, has ? "PLAYS" : "EMPTY"); bg = has ? TAPE_LAYER_COLOR : GREY4; }
+        else if (st == USEQ_TAPE_MUTE) { strcpy(n2, PSTR("MUTED")); bg = GREY3; }
+        else if (has && tNote_[l][0]) { snprintf(n2, sizeof(n2), PSTR("PLAYS %s"), tNote_[l]); bg = TAPE_LAYER_COLOR; }
+        else { strcpy(n2, has ? PSTR("PLAYS") : PSTR("EMPTY")); bg = has ? TAPE_LAYER_COLOR : GREY4; }
         const uint16_t fg = (has || sel || st == USEQ_TAPE_REC) ? COLOR_SYSTEXT : GREY2;
         // the button: TAPEn over the full width; the status line leaves 3 px
         // at its right edge for the note indicator of the LIVE tracks' layer
         // cells (a white bar from the bottom, 6 px per sounding note)
-        const int16_t bw = cw - 6, BH = 17, BY = TB_Y + 17;
-        ug_field_c(cache_, 10 + l * 8, x + 1, TB_Y, cw - 3, 17, n1, COLOR_SYSTEXT, sel ? C_CURSOR : bg);
-        ug_field_c(cache_, 11 + l * 8, x + 1, BY, bw, BH, n2, fg, bg);
+        const int16_t bw = cw - 3, BH = 17, BY = TB_Y + 17;
+        ug_field_c(cache_, 10 + l * 8, x, TB_Y, cw, 17, n1, COLOR_SYSTEXT, sel ? C_CURSOR : bg);
+        ug_field_c(cache_, 11 + l * 8, x, BY, bw, BH, n2, fg, bg);
         const uint8_t nn = tapeActivity(l);
         int16_t bar = (int16_t)(nn * 6);
         if (bar > BH) bar = BH;
         if (cache_.changed(52 + l, ((uint32_t)bar << 16) | bg)) {
-          ug_fill(x + 1 + bw, BY, 3, BH - bar, bg);
-          if (bar) ug_fill(x + 1 + bw, BY + BH - bar, 3, bar, COLOR_SYSTEXT);
+          ug_fill(x + bw, BY, 3, BH - bar, bg);
+          if (bar) ug_fill(x + bw, BY + BH - bar, 3, bar, COLOR_SYSTEXT);
         }
         char b[20];
         // NOTES: one button of two lines (the TAPE's own notes and its length)
         const uint16_t nfg = tapeNotes_[l] ? COLOR_SYSTEXT : GREY1;
-        snprintf(b, sizeof(b), "NOTES %u", tapeNotes_[l]);
-        ug_field_c(cache_, 12 + l * 8, x + 1, TB_Y + TP_NOTES, cw - 3, 14, b, nfg, DX_DARKCYAN);
-        if (tapeNotes_[l]) snprintf(b, sizeof(b), "BAR %lu", (unsigned long)(tapeEnd_[l] / 16 + 1));
-        else strcpy(b, "EDIT");
-        ug_field_c(cache_, 13 + l * 8, x + 1, TB_Y + TP_NOTES + 14, cw - 3, 13, b, nfg, DX_DARKCYAN);
+        snprintf(b, sizeof(b), PSTR("NOTES %u"), tapeNotes_[l]);
+        ug_field_c(cache_, 12 + l * 8, x, TB_Y + TP_NOTES, cw, 14, b, nfg, DX_DARKCYAN);
+        if (tapeNotes_[l]) snprintf(b, sizeof(b), PSTR("BAR %lu"), (unsigned long)(tapeEnd_[l] / 16 + 1));
+        else strcpy(b, PSTR("EDIT"));
+        ug_field_c(cache_, 13 + l * 8, x, TB_Y + TP_NOTES + 14, cw, 13, b, nfg, DX_DARKCYAN);
         // MUTES: a grey button of its own
-        snprintf(b, sizeof(b), "MUTES %u", tapeAuto_[l]);
-        ug_field_c(cache_, 14 + l * 8, x + 1, TB_Y + TP_MUTES + 1, cw - 3, 12, b, tapeAuto_[l] ? COLOR_SYSTEXT : C_BTNTXT, C_BTN);
+        snprintf(b, sizeof(b), PSTR("MUTES %u"), tapeAuto_[l]);
+        ug_field_c(cache_, 14 + l * 8, x, TB_Y + TP_MUTES + 1, cw, 12, b, tapeAuto_[l] ? COLOR_SYSTEXT : C_BTNTXT, C_BTN);
         // INS: the instrument, a large button of two lines (as NOTES)
         char ins[24];
         useq_dest_name(useq_tape_dest(l), ins);
         ins[12] = 0;                                      // fits the column
-        ug_field_c(cache_, 15 + l * 8, x + 1, TB_Y + TP_INS + 1, cw - 3, 14, "INS", COLOR_SYSTEXT, DX_DARKCYAN);
-        ug_field_c(cache_, 16 + l * 8, x + 1, TB_Y + TP_INS + 15, cw - 3, TP_END - TP_INS - 15, ins, COLOR_SYSTEXT, DX_DARKCYAN);
+        ug_field_c(cache_, 15 + l * 8, x, TB_Y + TP_INS + 1, cw, 14, PSTR("INS"), COLOR_SYSTEXT, DX_DARKCYAN);
+        ug_field_c(cache_, 16 + l * 8, x, TB_Y + TP_INS + 15, cw, TP_END - TP_INS - 15, ins, COLOR_SYSTEXT, DX_DARKCYAN);
       }
       ug_field(cache_, 50, 0, TB_Y + TP_END + 4, W, 12,
-        useqRecorder.armed() ? "REC: THE SELECTED TAPE RECORDS" : "TAP TAPE: PLAY / MUTE   REC: REC BUTTON",
+        useqRecorder.armed() ? PSTR("REC: THE SELECTED TAPE RECORDS") : PSTR("TAP TAPE: PLAY / MUTE   REC: REC BUTTON"),
         2, 2, GREY2, COLOR_BACKGROUND);
       ug_field(cache_, 51, 0, TB_Y + TP_END + 18, W, 12,
-        tapeConfirm_ >= 0 ? "CLEAR: PRESS AGAIN" : "NOTES: EDIT  MUTES: LIVE LAYERS  INS: SOUND", 2, 2,
+        tapeConfirm_ >= 0 ? PSTR("CLEAR: PRESS AGAIN") : PSTR("NOTES: EDIT  MUTES: LIVE LAYERS  INS: SOUND"), 2, 2,
         tapeConfirm_ >= 0 ? RED : GREY2, COLOR_BACKGROUND);
     }
 
     // a TAPE button: PLAY <-> MUTE (REC is only set by the REC button)
     USEQ_FLASHMEM void toggleTapeMute(uint8_t l) {
       const uint8_t st = useq_tape_state(l);
-      if (st == USEQ_TAPE_REC) { useq_ui_message("RECORDING: REC BUTTON"); return; }
+      if (st == USEQ_TAPE_REC) { useq_ui_message(PSTR("RECORDING: REC BUTTON")); return; }
       const uint8_t next = st == USEQ_TAPE_MUTE ? USEQ_TAPE_PLAY : USEQ_TAPE_MUTE;
       useq_tape_set_state(l, next);
       char m[24];
-      snprintf(m, sizeof(m), "TAPE%u: %s", l + 1, next == USEQ_TAPE_MUTE ? "MUTED" : "PLAYS");
+      snprintf(m, sizeof(m), PSTR("TAPE%u: %s"), l + 1, next == USEQ_TAPE_MUTE ? PSTR("MUTED") : PSTR("PLAYS"));
       useq_ui_message(m);
       tapeStatsMs_ = 0;
       dirty = true;
@@ -1516,8 +1528,7 @@ namespace {   // local: all methods are plain functions in flash
     }
 
     USEQ_FLASHMEM void tapeTouch(const UseqTouch& t) {
-      const int16_t cw = W / USEQ_NUM_LAYERS;
-      const uint8_t l = (uint8_t)(t.x / cw);
+      const uint8_t l = COLS4.index(t.x);                         // a touch in a gap: its neighbour
       if (l >= USEQ_NUM_LAYERS || t.y >= TB_Y + TP_END) return;
       tapeSel_ = l;
       const int16_t y = (int16_t)(t.y - TB_Y);
@@ -1540,7 +1551,7 @@ namespace {   // local: all methods are plain functions in flash
       useqStore.clearSongTapeLayer(l, notes);                 // mutes, older recordings in the LIVE tracks
       if (notes) useqStore.clearTape(useq_tape_store(l));      // the TAPE's own notes
       char m[20];
-      snprintf(m, sizeof(m), notes ? "TAPE%u CLEARED" : "TAPE%u MUTES CLEARED", l + 1);
+      snprintf(m, sizeof(m), notes ? PSTR("TAPE%u CLEARED") : PSTR("TAPE%u MUTES CLEARED"), l + 1);
       useq_ui_message(m);
       tapeStatsMs_ = 0;
       dirty = true;
@@ -1552,7 +1563,9 @@ namespace {   // local: all methods are plain functions in flash
     // off; only layers with notes are shown). Tap a cell / turn R (L = rows)
     // to select; the buttons below work on the selected cell / row, as in the
     // old grid editor; SHIFT gives the block / row functions.
-    static constexpr int16_t GD_Y = BODY_Y + 9, GD_X = 16, GD_CW = 25, GD_CH = 22;
+    // 12 cells of 25 px from x 19: the frame of the last cell ends at the right border (319)
+    static constexpr int16_t GD_Y = BODY_Y + 9, GD_X = 19, GD_CW = 25, GD_CH = 22;
+    static_assert(GD_X + USEQ_LIVE_TRACKS * GD_CW == W - 1, "grid ends at the right border");
     static constexpr uint8_t GD_ROWS = 4;
     static constexpr int16_t GB_Y1 = GD_Y + GD_ROWS * GD_CH + 2, GB_Y2 = GB_Y1 + 34, GB_H = 32;
     uint8_t  gRow_ = 0, gTrk_ = 0, gTop_ = 0;
@@ -1563,8 +1576,9 @@ namespace {   // local: all methods are plain functions in flash
     int8_t   gConfirm_ = -1;               // button waiting for its second press
     uint32_t gConfirmMs_ = 0;
 
-    USEQ_FLASHMEM int16_t gbX(uint8_t i) const { return (int16_t)((int32_t)i * W / 6); }
-    USEQ_FLASHMEM int16_t gbW(uint8_t i) const { return i == 5 ? (int16_t)(W - gbX(i)) : (int16_t)(gbX(i + 1) - gbX(i) - 2); }
+    // the 2 x 6 buttons below: the 6 columns of LIVE TRK / MTX (COLS6)
+    USEQ_FLASHMEM int16_t gbX(uint8_t i) const { return COLS6.x(i); }
+    USEQ_FLASHMEM int16_t gbW(uint8_t i) const { return COLS6.w(i); }
     USEQ_FLASHMEM uint8_t& cell(uint8_t row, uint8_t trk) { return useqStore.song().grid[row][trk]; }
     USEQ_FLASHMEM uint8_t content(uint8_t trk) { return layerContent((uint8_t)(USEQ_LIVE_FIRST + trk)); }
     USEQ_FLASHMEM void gridEdited() { useqEngine.gridChanged(); gDirty_ = true; dirty = true; }
@@ -1587,13 +1601,13 @@ namespace {   // local: all methods are plain functions in flash
       if (gRow_ >= gTop_ + GD_ROWS) gTop_ = (uint8_t)(gRow_ - GD_ROWS + 1);
       char b[8];
       for (uint8_t t = 0; t < USEQ_LIVE_TRACKS; t++) {               // track numbers
-        snprintf(b, sizeof(b), "%u", t + 1);
+        snprintf(b, sizeof(b), PSTR("%u"), t + 1);
         ug_field_c(cache_, 10 + t, GD_X + t * GD_CW, BODY_Y, GD_CW, 9, b, t == gTrk_ ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
       }
       for (uint8_t r = 0; r < GD_ROWS; r++) {
         const uint8_t row = (uint8_t)(gTop_ + r);
         const int16_t y = GD_Y + r * GD_CH;
-        snprintf(b, sizeof(b), "%02u", row + 1);
+        snprintf(b, sizeof(b), PSTR("%02u"), row + 1);
         const bool inLoop = row >= s.gridStart && row <= s.gridEnd;   // the rows that play (START..END)
         const uint16_t lc = row == play ? RED : (inLoop ? DX_DARKCYAN : COLOR_SYSTEXT);
         ug_field(cache_, 30 + r, 0, y, GD_X - 1, GD_CH, b, 2, 7, lc, COLOR_BACKGROUND);
@@ -1631,34 +1645,34 @@ namespace {   // local: all methods are plain functions in flash
       const uint8_t c = cell(gRow_, gTrk_), has = content(gTrk_);
       auto conf = [&](uint8_t i) { return gConfirm_ == (int8_t)i; };
       if (!gShift_) {
-        gButton(0, GB_Y1, c ? "CLEAR" : "FILL", "CELL", COLOR_SYSTEXT, c ? RED : C_BTN);
-        gButton(1, GB_Y1, "FROM", "ABOVE", gRow_ ? C_BTNTXT : GREY2, C_BTN);
-        gButton(2, GB_Y1, "INSERT", "ROW", C_BTNTXT, C_BTN);
-        gButton(3, GB_Y1, "REMOVE", "ROW", COLOR_SYSTEXT, RED);
-        snprintf(b, sizeof(b), "%02u", s.gridStart + 1);
-        gButton(4, GB_Y1, "START", b, C_BTNTXT, C_BTN);
-        snprintf(b, sizeof(b), "%02u", s.gridEnd + 1);
-        gButton(5, GB_Y1, s.gridLoop ? "LOOP" : "END", b, C_BTNTXT, C_BTN);
+        gButton(0, GB_Y1, c ? PSTR("CLEAR") : PSTR("FILL"), PSTR("CELL"), COLOR_SYSTEXT, c ? RED : C_BTN);
+        gButton(1, GB_Y1, PSTR("FROM"), PSTR("ABOVE"), gRow_ ? C_BTNTXT : GREY2, C_BTN);
+        gButton(2, GB_Y1, PSTR("INSERT"), PSTR("ROW"), C_BTNTXT, C_BTN);
+        gButton(3, GB_Y1, PSTR("REMOVE"), PSTR("ROW"), COLOR_SYSTEXT, RED);
+        snprintf(b, sizeof(b), PSTR("%02u"), s.gridStart + 1);
+        gButton(4, GB_Y1, PSTR("START"), b, C_BTNTXT, C_BTN);
+        snprintf(b, sizeof(b), PSTR("%02u"), s.gridEnd + 1);
+        gButton(5, GB_Y1, s.gridLoop ? PSTR("LOOP") : PSTR("END"), b, C_BTNTXT, C_BTN);
       }
       else {
-        gButton(0, GB_Y1, "COPY", "BLOCK", C_BTNTXT, C_BTN);
-        gButton(1, GB_Y1, conf(1) ? "SURE?" : "CLEAR", "BLOCK", COLOR_SYSTEXT, RED);
-        gButton(2, GB_Y1, conf(2) ? "SURE?" : "CLEAR", "ROW", COLOR_SYSTEXT, RED);
-        gButton(3, GB_Y1, conf(3) ? "SURE?" : "FROM", "MUTES", C_BTNTXT, C_BTN);
-        gButton(4, GB_Y1, conf(4) ? "SURE?" : "TO", "MUTES", C_BTNTXT, C_BTN);
-        if (s.gridBars) snprintf(b, sizeof(b), "%u", s.gridBars); else strcpy(b, "AUTO");
-        gButton(5, GB_Y1, "BARS", b, C_BTNTXT, C_BTN);
+        gButton(0, GB_Y1, PSTR("COPY"), PSTR("BLOCK"), C_BTNTXT, C_BTN);
+        gButton(1, GB_Y1, conf(1) ? PSTR("SURE?") : PSTR("CLEAR"), PSTR("BLOCK"), COLOR_SYSTEXT, RED);
+        gButton(2, GB_Y1, conf(2) ? PSTR("SURE?") : PSTR("CLEAR"), PSTR("ROW"), COLOR_SYSTEXT, RED);
+        gButton(3, GB_Y1, conf(3) ? PSTR("SURE?") : PSTR("FROM"), PSTR("MUTES"), C_BTNTXT, C_BTN);
+        gButton(4, GB_Y1, conf(4) ? PSTR("SURE?") : PSTR("TO"), PSTR("MUTES"), C_BTNTXT, C_BTN);
+        if (s.gridBars) snprintf(b, sizeof(b), PSTR("%u"), s.gridBars); else strcpy(b, PSTR("AUTO"));
+        gButton(5, GB_Y1, PSTR("BARS"), b, C_BTNTXT, C_BTN);
       }
       // row 2: layers, SHIFT, PLAY
       for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) {
-        snprintf(b, sizeof(b), "%u", l + 1);
+        snprintf(b, sizeof(b), PSTR("%u"), l + 1);
         const bool avail = (has >> l) & 1, on = (c >> l) & 1;
-        gButton((uint8_t)(6 + l), GB_Y2, "LAYER", b, avail ? (on ? COLOR_SYSTEXT : C_BTNTXT) : GREY2,
+        gButton((uint8_t)(6 + l), GB_Y2, PSTR("LAYER"), b, avail ? (on ? COLOR_SYSTEXT : C_BTNTXT) : GREY2,
           avail ? (on ? C_PLAY : C_BTN) : GREY4);
       }
-      gButton(10, GB_Y2, "SHIFT", "", gShift_ ? COLOR_SYSTEXT : C_BTNTXT, gShift_ ? C_CURSOR : C_BTN);
+      gButton(10, GB_Y2, PSTR("SHIFT"), "", gShift_ ? COLOR_SYSTEXT : C_BTNTXT, gShift_ ? C_CURSOR : C_BTN);
       const bool run = useq_running();
-      gButton(11, GB_Y2, "PLAY", run ? "STOP" : "START", COLOR_SYSTEXT, run ? RED : C_BTN);
+      gButton(11, GB_Y2, PSTR("PLAY"), run ? PSTR("STOP") : PSTR("START"), COLOR_SYSTEXT, run ? RED : C_BTN);
     }
 
     USEQ_FLASHMEM bool gConfirmed(uint8_t i) {           // a second press within 2 s
@@ -1712,9 +1726,9 @@ namespace {   // local: all methods are plain functions in flash
       switch (i) {                                         // SHIFT
       case 0: {                                            // COPY BLOCK: START..END to the selected row
         const uint8_t n = (uint8_t)(s.gridEnd - s.gridStart + 1);
-        if (gRow_ + n > USEQ_GRID_ROWS || (gRow_ <= s.gridEnd && gRow_ + n > s.gridStart)) { useq_ui_message("NO ROOM HERE"); return; }
+        if (gRow_ + n > USEQ_GRID_ROWS || (gRow_ <= s.gridEnd && gRow_ + n > s.gridStart)) { useq_ui_message(PSTR("NO ROOM HERE")); return; }
         memmove(s.grid[gRow_], s.grid[s.gridStart], (size_t)n * USEQ_LIVE_TRACKS);
-        useq_ui_message("BLOCK COPIED");
+        useq_ui_message(PSTR("BLOCK COPIED"));
         break;
       }
       case 1:                                              // CLEAR BLOCK
@@ -1756,8 +1770,8 @@ namespace {   // local: all methods are plain functions in flash
       }
       if (t.y >= GD_Y + GD_ROWS * GD_CH && t.y < GB_Y1) return;
       if (t.y >= GB_Y1) {
-        const uint8_t col = (uint8_t)((int32_t)t.x * 6 / W);
-        gridButton((uint8_t)((t.y >= GB_Y2 ? 6 : 0) + (col > 5 ? 5 : col)));
+        const uint8_t col = COLS6.index(t.x);
+        gridButton((uint8_t)((t.y >= GB_Y2 ? 6 : 0) + col));
       }
     }
 

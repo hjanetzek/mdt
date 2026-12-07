@@ -39,7 +39,16 @@ namespace {
 
   constexpr uint16_t C_CURSOR = DX_DARKCYAN, C_BTN = GREY3, C_BTNTXT = GREY1;
   const uint16_t kLayerColor[USEQ_NUM_LAYERS] = { COLOR_ARP, COLOR_CHORDS, COLOR_DRUMS, COLOR_PITCHSMP };   // Live Sequencer
-  constexpr int16_t HDR_Y = CONTENT_Y, HDR_W = 53;
+  constexpr int16_t HDR_Y = CONTENT_Y;
+  // n buttons with 2 px gaps over the full width: spread over W + 2, so all
+  // have the same width +-1 px and the last ends at the right border (319)
+  USEQ_FLASHMEM inline int16_t spreadX(uint8_t i, uint8_t n) { return (int16_t)((int32_t)i * (W + 2) / n); }
+  USEQ_FLASHMEM inline int16_t spreadW(uint8_t i, uint8_t n) { return (int16_t)(spreadX((uint8_t)(i + 1), n) - spreadX(i, n) - 2); }
+  // the button at x (a touch in a gap counts for the button left of it)
+  USEQ_FLASHMEM inline uint8_t spreadHit(int16_t x, uint8_t n) { return spreadIndex(x, n, 2); }
+  // layer bar: TAPE1-4 (62 px, 2 px gaps) and ALL after a 4 px gap, ending at 319 (as in PATT)
+  USEQ_FLASHMEM inline int16_t lbX(uint8_t i) { return (int16_t)(i * 64 + (i >= 4 ? 2 : 0)); }
+  constexpr uint8_t HDR_N = 6, EDIT_N = 8;
   constexpr int16_t RUL_Y = CONTENT_Y + 24, RUL_H = 9;
   constexpr int16_t NX = 16, SCR_W = 24, NW = W - NX - SCR_W;          // note area 280 px wide
   constexpr int16_t NY = RUL_Y + 10, ROWS = 10, RH = 9, NH = ROWS * RH;
@@ -56,7 +65,7 @@ namespace {
   class UseqTapeView : public UseqView {
   public:
 
-    const char* label() const override { return "PATT"; }
+    const char* label() const override { return PSTR("PATT"); }
 
     USEQ_FLASHMEM void setTape(int8_t tape) { tape_ = tape < USEQ_NUM_LAYERS ? tape : (int8_t)-1; }
     USEQ_FLASHMEM void enter() override {
@@ -247,7 +256,7 @@ namespace {
     USEQ_FLASHMEM void touchImpl(const UseqTouch& t) {
       if (t.y >= BAR_Y) { bottomTouch(t); return; }
       if (!(t.pressed || t.repeat)) return;
-      if (t.y < HDR_Y + BUTTON_H) { if (t.pressed) headerPress((uint8_t)(t.x / HDR_W)); dirty = true; return; }
+      if (t.y < HDR_Y + BUTTON_H) { if (t.pressed) headerPress(spreadHit(t.x, HDR_N)); dirty = true; return; }
       if (t.x >= W - SCR_W && t.y >= NY && t.y < NY + NH) {          // UP / DN: an octave
         const int8_t dir = t.y < NY + NH / 2 ? 1 : -1;
         pLow_ = (uint8_t)clampi(pLow_ + dir * 12, 0, 127 - ROWS + 1);
@@ -325,9 +334,9 @@ namespace {
     USEQ_FLASHMEM void drawTapeInfo() {
       char ins[24], b[48];
       useq_dest_name(useq_tape_dest((uint8_t)tape_), ins);
-      snprintf(b, sizeof(b), "TAPE%d  LINEAR TRACK  %s", tape_ + 1, ins);
+      snprintf(b, sizeof(b), PSTR("TAPE%d  LINEAR TRACK  %s"), tape_ + 1, ins);
       ug_field(cache_, 30, 0, LANE_Y, W, 13, b, 4, 3, COLOR_SYSTEXT, COLOR_BACKGROUND);
-      ug_field(cache_, 31, 0, LANE_Y + 13, W, 13, "INSTRUMENT: TRACK TAB   MUTES: LIVE/SONG", 4, 2, GREY2, COLOR_BACKGROUND);
+      ug_field(cache_, 31, 0, LANE_Y + 13, W, 13, PSTR("INSTRUMENT: TRACK TAB   MUTES: LIVE/SONG"), 4, 2, GREY2, COLOR_BACKGROUND);
       ug_field(cache_, 32, 0, LANE_Y + 26, W, LANE_H - 26, "", 0, 0, COLOR_BACKGROUND, COLOR_BACKGROUND);
     }
     bool all_ = false;                               // ALL: the mutes of all 12 tracks, read only
@@ -347,7 +356,7 @@ namespace {
         const uint8_t trk = (uint8_t)(USEQ_LIVE_FIRST + r);
         const int16_t y = NY + r * ALL_RH;
         char lb[4];
-        snprintf(lb, sizeof(lb), "%u", r + 1);
+        snprintf(lb, sizeof(lb), PSTR("%u"), r + 1);
         const bool hi = r == allSel_;                  // the encoder's row
         ug_fill(0, y, NX - 1, ALL_RH - 1, hi ? C_CURSOR : COLOR_BACKGROUND);
         ug_text(1, y + 1, lb, hi ? COLOR_SYSTEXT : GREY1, hi ? C_CURSOR : COLOR_BACKGROUND);
@@ -450,11 +459,11 @@ namespace {
         break;
       }
       case 2:                                          // the encoders edit NOTES or MUTES
-        if (tape_ >= 0) { useq_ui_message("TAPE: NOTES ONLY"); break; }
+        if (tape_ >= 0) { useq_ui_message(PSTR("TAPE: NOTES ONLY")); break; }
         mutes_ = !mutes_;
         sel_ = false; autoSel_ = -1;
         dNotes_ = dLane_ = true;
-        useq_ui_message(mutes_ ? "R: LAYER  L: TIME  PRESS" : "R: PITCH  L: TIME  PRESS");
+        useq_ui_message(mutes_ ? PSTR("R: LAYER  L: TIME  PRESS") : PSTR("R: PITCH  L: TIME  PRESS"));
         break;
       case 3: useq_toggle_play(); break;
       case 4: follow_ = !follow_; break;
@@ -464,23 +473,23 @@ namespace {
     }
 
     USEQ_FLASHMEM void drawHeader() {
-      for (uint8_t i = 0; i < 6; i++) {
+      for (uint8_t i = 0; i < HDR_N; i++) {
         char b[10];
         bool active = false;
         switch (i) {
         case 0:
-          if (tape_ >= 0) snprintf(b, sizeof(b), "TAPE%d", tape_ + 1);
-          else if (all_) strcpy(b, "TRK ALL");
-          else snprintf(b, sizeof(b), "TRK L%u", track() - USEQ_LIVE_FIRST + 1);
+          if (tape_ >= 0) snprintf(b, sizeof(b), PSTR("TAPE%d"), tape_ + 1);
+          else if (all_) strcpy(b, PSTR("TRK ALL"));
+          else snprintf(b, sizeof(b), PSTR("TRK L%u"), track() - USEQ_LIVE_FIRST + 1);
           break;
         case 1: snprintf(b, sizeof(b), "%u BAR%s", (unsigned)(kZoomBars[zoom_ < ZOOMS ? zoom_ : 2] % 100u), zoom_ ? "S" : ""); break;
         case 2: strcpy(b, mutes_ ? "MUTES" : "NOTES"); active = mutes_; break;   // what the encoders edit
         case 3: strcpy(b, useqEngine.isRunning() ? "STOP" : "PLAY"); active = useqEngine.isRunning(); break;
         case 4: strcpy(b, "FOLLOW"); active = follow_; break;
-        default: strcpy(b, "BACK"); break;
+        default: strcpy(b, PSTR("BACK")); break;
         }
         const bool sel = hdrFocus_ && hbtn_ == i;
-        ug_field_c(cache_, i, i * HDR_W, HDR_Y, HDR_W - 2, BUTTON_H, b, sel || active ? COLOR_SYSTEXT : C_BTNTXT,
+        ug_field_c(cache_, i, spreadX(i, HDR_N), HDR_Y, spreadW(i, HDR_N), BUTTON_H, b, sel || active ? COLOR_SYSTEXT : C_BTNTXT,
           sel ? C_CURSOR : (active ? (i == 3 ? RED : (i == 2 ? C_CURSOR : MIDDLEGREEN)) : C_BTN));
       }
     }
@@ -503,7 +512,7 @@ namespace {
         const uint32_t bar = s / 16;
         if (bar % every) continue;
         const int16_t x = xOf((int32_t)s);
-        snprintf(b, sizeof(b), "%lu", (unsigned long)(bar + 1));
+        snprintf(b, sizeof(b), PSTR("%lu"), (unsigned long)(bar + 1));
         const int16_t xe = (int16_t)(x + 1 + (int16_t)strlen(b) * CW);
         if (xe <= x0 || x + 1 >= x1) continue;
         ug_text(x + 1, RUL_Y, b, GREY1, COLOR_BACKGROUND);
@@ -715,8 +724,8 @@ namespace {
     }
 
     USEQ_FLASHMEM void drawScroll() {
-      ug_field_c(cache_, 8, W - SCR_W, NY, SCR_W, BUTTON_H, "UP", C_BTNTXT, C_BTN);
-      ug_field_c(cache_, 9, W - SCR_W, NY + NH - BUTTON_H, SCR_W, BUTTON_H, "DN", C_BTNTXT, C_BTN);
+      ug_field_c(cache_, 8, W - SCR_W, NY, SCR_W, BUTTON_H, PSTR("UP"), C_BTNTXT, C_BTN);
+      ug_field_c(cache_, 9, W - SCR_W, NY + NH - BUTTON_H, SCR_W, BUTTON_H, PSTR("DN"), C_BTNTXT, C_BTN);
     }
 
     // ------------------------------------------------- song automation lane
@@ -888,7 +897,7 @@ namespace {
         const uint32_t tick = st * USEQ_TICKS_PER_STEP;
         const bool mute = !((mutesBefore(tick + 1) >> layer) & 1);
         const uint8_t sl = layer_ < USEQ_NUM_LAYERS ? (uint8_t)(layer_ + 1) : (uint8_t)(newLayer_ + 1);
-        if (!useqStore.addSongAuto(tick, track(), layer, mute, sl)) { useq_ui_message("MUTES FULL"); return; }
+        if (!useqStore.addSongAuto(tick, track(), layer, mute, sl)) { useq_ui_message(PSTR("MUTES FULL")); return; }
         best = findAuto(tick, layer);
       }
       autoSel_ = best;
@@ -903,7 +912,7 @@ namespace {
       char m[32];
       const uint32_t st = a.tick / USEQ_TICKS_PER_STEP;
       // layer 1-4, bar (song max 512 bars + room), beat 1-4, TAPE 0-4: bounded, so it always fits
-      snprintf(m, sizeof(m), "L%u %s %u.%u TAPE%u", (unsigned)(a.layer & 3) + 1, a.mute ? "MUTE" : "ON",
+      snprintf(m, sizeof(m), PSTR("L%u %s %u.%u TAPE%u"), (unsigned)(a.layer & 3) + 1, a.mute ? PSTR("MUTE") : PSTR("ON"),
         (unsigned)((st / 16 + 1) % 10000u), (unsigned)(st % 16 / 4 + 1), (unsigned)(a.songLayer % 10u));
       useq_ui_message(m);
     }
@@ -989,17 +998,17 @@ namespace {
     USEQ_FLASHMEM void noteMessage() {
       char nn[5], m[24];
       ug_note_name(selNote_.note, nn);
-      snprintf(m, sizeof(m), "%s V%u L%u", nn, selNote_.vel, (selNote_.len + USEQ_TICKS_PER_STEP - 1) / USEQ_TICKS_PER_STEP);
+      snprintf(m, sizeof(m), PSTR("%s V%u L%u"), nn, selNote_.vel, (selNote_.len + USEQ_TICKS_PER_STEP - 1) / USEQ_TICKS_PER_STEP);
       useq_ui_message(m);
     }
 
     USEQ_FLASHMEM void insertAt(uint32_t step, uint8_t pitch) {
       const uint8_t seg = (uint8_t)(step / SEG_STEPS);
       const uint8_t p = useqStore.tapeEnsureSegment(track(), seg);
-      if (p == USEQ_NONE) { useq_ui_message("TAPE FULL"); return; }
+      if (p == USEQ_NONE) { useq_ui_message(PSTR("TAPE FULL")); return; }
       const uint8_t layer = layer_ < USEQ_NUM_LAYERS ? layer_ : newLayer_;
       const UseqNote n = useq_make_note((uint8_t)(step % SEG_STEPS), 0, pitch, 100, USEQ_TICKS_PER_STEP, layer);
-      if (useqStore.insertNote(p, n) < 0) { useq_ui_message("SEGMENT FULL"); return; }
+      if (useqStore.insertNote(p, n) < 0) { useq_ui_message(PSTR("SEGMENT FULL")); return; }
       select(n, seg);
       dRuler_ = true;                                    // the tape may be longer now
     }
@@ -1049,7 +1058,7 @@ namespace {
       }
       else {
         const uint8_t q = useqStore.tapeEnsureSegment(track(), seg);
-        if (q == USEQ_NONE || useqStore.insertNote(q, n) < 0) { useq_ui_message("TAPE FULL"); return; }
+        if (q == USEQ_NONE || useqStore.insertNote(q, n) < 0) { useq_ui_message(PSTR("TAPE FULL")); return; }
         useqStore.removeNoteAt(p, (uint16_t)i);
         selSeg_ = seg;
       }
@@ -1103,8 +1112,8 @@ namespace {
       if (edit) {                                         // edit row: note or mute mark
         static const char* const ln[8] = { "DEL", "<", ">", "LEN-", "LEN+", "VEL-", "VEL+", "OK" };
         static const char* const la[8] = { "DEL", "<", ">", "LAY-", "LAY+", "M/U", "TAPE", "OK" };
-        for (uint8_t i = 0; i < 8; i++)
-          ug_field_c(cache_, 20 + i, i * 40, BAR_Y + 1, 38, BUTTON_H, autoSel_ >= 0 ? la[i] : ln[i],
+        for (uint8_t i = 0; i < EDIT_N; i++)
+          ug_field_c(cache_, 20 + i, spreadX(i, EDIT_N), BAR_Y + 1, spreadW(i, EDIT_N), BUTTON_H, autoSel_ >= 0 ? la[i] : ln[i],
             i == 0 ? COLOR_SYSTEXT : C_BTNTXT, i == 0 ? RED : C_BTN);
         return;
       }
@@ -1134,26 +1143,26 @@ namespace {
         uint16_t fg, bg;
         if (i < USEQ_NUM_LAYERS) {
           const bool act = layer_ == i, has = (bits >> i) & 1, muted = (mutes >> i) & 1;
-          snprintf(b, sizeof(b), muted ? "T%u M" : "TAPE%u", i + 1);
+          snprintf(b, sizeof(b), muted ? PSTR("T%u M") : PSTR("TAPE%u"), i + 1);
           if (act) { bg = kLayerColor[i]; fg = COLOR_BACKGROUND; }
           else if (muted) { bg = COLOR_BACKGROUND; fg = GREY2; }
           else if (has) { bg = GREY4; fg = kLayerColor[i]; }
           else { bg = GREY4; fg = GREY3; }
         }
         else {
-          strcpy(b, "ALL");
+          strcpy(b, PSTR("ALL"));
           const bool act = layer_ >= USEQ_NUM_LAYERS;
           bg = act ? COLOR_SYSTEXT : GREY4;
           fg = act ? COLOR_BACKGROUND : GREY1;
         }
-        ug_field_c(cache_, 20 + i, i * 64, BAR_Y + 1, 62, BUTTON_H, b, fg, bg);
+        ug_field_c(cache_, 20 + i, lbX(i), BAR_Y + 1, 62, BUTTON_H, b, fg, bg);
       }
     }
 
     USEQ_FLASHMEM void bottomTouch(const UseqTouch& t) {
       if (sel_ || autoSel_ >= 0) {
         if (!(t.pressed || t.repeat)) return;
-        const uint8_t i = (uint8_t)(t.x / 40);
+        const uint8_t i = spreadHit(t.x, EDIT_N);
         if (autoSel_ >= 0) {
           switch (i) {
           case 0: if (t.pressed) { useqStore.removeSongAutoAt((uint16_t)autoSel_); useq_ui_message("MUTE MARK DELETED"); autoSel_ = -1; } break;
@@ -1182,7 +1191,7 @@ namespace {
         dirty = true;
         return;
       }
-      const uint8_t i = (uint8_t)(t.x / 64);
+      const uint8_t i = (uint8_t)(t.x / 64);               // ALL starts at 258: 256-257 is its gap
       if (i > 4) return;
       if (t.pressed) { lbLong_ = false; return; }
       if (t.down && !lbLong_ && t.heldMs >= 600 && i < USEQ_NUM_LAYERS) {   // long press: mute / unmute the TAPE layer

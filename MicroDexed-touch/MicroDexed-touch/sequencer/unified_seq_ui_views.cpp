@@ -35,19 +35,19 @@ USEQ_FLASHMEM static void refreshSel() { useqEngine.refreshTrack(useqSel.track);
 // ============================================================================
 //  TRACK setup (list)
 // ============================================================================
-USEQ_FLASHMEM static void fmtOnOff(int16_t v, char* b) { strcpy(b, v ? "ON" : "OFF"); }
+USEQ_FLASHMEM static void fmtOnOff(int16_t v, char* b) { strcpy(b, v ? PSTR("ON") : PSTR("OFF")); }
 // TRACK: 1-12 SONG, L1-L12 LIVE, then TAPE1-4: the song track, four linear
 // tracks with their own state, track (holding the notes) and instrument
 static int8_t s_tapeSel = -1;                       // TAPE1-4 selected (0..3), -1: a real track
 USEQ_FLASHMEM static bool tapeSel() { return s_tapeSel >= 0; }
 USEQ_FLASHMEM static bool notTape() { return s_tapeSel < 0; }
 USEQ_FLASHMEM static void fmtTrack(int16_t v, char* b) {
-  if (v >= USEQ_NUM_TRACKS) sprintf(b, "TAPE%d  LINEAR", v - USEQ_NUM_TRACKS + 1);
-  else if (useq_is_live_track((uint8_t)v)) sprintf(b, "L%d  LIVE", v - USEQ_LIVE_FIRST + 1);
-  else sprintf(b, "%d  SONG", v + 1);
+  if (v >= USEQ_NUM_TRACKS) sprintf(b, PSTR("TAPE%d  LINEAR"), v - USEQ_NUM_TRACKS + 1);
+  else if (useq_is_live_track((uint8_t)v)) sprintf(b, PSTR("L%d  LIVE"), v - USEQ_LIVE_FIRST + 1);
+  else sprintf(b, PSTR("%d  SONG"), v + 1);
 }
 USEQ_FLASHMEM static void fmtMode(int16_t v, char* b) {
-  strcpy(b, v == USEQ_TRACK_TAPE ? "TAPE (LINEAR)" : (v == USEQ_TRACK_LIVE ? "LIVE (4 LAYERS)" : "SONG (CHAINS)"));
+  strcpy(b, v == USEQ_TRACK_TAPE ? PSTR("TAPE (LINEAR)") : (v == USEQ_TRACK_LIVE ? PSTR("LIVE (4 LAYERS)") : PSTR("SONG (CHAINS)")));
 }
 USEQ_FLASHMEM static void fmtDevice(int16_t v, char* b) { strcpy(b, useq_device_name((uint8_t)v)); }
 // INSTRUMENT editors: the value is the position in useq_ins_list (the order
@@ -71,18 +71,18 @@ USEQ_FLASHMEM static int16_t insStep(int16_t old, int16_t v) {
   return old;
 }
 USEQ_FLASHMEM static void fmtQuant(int16_t v, char* b) { strcpy(b, useq_quantize_name((uint8_t)v)); }
-USEQ_FLASHMEM static void fmtVel(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "AS PLAYED"); }
-USEQ_FLASHMEM static void fmtSigned(int16_t v, char* b) { sprintf(b, "%+d", v); }
-USEQ_FLASHMEM static void fmtPercent(int16_t v, char* b) { sprintf(b, "%d %%", v); }
+USEQ_FLASHMEM static void fmtVel(int16_t v, char* b) { if (v) sprintf(b, PSTR("%d"), v); else strcpy(b, PSTR("AS PLAYED")); }
+USEQ_FLASHMEM static void fmtSigned(int16_t v, char* b) { sprintf(b, PSTR("%+d"), v); }
+USEQ_FLASHMEM static void fmtPercent(int16_t v, char* b) { sprintf(b, PSTR("%d %%"), v); }
 USEQ_FLASHMEM static void fmtLayers(int16_t v, char* b) {
   for (uint8_t l = 0; l < 4; l++) b[l] = ((v >> l) & 1) ? '-' : (char)('1' + l);
   b[4] = 0;
-  strcat(b, "  (- = MUTED)");
+  strcat(b, PSTR("  (- = MUTED)"));
 }
 USEQ_FLASHMEM static void fmtArpMode(int16_t v, char* b) { strcpy(b, useq_arp_mode_name((uint8_t)v)); }
-USEQ_FLASHMEM static void fmtZeroAll(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "ALL"); }
-USEQ_FLASHMEM static void fmtZeroOff(int16_t v, char* b) { if (v) sprintf(b, "%d / 16", v); else strcpy(b, "OFF"); }
-USEQ_FLASHMEM static void fmtArpVel(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "FROM NOTES"); }
+USEQ_FLASHMEM static void fmtZeroAll(int16_t v, char* b) { if (v) sprintf(b, PSTR("%d"), v); else strcpy(b, PSTR("ALL")); }
+USEQ_FLASHMEM static void fmtZeroOff(int16_t v, char* b) { if (v) sprintf(b, PSTR("%d / 16"), v); else strcpy(b, PSTR("OFF")); }
+USEQ_FLASHMEM static void fmtArpVel(int16_t v, char* b) { if (v) sprintf(b, PSTR("%d"), v); else strcpy(b, PSTR("FROM NOTES")); }
 
 USEQ_FLASHMEM static bool isInternal() { return notTape() && selTrack().device == USEQ_DEV_INTERNAL; }
 USEQ_FLASHMEM static bool isMidi() { return notTape() && selTrack().device != USEQ_DEV_INTERNAL && selTrack().device != USEQ_DEV_CV; }
@@ -135,8 +135,8 @@ USEQ_FLASHMEM static void setLiveLen(int16_t v) {
 }
 
 USEQ_FLASHMEM static void fmtLiveLen(int16_t v, char* b) {
-  if (v % 16 == 0) sprintf(b, "%d (%d BAR%s)", v, v / 16, v == 16 ? "" : "S");
-  else sprintf(b, "%d STEPS", v);
+  if (v % 16 == 0) sprintf(b, PSTR("%d (%d BAR%s)"), v, v / 16, v == 16 ? "" : "S");
+  else sprintf(b, PSTR("%d STEPS"), v);
 }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_4() { return (int16_t)selTrack().device; }
 USEQ_FLASHMEM static void useq_kTrackItems_5(int16_t v) { selTrack().device = (uint8_t)v; }
@@ -204,12 +204,12 @@ USEQ_FLASHMEM static int16_t useq_kTrackItems_52() { return (int16_t)selTrack().
 USEQ_FLASHMEM static void useq_kTrackItems_53(int16_t v) { selTrack().arp.latch = (uint8_t)v; refreshSel(); }
 USEQ_FLASHMEM static int16_t useq_kTrackItems_54() { return (int16_t)selTrack().arp.freerun; }
 USEQ_FLASHMEM static void useq_kTrackItems_55(int16_t v) { selTrack().arp.freerun = (uint8_t)v; refreshSel(); }
-USEQ_FLASHMEM static void useq_kTrackItems_56() { useqStore.clearTape(useqSel.track); useq_ui_message("TAPE CLEARED"); }
+USEQ_FLASHMEM static void useq_kTrackItems_56() { useqStore.clearTape(useqSel.track); useq_ui_message(PSTR("TAPE CLEARED")); }
 
 // CHORD VOICES: notes per chord on this track (0 = as entered in each chord)
 USEQ_FLASHMEM static int16_t chordVoicesGet() { return (int16_t)selTrack().chordVoices; }
 USEQ_FLASHMEM static void chordVoicesSet(int16_t v) { selTrack().chordVoices = (uint8_t)v; }
-USEQ_FLASHMEM static void fmtChordVoices(int16_t v, char* b) { if (v) sprintf(b, "%d", v); else strcpy(b, "AS ENTERED"); }
+USEQ_FLASHMEM static void fmtChordVoices(int16_t v, char* b) { if (v) sprintf(b, PSTR("%d"), v); else strcpy(b, PSTR("AS ENTERED")); }
 
 // ---- TAPE1-4 (the song track): four linear tracks with their own setup ----
 // the LIVE / SONG page opens TRACK with a TAPE selected
@@ -228,12 +228,12 @@ USEQ_FLASHMEM static UseqTapeCfg& tapeCfg() { return useqTapeCfg[s_tapeSel & 3];
 // STATE: PLAY (0) / MUTE (1); REC is set by the REC button only (shown here)
 USEQ_FLASHMEM static int16_t tapeStateGet() { return useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_MUTE ? 1 : 0; }
 USEQ_FLASHMEM static void tapeStateSet(int16_t v) {
-  if (useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_REC) { useq_ui_message("RECORDING: REC BUTTON"); return; }
+  if (useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_REC) { useq_ui_message(PSTR("RECORDING: REC BUTTON")); return; }
   useq_tape_set_state((uint8_t)s_tapeSel, v ? USEQ_TAPE_MUTE : USEQ_TAPE_PLAY);
 }
 USEQ_FLASHMEM static void fmtTapeState(int16_t v, char* b) {
-  if (useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_REC) strcpy(b, "REC (REC BUTTON)");
-  else strcpy(b, v ? "MUTE" : "PLAY");
+  if (useq_tape_state((uint8_t)s_tapeSel) == USEQ_TAPE_REC) strcpy(b, PSTR("REC (REC BUTTON)"));
+  else strcpy(b, v ? PSTR("MUTE") : PSTR("PLAY"));
 }
 USEQ_FLASHMEM static bool tapeInternal() { return tapeSel() && tapeCfg().device == USEQ_DEV_INTERNAL; }
 USEQ_FLASHMEM static bool tapeMidi() { return tapeSel() && tapeCfg().device != USEQ_DEV_INTERNAL && tapeCfg().device != USEQ_DEV_CV; }
@@ -247,7 +247,7 @@ USEQ_FLASHMEM static int16_t tapeChGet() { return (int16_t)tapeCfg().channel; }
 USEQ_FLASHMEM static void tapeChSet(int16_t v) { useq_input_all_off(); tapeCfg().channel = (uint8_t)v; }
 USEQ_FLASHMEM static void tapeClearMutes() {
   char m[24];
-  snprintf(m, sizeof(m), "%u MUTES CLEARED", useqStore.clearSongTapeLayer((uint8_t)s_tapeSel, false));
+  snprintf(m, sizeof(m), PSTR("%u MUTES CLEARED"), useqStore.clearSongTapeLayer((uint8_t)s_tapeSel, false));
   useq_ui_message(m);
 }
 void useq_open_tape_track(uint8_t tape);    // unified_seq_ui.cpp
@@ -255,7 +255,7 @@ USEQ_FLASHMEM static void tapeEdit() { useq_open_tape_track((uint8_t)s_tapeSel);
 USEQ_FLASHMEM static void tapeClearAll() {
   useqStore.clearSongTapeLayer((uint8_t)s_tapeSel, true);
   useqStore.clearTape(useq_tape_store((uint8_t)s_tapeSel));   // its own notes
-  useq_ui_message("TAPE CLEARED");
+  useq_ui_message(PSTR("TAPE CLEARED"));
 }
 
 static const UseqListItem kTrackItems[] = {
@@ -400,7 +400,7 @@ namespace {
 
     // the cursor is on one of the ARP settings (shown while the arp is on)
     USEQ_FLASHMEM bool inArp() const {
-      return useqStore.track(useqSel.track).arp.enabled && strncmp(items_[cursor_].label, "  ARP", 5) == 0;
+      return useqStore.track(useqSel.track).arp.enabled && strncmp(items_[cursor_].label, PSTR("  ARP"), 5) == 0;
     }
 
     // slot i (0 = top, clockwise) of a ring: x / y of its dot
@@ -506,7 +506,7 @@ USEQ_FLASHMEM static void useq_build_demo() {
   useqSel.track = 1;
   useqSel.pattern = 1;
   useqSel.chain = 1;
-  useq_ui_message("DEMO LOADED");
+  useq_ui_message(PSTR("DEMO LOADED"));
   useq_ui_full_redraw();
 }
 
@@ -517,8 +517,8 @@ USEQ_FLASHMEM static void applyMetronome() {
   useqEngine.setMetronome((uint8_t)s_metroMode, useq_drum_note_of_class(3, 42), useq_drum_note_of_class(1, 36),
     (uint8_t)s_metroVol);
 }
-USEQ_FLASHMEM static void fmtCountIn(int16_t v, char* b) { if (v) sprintf(b, "%d BAR%s", v, v > 1 ? "S" : ""); else strcpy(b, "OFF"); }
-USEQ_FLASHMEM static void fmtAdvance(int16_t v, char* b) { strcpy(b, v ? "NEXT STEP" : "KEEP"); }
+USEQ_FLASHMEM static void fmtCountIn(int16_t v, char* b) { if (v) sprintf(b, PSTR("%d BAR%s"), v, v > 1 ? "S" : ""); else strcpy(b, PSTR("OFF")); }
+USEQ_FLASHMEM static void fmtAdvance(int16_t v, char* b) { strcpy(b, v ? PSTR("NEXT STEP") : PSTR("KEEP")); }
 USEQ_FLASHMEM static void fmtMetro(int16_t v, char* b) {
   static const char* const n[] = { "OFF", "ON", "WHEN RECORDING" };
   strcpy(b, n[v < 3 ? v : 0]);
@@ -553,7 +553,7 @@ USEQ_FLASHMEM static void fmtPerf(int16_t v, char* b) {
     useq_performance_name(*useq_sd_io(), (uint8_t)v, name, sizeof(name));
     saved = useq_saved_exists(*useq_sd_io(), (uint8_t)v);
   }
-  snprintf(b, 24, "%d %s%s", v, name[0] ? name : "-", saved ? " *" : "");
+  snprintf(b, 24, PSTR("%d %s%s"), v, name[0] ? name : "-", saved ? PSTR(" *") : "");
 }
 
 
@@ -562,7 +562,7 @@ USEQ_FLASHMEM static void useq_ui_import() {
   if (s_importSounds) load_performance_and_check_midi((uint8_t)s_perf);
   UseqImportReport rep;
   if (!useq_import_old(*useq_sd_io(), useqStore, (uint8_t)s_perf, rep)) {
-    useq_ui_message("NO OLD SEQ DATA");
+    useq_ui_message(PSTR("NO OLD SEQ DATA"));
     return;
   }
   useq_patt_forget_preview();
@@ -572,8 +572,8 @@ USEQ_FLASHMEM static void useq_ui_import() {
   useqSel = UseqSelection();
   char m[24];
   const uint8_t n = rep.lsdjTracks + rep.liveTracks + rep.tapeTracks;
-  if (rep.skipped) snprintf(m, sizeof(m), "%u TRK, %u SKIPPED", n, rep.skipped);
-  else snprintf(m, sizeof(m), "IMPORTED %u TRACKS", n);
+  if (rep.skipped) snprintf(m, sizeof(m), PSTR("%u TRK, %u SKIPPED"), n, rep.skipped);
+  else snprintf(m, sizeof(m), PSTR("IMPORTED %u TRACKS"), n);
   useq_ui_message(m);
   useq_ui_full_redraw();
 }
@@ -597,13 +597,13 @@ USEQ_FLASHMEM static void fmtBackup(int16_t v, char* b) {
     seenPerf = curPerf();
     s_backupThere = useq_backup_info(*useq_sd_io(), curPerf(), (uint8_t)v, s_backupNo);
   }
-  if (!s_backupThere) snprintf(b, 24, "%u BACK  (NONE)", (unsigned)(v % 10));
-  else if (s_backupNo) snprintf(b, 24, "%u BACK  SAVE #%u", (unsigned)(v % 10), (unsigned)(s_backupNo % 100000u));   // fits
-  else snprintf(b, 24, "%u BACK  (OLDER)", (unsigned)(v % 10));
+  if (!s_backupThere) snprintf(b, 24, PSTR("%u BACK  (NONE)"), (unsigned)(v % 10));
+  else if (s_backupNo) snprintf(b, 24, PSTR("%u BACK  SAVE #%u"), (unsigned)(v % 10), (unsigned)(s_backupNo % 100000u));   // fits
+  else snprintf(b, 24, PSTR("%u BACK  (OLDER)"), (unsigned)(v % 10));
 }
 USEQ_FLASHMEM static void fmtSaveNo(int16_t, char* b) {
-  if (useq_save_number()) sprintf(b, "#%lu  PERF %u", (unsigned long)useq_save_number(), curPerf());
-  else sprintf(b, "NOT SAVED  PERF %u", curPerf());
+  if (useq_save_number()) sprintf(b, PSTR("#%lu  PERF %u"), (unsigned long)useq_save_number(), curPerf());
+  else sprintf(b, PSTR("NOT SAVED  PERF %u"), curPerf());
 }
 USEQ_FLASHMEM static int16_t backupGet() { return s_backup; }
 USEQ_FLASHMEM static void backupSet(int16_t v) { s_backup = v; }
@@ -611,25 +611,25 @@ USEQ_FLASHMEM static int16_t saveNoGet() { return (int16_t)(useq_save_number() &
 USEQ_FLASHMEM static void useq_ui_restore() {
   useq_stop();
   if (!useq_restore_backup(*useq_sd_io(), useqStore, useqEngine, curPerf(), (uint8_t)s_backup)) {
-    useq_ui_message("NO SUCH SAVE");
+    useq_ui_message(PSTR("NO SUCH SAVE"));
     return;
   }
   useq_patt_forget_preview();
   useqSel = UseqSelection();
   s_backupCached = -1;
-  useq_ui_message("RESTORED: SAVE PERF TO KEEP");
+  useq_ui_message(PSTR("RESTORED: SAVE PERF TO KEEP"));
   useq_ui_full_redraw();
 }
 
-USEQ_FLASHMEM static void fmtBpm(int16_t v, char* b) { sprintf(b, "%d", v); }
+USEQ_FLASHMEM static void fmtBpm(int16_t v, char* b) { sprintf(b, PSTR("%d"), v); }
 USEQ_FLASHMEM static void fmtClock(int16_t v, char* b) {
   static const char* const n[] = { "INTERNAL", "MIDI MASTER", "MIDI SLAVE" };
   strcpy(b, n[v < 3 ? v : 0]);
 }
 USEQ_FLASHMEM static void fmtNotes(int16_t, char* b) {
-  sprintf(b, "%lu / %lu", (unsigned long)useqStore.totalNotes(), (unsigned long)useqStore.noteBudget());
+  sprintf(b, PSTR("%lu / %lu"), (unsigned long)useqStore.totalNotes(), (unsigned long)useqStore.noteBudget());
 }
-USEQ_FLASHMEM static void fmtFx(int16_t, char* b) { sprintf(b, "%lu", (unsigned long)useqStore.totalFx()); }
+USEQ_FLASHMEM static void fmtFx(int16_t, char* b) { sprintf(b, PSTR("%lu"), (unsigned long)useqStore.totalFx()); }
 
 // functions of the table kMoreItems (named, so they can live in flash)
 USEQ_FLASHMEM static int16_t useq_kMoreItems_0() { return (int16_t)(useq_get_bpm() + 0.5f); }
@@ -637,8 +637,8 @@ USEQ_FLASHMEM static void useq_kMoreItems_1(int16_t v) { useq_set_bpm((float)v);
 USEQ_FLASHMEM static int16_t useq_kMoreItems_2() { return (int16_t)useqEngine.clockMode(); }
 USEQ_FLASHMEM static void useq_kMoreItems_3(int16_t v) { useq_set_clock_mode((UseqClockMode)v); }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_12() { return (int16_t)useqStore.songAutoCount(); }
-USEQ_FLASHMEM static void useq_kMoreItems_13(int16_t v, char* b) { sprintf(b, "%d ENTRIES", v); }
-USEQ_FLASHMEM static void useq_kMoreItems_14() { useqStore.clearSongAuto(); useq_ui_message("SONG MUTES CLEARED"); }
+USEQ_FLASHMEM static void useq_kMoreItems_13(int16_t v, char* b) { sprintf(b, PSTR("%d ENTRIES"), v); }
+USEQ_FLASHMEM static void useq_kMoreItems_14() { useqStore.clearSongAuto(); useq_ui_message(PSTR("SONG MUTES CLEARED")); }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_21() { return (int16_t)useqRecorder.cfg.countInBars; }
 USEQ_FLASHMEM static void useq_kMoreItems_22(int16_t v) { useqRecorder.cfg.countInBars = (uint8_t)v; }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_23() { return (int16_t)useqRecorder.cfg.recordControllers; }

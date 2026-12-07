@@ -33,6 +33,35 @@ namespace UseqLayout {
   constexpr int16_t BUTTON_H = 22;                // touch buttons: tab height
   constexpr int16_t CW = 6;                       // small font cell
   constexpr int16_t CH = 8;
+  // -------------------------------------------------------------------------
+  //  Columns of buttons over the full width (0..319) with even gaps
+  //  n buttons, all gaps g px. The width is spread over W + g (one gap more):
+  //  when it does not divide evenly, some buttons are 1 px wider than the
+  //  others (spread over the row), and the last one ends at the right border.
+  //  Drawing and touch use the same x() / w().
+  // -------------------------------------------------------------------------
+  // the button at px for n buttons spread over W + g (x(i) = i * (W + g) / n):
+  // the last i with x(i) <= px, so a touch in a gap counts for the button left of it
+  constexpr uint8_t spreadIndex(int16_t px, uint8_t n, int16_t g) {
+    return px <= 0 ? 0 : (px >= W ? (uint8_t)(n - 1)
+      : (uint8_t)((((int32_t)px + 1) * n + W + g - 1) / (W + g) - 1));
+  }
+
+  struct UseqCols {
+    uint8_t n;
+    int16_t g;
+    constexpr int16_t x(uint8_t i) const { return (int16_t)((int32_t)i * (W + g) / n); }
+    constexpr int16_t w(uint8_t i) const { return (int16_t)(x((uint8_t)(i + 1)) - x(i) - g); }
+    constexpr int16_t right() const { return (int16_t)(x((uint8_t)(n - 1)) + w((uint8_t)(n - 1))); }   // must be W
+    // the button at px (a touch in a gap counts for the button left of it)
+    constexpr uint8_t index(int16_t px) const { return spreadIndex(px, n, g); }
+    // the button at px, -1 in a gap
+    constexpr int8_t at(int16_t px) const { return px < x(index(px)) + w(index(px)) ? (int8_t)index(px) : (int8_t)-1; }
+  };
+  constexpr UseqCols COLS12 = { 12, 2 };   // 24 / 25 px (ten of 25, two of 24), gaps 2
+  constexpr UseqCols COLS6 = { 6, 2 };     // 51 / 52 px (four of 52, two of 51), gaps 2
+  constexpr UseqCols COLS4 = { 4, 4 };     // 77 px each, gaps 4
+  static_assert(COLS12.right() == W && COLS6.right() == W && COLS4.right() == W, "columns must end at the right border");
 }
 
 // ---------------------------------------------------------------------------

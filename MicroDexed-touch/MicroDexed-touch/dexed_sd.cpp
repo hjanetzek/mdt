@@ -198,7 +198,7 @@ FLASHMEM bool load_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
     char voice_name[VOICE_NAME_LEN];
     uint8_t data[128];
 
-    sprintf(bankdir, "/%s/%d/%d", DEXED_CONFIG_PATH, p, b);
+    sprintf(bankdir, PSTR("/%s/%d/%d"), DEXED_CONFIG_PATH, p, b);
 
     sysex_dir = SD.open(bankdir);
     if (!sysex_dir)
@@ -313,7 +313,7 @@ FLASHMEM bool save_sd_voice(uint8_t p, uint8_t b, uint8_t v, uint8_t instance_id
     char filename[FILENAME_LEN];
     uint8_t data[128];
 
-    snprintf(filename, sizeof(filename), "/%s/%d/%d/%s.syx", DEXED_CONFIG_PATH, p, b, g_bank_name[instance_id]);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%d/%s.syx"), DEXED_CONFIG_PATH, p, b, g_bank_name[instance_id]);
 
     sysex = SD.open(filename, FILE_WRITE);
     if (!sysex)
@@ -528,7 +528,7 @@ FLASHMEM bool save_sd_bank(const char* bank_filename, uint8_t* data)
     //sscanf(bank_filename, "/%s/%d/%s", tmp, &bank_number, tmp2);
     //snprintf(tmp, sizeof(tmp), "/%s/%d", DEXED_CONFIG_PATH, bank_number);
 
-    snprintf(tmp, sizeof(tmp), "/%s/%d/%d", DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number);
+    snprintf(tmp, sizeof(tmp), PSTR("/%s/%d/%d"), DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number);
     root = SD.open(tmp);
     while (42 == 42)
     {
@@ -544,7 +544,7 @@ FLASHMEM bool save_sd_bank(const char* bank_filename, uint8_t* data)
           LOG.println(entry.name());
 #endif
           //snprintf(tmp2, sizeof(tmp2), "/%s/%s/%s", DEXED_CONFIG_PATH, tmp, entry.name());
-          snprintf(tmp2, sizeof(tmp2), "%s/%s", tmp, entry.name());
+          snprintf(tmp2, sizeof(tmp2), PSTR("%s/%s"), tmp, entry.name());
           entry.close();
 #ifdef DEBUG
           LOG.printf("Remove file %s\n", tmp2);
@@ -574,7 +574,7 @@ FLASHMEM bool save_sd_bank(const char* bank_filename, uint8_t* data)
     LOG.print(F("..."));
 #endif
 
-    snprintf(tmp, sizeof(tmp), "/%s/%d/%d/%s", DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, bank_filename);
+    snprintf(tmp, sizeof(tmp), PSTR("/%s/%d/%d/%s"), DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, bank_filename);
     root = SD.open(tmp, FILE_WRITE);
     // root = SD.open(bank_filename, FILE_WRITE);
 
@@ -603,7 +603,7 @@ FLASHMEM bool load_sd_envelopes_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, ENVELOPES_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, ENVELOPES_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -620,20 +620,20 @@ FLASHMEM bool load_sd_envelopes_json(uint8_t number)
         for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1; i++)
         {
 
-          set_sample_env_attack(i, data_json["env_attack"][i]);
+          set_sample_env_attack(i, data_json[PSTR("env_attack")][i]);
 
-          if (data_json["env_hold"][i] == 0 && data_json["env_decay"][i] == 0)
+          if (data_json[PSTR("env_hold")][i] == 0 && data_json[PSTR("env_decay")][i] == 0)
           {
             set_sample_env_hold(i, 50);
             set_sample_env_decay(i, 60);
           }
           else
           {
-            set_sample_env_hold(i, data_json["env_hold"][i]);
-            set_sample_env_decay(i, data_json["env_decay"][i]);
+            set_sample_env_hold(i, data_json[PSTR("env_hold")][i]);
+            set_sample_env_decay(i, data_json[PSTR("env_decay")][i]);
           }
-          set_sample_env_sustain(i, data_json["env_sus"][i]);
-          set_sample_env_release(i, data_json["env_rel"][i]);
+          set_sample_env_sustain(i, data_json[PSTR("env_sus")][i]);
+          set_sample_env_release(i, data_json[PSTR("env_rel")][i]);
         }
 
         return (true);
@@ -661,7 +661,7 @@ FLASHMEM bool save_sd_envelopes_json(uint8_t number)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, ENVELOPES_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, ENVELOPES_CONFIG_NAME);
 
     SD.remove(filename);
     json = SD.open(filename, FILE_WRITE);
@@ -671,11 +671,11 @@ FLASHMEM bool save_sd_envelopes_json(uint8_t number)
 
       for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1; i++)
       {
-        data_json["env_attack"][i] = get_sample_env_attack(i);
-        data_json["env_hold"][i] = get_sample_env_hold(i);
-        data_json["env_decay"][i] = get_sample_env_decay(i);
-        data_json["env_sus"][i] = get_sample_env_sustain(i);
-        data_json["env_rel"][i] = get_sample_env_release(i);
+        data_json[PSTR("env_attack")][i] = get_sample_env_attack(i);
+        data_json[PSTR("env_hold")][i] = get_sample_env_hold(i);
+        data_json[PSTR("env_decay")][i] = get_sample_env_decay(i);
+        data_json[PSTR("env_sus")][i] = get_sample_env_sustain(i);
+        data_json[PSTR("env_rel")][i] = get_sample_env_release(i);
       }
 
       serializeJsonPretty(data_json, json);
@@ -701,7 +701,7 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, DRUMS_MAPPING_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, DRUMS_MAPPING_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -726,11 +726,11 @@ FLASHMEM bool load_sd_drummappings_json(uint8_t number)
 
         for (uint8_t i = 0; i < NUM_CUSTOM_MIDI_MAPPINGS; i++)
         {
-          custom_midi_map[i].type = data_json["type"][i];
-          custom_midi_map[i].in = data_json["in"][i];
-          custom_midi_map[i].out = data_json["out"][i];
-          custom_midi_map[i].channel = data_json["channel"][i];
-          custom_midi_map[i].sub = data_json["sub"][i];   // (older files: 0)
+          custom_midi_map[i].type = data_json[PSTR("type")][i];
+          custom_midi_map[i].in = data_json[PSTR("in")][i];
+          custom_midi_map[i].out = data_json[PSTR("out")][i];
+          custom_midi_map[i].channel = data_json[PSTR("channel")][i];
+          custom_midi_map[i].sub = data_json[PSTR("sub")][i];   // (older files: 0)
           if (custom_midi_map[i].type > MM_TYPE_CC_SYNTH)
             custom_midi_map[i].type = MM_TYPE_EMPTY;
         }
@@ -764,7 +764,7 @@ FLASHMEM bool save_sd_drummappings_json(uint8_t number)
     number = constrain(number, 0, 99);
     if (check_performance_directory(number))
     {
-      snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, DRUMS_MAPPING_NAME);
+      snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, DRUMS_MAPPING_NAME);
 
 #ifdef DEBUG
       LOG.print(F("Saving drum mapping "));
@@ -785,11 +785,11 @@ FLASHMEM bool save_sd_drummappings_json(uint8_t number)
         auto& data_json = g_json_doc; data_json.clear();
         for (uint8_t i = 0; i < NUM_CUSTOM_MIDI_MAPPINGS; i++)
         {
-          data_json["type"][i] = custom_midi_map[i].type;
-          data_json["in"][i] = custom_midi_map[i].in;
-          data_json["out"][i] = custom_midi_map[i].out;
-          data_json["channel"][i] = custom_midi_map[i].channel;
-          data_json["sub"][i] = custom_midi_map[i].sub;
+          data_json[PSTR("type")][i] = custom_midi_map[i].type;
+          data_json[PSTR("in")][i] = custom_midi_map[i].in;
+          data_json[PSTR("out")][i] = custom_midi_map[i].out;
+          data_json[PSTR("channel")][i] = custom_midi_map[i].channel;
+          data_json[PSTR("sub")][i] = custom_midi_map[i].sub;
         }
 #ifdef DEBUG
         LOG.println(F("Write JSON data:"));
@@ -837,7 +837,7 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, DRUMS_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, DRUMS_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -871,7 +871,7 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
         uint8_t offset2 = 0;
         boolean oldformat = false;
 
-        if (data_json["note"].size() == 70)  // old size without custom samples
+        if (data_json[PSTR("note")].size() == 70)  // old size without custom samples
         {
           offset1 = NUM_CUSTOM_SAMPLES;
           oldformat = true;
@@ -882,7 +882,7 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
         // LOG.print(oldformat);
         // LOG.println(F("--------------------------------------------------------------------------------------------"));
 
-        seq.drums_volume = data_json["drums_volume"];
+        seq.drums_volume = data_json[PSTR("drums_volume")];
         set_drums_volume(seq.drums_volume);
         for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1 - offset1; i++) {
           if (oldformat) {
@@ -901,21 +901,21 @@ FLASHMEM bool load_sd_drumsettings_json(uint8_t number)
           //   LOG.print("FOUND");
           // LOG.println();
 
-          set_sample_pitch(index, data_json["pitch"][i]);
-          set_sample_p_offset(index, data_json["p_offset"][i]);
-          set_sample_pan(index, data_json["pan"][i]);
-          if (data_json["vol_max"][i] > 0.01f) {
-            set_sample_vol_max(index, data_json["vol_max"][i]);
+          set_sample_pitch(index, data_json[PSTR("pitch")][i]);
+          set_sample_p_offset(index, data_json[PSTR("p_offset")][i]);
+          set_sample_pan(index, data_json[PSTR("pan")][i]);
+          if (data_json[PSTR("vol_max")][i] > 0.01f) {
+            set_sample_vol_max(index, data_json[PSTR("vol_max")][i]);
           }
           else {
             set_sample_vol_max(index, 1.00f);
           }
-          set_sample_reverb_send(index, data_json["reverb_send"][i]);
-          set_sample_filter_mode(index, data_json["f_mode"][i]);
-          set_sample_filter_freq(index, data_json["f_freq"][i]);
-          set_sample_filter_q(index, data_json["f_q"][i]);
-          set_sample_delay1(index, data_json["d1"][i]);
-          set_sample_delay2(index, data_json["d2"][i]);
+          set_sample_reverb_send(index, data_json[PSTR("reverb_send")][i]);
+          set_sample_filter_mode(index, data_json[PSTR("f_mode")][i]);
+          set_sample_filter_freq(index, data_json[PSTR("f_freq")][i]);
+          set_sample_filter_q(index, data_json[PSTR("f_q")][i]);
+          set_sample_delay1(index, data_json[PSTR("d1")][i]);
+          set_sample_delay2(index, data_json[PSTR("d2")][i]);
         }
 
         if (oldformat) {
@@ -955,7 +955,7 @@ FLASHMEM bool save_sd_drumsettings_json(uint8_t number)
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
     if (check_performance_directory(number))
     {
-      snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, DRUMS_CONFIG_NAME);
+      snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, DRUMS_CONFIG_NAME);
 
 #ifdef DEBUG
       LOG.print(F("Saving drums config "));
@@ -974,7 +974,7 @@ FLASHMEM bool save_sd_drumsettings_json(uint8_t number)
       if (json)
       {
         auto& data_json = g_json_doc; data_json.clear();
-        data_json["drums_volume"] = seq.drums_volume;
+        data_json[PSTR("drums_volume")] = seq.drums_volume;
         for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG - 1; i++)
         {
 
@@ -987,17 +987,17 @@ FLASHMEM bool save_sd_drumsettings_json(uint8_t number)
           // LOG.print(get_sample_delay2(i));
           // LOG.println();
 
-          data_json["note"][i] = get_sample_note(i);
-          data_json["pitch"][i] = get_sample_pitch(i);
-          data_json["p_offset"][i] = get_sample_p_offset(i);
-          data_json["pan"][i] = get_sample_pan(i);
-          data_json["vol_max"][i] = get_sample_vol_max(i);
-          data_json["reverb_send"][i] = get_sample_reverb_send(i);
-          data_json["f_mode"][i] = get_sample_filter_mode(i);
-          data_json["f_freq"][i] = get_sample_filter_freq(i);
-          data_json["f_q"][i] = get_sample_filter_q(i);
-          data_json["d1"][i] = get_sample_delay1(i);
-          data_json["d2"][i] = get_sample_delay2(i);
+          data_json[PSTR("note")][i] = get_sample_note(i);
+          data_json[PSTR("pitch")][i] = get_sample_pitch(i);
+          data_json[PSTR("p_offset")][i] = get_sample_p_offset(i);
+          data_json[PSTR("pan")][i] = get_sample_pan(i);
+          data_json[PSTR("vol_max")][i] = get_sample_vol_max(i);
+          data_json[PSTR("reverb_send")][i] = get_sample_reverb_send(i);
+          data_json[PSTR("f_mode")][i] = get_sample_filter_mode(i);
+          data_json[PSTR("f_freq")][i] = get_sample_filter_freq(i);
+          data_json[PSTR("f_q")][i] = get_sample_filter_q(i);
+          data_json[PSTR("d1")][i] = get_sample_delay1(i);
+          data_json[PSTR("d2")][i] = get_sample_delay2(i);
 
         }
         if (data_json.overflowed())  // the arrays would be cut off silently
@@ -1048,7 +1048,7 @@ FLASHMEM bool load_sd_voiceconfig_json(uint8_t vc, uint8_t instance_id)
   if (sd_card_internal > 0)
   {
     vc = constrain(vc, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s%d.json"), PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -1072,39 +1072,39 @@ FLASHMEM bool load_sd_voiceconfig_json(uint8_t vc, uint8_t instance_id)
         serializeJsonPretty(data_json, Serial);
         LOG.println();
 #endif
-        configuration.dexed[instance_id].pool = data_json["pool"];
-        configuration.dexed[instance_id].bank = data_json["bank"];
-        configuration.dexed[instance_id].voice = data_json["voice"];
-        configuration.dexed[instance_id].lowest_note = data_json["lowest_note"];
-        configuration.dexed[instance_id].highest_note = data_json["highest_note"];
-        configuration.dexed[instance_id].transpose = data_json["transpose"];
-        configuration.dexed[instance_id].tune = data_json["tune"];
-        configuration.dexed[instance_id].sound_intensity = data_json["sound_intensity"];
-        configuration.dexed[instance_id].pan = data_json["pan"];
-        configuration.dexed[instance_id].polyphony = data_json["polyphony"];
-        configuration.dexed[instance_id].velocity_level = data_json["velocity_level"];
-        configuration.dexed[instance_id].monopoly = data_json["monopoly"];
-        configuration.dexed[instance_id].note_refresh = data_json["note_refresh"];
-        configuration.dexed[instance_id].pb_range = data_json["pb_range"];
-        configuration.dexed[instance_id].pb_step = data_json["pb_step"];
-        configuration.dexed[instance_id].mw_range = data_json["mw_range"];
-        configuration.dexed[instance_id].mw_assign = data_json["mw_assign"];
-        configuration.dexed[instance_id].mw_mode = data_json["mw_mode"];
-        configuration.dexed[instance_id].fc_range = data_json["fc_range"];
-        configuration.dexed[instance_id].fc_assign = data_json["fc_assign"];
-        configuration.dexed[instance_id].fc_mode = data_json["fc_mode"];
-        configuration.dexed[instance_id].bc_range = data_json["bc_range"];
-        configuration.dexed[instance_id].bc_assign = data_json["bc_assign"];
-        configuration.dexed[instance_id].bc_mode = data_json["bc_mode"];
-        configuration.dexed[instance_id].at_range = data_json["at_range"];
-        configuration.dexed[instance_id].at_assign = data_json["at_assign"];
-        configuration.dexed[instance_id].at_mode = data_json["at_mode"];
-        configuration.dexed[instance_id].portamento_mode = data_json["portamento_mode"];
-        configuration.dexed[instance_id].portamento_glissando = data_json["portamento_glissando"];
-        configuration.dexed[instance_id].portamento_time = data_json["portamento_time"];
-        configuration.dexed[instance_id].op_enabled = data_json["op_enabled"];
-        configuration.dexed[instance_id].midi_channel = data_json["midi_channel"];
-        configuration.dexed[instance_id].sidechain_send = data_json["sidechain_send"];
+        configuration.dexed[instance_id].pool = data_json[PSTR("pool")];
+        configuration.dexed[instance_id].bank = data_json[PSTR("bank")];
+        configuration.dexed[instance_id].voice = data_json[PSTR("voice")];
+        configuration.dexed[instance_id].lowest_note = data_json[PSTR("lowest_note")];
+        configuration.dexed[instance_id].highest_note = data_json[PSTR("highest_note")];
+        configuration.dexed[instance_id].transpose = data_json[PSTR("transpose")];
+        configuration.dexed[instance_id].tune = data_json[PSTR("tune")];
+        configuration.dexed[instance_id].sound_intensity = data_json[PSTR("sound_intensity")];
+        configuration.dexed[instance_id].pan = data_json[PSTR("pan")];
+        configuration.dexed[instance_id].polyphony = data_json[PSTR("polyphony")];
+        configuration.dexed[instance_id].velocity_level = data_json[PSTR("velocity_level")];
+        configuration.dexed[instance_id].monopoly = data_json[PSTR("monopoly")];
+        configuration.dexed[instance_id].note_refresh = data_json[PSTR("note_refresh")];
+        configuration.dexed[instance_id].pb_range = data_json[PSTR("pb_range")];
+        configuration.dexed[instance_id].pb_step = data_json[PSTR("pb_step")];
+        configuration.dexed[instance_id].mw_range = data_json[PSTR("mw_range")];
+        configuration.dexed[instance_id].mw_assign = data_json[PSTR("mw_assign")];
+        configuration.dexed[instance_id].mw_mode = data_json[PSTR("mw_mode")];
+        configuration.dexed[instance_id].fc_range = data_json[PSTR("fc_range")];
+        configuration.dexed[instance_id].fc_assign = data_json[PSTR("fc_assign")];
+        configuration.dexed[instance_id].fc_mode = data_json[PSTR("fc_mode")];
+        configuration.dexed[instance_id].bc_range = data_json[PSTR("bc_range")];
+        configuration.dexed[instance_id].bc_assign = data_json[PSTR("bc_assign")];
+        configuration.dexed[instance_id].bc_mode = data_json[PSTR("bc_mode")];
+        configuration.dexed[instance_id].at_range = data_json[PSTR("at_range")];
+        configuration.dexed[instance_id].at_assign = data_json[PSTR("at_assign")];
+        configuration.dexed[instance_id].at_mode = data_json[PSTR("at_mode")];
+        configuration.dexed[instance_id].portamento_mode = data_json[PSTR("portamento_mode")];
+        configuration.dexed[instance_id].portamento_glissando = data_json[PSTR("portamento_glissando")];
+        configuration.dexed[instance_id].portamento_time = data_json[PSTR("portamento_time")];
+        configuration.dexed[instance_id].op_enabled = data_json[PSTR("op_enabled")];
+        configuration.dexed[instance_id].midi_channel = data_json[PSTR("midi_channel")];
+        configuration.dexed[instance_id].sidechain_send = data_json[PSTR("sidechain_send")];
 
         check_configuration_dexed(instance_id);
         set_voiceconfig_params(instance_id);
@@ -1138,7 +1138,7 @@ FLASHMEM bool load_sd_voiceconfig_minimal_boot_json(uint8_t vc, uint8_t instance
   if (sd_card_internal > 0)
   {
     vc = constrain(vc, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s%d.json"), PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -1163,7 +1163,7 @@ FLASHMEM bool load_sd_voiceconfig_minimal_boot_json(uint8_t vc, uint8_t instance
         LOG.println();
 #endif
 
-        configuration.dexed[instance_id].polyphony = data_json["polyphony"];
+        configuration.dexed[instance_id].polyphony = data_json[PSTR("polyphony")];
 
         return (true);
       }
@@ -1181,7 +1181,7 @@ FLASHMEM bool save_sd_voiceconfig_json(uint8_t vc, uint8_t instance_id)
   if (sd_card_internal > 0)
   {
     vc = constrain(vc, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s%d.json"), PERFORMANCE_CONFIG_PATH, vc, VOICE_CONFIG_NAME, instance_id + 1);
 
 #ifdef DEBUG
     LOG.print(F("Saving voice config "));
@@ -1198,39 +1198,39 @@ FLASHMEM bool save_sd_voiceconfig_json(uint8_t vc, uint8_t instance_id)
     if (json)
     {
       auto& data_json = g_json_doc; data_json.clear();
-      data_json["pool"] = configuration.dexed[instance_id].pool;
-      data_json["bank"] = configuration.dexed[instance_id].bank;
-      data_json["voice"] = configuration.dexed[instance_id].voice;
-      data_json["lowest_note"] = configuration.dexed[instance_id].lowest_note;
-      data_json["highest_note"] = configuration.dexed[instance_id].highest_note;
-      data_json["transpose"] = configuration.dexed[instance_id].transpose;
-      data_json["tune"] = configuration.dexed[instance_id].tune;
-      data_json["sound_intensity"] = configuration.dexed[instance_id].sound_intensity;
-      data_json["pan"] = configuration.dexed[instance_id].pan;
-      data_json["polyphony"] = configuration.dexed[instance_id].polyphony;
-      data_json["velocity_level"] = configuration.dexed[instance_id].velocity_level;
-      data_json["monopoly"] = configuration.dexed[instance_id].monopoly;
-      data_json["note_refresh"] = configuration.dexed[instance_id].note_refresh;
-      data_json["pb_range"] = configuration.dexed[instance_id].pb_range;
-      data_json["pb_step"] = configuration.dexed[instance_id].pb_step;
-      data_json["mw_range"] = configuration.dexed[instance_id].mw_range;
-      data_json["mw_assign"] = configuration.dexed[instance_id].mw_assign;
-      data_json["mw_mode"] = configuration.dexed[instance_id].mw_mode;
-      data_json["fc_range"] = configuration.dexed[instance_id].fc_range;
-      data_json["fc_assign"] = configuration.dexed[instance_id].fc_assign;
-      data_json["fc_mode"] = configuration.dexed[instance_id].fc_mode;
-      data_json["bc_range"] = configuration.dexed[instance_id].bc_range;
-      data_json["bc_assign"] = configuration.dexed[instance_id].bc_assign;
-      data_json["bc_mode"] = configuration.dexed[instance_id].bc_mode;
-      data_json["at_range"] = configuration.dexed[instance_id].at_range;
-      data_json["at_assign"] = configuration.dexed[instance_id].at_assign;
-      data_json["at_mode"] = configuration.dexed[instance_id].at_mode;
-      data_json["portamento_mode"] = configuration.dexed[instance_id].portamento_mode;
-      data_json["portamento_glissando"] = configuration.dexed[instance_id].portamento_glissando;
-      data_json["portamento_time"] = configuration.dexed[instance_id].portamento_time;
-      data_json["op_enabled"] = configuration.dexed[instance_id].op_enabled;
-      data_json["midi_channel"] = configuration.dexed[instance_id].midi_channel;
-      data_json["sidechain_send"] = configuration.dexed[instance_id].sidechain_send;
+      data_json[PSTR("pool")] = configuration.dexed[instance_id].pool;
+      data_json[PSTR("bank")] = configuration.dexed[instance_id].bank;
+      data_json[PSTR("voice")] = configuration.dexed[instance_id].voice;
+      data_json[PSTR("lowest_note")] = configuration.dexed[instance_id].lowest_note;
+      data_json[PSTR("highest_note")] = configuration.dexed[instance_id].highest_note;
+      data_json[PSTR("transpose")] = configuration.dexed[instance_id].transpose;
+      data_json[PSTR("tune")] = configuration.dexed[instance_id].tune;
+      data_json[PSTR("sound_intensity")] = configuration.dexed[instance_id].sound_intensity;
+      data_json[PSTR("pan")] = configuration.dexed[instance_id].pan;
+      data_json[PSTR("polyphony")] = configuration.dexed[instance_id].polyphony;
+      data_json[PSTR("velocity_level")] = configuration.dexed[instance_id].velocity_level;
+      data_json[PSTR("monopoly")] = configuration.dexed[instance_id].monopoly;
+      data_json[PSTR("note_refresh")] = configuration.dexed[instance_id].note_refresh;
+      data_json[PSTR("pb_range")] = configuration.dexed[instance_id].pb_range;
+      data_json[PSTR("pb_step")] = configuration.dexed[instance_id].pb_step;
+      data_json[PSTR("mw_range")] = configuration.dexed[instance_id].mw_range;
+      data_json[PSTR("mw_assign")] = configuration.dexed[instance_id].mw_assign;
+      data_json[PSTR("mw_mode")] = configuration.dexed[instance_id].mw_mode;
+      data_json[PSTR("fc_range")] = configuration.dexed[instance_id].fc_range;
+      data_json[PSTR("fc_assign")] = configuration.dexed[instance_id].fc_assign;
+      data_json[PSTR("fc_mode")] = configuration.dexed[instance_id].fc_mode;
+      data_json[PSTR("bc_range")] = configuration.dexed[instance_id].bc_range;
+      data_json[PSTR("bc_assign")] = configuration.dexed[instance_id].bc_assign;
+      data_json[PSTR("bc_mode")] = configuration.dexed[instance_id].bc_mode;
+      data_json[PSTR("at_range")] = configuration.dexed[instance_id].at_range;
+      data_json[PSTR("at_assign")] = configuration.dexed[instance_id].at_assign;
+      data_json[PSTR("at_mode")] = configuration.dexed[instance_id].at_mode;
+      data_json[PSTR("portamento_mode")] = configuration.dexed[instance_id].portamento_mode;
+      data_json[PSTR("portamento_glissando")] = configuration.dexed[instance_id].portamento_glissando;
+      data_json[PSTR("portamento_time")] = configuration.dexed[instance_id].portamento_time;
+      data_json[PSTR("op_enabled")] = configuration.dexed[instance_id].op_enabled;
+      data_json[PSTR("midi_channel")] = configuration.dexed[instance_id].midi_channel;
+      data_json[PSTR("sidechain_send")] = configuration.dexed[instance_id].sidechain_send;
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
       LOG.println(F("Write JSON data:"));
@@ -1264,7 +1264,7 @@ FLASHMEM bool load_sd_microsynth_json(uint8_t ms, uint8_t instance_id)
   if (sd_card_internal > 0)
   {
     ms = constrain(ms, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, ms, MICROSYNTH_CONFIG_NAME, instance_id + 1);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s%d.json"), PERFORMANCE_CONFIG_PATH, ms, MICROSYNTH_CONFIG_NAME, instance_id + 1);
 
     microsynth_reset_instance(instance_id);
 
@@ -1290,44 +1290,44 @@ FLASHMEM bool load_sd_microsynth_json(uint8_t ms, uint8_t instance_id)
         serializeJsonPretty(data_json, Serial);
         LOG.println();
 #endif
-        microsynth[instance_id].sound_intensity = data_json["sound_intensity"];
-        microsynth[instance_id].wave = data_json["wave"];
-        microsynth[instance_id].coarse = data_json["coarse"];
-        microsynth[instance_id].detune = data_json["detune"];
-        microsynth[instance_id].trigger_noise_with_osc = data_json["trigger_noise_with_osc"];
-        microsynth[instance_id].env_attack = data_json["env_attack"];
-        microsynth[instance_id].env_decay = data_json["env_decay"];
-        microsynth[instance_id].env_sustain = data_json["env_sustain"];
-        microsynth[instance_id].env_release = data_json["env_release"];
-        microsynth[instance_id].filter_osc_mode = data_json["filter_osc_mode"];
-        microsynth[instance_id].filter_osc_freq_from = data_json["filter_osc_freq_from"];
-        microsynth[instance_id].filter_osc_freq_to = data_json["filter_osc_freq_to"];
-        microsynth[instance_id].filter_osc_speed = data_json["filter_osc_speed"];
-        microsynth[instance_id].filter_osc_resonance = data_json["filter_osc_resonance"];
-        microsynth[instance_id].noise_vol = data_json["noise_vol"];
-        microsynth[instance_id].noise_decay = data_json["noise_decay"];
-        microsynth[instance_id].filter_noise_freq_from = data_json["filter_noise_freq_from"];
-        microsynth[instance_id].filter_noise_freq_to = data_json["filter_noise_freq_to"];
-        microsynth[instance_id].filter_noise_speed = data_json["filter_noise_speed"];
-        microsynth[instance_id].filter_noise_mode = data_json["filter_noise_mode"];
-        microsynth[instance_id].filter_noise_resonance = data_json["filter_noise_resonance"];
-        microsynth[instance_id].lfo_intensity = data_json["lfo_intensity"];
-        microsynth[instance_id].lfo_mode = data_json["lfo_mode"];
-        microsynth[instance_id].lfo_delay = data_json["lfo_delay"];
-        microsynth[instance_id].lfo_speed = data_json["lfo_speed"];
-        microsynth[instance_id].pwm_from = data_json["pwm_from"];
-        microsynth[instance_id].pwm_to = data_json["pwm_to"];
-        microsynth[instance_id].pwm_speed = data_json["pwm_speed"];
-        microsynth[instance_id].rev_send = data_json["rev_send"];
-        microsynth[instance_id].chorus_send = data_json["chorus_send"];
-        microsynth[instance_id].delay_send[0] = data_json["delay_send_1"];
-        microsynth[instance_id].delay_send[1] = data_json["delay_send_2"];
-        microsynth[instance_id].midi_channel = data_json["midi_channel"];
-        microsynth[instance_id].pan = data_json["pan"];
-        microsynth[instance_id].vel_mod_filter_osc = data_json["vel_mod_filter_osc"];
-        microsynth[instance_id].vel_mod_filter_noise = data_json["vel_mod_filter_noise"];
+        microsynth[instance_id].sound_intensity = data_json[PSTR("sound_intensity")];
+        microsynth[instance_id].wave = data_json[PSTR("wave")];
+        microsynth[instance_id].coarse = data_json[PSTR("coarse")];
+        microsynth[instance_id].detune = data_json[PSTR("detune")];
+        microsynth[instance_id].trigger_noise_with_osc = data_json[PSTR("trigger_noise_with_osc")];
+        microsynth[instance_id].env_attack = data_json[PSTR("env_attack")];
+        microsynth[instance_id].env_decay = data_json[PSTR("env_decay")];
+        microsynth[instance_id].env_sustain = data_json[PSTR("env_sustain")];
+        microsynth[instance_id].env_release = data_json[PSTR("env_release")];
+        microsynth[instance_id].filter_osc_mode = data_json[PSTR("filter_osc_mode")];
+        microsynth[instance_id].filter_osc_freq_from = data_json[PSTR("filter_osc_freq_from")];
+        microsynth[instance_id].filter_osc_freq_to = data_json[PSTR("filter_osc_freq_to")];
+        microsynth[instance_id].filter_osc_speed = data_json[PSTR("filter_osc_speed")];
+        microsynth[instance_id].filter_osc_resonance = data_json[PSTR("filter_osc_resonance")];
+        microsynth[instance_id].noise_vol = data_json[PSTR("noise_vol")];
+        microsynth[instance_id].noise_decay = data_json[PSTR("noise_decay")];
+        microsynth[instance_id].filter_noise_freq_from = data_json[PSTR("filter_noise_freq_from")];
+        microsynth[instance_id].filter_noise_freq_to = data_json[PSTR("filter_noise_freq_to")];
+        microsynth[instance_id].filter_noise_speed = data_json[PSTR("filter_noise_speed")];
+        microsynth[instance_id].filter_noise_mode = data_json[PSTR("filter_noise_mode")];
+        microsynth[instance_id].filter_noise_resonance = data_json[PSTR("filter_noise_resonance")];
+        microsynth[instance_id].lfo_intensity = data_json[PSTR("lfo_intensity")];
+        microsynth[instance_id].lfo_mode = data_json[PSTR("lfo_mode")];
+        microsynth[instance_id].lfo_delay = data_json[PSTR("lfo_delay")];
+        microsynth[instance_id].lfo_speed = data_json[PSTR("lfo_speed")];
+        microsynth[instance_id].pwm_from = data_json[PSTR("pwm_from")];
+        microsynth[instance_id].pwm_to = data_json[PSTR("pwm_to")];
+        microsynth[instance_id].pwm_speed = data_json[PSTR("pwm_speed")];
+        microsynth[instance_id].rev_send = data_json[PSTR("rev_send")];
+        microsynth[instance_id].chorus_send = data_json[PSTR("chorus_send")];
+        microsynth[instance_id].delay_send[0] = data_json[PSTR("delay_send_1")];
+        microsynth[instance_id].delay_send[1] = data_json[PSTR("delay_send_2")];
+        microsynth[instance_id].midi_channel = data_json[PSTR("midi_channel")];
+        microsynth[instance_id].pan = data_json[PSTR("pan")];
+        microsynth[instance_id].vel_mod_filter_osc = data_json[PSTR("vel_mod_filter_osc")];
+        microsynth[instance_id].vel_mod_filter_noise = data_json[PSTR("vel_mod_filter_noise")];
 
-        microsynth[instance_id].sidechain_send = data_json["sidechain_send"];
+        microsynth[instance_id].sidechain_send = data_json[PSTR("sidechain_send")];
 
         microsynth_update_all_settings(instance_id);
 
@@ -1357,7 +1357,7 @@ FLASHMEM bool save_sd_microsynth_json(uint8_t ms, uint8_t instance_id)
   if (sd_card_internal > 0)
   {
     ms = constrain(ms, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, ms, MICROSYNTH_CONFIG_NAME, instance_id + 1);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s%d.json"), PERFORMANCE_CONFIG_PATH, ms, MICROSYNTH_CONFIG_NAME, instance_id + 1);
 
 #ifdef DEBUG
     LOG.print(F("Saving microsynth config "));
@@ -1374,44 +1374,44 @@ FLASHMEM bool save_sd_microsynth_json(uint8_t ms, uint8_t instance_id)
     if (json)
     {
       auto& data_json = g_json_doc; data_json.clear();
-      data_json["sound_intensity"] = microsynth[instance_id].sound_intensity;
-      data_json["wave"] = microsynth[instance_id].wave;
-      data_json["coarse"] = microsynth[instance_id].coarse;
-      data_json["detune"] = microsynth[instance_id].detune;
-      data_json["trigger_noise_with_osc"] = microsynth[instance_id].trigger_noise_with_osc;
-      data_json["env_attack"] = microsynth[instance_id].env_attack;
-      data_json["env_decay"] = microsynth[instance_id].env_decay;
-      data_json["env_sustain"] = microsynth[instance_id].env_sustain;
-      data_json["env_release"] = microsynth[instance_id].env_release;
-      data_json["filter_osc_mode"] = microsynth[instance_id].filter_osc_mode;
-      data_json["filter_osc_freq_from"] = microsynth[instance_id].filter_osc_freq_from;
-      data_json["filter_osc_freq_to"] = microsynth[instance_id].filter_osc_freq_to;
-      data_json["filter_osc_speed"] = microsynth[instance_id].filter_osc_speed;
-      data_json["filter_osc_resonance"] = microsynth[instance_id].filter_osc_resonance;
-      data_json["noise_vol"] = microsynth[instance_id].noise_vol;
-      data_json["noise_decay"] = microsynth[instance_id].noise_decay;
-      data_json["filter_noise_freq_from"] = microsynth[instance_id].filter_noise_freq_from;
-      data_json["filter_noise_freq_to"] = microsynth[instance_id].filter_noise_freq_to;
-      data_json["filter_noise_mode"] = microsynth[instance_id].filter_noise_mode;
-      data_json["filter_noise_speed"] = microsynth[instance_id].filter_noise_speed;
-      data_json["filter_noise_resonance"] = microsynth[instance_id].filter_noise_resonance;
-      data_json["lfo_intensity"] = microsynth[instance_id].lfo_intensity;
-      data_json["lfo_mode"] = microsynth[instance_id].lfo_mode;
-      data_json["lfo_delay"] = microsynth[instance_id].lfo_delay;
-      data_json["lfo_speed"] = microsynth[instance_id].lfo_speed;
-      data_json["pwm_from"] = microsynth[instance_id].pwm_from;
-      data_json["pwm_to"] = microsynth[instance_id].pwm_to;
-      data_json["pwm_speed"] = microsynth[instance_id].pwm_speed;
-      data_json["rev_send"] = microsynth[instance_id].rev_send;
-      data_json["chorus_send"] = microsynth[instance_id].chorus_send;
-      data_json["delay_send_1"] = microsynth[instance_id].delay_send[0];
-      data_json["delay_send_2"] = microsynth[instance_id].delay_send[1];
-      data_json["midi_channel"] = microsynth[instance_id].midi_channel;
-      data_json["pan"] = microsynth[instance_id].pan;
-      data_json["vel_mod_filter_osc"] = microsynth[instance_id].vel_mod_filter_osc;
-      data_json["vel_mod_filter_noise"] = microsynth[instance_id].vel_mod_filter_noise;
+      data_json[PSTR("sound_intensity")] = microsynth[instance_id].sound_intensity;
+      data_json[PSTR("wave")] = microsynth[instance_id].wave;
+      data_json[PSTR("coarse")] = microsynth[instance_id].coarse;
+      data_json[PSTR("detune")] = microsynth[instance_id].detune;
+      data_json[PSTR("trigger_noise_with_osc")] = microsynth[instance_id].trigger_noise_with_osc;
+      data_json[PSTR("env_attack")] = microsynth[instance_id].env_attack;
+      data_json[PSTR("env_decay")] = microsynth[instance_id].env_decay;
+      data_json[PSTR("env_sustain")] = microsynth[instance_id].env_sustain;
+      data_json[PSTR("env_release")] = microsynth[instance_id].env_release;
+      data_json[PSTR("filter_osc_mode")] = microsynth[instance_id].filter_osc_mode;
+      data_json[PSTR("filter_osc_freq_from")] = microsynth[instance_id].filter_osc_freq_from;
+      data_json[PSTR("filter_osc_freq_to")] = microsynth[instance_id].filter_osc_freq_to;
+      data_json[PSTR("filter_osc_speed")] = microsynth[instance_id].filter_osc_speed;
+      data_json[PSTR("filter_osc_resonance")] = microsynth[instance_id].filter_osc_resonance;
+      data_json[PSTR("noise_vol")] = microsynth[instance_id].noise_vol;
+      data_json[PSTR("noise_decay")] = microsynth[instance_id].noise_decay;
+      data_json[PSTR("filter_noise_freq_from")] = microsynth[instance_id].filter_noise_freq_from;
+      data_json[PSTR("filter_noise_freq_to")] = microsynth[instance_id].filter_noise_freq_to;
+      data_json[PSTR("filter_noise_mode")] = microsynth[instance_id].filter_noise_mode;
+      data_json[PSTR("filter_noise_speed")] = microsynth[instance_id].filter_noise_speed;
+      data_json[PSTR("filter_noise_resonance")] = microsynth[instance_id].filter_noise_resonance;
+      data_json[PSTR("lfo_intensity")] = microsynth[instance_id].lfo_intensity;
+      data_json[PSTR("lfo_mode")] = microsynth[instance_id].lfo_mode;
+      data_json[PSTR("lfo_delay")] = microsynth[instance_id].lfo_delay;
+      data_json[PSTR("lfo_speed")] = microsynth[instance_id].lfo_speed;
+      data_json[PSTR("pwm_from")] = microsynth[instance_id].pwm_from;
+      data_json[PSTR("pwm_to")] = microsynth[instance_id].pwm_to;
+      data_json[PSTR("pwm_speed")] = microsynth[instance_id].pwm_speed;
+      data_json[PSTR("rev_send")] = microsynth[instance_id].rev_send;
+      data_json[PSTR("chorus_send")] = microsynth[instance_id].chorus_send;
+      data_json[PSTR("delay_send_1")] = microsynth[instance_id].delay_send[0];
+      data_json[PSTR("delay_send_2")] = microsynth[instance_id].delay_send[1];
+      data_json[PSTR("midi_channel")] = microsynth[instance_id].midi_channel;
+      data_json[PSTR("pan")] = microsynth[instance_id].pan;
+      data_json[PSTR("vel_mod_filter_osc")] = microsynth[instance_id].vel_mod_filter_osc;
+      data_json[PSTR("vel_mod_filter_noise")] = microsynth[instance_id].vel_mod_filter_noise;
 
-      data_json["sidechain_send"] = microsynth[instance_id].sidechain_send;
+      data_json[PSTR("sidechain_send")] = microsynth[instance_id].sidechain_send;
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
       LOG.println(F("Write JSON data:"));
@@ -1449,7 +1449,7 @@ FLASHMEM bool load_sd_fx_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     //snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
-    sprintf(filename, "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
+    sprintf(filename, PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
     // first check if file exists...
     if (SD.exists(filename))
     {
@@ -1474,41 +1474,41 @@ FLASHMEM bool load_sd_fx_json(uint8_t number)
 #endif
         for (uint8_t i = 0; i < NUM_DEXED; i++)
         {
-          configuration.fx.filter_cutoff[i] = data_json["filter_cutoff"][i];
-          configuration.fx.filter_resonance[i] = data_json["filter_resonance"][i];
-          configuration.fx.chorus_frequency[i] = data_json["chorus_frequency"][i];
-          configuration.fx.chorus_waveform[i] = data_json["chorus_waveform"][i];
-          configuration.fx.chorus_depth[i] = data_json["chorus_depth"][i];
-          configuration.fx.chorus_level[i] = data_json["chorus_level"][i];
-          configuration.fx.delay_multiplier[i] = data_json["delay_multiplier"][i];
-          configuration.fx.delay_time[i] = data_json["delay_time"][i];
-          configuration.fx.delay_feedback[i] = data_json["delay_feedback"][i];
-          configuration.fx.delay_level1[i] = data_json["delay_level"][i];
-          configuration.fx.delay_level2[i] = data_json["delay_level2"][i];
-          configuration.fx.delay_sync[i] = data_json["delay_sync"][i];
-          configuration.fx.delay_pan[i] = data_json["delay_pan"][i];
-          configuration.fx.reverb_send[i] = data_json["reverb_send"][i];
-          configuration.fx.delay_to_reverb[i] = data_json["delay_to_reverb"][i];
+          configuration.fx.filter_cutoff[i] = data_json[PSTR("filter_cutoff")][i];
+          configuration.fx.filter_resonance[i] = data_json[PSTR("filter_resonance")][i];
+          configuration.fx.chorus_frequency[i] = data_json[PSTR("chorus_frequency")][i];
+          configuration.fx.chorus_waveform[i] = data_json[PSTR("chorus_waveform")][i];
+          configuration.fx.chorus_depth[i] = data_json[PSTR("chorus_depth")][i];
+          configuration.fx.chorus_level[i] = data_json[PSTR("chorus_level")][i];
+          configuration.fx.delay_multiplier[i] = data_json[PSTR("delay_multiplier")][i];
+          configuration.fx.delay_time[i] = data_json[PSTR("delay_time")][i];
+          configuration.fx.delay_feedback[i] = data_json[PSTR("delay_feedback")][i];
+          configuration.fx.delay_level1[i] = data_json[PSTR("delay_level")][i];
+          configuration.fx.delay_level2[i] = data_json[PSTR("delay_level2")][i];
+          configuration.fx.delay_sync[i] = data_json[PSTR("delay_sync")][i];
+          configuration.fx.delay_pan[i] = data_json[PSTR("delay_pan")][i];
+          configuration.fx.reverb_send[i] = data_json[PSTR("reverb_send")][i];
+          configuration.fx.delay_to_reverb[i] = data_json[PSTR("delay_to_reverb")][i];
 
-          configuration.fx.delay_filter_mode[i] = data_json["delay_filter_mode"][i];
-          configuration.fx.delay_filter_freq[i] = data_json["delay_filter_freq"][i];
+          configuration.fx.delay_filter_mode[i] = data_json[PSTR("delay_filter_mode")][i];
+          configuration.fx.delay_filter_freq[i] = data_json[PSTR("delay_filter_freq")][i];
 
           if (configuration.fx.delay_sync[i] > 0)
             configuration.fx.delay_time[i] = 0;
-          configuration.fx.delay_level_global[i] = data_json["delay_level_global"][i];
+          configuration.fx.delay_level_global[i] = data_json[PSTR("delay_level_global")][i];
         }
 
-        configuration.fx.delay1_to_delay2 = data_json["delay1_to_delay2"];
-        configuration.fx.delay2_to_delay1 = data_json["delay2_to_delay1"];
-        configuration.fx.reverb_roomsize = data_json["reverb_roomsize"];
-        configuration.fx.reverb_damping = data_json["reverb_damping"];
-        configuration.fx.reverb_lowpass = data_json["reverb_lowpass"];
-        configuration.fx.reverb_lodamp = data_json["reverb_lodamp"];
-        configuration.fx.reverb_hidamp = data_json["reverb_hidamp"];
-        configuration.fx.reverb_diffusion = data_json["reverb_diffusion"];
-        configuration.fx.reverb_level = data_json["reverb_level"];
+        configuration.fx.delay1_to_delay2 = data_json[PSTR("delay1_to_delay2")];
+        configuration.fx.delay2_to_delay1 = data_json[PSTR("delay2_to_delay1")];
+        configuration.fx.reverb_roomsize = data_json[PSTR("reverb_roomsize")];
+        configuration.fx.reverb_damping = data_json[PSTR("reverb_damping")];
+        configuration.fx.reverb_lowpass = data_json[PSTR("reverb_lowpass")];
+        configuration.fx.reverb_lodamp = data_json[PSTR("reverb_lodamp")];
+        configuration.fx.reverb_hidamp = data_json[PSTR("reverb_hidamp")];
+        configuration.fx.reverb_diffusion = data_json[PSTR("reverb_diffusion")];
+        configuration.fx.reverb_level = data_json[PSTR("reverb_level")];
         // the reverb type: absent in older performances (the plate)
-        configuration.fx.reverb_type = data_json["reverb_type"] | REVERB_TYPE_PLATE;
+        configuration.fx.reverb_type = data_json[PSTR("reverb_type")] | REVERB_TYPE_PLATE;
 #ifdef GALACTIC_REVERBS
         if (configuration.fx.reverb_type > REVERB_TYPE_MAX)
           configuration.fx.reverb_type = REVERB_TYPE_PLATE;
@@ -1526,30 +1526,30 @@ FLASHMEM bool load_sd_fx_json(uint8_t number)
 #endif
 #ifdef GALACTIC_REVERBS
         // Galactic reverbs' controls (absent in older performances: Airwindows' defaults)
-        configuration.fx.galactic_replace = data_json["galactic_replace"] | GALACTIC_REPLACE_DEFAULT;
-        configuration.fx.galactic_brightness = data_json["galactic_brightness"] | GALACTIC_BRIGHTNESS_DEFAULT;
-        configuration.fx.galactic_detune = data_json["galactic_detune"] | GALACTIC_DETUNE_DEFAULT;
-        configuration.fx.galactic_bigness = data_json["galactic_bigness"] | GALACTIC_BIGNESS_DEFAULT;
-        configuration.fx.galactic2_drive = data_json["galactic2_drive"] | GALACTIC2_DRIVE_DEFAULT;
-        configuration.fx.galactic2_sustain = data_json["galactic2_sustain"] | GALACTIC2_SUSTAIN_DEFAULT;
-        configuration.fx.galactic2_darken = data_json["galactic2_darken"] | GALACTIC2_DARKEN_DEFAULT;
-        configuration.fx.galactic3_replace = data_json["galactic3_replace"] | GALACTIC3_REPLACE_DEFAULT;
-        configuration.fx.galactic3_brightness = data_json["galactic3_brightness"] | GALACTIC3_BRIGHTNESS_DEFAULT;
-        configuration.fx.galactic3_detune = data_json["galactic3_detune"] | GALACTIC3_DETUNE_DEFAULT;
-        configuration.fx.galactic3_derez = data_json["galactic3_derez"] | GALACTIC3_DEREZ_DEFAULT;
-        configuration.fx.galactic3_bigness = data_json["galactic3_bigness"] | GALACTIC3_BIGNESS_DEFAULT;
+        configuration.fx.galactic_replace = data_json[PSTR("galactic_replace")] | GALACTIC_REPLACE_DEFAULT;
+        configuration.fx.galactic_brightness = data_json[PSTR("galactic_brightness")] | GALACTIC_BRIGHTNESS_DEFAULT;
+        configuration.fx.galactic_detune = data_json[PSTR("galactic_detune")] | GALACTIC_DETUNE_DEFAULT;
+        configuration.fx.galactic_bigness = data_json[PSTR("galactic_bigness")] | GALACTIC_BIGNESS_DEFAULT;
+        configuration.fx.galactic2_drive = data_json[PSTR("galactic2_drive")] | GALACTIC2_DRIVE_DEFAULT;
+        configuration.fx.galactic2_sustain = data_json[PSTR("galactic2_sustain")] | GALACTIC2_SUSTAIN_DEFAULT;
+        configuration.fx.galactic2_darken = data_json[PSTR("galactic2_darken")] | GALACTIC2_DARKEN_DEFAULT;
+        configuration.fx.galactic3_replace = data_json[PSTR("galactic3_replace")] | GALACTIC3_REPLACE_DEFAULT;
+        configuration.fx.galactic3_brightness = data_json[PSTR("galactic3_brightness")] | GALACTIC3_BRIGHTNESS_DEFAULT;
+        configuration.fx.galactic3_detune = data_json[PSTR("galactic3_detune")] | GALACTIC3_DETUNE_DEFAULT;
+        configuration.fx.galactic3_derez = data_json[PSTR("galactic3_derez")] | GALACTIC3_DEREZ_DEFAULT;
+        configuration.fx.galactic3_bigness = data_json[PSTR("galactic3_bigness")] | GALACTIC3_BIGNESS_DEFAULT;
 #endif
-        configuration.fx.ep_chorus_frequency = data_json["ep_chorus_frequency"];
-        configuration.fx.ep_chorus_waveform = data_json["ep_chorus_waveform"];
-        configuration.fx.ep_chorus_depth = data_json["ep_chorus_depth"];
-        configuration.fx.ep_chorus_level = data_json["ep_chorus_level"];
-        configuration.fx.ep_reverb_send = data_json["ep_reverb_send"];
-        configuration.fx.ep_delay_send_1 = data_json["ep_delay1"];
-        configuration.fx.ep_delay_send_2 = data_json["ep_delay2"];
+        configuration.fx.ep_chorus_frequency = data_json[PSTR("ep_chorus_frequency")];
+        configuration.fx.ep_chorus_waveform = data_json[PSTR("ep_chorus_waveform")];
+        configuration.fx.ep_chorus_depth = data_json[PSTR("ep_chorus_depth")];
+        configuration.fx.ep_chorus_level = data_json[PSTR("ep_chorus_level")];
+        configuration.fx.ep_reverb_send = data_json[PSTR("ep_reverb_send")];
+        configuration.fx.ep_delay_send_1 = data_json[PSTR("ep_delay1")];
+        configuration.fx.ep_delay_send_2 = data_json[PSTR("ep_delay2")];
 
-        configuration.fx.delay1_sidechain_send = data_json["delay1_sidechain_send"];
-        configuration.fx.delay2_sidechain_send = data_json["delay2_sidechain_send"];
-        configuration.fx.reverb_sidechain_send = data_json["reverb_sidechain_send"];
+        configuration.fx.delay1_sidechain_send = data_json[PSTR("delay1_sidechain_send")];
+        configuration.fx.delay2_sidechain_send = data_json[PSTR("delay2_sidechain_send")];
+        configuration.fx.reverb_sidechain_send = data_json[PSTR("reverb_sidechain_send")];
 
         check_configuration_fx();
         set_fx_params();
@@ -1583,7 +1583,7 @@ FLASHMEM bool save_sd_fx_json(uint8_t number)
 
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, FX_CONFIG_NAME);
 
 #ifdef DEBUG
     LOG.print(F("Saving fx config "));
@@ -1599,61 +1599,61 @@ FLASHMEM bool save_sd_fx_json(uint8_t number)
       auto& data_json = g_json_doc; data_json.clear();
       for (uint8_t i = 0; i < NUM_DEXED; i++)
       {
-        data_json["filter_cutoff"][i] = configuration.fx.filter_cutoff[i];
-        data_json["filter_resonance"][i] = configuration.fx.filter_resonance[i];
-        data_json["chorus_frequency"][i] = configuration.fx.chorus_frequency[i];
-        data_json["chorus_waveform"][i] = configuration.fx.chorus_waveform[i];
-        data_json["chorus_depth"][i] = configuration.fx.chorus_depth[i];
-        data_json["chorus_level"][i] = configuration.fx.chorus_level[i];
-        data_json["delay_multiplier"][i] = configuration.fx.delay_multiplier[i];
-        data_json["delay_time"][i] = configuration.fx.delay_time[i];
-        data_json["delay_feedback"][i] = configuration.fx.delay_feedback[i];
-        data_json["delay_level"][i] = configuration.fx.delay_level1[i];
-        data_json["delay_level2"][i] = configuration.fx.delay_level2[i];
-        data_json["delay_level_global"][i] = configuration.fx.delay_level_global[i];
-        data_json["delay_sync"][i] = configuration.fx.delay_sync[i];
-        data_json["delay_pan"][i] = configuration.fx.delay_pan[i];
-        data_json["reverb_send"][i] = configuration.fx.reverb_send[i];
-        data_json["delay_to_reverb"][i] = configuration.fx.delay_to_reverb[i];
+        data_json[PSTR("filter_cutoff")][i] = configuration.fx.filter_cutoff[i];
+        data_json[PSTR("filter_resonance")][i] = configuration.fx.filter_resonance[i];
+        data_json[PSTR("chorus_frequency")][i] = configuration.fx.chorus_frequency[i];
+        data_json[PSTR("chorus_waveform")][i] = configuration.fx.chorus_waveform[i];
+        data_json[PSTR("chorus_depth")][i] = configuration.fx.chorus_depth[i];
+        data_json[PSTR("chorus_level")][i] = configuration.fx.chorus_level[i];
+        data_json[PSTR("delay_multiplier")][i] = configuration.fx.delay_multiplier[i];
+        data_json[PSTR("delay_time")][i] = configuration.fx.delay_time[i];
+        data_json[PSTR("delay_feedback")][i] = configuration.fx.delay_feedback[i];
+        data_json[PSTR("delay_level")][i] = configuration.fx.delay_level1[i];
+        data_json[PSTR("delay_level2")][i] = configuration.fx.delay_level2[i];
+        data_json[PSTR("delay_level_global")][i] = configuration.fx.delay_level_global[i];
+        data_json[PSTR("delay_sync")][i] = configuration.fx.delay_sync[i];
+        data_json[PSTR("delay_pan")][i] = configuration.fx.delay_pan[i];
+        data_json[PSTR("reverb_send")][i] = configuration.fx.reverb_send[i];
+        data_json[PSTR("delay_to_reverb")][i] = configuration.fx.delay_to_reverb[i];
 
-        data_json["delay_filter_mode"][i] = configuration.fx.delay_filter_mode[i];
-        data_json["delay_filter_freq"][i] = configuration.fx.delay_filter_freq[i];
+        data_json[PSTR("delay_filter_mode")][i] = configuration.fx.delay_filter_mode[i];
+        data_json[PSTR("delay_filter_freq")][i] = configuration.fx.delay_filter_freq[i];
       }
-      data_json["delay1_to_delay2"] = configuration.fx.delay1_to_delay2;
-      data_json["delay2_to_delay1"] = configuration.fx.delay2_to_delay1;
-      data_json["reverb_roomsize"] = configuration.fx.reverb_roomsize;
-      data_json["reverb_damping"] = configuration.fx.reverb_damping;
-      data_json["reverb_lowpass"] = configuration.fx.reverb_lowpass;
-      data_json["reverb_lodamp"] = configuration.fx.reverb_lodamp;
-      data_json["reverb_hidamp"] = configuration.fx.reverb_hidamp;
-      data_json["reverb_diffusion"] = configuration.fx.reverb_diffusion;
-      data_json["reverb_level"] = configuration.fx.reverb_level;
-      data_json["reverb_type"] = configuration.fx.reverb_type;
+      data_json[PSTR("delay1_to_delay2")] = configuration.fx.delay1_to_delay2;
+      data_json[PSTR("delay2_to_delay1")] = configuration.fx.delay2_to_delay1;
+      data_json[PSTR("reverb_roomsize")] = configuration.fx.reverb_roomsize;
+      data_json[PSTR("reverb_damping")] = configuration.fx.reverb_damping;
+      data_json[PSTR("reverb_lowpass")] = configuration.fx.reverb_lowpass;
+      data_json[PSTR("reverb_lodamp")] = configuration.fx.reverb_lodamp;
+      data_json[PSTR("reverb_hidamp")] = configuration.fx.reverb_hidamp;
+      data_json[PSTR("reverb_diffusion")] = configuration.fx.reverb_diffusion;
+      data_json[PSTR("reverb_level")] = configuration.fx.reverb_level;
+      data_json[PSTR("reverb_type")] = configuration.fx.reverb_type;
 #ifdef GALACTIC_REVERBS
-      data_json["galactic_replace"] = configuration.fx.galactic_replace;
-      data_json["galactic_brightness"] = configuration.fx.galactic_brightness;
-      data_json["galactic_detune"] = configuration.fx.galactic_detune;
-      data_json["galactic_bigness"] = configuration.fx.galactic_bigness;
-      data_json["galactic2_drive"] = configuration.fx.galactic2_drive;
-      data_json["galactic2_sustain"] = configuration.fx.galactic2_sustain;
-      data_json["galactic2_darken"] = configuration.fx.galactic2_darken;
-      data_json["galactic3_replace"] = configuration.fx.galactic3_replace;
-      data_json["galactic3_brightness"] = configuration.fx.galactic3_brightness;
-      data_json["galactic3_detune"] = configuration.fx.galactic3_detune;
-      data_json["galactic3_derez"] = configuration.fx.galactic3_derez;
-      data_json["galactic3_bigness"] = configuration.fx.galactic3_bigness;
+      data_json[PSTR("galactic_replace")] = configuration.fx.galactic_replace;
+      data_json[PSTR("galactic_brightness")] = configuration.fx.galactic_brightness;
+      data_json[PSTR("galactic_detune")] = configuration.fx.galactic_detune;
+      data_json[PSTR("galactic_bigness")] = configuration.fx.galactic_bigness;
+      data_json[PSTR("galactic2_drive")] = configuration.fx.galactic2_drive;
+      data_json[PSTR("galactic2_sustain")] = configuration.fx.galactic2_sustain;
+      data_json[PSTR("galactic2_darken")] = configuration.fx.galactic2_darken;
+      data_json[PSTR("galactic3_replace")] = configuration.fx.galactic3_replace;
+      data_json[PSTR("galactic3_brightness")] = configuration.fx.galactic3_brightness;
+      data_json[PSTR("galactic3_detune")] = configuration.fx.galactic3_detune;
+      data_json[PSTR("galactic3_derez")] = configuration.fx.galactic3_derez;
+      data_json[PSTR("galactic3_bigness")] = configuration.fx.galactic3_bigness;
 #endif
-      data_json["ep_chorus_frequency"] = configuration.fx.ep_chorus_frequency;
-      data_json["ep_chorus_waveform"] = configuration.fx.ep_chorus_waveform;
-      data_json["ep_chorus_depth"] = configuration.fx.ep_chorus_depth;
-      data_json["ep_chorus_level"] = configuration.fx.ep_chorus_level;
-      data_json["ep_reverb_send"] = configuration.fx.ep_reverb_send;
-      data_json["ep_delay1"] = configuration.fx.ep_delay_send_1;
-      data_json["ep_delay2"] = configuration.fx.ep_delay_send_2;
+      data_json[PSTR("ep_chorus_frequency")] = configuration.fx.ep_chorus_frequency;
+      data_json[PSTR("ep_chorus_waveform")] = configuration.fx.ep_chorus_waveform;
+      data_json[PSTR("ep_chorus_depth")] = configuration.fx.ep_chorus_depth;
+      data_json[PSTR("ep_chorus_level")] = configuration.fx.ep_chorus_level;
+      data_json[PSTR("ep_reverb_send")] = configuration.fx.ep_reverb_send;
+      data_json[PSTR("ep_delay1")] = configuration.fx.ep_delay_send_1;
+      data_json[PSTR("ep_delay2")] = configuration.fx.ep_delay_send_2;
 
-      data_json["delay1_sidechain_send"] = configuration.fx.delay1_sidechain_send;
-      data_json["delay2_sidechain_send"] = configuration.fx.delay2_sidechain_send;
-      data_json["reverb_sidechain_send"] = configuration.fx.reverb_sidechain_send;
+      data_json[PSTR("delay1_sidechain_send")] = configuration.fx.delay1_sidechain_send;
+      data_json[PSTR("delay2_sidechain_send")] = configuration.fx.delay2_sidechain_send;
+      data_json[PSTR("reverb_sidechain_send")] = configuration.fx.reverb_sidechain_send;
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
       LOG.println(F("Write JSON data:"));
@@ -1685,7 +1685,7 @@ FLASHMEM bool load_sd_epiano_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, EPIANO_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, EPIANO_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -1709,25 +1709,25 @@ FLASHMEM bool load_sd_epiano_json(uint8_t number)
         serializeJsonPretty(data_json, Serial);
         LOG.println();
 #endif
-        configuration.epiano.decay = data_json["decay"];
-        configuration.epiano.release = data_json["release"];
-        configuration.epiano.hardness = data_json["hardness"];
-        configuration.epiano.treble = data_json["treble"];
-        configuration.epiano.pan_tremolo = data_json["pan_tremolo"];
-        configuration.epiano.pan_lfo = data_json["pan_lfo"];
-        configuration.epiano.velocity_sense = data_json["velocity_sense"];
-        configuration.epiano.stereo = data_json["stereo"];
-        configuration.epiano.polyphony = data_json["polyphony"];
-        configuration.epiano.tune = data_json["tune"];
-        configuration.epiano.detune = data_json["detune"];
-        configuration.epiano.overdrive = data_json["overdrive"];
-        configuration.epiano.lowest_note = data_json["lowest_note"];
-        configuration.epiano.highest_note = data_json["highest_note"];
-        configuration.epiano.transpose = data_json["transpose"];
-        configuration.epiano.sound_intensity = data_json["sound_intensity"];
-        configuration.epiano.pan = data_json["pan"];
-        configuration.epiano.midi_channel = data_json["midi_channel"];
-        configuration.epiano.sidechain_send = data_json["sidechain_send"];
+        configuration.epiano.decay = data_json[PSTR("decay")];
+        configuration.epiano.release = data_json[PSTR("release")];
+        configuration.epiano.hardness = data_json[PSTR("hardness")];
+        configuration.epiano.treble = data_json[PSTR("treble")];
+        configuration.epiano.pan_tremolo = data_json[PSTR("pan_tremolo")];
+        configuration.epiano.pan_lfo = data_json[PSTR("pan_lfo")];
+        configuration.epiano.velocity_sense = data_json[PSTR("velocity_sense")];
+        configuration.epiano.stereo = data_json[PSTR("stereo")];
+        configuration.epiano.polyphony = data_json[PSTR("polyphony")];
+        configuration.epiano.tune = data_json[PSTR("tune")];
+        configuration.epiano.detune = data_json[PSTR("detune")];
+        configuration.epiano.overdrive = data_json[PSTR("overdrive")];
+        configuration.epiano.lowest_note = data_json[PSTR("lowest_note")];
+        configuration.epiano.highest_note = data_json[PSTR("highest_note")];
+        configuration.epiano.transpose = data_json[PSTR("transpose")];
+        configuration.epiano.sound_intensity = data_json[PSTR("sound_intensity")];
+        configuration.epiano.pan = data_json[PSTR("pan")];
+        configuration.epiano.midi_channel = data_json[PSTR("midi_channel")];
+        configuration.epiano.sidechain_send = data_json[PSTR("sidechain_send")];
 
         check_configuration_epiano();
         set_epiano_params();
@@ -1758,7 +1758,7 @@ FLASHMEM bool save_sd_epiano_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, EPIANO_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, EPIANO_CONFIG_NAME);
 
 #ifdef DEBUG
     LOG.print(F("Saving epiano config "));
@@ -1772,25 +1772,25 @@ FLASHMEM bool save_sd_epiano_json(uint8_t number)
     if (json)
     {
       auto& data_json = g_json_doc; data_json.clear();
-      data_json["decay"] = configuration.epiano.decay;
-      data_json["release"] = configuration.epiano.release;
-      data_json["hardness"] = configuration.epiano.hardness;
-      data_json["treble"] = configuration.epiano.treble;
-      data_json["pan_tremolo"] = configuration.epiano.pan_tremolo;
-      data_json["pan_lfo"] = configuration.epiano.pan_lfo;
-      data_json["velocity_sense"] = configuration.epiano.velocity_sense;
-      data_json["stereo"] = configuration.epiano.stereo;
-      data_json["polyphony"] = configuration.epiano.polyphony;
-      data_json["tune"] = configuration.epiano.tune;
-      data_json["detune"] = configuration.epiano.detune;
-      data_json["overdrive"] = configuration.epiano.overdrive;
-      data_json["lowest_note"] = configuration.epiano.lowest_note;
-      data_json["highest_note"] = configuration.epiano.highest_note;
-      data_json["transpose"] = configuration.epiano.transpose;
-      data_json["sound_intensity"] = configuration.epiano.sound_intensity;
-      data_json["pan"] = configuration.epiano.pan;
-      data_json["midi_channel"] = configuration.epiano.midi_channel;
-      data_json["sidechain_send"] = configuration.epiano.sidechain_send;
+      data_json[PSTR("decay")] = configuration.epiano.decay;
+      data_json[PSTR("release")] = configuration.epiano.release;
+      data_json[PSTR("hardness")] = configuration.epiano.hardness;
+      data_json[PSTR("treble")] = configuration.epiano.treble;
+      data_json[PSTR("pan_tremolo")] = configuration.epiano.pan_tremolo;
+      data_json[PSTR("pan_lfo")] = configuration.epiano.pan_lfo;
+      data_json[PSTR("velocity_sense")] = configuration.epiano.velocity_sense;
+      data_json[PSTR("stereo")] = configuration.epiano.stereo;
+      data_json[PSTR("polyphony")] = configuration.epiano.polyphony;
+      data_json[PSTR("tune")] = configuration.epiano.tune;
+      data_json[PSTR("detune")] = configuration.epiano.detune;
+      data_json[PSTR("overdrive")] = configuration.epiano.overdrive;
+      data_json[PSTR("lowest_note")] = configuration.epiano.lowest_note;
+      data_json[PSTR("highest_note")] = configuration.epiano.highest_note;
+      data_json[PSTR("transpose")] = configuration.epiano.transpose;
+      data_json[PSTR("sound_intensity")] = configuration.epiano.sound_intensity;
+      data_json[PSTR("pan")] = configuration.epiano.pan;
+      data_json[PSTR("midi_channel")] = configuration.epiano.midi_channel;
+      data_json[PSTR("sidechain_send")] = configuration.epiano.sidechain_send;
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
       LOG.println(F("Write JSON data:"));
@@ -1852,7 +1852,7 @@ FLASHMEM bool load_sd_sys_json(void)
 
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s.json", SYS_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s.json"), SYS_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -1875,111 +1875,111 @@ FLASHMEM bool load_sd_sys_json(void)
         LOG.println();
 #endif
 
-        configuration.sys.vol = data_json["vol"];
-        configuration.sys.mono = data_json["mono"];
-        configuration.sys.dexed_engine_type = data_json["dexed_engine_type"];
-        configuration.sys.soft_midi_thru = data_json["soft_midi_thru"];
-        configuration.sys.thru_usb_to_din = data_json["thru_usb_to_din"] | true;
-        configuration.sys.thru_usb_to_host = data_json["thru_usb_to_host"] | true;
-        configuration.sys.thru_din_to_usb = data_json["thru_din_to_usb"] | true;
-        configuration.sys.thru_din_to_host = data_json["thru_din_to_host"] | true;
-        configuration.sys.thru_host_to_usb = data_json["thru_host_to_usb"] | true;
-        configuration.sys.thru_host_to_din = data_json["thru_host_to_din"] | true;
-        configuration.sys.performance_number = data_json["performance_number"];
-        configuration.sys.favorites = data_json["favorites"];
-        configuration.sys.load_at_startup_performance = data_json["load_at_startup_performance"];
-        configuration.sys.load_at_startup_page = data_json["load_at_startup_page"];
-        configuration.sys.screen_saver_start = data_json["screen_saver_start"];
-        configuration.sys.screen_saver_mode = data_json["screen_saver_mode"];
-        configuration.sys.boot_anim_skip = data_json["boot_anim_skip"];
-        configuration.sys.reverse_encoder_pins = data_json["encoder_reversed"];
-        configuration.sys.invert_colors = data_json["invert_colors"];
-        configuration.sys.skip_midi_channel_warning = data_json["skip_midi_channel_warning"];
-        configuration.sys.send_sysex_on_voice_change = data_json["send_sysex_on_voice_change"];
-        configuration.sys.send_midi_cc = data_json["send_midi_cc"];
-        configuration.sys.swap_midi_leds = data_json["swap_midi_leds"];
-        configuration.sys.bluetooth_enabled = data_json["bluetooth_enabled"] | false;
+        configuration.sys.vol = data_json[PSTR("vol")];
+        configuration.sys.mono = data_json[PSTR("mono")];
+        configuration.sys.dexed_engine_type = data_json[PSTR("dexed_engine_type")];
+        configuration.sys.soft_midi_thru = data_json[PSTR("soft_midi_thru")];
+        configuration.sys.thru_usb_to_din = data_json[PSTR("thru_usb_to_din")] | true;
+        configuration.sys.thru_usb_to_host = data_json[PSTR("thru_usb_to_host")] | true;
+        configuration.sys.thru_din_to_usb = data_json[PSTR("thru_din_to_usb")] | true;
+        configuration.sys.thru_din_to_host = data_json[PSTR("thru_din_to_host")] | true;
+        configuration.sys.thru_host_to_usb = data_json[PSTR("thru_host_to_usb")] | true;
+        configuration.sys.thru_host_to_din = data_json[PSTR("thru_host_to_din")] | true;
+        configuration.sys.performance_number = data_json[PSTR("performance_number")];
+        configuration.sys.favorites = data_json[PSTR("favorites")];
+        configuration.sys.load_at_startup_performance = data_json[PSTR("load_at_startup_performance")];
+        configuration.sys.load_at_startup_page = data_json[PSTR("load_at_startup_page")];
+        configuration.sys.screen_saver_start = data_json[PSTR("screen_saver_start")];
+        configuration.sys.screen_saver_mode = data_json[PSTR("screen_saver_mode")];
+        configuration.sys.boot_anim_skip = data_json[PSTR("boot_anim_skip")];
+        configuration.sys.reverse_encoder_pins = data_json[PSTR("encoder_reversed")];
+        configuration.sys.invert_colors = data_json[PSTR("invert_colors")];
+        configuration.sys.skip_midi_channel_warning = data_json[PSTR("skip_midi_channel_warning")];
+        configuration.sys.send_sysex_on_voice_change = data_json[PSTR("send_sysex_on_voice_change")];
+        configuration.sys.send_midi_cc = data_json[PSTR("send_midi_cc")];
+        configuration.sys.swap_midi_leds = data_json[PSTR("swap_midi_leds")];
+        configuration.sys.bluetooth_enabled = data_json[PSTR("bluetooth_enabled")] | false;
 #ifdef NEW_INTERFACE
-        configuration.sys.new_interface = data_json["new_interface"] | false;
+        configuration.sys.new_interface = data_json[PSTR("new_interface")] | false;
         configuration.sys.ni_compact_grid = data_json[PSTR("ni_compact_grid")] | (bool)NI_GRID_COMPACT_DEFAULT;
 #endif
 
-        configuration.sys.vol_control = data_json["vol_control"];
-        configuration.sys.sus_pedal = data_json["sus_pedal"];
-        configuration.sys.ext_clock = data_json["ext_clock"];
-        configuration.sys.dac_cv_transpose = data_json["cvtranspose"];
-        configuration.sys.dac_cv_2 = data_json["cv2cc"];
-        configuration.sys.dac_cv_4 = data_json["cv4cc"];
-        configuration.sys.dac_5v = data_json["dac5v"];
-        configuration.sys.cv_midi_channel = data_json["cv_midi_channel"];
+        configuration.sys.vol_control = data_json[PSTR("vol_control")];
+        configuration.sys.sus_pedal = data_json[PSTR("sus_pedal")];
+        configuration.sys.ext_clock = data_json[PSTR("ext_clock")];
+        configuration.sys.dac_cv_transpose = data_json[PSTR("cvtranspose")];
+        configuration.sys.dac_cv_2 = data_json[PSTR("cv2cc")];
+        configuration.sys.dac_cv_4 = data_json[PSTR("cv4cc")];
+        configuration.sys.dac_5v = data_json[PSTR("dac5v")];
+        configuration.sys.cv_midi_channel = data_json[PSTR("cv_midi_channel")];
 
         // sequencer: step preview in the pattern editor (0 off, 1 when stopped, 2 always)
-        useq_step_preview_mode = data_json["useq_step_preview"] | (uint8_t)1;
+        useq_step_preview_mode = data_json[PSTR("useq_step_preview")] | (uint8_t)1;
         if (useq_step_preview_mode > 2) useq_step_preview_mode = 1;
 
-        if (data_json["rgb_enc_color_def"] > 0)
-          configuration.sys.rgb_enc_color_def = data_json["rgb_enc_color_def"];
+        if (data_json[PSTR("rgb_enc_color_def")] > 0)
+          configuration.sys.rgb_enc_color_def = data_json[PSTR("rgb_enc_color_def")];
 
-        if (data_json["rgb_enc_color_sel"] > 0)
-          configuration.sys.rgb_enc_color_sel = data_json["rgb_enc_color_sel"];
+        if (data_json[PSTR("rgb_enc_color_sel")] > 0)
+          configuration.sys.rgb_enc_color_sel = data_json[PSTR("rgb_enc_color_sel")];
 
 #ifdef RGB_ENCODERS
         configuration.sys.reverse_encoder_pins = true;
 #endif
 
 #if defined LED_RINGS || defined LED_DEBUG
-        configuration.sys.led_ring_start_offset = data_json["led_ring_start_offset"] | 12;
+        configuration.sys.led_ring_start_offset = data_json[PSTR("led_ring_start_offset")] | 12;
 
-        configuration.sys.left_volume_color_scheme = data_json["l_v_sch"] | 0;
-        configuration.sys.left_volume_custom_start = data_json["l_v_cs"] | 0;
-        configuration.sys.left_volume_custom_end = data_json["l_v_ce"] | 100;
+        configuration.sys.left_volume_color_scheme = data_json[PSTR("l_v_sch")] | 0;
+        configuration.sys.left_volume_custom_start = data_json[PSTR("l_v_cs")] | 0;
+        configuration.sys.left_volume_custom_end = data_json[PSTR("l_v_ce")] | 100;
 
-        configuration.sys.left_seq_color_scheme = data_json["l_s_sch"] | 3;
-        configuration.sys.left_seq_custom_start = data_json["l_s_cs"] | 0;
-        configuration.sys.left_seq_custom_end = data_json["l_s_ce"] | 100;
+        configuration.sys.left_seq_color_scheme = data_json[PSTR("l_s_sch")] | 3;
+        configuration.sys.left_seq_custom_start = data_json[PSTR("l_s_cs")] | 0;
+        configuration.sys.left_seq_custom_end = data_json[PSTR("l_s_ce")] | 100;
 
-        configuration.sys.right_edit_color_scheme = data_json["r_e_sch"] | 1;
-        configuration.sys.right_edit_custom_start = data_json["r_e_cs"] | 0;
-        configuration.sys.right_edit_custom_end = data_json["r_e_ce"] | 100;
+        configuration.sys.right_edit_color_scheme = data_json[PSTR("r_e_sch")] | 1;
+        configuration.sys.right_edit_custom_start = data_json[PSTR("r_e_cs")] | 0;
+        configuration.sys.right_edit_custom_end = data_json[PSTR("r_e_ce")] | 100;
 
-        configuration.sys.led_brightness_gradient = data_json["l_grad"] | 0;
+        configuration.sys.led_brightness_gradient = data_json[PSTR("l_grad")] | 0;
 
-        configuration.sys.led_brightness = data_json["ring_bright"] | 1;
+        configuration.sys.led_brightness = data_json[PSTR("ring_bright")] | 1;
         configuration.sys.led_brightness = constrain(configuration.sys.led_brightness, 0, 3);
 
 #endif
 
-        if (data_json["brightness"] == 0)
+        if (data_json[PSTR("brightness")] == 0)
           configuration.sys.brightness = 183;
         else
-          configuration.sys.brightness = data_json["brightness"];
+          configuration.sys.brightness = data_json[PSTR("brightness")];
 
-        if (data_json.containsKey("display_rotation"))
+        if (data_json.containsKey(PSTR("display_rotation")))
         {
-          configuration.sys.display_rotation = data_json["display_rotation"];
-          configuration.sys.touch_rotation = data_json["touch_rotation"];
+          configuration.sys.display_rotation = data_json[PSTR("display_rotation")];
+          configuration.sys.touch_rotation = data_json[PSTR("touch_rotation")];
         }
-        if (data_json.containsKey("gp_speed"))
-          configuration.sys.gamepad_speed = data_json["gp_speed"];
+        if (data_json.containsKey(PSTR("gp_speed")))
+          configuration.sys.gamepad_speed = data_json[PSTR("gp_speed")];
 #if defined(RA_DISPLAY) 
         if (data_json.containsKey("ra_btn_0"))
           for (uint8_t i = 0; i < 8; i++)
             configuration.sys.ra_btn_target[i] = data_json["ra_btn_" + String(i)] | i;
 #endif
-        if (data_json["gp_a"] != data_json["gp_b"])
+        if (data_json[PSTR("gp_a")] != data_json[PSTR("gp_b")])
         {
-          GAMEPAD_UP_0 = data_json["gp_up_0"];
-          GAMEPAD_UP_1 = data_json["gp_up_1"];
-          GAMEPAD_DOWN_0 = data_json["gp_down_0"];
-          GAMEPAD_DOWN_1 = data_json["gp_down_1"];
-          GAMEPAD_LEFT_0 = data_json["gp_left_0"];
-          GAMEPAD_LEFT_1 = data_json["gp_left_1"];
-          GAMEPAD_RIGHT_0 = data_json["gp_right_0"];
-          GAMEPAD_RIGHT_1 = data_json["gp_right_1"];
-          GAMEPAD_SELECT = data_json["gp_select"];
-          GAMEPAD_START = data_json["gp_start"];
-          GAMEPAD_BUTTON_A = data_json["gp_a"];
-          GAMEPAD_BUTTON_B = data_json["gp_b"];
+          GAMEPAD_UP_0 = data_json[PSTR("gp_up_0")];
+          GAMEPAD_UP_1 = data_json[PSTR("gp_up_1")];
+          GAMEPAD_DOWN_0 = data_json[PSTR("gp_down_0")];
+          GAMEPAD_DOWN_1 = data_json[PSTR("gp_down_1")];
+          GAMEPAD_LEFT_0 = data_json[PSTR("gp_left_0")];
+          GAMEPAD_LEFT_1 = data_json[PSTR("gp_left_1")];
+          GAMEPAD_RIGHT_0 = data_json[PSTR("gp_right_0")];
+          GAMEPAD_RIGHT_1 = data_json[PSTR("gp_right_1")];
+          GAMEPAD_SELECT = data_json[PSTR("gp_select")];
+          GAMEPAD_START = data_json[PSTR("gp_start")];
+          GAMEPAD_BUTTON_A = data_json[PSTR("gp_a")];
+          GAMEPAD_BUTTON_B = data_json[PSTR("gp_b")];
         }
 
         check_configuration_sys();
@@ -2011,7 +2011,7 @@ FLASHMEM bool save_sd_sys_json(void)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s.json", SYS_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s.json"), SYS_CONFIG_NAME);
 
 #ifdef DEBUG
     LOG.print(F("Saving sys config to "));
@@ -2023,90 +2023,90 @@ FLASHMEM bool save_sd_sys_json(void)
     if (json)
     {
       auto& data_json = g_json_doc; data_json.clear();
-      data_json["vol"] = configuration.sys.vol;
-      data_json["dexed_engine_type"] = configuration.sys.dexed_engine_type;
-      data_json["mono"] = configuration.sys.mono;
-      data_json["soft_midi_thru"] = configuration.sys.soft_midi_thru;
-      data_json["thru_usb_to_din"] = configuration.sys.thru_usb_to_din;
-      data_json["thru_usb_to_host"] = configuration.sys.thru_usb_to_host;
-      data_json["thru_din_to_usb"] = configuration.sys.thru_din_to_usb;
-      data_json["thru_din_to_host"] = configuration.sys.thru_din_to_host;
-      data_json["thru_host_to_usb"] = configuration.sys.thru_host_to_usb;
-      data_json["thru_host_to_din"] = configuration.sys.thru_host_to_din;
-      data_json["performance_number"] = configuration.sys.performance_number;
-      data_json["favorites"] = configuration.sys.favorites;
-      data_json["load_at_startup_performance"] = configuration.sys.load_at_startup_performance;
-      data_json["load_at_startup_page"] = configuration.sys.load_at_startup_page;
-      data_json["display_rotation"] = configuration.sys.display_rotation;
-      data_json["touch_rotation"] = configuration.sys.touch_rotation;
-      data_json["encoder_reversed"] = configuration.sys.reverse_encoder_pins;
-      data_json["boot_anim_skip"] = configuration.sys.boot_anim_skip;
-      data_json["invert_colors"] = configuration.sys.invert_colors;
-      data_json["screen_saver_start"] = configuration.sys.screen_saver_start;
-      data_json["screen_saver_mode"] = configuration.sys.screen_saver_mode;
-      data_json["brightness"] = configuration.sys.brightness;
-      data_json["skip_midi_channel_warning"] = configuration.sys.skip_midi_channel_warning;
-      data_json["send_sysex_on_voice_change"] = configuration.sys.send_sysex_on_voice_change;
-      data_json["send_midi_cc"] = configuration.sys.send_midi_cc;
-      data_json["swap_midi_leds"] = configuration.sys.swap_midi_leds;
-      data_json["vol_control"] = configuration.sys.vol_control;
-      data_json["sus_pedal"] = configuration.sys.sus_pedal;
-      data_json["ext_clock"] = configuration.sys.ext_clock;
-      data_json["bluetooth_enabled"] = configuration.sys.bluetooth_enabled;
+      data_json[PSTR("vol")] = configuration.sys.vol;
+      data_json[PSTR("dexed_engine_type")] = configuration.sys.dexed_engine_type;
+      data_json[PSTR("mono")] = configuration.sys.mono;
+      data_json[PSTR("soft_midi_thru")] = configuration.sys.soft_midi_thru;
+      data_json[PSTR("thru_usb_to_din")] = configuration.sys.thru_usb_to_din;
+      data_json[PSTR("thru_usb_to_host")] = configuration.sys.thru_usb_to_host;
+      data_json[PSTR("thru_din_to_usb")] = configuration.sys.thru_din_to_usb;
+      data_json[PSTR("thru_din_to_host")] = configuration.sys.thru_din_to_host;
+      data_json[PSTR("thru_host_to_usb")] = configuration.sys.thru_host_to_usb;
+      data_json[PSTR("thru_host_to_din")] = configuration.sys.thru_host_to_din;
+      data_json[PSTR("performance_number")] = configuration.sys.performance_number;
+      data_json[PSTR("favorites")] = configuration.sys.favorites;
+      data_json[PSTR("load_at_startup_performance")] = configuration.sys.load_at_startup_performance;
+      data_json[PSTR("load_at_startup_page")] = configuration.sys.load_at_startup_page;
+      data_json[PSTR("display_rotation")] = configuration.sys.display_rotation;
+      data_json[PSTR("touch_rotation")] = configuration.sys.touch_rotation;
+      data_json[PSTR("encoder_reversed")] = configuration.sys.reverse_encoder_pins;
+      data_json[PSTR("boot_anim_skip")] = configuration.sys.boot_anim_skip;
+      data_json[PSTR("invert_colors")] = configuration.sys.invert_colors;
+      data_json[PSTR("screen_saver_start")] = configuration.sys.screen_saver_start;
+      data_json[PSTR("screen_saver_mode")] = configuration.sys.screen_saver_mode;
+      data_json[PSTR("brightness")] = configuration.sys.brightness;
+      data_json[PSTR("skip_midi_channel_warning")] = configuration.sys.skip_midi_channel_warning;
+      data_json[PSTR("send_sysex_on_voice_change")] = configuration.sys.send_sysex_on_voice_change;
+      data_json[PSTR("send_midi_cc")] = configuration.sys.send_midi_cc;
+      data_json[PSTR("swap_midi_leds")] = configuration.sys.swap_midi_leds;
+      data_json[PSTR("vol_control")] = configuration.sys.vol_control;
+      data_json[PSTR("sus_pedal")] = configuration.sys.sus_pedal;
+      data_json[PSTR("ext_clock")] = configuration.sys.ext_clock;
+      data_json[PSTR("bluetooth_enabled")] = configuration.sys.bluetooth_enabled;
 #ifdef NEW_INTERFACE
-      data_json["new_interface"] = configuration.sys.new_interface;
+      data_json[PSTR("new_interface")] = configuration.sys.new_interface;
       data_json[PSTR("ni_compact_grid")] = configuration.sys.ni_compact_grid;
 #endif
 
-      data_json["cvtranspose"] = configuration.sys.dac_cv_transpose;
-      data_json["cv2cc"] = configuration.sys.dac_cv_2;
-      data_json["cv4cc"] = configuration.sys.dac_cv_4;
-      data_json["dac5v"] = configuration.sys.dac_5v;
+      data_json[PSTR("cvtranspose")] = configuration.sys.dac_cv_transpose;
+      data_json[PSTR("cv2cc")] = configuration.sys.dac_cv_2;
+      data_json[PSTR("cv4cc")] = configuration.sys.dac_cv_4;
+      data_json[PSTR("dac5v")] = configuration.sys.dac_5v;
 
-      data_json["cv_midi_channel"] = configuration.sys.cv_midi_channel;
-      data_json["useq_step_preview"] = useq_step_preview_mode;
+      data_json[PSTR("cv_midi_channel")] = configuration.sys.cv_midi_channel;
+      data_json[PSTR("useq_step_preview")] = useq_step_preview_mode;
 
       if (configuration.sys.rgb_enc_color_def != 0)
-        data_json["rgb_enc_color_def"] = configuration.sys.rgb_enc_color_def;
+        data_json[PSTR("rgb_enc_color_def")] = configuration.sys.rgb_enc_color_def;
       if (configuration.sys.rgb_enc_color_sel != 0)
-        data_json["rgb_enc_color_sel"] = configuration.sys.rgb_enc_color_sel;
+        data_json[PSTR("rgb_enc_color_sel")] = configuration.sys.rgb_enc_color_sel;
 
-      data_json["gp_speed"] = configuration.sys.gamepad_speed;
+      data_json[PSTR("gp_speed")] = configuration.sys.gamepad_speed;
 #if defined(RA_DISPLAY) 
       for (uint8_t i = 0; i < 8; i++)
         data_json["ra_btn_" + String(i)] = configuration.sys.ra_btn_target[i];
 #endif
 
       //#if defined LED_RINGS || defined LED_DEBUG
-      data_json["led_ring_start_offset"] = configuration.sys.led_ring_start_offset;
-      data_json["l_v_sch"] = configuration.sys.left_volume_color_scheme;
-      data_json["l_v_cs"] = configuration.sys.left_volume_custom_start;
-      data_json["l_v_ce"] = configuration.sys.left_volume_custom_end;
-      data_json["l_s_sch"] = configuration.sys.left_seq_color_scheme;
-      data_json["l_s_cs"] = configuration.sys.left_seq_custom_start;
-      data_json["l_s_ce"] = configuration.sys.left_seq_custom_end;
-      data_json["r_e_sch"] = configuration.sys.right_edit_color_scheme;
-      data_json["r_e_cs"] = configuration.sys.right_edit_custom_start;
-      data_json["r_e_ce"] = configuration.sys.right_edit_custom_end;
-      data_json["l_grad"] = configuration.sys.led_brightness_gradient;
-      data_json["ring_bright"] = configuration.sys.led_brightness;
+      data_json[PSTR("led_ring_start_offset")] = configuration.sys.led_ring_start_offset;
+      data_json[PSTR("l_v_sch")] = configuration.sys.left_volume_color_scheme;
+      data_json[PSTR("l_v_cs")] = configuration.sys.left_volume_custom_start;
+      data_json[PSTR("l_v_ce")] = configuration.sys.left_volume_custom_end;
+      data_json[PSTR("l_s_sch")] = configuration.sys.left_seq_color_scheme;
+      data_json[PSTR("l_s_cs")] = configuration.sys.left_seq_custom_start;
+      data_json[PSTR("l_s_ce")] = configuration.sys.left_seq_custom_end;
+      data_json[PSTR("r_e_sch")] = configuration.sys.right_edit_color_scheme;
+      data_json[PSTR("r_e_cs")] = configuration.sys.right_edit_custom_start;
+      data_json[PSTR("r_e_ce")] = configuration.sys.right_edit_custom_end;
+      data_json[PSTR("l_grad")] = configuration.sys.led_brightness_gradient;
+      data_json[PSTR("ring_bright")] = configuration.sys.led_brightness;
 
       //#endif
 
       if (GAMEPAD_BUTTON_A != GAMEPAD_BUTTON_B)
       {
-        data_json["gp_up_0"] = GAMEPAD_UP_0;
-        data_json["gp_up_1"] = GAMEPAD_UP_1;
-        data_json["gp_down_0"] = GAMEPAD_DOWN_0;
-        data_json["gp_down_1"] = GAMEPAD_DOWN_1;
-        data_json["gp_left_0"] = GAMEPAD_LEFT_0;
-        data_json["gp_left_1"] = GAMEPAD_LEFT_1;
-        data_json["gp_right_0"] = GAMEPAD_RIGHT_0;
-        data_json["gp_right_1"] = GAMEPAD_RIGHT_1;
-        data_json["gp_select"] = GAMEPAD_SELECT;
-        data_json["gp_start"] = GAMEPAD_START;
-        data_json["gp_a"] = GAMEPAD_BUTTON_A;
-        data_json["gp_b"] = GAMEPAD_BUTTON_B;
+        data_json[PSTR("gp_up_0")] = GAMEPAD_UP_0;
+        data_json[PSTR("gp_up_1")] = GAMEPAD_UP_1;
+        data_json[PSTR("gp_down_0")] = GAMEPAD_DOWN_0;
+        data_json[PSTR("gp_down_1")] = GAMEPAD_DOWN_1;
+        data_json[PSTR("gp_left_0")] = GAMEPAD_LEFT_0;
+        data_json[PSTR("gp_left_1")] = GAMEPAD_LEFT_1;
+        data_json[PSTR("gp_right_0")] = GAMEPAD_RIGHT_0;
+        data_json[PSTR("gp_right_1")] = GAMEPAD_RIGHT_1;
+        data_json[PSTR("gp_select")] = GAMEPAD_SELECT;
+        data_json[PSTR("gp_start")] = GAMEPAD_START;
+        data_json[PSTR("gp_a")] = GAMEPAD_BUTTON_A;
+        data_json[PSTR("gp_b")] = GAMEPAD_BUTTON_B;
       }
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
@@ -2142,7 +2142,7 @@ FLASHMEM void load_sd_noisemaker_json(void)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s.json", CONFIG_NOISEMAKER);
+    snprintf(filename, sizeof(filename), PSTR("/%s.json"), CONFIG_NOISEMAKER);
 
     if (SD.exists(filename))
     {
@@ -2154,132 +2154,132 @@ FLASHMEM void load_sd_noisemaker_json(void)
 
         json.close();
 
-        nm_params.category = data_json["category"];
-        nm_params.mode = data_json["mode"];
-        nm_params.randomizer = data_json["randomizer"];
-        nm_params.stereo_mode = data_json["stereo_mode"];
-        nm_params.stereo_width = data_json["stereo_width"];
-        nm_params.reverb_enable = data_json["reverb_enable"];
-        nm_params.reverb_room_size = data_json["reverb_room_size"];
-        nm_params.reverb_damping = data_json["reverb_damping"];
-        nm_params.reverb_wet = data_json["reverb_wet"];
-        nm_params.reverb_dry = data_json["reverb_dry"];
-        nm_params.reverb_width = data_json["reverb_width"];
-        nm_params.accent = data_json["accent"];
-        nm_params.bd_pitch = data_json["bd_pitch"];
-        nm_params.bd_pitch_env = data_json["bd_pitch_env"];
-        nm_params.bd_pitch_decay = data_json["bd_pitch_decay"];
-        nm_params.bd_attack = data_json["bd_attack"];
-        nm_params.bd_decay = data_json["bd_decay"];
-        nm_params.bd_release = data_json["bd_release"];
-        nm_params.bd_tone = data_json["bd_tone"];
-        nm_params.bd_click = data_json["bd_click"];
-        nm_params.bd_noise = data_json["bd_noise"];
-        nm_params.bd_drive = data_json["bd_drive"];
-        nm_params.bd_comp = data_json["bd_comp"];
-        nm_params.bd_spread = data_json["bd_spread"];
-        nm_params.sn_tone1 = data_json["sn_tone1"];
-        nm_params.sn_tone2 = data_json["sn_tone2"];
-        nm_params.sn_tone_mix = data_json["sn_tone_mix"];
-        nm_params.sn_pitch_env = data_json["sn_pitch_env"];
-        nm_params.sn_decay = data_json["sn_decay"];
-        nm_params.sn_noise = data_json["sn_noise"];
-        nm_params.sn_bp_freq = data_json["sn_bp_freq"];
-        nm_params.sn_bp_q = data_json["sn_bp_q"];
-        nm_params.sn_snap = data_json["sn_snap"];
-        nm_params.sn_drive = data_json["sn_drive"];
-        nm_params.sn_spread = data_json["sn_spread"];
-        nm_params.tom_pitch = data_json["tom_pitch"];
-        nm_params.tom_decay = data_json["tom_decay"];
-        nm_params.tom_pitch_env = data_json["tom_pitch_env"];
-        nm_params.tom_tone = data_json["tom_tone"];
-        nm_params.tom_noise = data_json["tom_noise"];
-        nm_params.tom_spread = data_json["tom_spread"];
-        nm_params.conga_pitch = data_json["conga_pitch"];
-        nm_params.conga_decay = data_json["conga_decay"];
-        nm_params.conga_tone = data_json["conga_tone"];
-        nm_params.conga_pitch_env = data_json["conga_pitch_env"];
-        nm_params.conga_noise = data_json["conga_noise"];
-        nm_params.conga_spread = data_json["conga_spread"];
-        nm_params.rim_decay = data_json["rim_decay"];
-        nm_params.rim_tone = data_json["rim_tone"];
-        nm_params.rim_pitch = data_json["rim_pitch"];
-        nm_params.rim_mod_freq = data_json["rim_mod_freq"];
-        nm_params.rim_noise_bp_freq = data_json["rim_noise_bp_freq"];
-        nm_params.rim_drive = data_json["rim_drive"];
-        nm_params.rim_click_level = data_json["rim_click_level"];
-        nm_params.rim_noise_level = data_json["rim_noise_level"];
-        nm_params.rim_spread = data_json["rim_spread"];
-        nm_params.clap_repeats = data_json["clap_repeats"];
-        nm_params.clap_spread = data_json["clap_spread"];
-        nm_params.clap_tail = data_json["clap_tail"];
-        nm_params.clap_bp_hz = data_json["clap_bp_hz"];
-        nm_params.clap_bp_q = data_json["clap_bp_q"];
-        nm_params.clap_decay = data_json["clap_decay"];
-        nm_params.clap_drive = data_json["clap_drive"];
-        nm_params.hh_mode = data_json["hh_mode"];
-        nm_params.hh_tone = data_json["hh_tone"];
-        nm_params.hh_noise = data_json["hh_noise"];
-        nm_params.hh_bp_hz = data_json["hh_bp_hz"];
-        nm_params.hh_bp_q = data_json["hh_bp_q"];
-        nm_params.hh_decay = data_json["hh_decay"];
-        nm_params.hh_drive = data_json["hh_drive"];
-        nm_params.hh_detune = data_json["hh_detune"];
-        nm_params.hh_spread = data_json["hh_spread"];
-        nm_params.crash_tone = data_json["crash_tone"];
-        nm_params.crash_bp_hz = data_json["crash_bp_hz"];
-        nm_params.crash_bp_q = data_json["crash_bp_q"];
-        nm_params.crash_decay = data_json["crash_decay"];
-        nm_params.crash_spread = data_json["crash_spread"];
-        nm_params.ride_tone = data_json["ride_tone"];
-        nm_params.ride_bp_hz = data_json["ride_bp_hz"];
-        nm_params.ride_bp_q = data_json["ride_bp_q"];
-        nm_params.ride_decay = data_json["ride_decay"];
-        nm_params.ride_spread = data_json["ride_spread"];
-        nm_params.cb_freq1 = data_json["cb_freq1"];
-        nm_params.cb_freq2 = data_json["cb_freq2"];
-        nm_params.cb_amp_attack = data_json["cb_amp_attack"];
-        nm_params.cb_amp_decay = data_json["cb_amp_decay"];
-        nm_params.cb_tone_balance = data_json["cb_tone_balance"];
-        nm_params.cb_noise = data_json["cb_noise"];
-        nm_params.cb_drive = data_json["cb_drive"];
-        nm_params.cb_spread = data_json["cb_spread"];
-        nm_params.claves_hz = data_json["claves_hz"];
-        nm_params.claves_decay = data_json["claves_decay"];
-        nm_params.claves_drive = data_json["claves_drive"];
-        nm_params.claves_spread = data_json["claves_spread"];
-        nm_params.mar_bp_hz = data_json["mar_bp_hz"];
-        nm_params.mar_bp_q = data_json["mar_bp_q"];
-        nm_params.mar_decay = data_json["mar_decay"];
-        nm_params.mar_spread = data_json["mar_spread"];
-        nm_params.zap_pitch_start = data_json["zap_pitch_start"];
-        nm_params.zap_pitch_end = data_json["zap_pitch_end"];
-        nm_params.zap_decay = data_json["zap_decay"];
-        nm_params.zap_spread = data_json["zap_spread"];
-        nm_params.snap_decay = data_json["snap_decay"];
-        nm_params.snap_tone = data_json["snap_tone"];
-        nm_params.snap_pitch = data_json["snap_pitch"];
-        nm_params.snap_drive = data_json["snap_drive"];
-        nm_params.snap_spread = data_json["snap_spread"];
-        nm_params.synth_midi_note = data_json["synth_midi_note"];
-        nm_params.synth_attack = data_json["synth_attack"];
-        nm_params.synth_decay = data_json["synth_decay"];
-        nm_params.synth_sustain_level = data_json["synth_sustain_level"];
-        nm_params.synth_release = data_json["synth_release"];
-        nm_params.synth_filter_cutoff = data_json["synth_filter_cutoff"];
-        nm_params.synth_filter_resonance = data_json["synth_filter_resonance"];
-        nm_params.synth_filter_env_amount = data_json["synth_filter_env_amount"];
-        nm_params.synth_filter_env_attack = data_json["synth_filter_env_attack"];
-        nm_params.synth_filter_env_decay = data_json["synth_filter_env_decay"];
-        nm_params.synth_filter_env_release = data_json["synth_filter_env_release"];
-        nm_params.synth_waveform_mix = data_json["synth_waveform_mix"];
-        nm_params.synth_octave_mix = data_json["synth_octave_mix"];
-        nm_params.synth_detune = data_json["synth_detune"];
-        nm_params.synth_noise_level = data_json["synth_noise_level"];
-        nm_params.synth_noise_decay = data_json["synth_noise_decay"];
+        nm_params.category = data_json[PSTR("category")];
+        nm_params.mode = data_json[PSTR("mode")];
+        nm_params.randomizer = data_json[PSTR("randomizer")];
+        nm_params.stereo_mode = data_json[PSTR("stereo_mode")];
+        nm_params.stereo_width = data_json[PSTR("stereo_width")];
+        nm_params.reverb_enable = data_json[PSTR("reverb_enable")];
+        nm_params.reverb_room_size = data_json[PSTR("reverb_room_size")];
+        nm_params.reverb_damping = data_json[PSTR("reverb_damping")];
+        nm_params.reverb_wet = data_json[PSTR("reverb_wet")];
+        nm_params.reverb_dry = data_json[PSTR("reverb_dry")];
+        nm_params.reverb_width = data_json[PSTR("reverb_width")];
+        nm_params.accent = data_json[PSTR("accent")];
+        nm_params.bd_pitch = data_json[PSTR("bd_pitch")];
+        nm_params.bd_pitch_env = data_json[PSTR("bd_pitch_env")];
+        nm_params.bd_pitch_decay = data_json[PSTR("bd_pitch_decay")];
+        nm_params.bd_attack = data_json[PSTR("bd_attack")];
+        nm_params.bd_decay = data_json[PSTR("bd_decay")];
+        nm_params.bd_release = data_json[PSTR("bd_release")];
+        nm_params.bd_tone = data_json[PSTR("bd_tone")];
+        nm_params.bd_click = data_json[PSTR("bd_click")];
+        nm_params.bd_noise = data_json[PSTR("bd_noise")];
+        nm_params.bd_drive = data_json[PSTR("bd_drive")];
+        nm_params.bd_comp = data_json[PSTR("bd_comp")];
+        nm_params.bd_spread = data_json[PSTR("bd_spread")];
+        nm_params.sn_tone1 = data_json[PSTR("sn_tone1")];
+        nm_params.sn_tone2 = data_json[PSTR("sn_tone2")];
+        nm_params.sn_tone_mix = data_json[PSTR("sn_tone_mix")];
+        nm_params.sn_pitch_env = data_json[PSTR("sn_pitch_env")];
+        nm_params.sn_decay = data_json[PSTR("sn_decay")];
+        nm_params.sn_noise = data_json[PSTR("sn_noise")];
+        nm_params.sn_bp_freq = data_json[PSTR("sn_bp_freq")];
+        nm_params.sn_bp_q = data_json[PSTR("sn_bp_q")];
+        nm_params.sn_snap = data_json[PSTR("sn_snap")];
+        nm_params.sn_drive = data_json[PSTR("sn_drive")];
+        nm_params.sn_spread = data_json[PSTR("sn_spread")];
+        nm_params.tom_pitch = data_json[PSTR("tom_pitch")];
+        nm_params.tom_decay = data_json[PSTR("tom_decay")];
+        nm_params.tom_pitch_env = data_json[PSTR("tom_pitch_env")];
+        nm_params.tom_tone = data_json[PSTR("tom_tone")];
+        nm_params.tom_noise = data_json[PSTR("tom_noise")];
+        nm_params.tom_spread = data_json[PSTR("tom_spread")];
+        nm_params.conga_pitch = data_json[PSTR("conga_pitch")];
+        nm_params.conga_decay = data_json[PSTR("conga_decay")];
+        nm_params.conga_tone = data_json[PSTR("conga_tone")];
+        nm_params.conga_pitch_env = data_json[PSTR("conga_pitch_env")];
+        nm_params.conga_noise = data_json[PSTR("conga_noise")];
+        nm_params.conga_spread = data_json[PSTR("conga_spread")];
+        nm_params.rim_decay = data_json[PSTR("rim_decay")];
+        nm_params.rim_tone = data_json[PSTR("rim_tone")];
+        nm_params.rim_pitch = data_json[PSTR("rim_pitch")];
+        nm_params.rim_mod_freq = data_json[PSTR("rim_mod_freq")];
+        nm_params.rim_noise_bp_freq = data_json[PSTR("rim_noise_bp_freq")];
+        nm_params.rim_drive = data_json[PSTR("rim_drive")];
+        nm_params.rim_click_level = data_json[PSTR("rim_click_level")];
+        nm_params.rim_noise_level = data_json[PSTR("rim_noise_level")];
+        nm_params.rim_spread = data_json[PSTR("rim_spread")];
+        nm_params.clap_repeats = data_json[PSTR("clap_repeats")];
+        nm_params.clap_spread = data_json[PSTR("clap_spread")];
+        nm_params.clap_tail = data_json[PSTR("clap_tail")];
+        nm_params.clap_bp_hz = data_json[PSTR("clap_bp_hz")];
+        nm_params.clap_bp_q = data_json[PSTR("clap_bp_q")];
+        nm_params.clap_decay = data_json[PSTR("clap_decay")];
+        nm_params.clap_drive = data_json[PSTR("clap_drive")];
+        nm_params.hh_mode = data_json[PSTR("hh_mode")];
+        nm_params.hh_tone = data_json[PSTR("hh_tone")];
+        nm_params.hh_noise = data_json[PSTR("hh_noise")];
+        nm_params.hh_bp_hz = data_json[PSTR("hh_bp_hz")];
+        nm_params.hh_bp_q = data_json[PSTR("hh_bp_q")];
+        nm_params.hh_decay = data_json[PSTR("hh_decay")];
+        nm_params.hh_drive = data_json[PSTR("hh_drive")];
+        nm_params.hh_detune = data_json[PSTR("hh_detune")];
+        nm_params.hh_spread = data_json[PSTR("hh_spread")];
+        nm_params.crash_tone = data_json[PSTR("crash_tone")];
+        nm_params.crash_bp_hz = data_json[PSTR("crash_bp_hz")];
+        nm_params.crash_bp_q = data_json[PSTR("crash_bp_q")];
+        nm_params.crash_decay = data_json[PSTR("crash_decay")];
+        nm_params.crash_spread = data_json[PSTR("crash_spread")];
+        nm_params.ride_tone = data_json[PSTR("ride_tone")];
+        nm_params.ride_bp_hz = data_json[PSTR("ride_bp_hz")];
+        nm_params.ride_bp_q = data_json[PSTR("ride_bp_q")];
+        nm_params.ride_decay = data_json[PSTR("ride_decay")];
+        nm_params.ride_spread = data_json[PSTR("ride_spread")];
+        nm_params.cb_freq1 = data_json[PSTR("cb_freq1")];
+        nm_params.cb_freq2 = data_json[PSTR("cb_freq2")];
+        nm_params.cb_amp_attack = data_json[PSTR("cb_amp_attack")];
+        nm_params.cb_amp_decay = data_json[PSTR("cb_amp_decay")];
+        nm_params.cb_tone_balance = data_json[PSTR("cb_tone_balance")];
+        nm_params.cb_noise = data_json[PSTR("cb_noise")];
+        nm_params.cb_drive = data_json[PSTR("cb_drive")];
+        nm_params.cb_spread = data_json[PSTR("cb_spread")];
+        nm_params.claves_hz = data_json[PSTR("claves_hz")];
+        nm_params.claves_decay = data_json[PSTR("claves_decay")];
+        nm_params.claves_drive = data_json[PSTR("claves_drive")];
+        nm_params.claves_spread = data_json[PSTR("claves_spread")];
+        nm_params.mar_bp_hz = data_json[PSTR("mar_bp_hz")];
+        nm_params.mar_bp_q = data_json[PSTR("mar_bp_q")];
+        nm_params.mar_decay = data_json[PSTR("mar_decay")];
+        nm_params.mar_spread = data_json[PSTR("mar_spread")];
+        nm_params.zap_pitch_start = data_json[PSTR("zap_pitch_start")];
+        nm_params.zap_pitch_end = data_json[PSTR("zap_pitch_end")];
+        nm_params.zap_decay = data_json[PSTR("zap_decay")];
+        nm_params.zap_spread = data_json[PSTR("zap_spread")];
+        nm_params.snap_decay = data_json[PSTR("snap_decay")];
+        nm_params.snap_tone = data_json[PSTR("snap_tone")];
+        nm_params.snap_pitch = data_json[PSTR("snap_pitch")];
+        nm_params.snap_drive = data_json[PSTR("snap_drive")];
+        nm_params.snap_spread = data_json[PSTR("snap_spread")];
+        nm_params.synth_midi_note = data_json[PSTR("synth_midi_note")];
+        nm_params.synth_attack = data_json[PSTR("synth_attack")];
+        nm_params.synth_decay = data_json[PSTR("synth_decay")];
+        nm_params.synth_sustain_level = data_json[PSTR("synth_sustain_level")];
+        nm_params.synth_release = data_json[PSTR("synth_release")];
+        nm_params.synth_filter_cutoff = data_json[PSTR("synth_filter_cutoff")];
+        nm_params.synth_filter_resonance = data_json[PSTR("synth_filter_resonance")];
+        nm_params.synth_filter_env_amount = data_json[PSTR("synth_filter_env_amount")];
+        nm_params.synth_filter_env_attack = data_json[PSTR("synth_filter_env_attack")];
+        nm_params.synth_filter_env_decay = data_json[PSTR("synth_filter_env_decay")];
+        nm_params.synth_filter_env_release = data_json[PSTR("synth_filter_env_release")];
+        nm_params.synth_waveform_mix = data_json[PSTR("synth_waveform_mix")];
+        nm_params.synth_octave_mix = data_json[PSTR("synth_octave_mix")];
+        nm_params.synth_detune = data_json[PSTR("synth_detune")];
+        nm_params.synth_noise_level = data_json[PSTR("synth_noise_level")];
+        nm_params.synth_noise_decay = data_json[PSTR("synth_noise_decay")];
 
-        nm_params.synth_pulse_width = data_json["synth_pulse_width"];
-        nm_params.synth_waveform = data_json["synth_waveform"];
+        nm_params.synth_pulse_width = data_json[PSTR("synth_pulse_width")];
+        nm_params.synth_waveform = data_json[PSTR("synth_waveform")];
 
       }
     }
@@ -2290,7 +2290,7 @@ FLASHMEM void save_sd_noisemaker_json(void)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s.json", CONFIG_NOISEMAKER);
+    snprintf(filename, sizeof(filename), PSTR("/%s.json"), CONFIG_NOISEMAKER);
 
 #ifdef DEBUG
     LOG.print(F("Saving sys config to "));
@@ -2303,131 +2303,131 @@ FLASHMEM void save_sd_noisemaker_json(void)
     {
       auto& data_json = g_json_doc; data_json.clear();
 
-      data_json["category"] = nm_params.category;
-      data_json["mode"] = nm_params.mode;
-      data_json["randomizer"] = nm_params.randomizer;
-      data_json["stereo_mode"] = nm_params.stereo_mode;
-      data_json["stereo_width"] = nm_params.stereo_width;
-      data_json["reverb_enable"] = nm_params.reverb_enable;
-      data_json["reverb_room_size"] = nm_params.reverb_room_size;
-      data_json["reverb_damping"] = nm_params.reverb_damping;
-      data_json["reverb_wet"] = nm_params.reverb_wet;
-      data_json["reverb_dry"] = nm_params.reverb_dry;
-      data_json["reverb_width"] = nm_params.reverb_width;
-      data_json["accent"] = nm_params.accent;
-      data_json["bd_pitch"] = nm_params.bd_pitch;
-      data_json["bd_pitch_env"] = nm_params.bd_pitch_env;
-      data_json["bd_pitch_decay"] = nm_params.bd_pitch_decay;
-      data_json["bd_attack"] = nm_params.bd_attack;
-      data_json["bd_decay"] = nm_params.bd_decay;
-      data_json["bd_release"] = nm_params.bd_release;
-      data_json["bd_tone"] = nm_params.bd_tone;
-      data_json["bd_click"] = nm_params.bd_click;
-      data_json["bd_noise"] = nm_params.bd_noise;
-      data_json["bd_drive"] = nm_params.bd_drive;
-      data_json["bd_comp"] = nm_params.bd_comp;
-      data_json["bd_spread"] = nm_params.bd_spread;
-      data_json["sn_tone1"] = nm_params.sn_tone1;
-      data_json["sn_tone2"] = nm_params.sn_tone2;
-      data_json["sn_tone_mix"] = nm_params.sn_tone_mix;
-      data_json["sn_pitch_env"] = nm_params.sn_pitch_env;
-      data_json["sn_decay"] = nm_params.sn_decay;
-      data_json["sn_noise"] = nm_params.sn_noise;
-      data_json["sn_bp_freq"] = nm_params.sn_bp_freq;
-      data_json["sn_bp_q"] = nm_params.sn_bp_q;
-      data_json["sn_snap"] = nm_params.sn_snap;
-      data_json["sn_drive"] = nm_params.sn_drive;
-      data_json["sn_spread"] = nm_params.sn_spread;
-      data_json["tom_pitch"] = nm_params.tom_pitch;
-      data_json["tom_decay"] = nm_params.tom_decay;
-      data_json["tom_pitch_env"] = nm_params.tom_pitch_env;
-      data_json["tom_tone"] = nm_params.tom_tone;
-      data_json["tom_noise"] = nm_params.tom_noise;
-      data_json["tom_spread"] = nm_params.tom_spread;
-      data_json["conga_pitch"] = nm_params.conga_pitch;
-      data_json["conga_decay"] = nm_params.conga_decay;
-      data_json["conga_tone"] = nm_params.conga_tone;
-      data_json["conga_pitch_env"] = nm_params.conga_pitch_env;
-      data_json["conga_noise"] = nm_params.conga_noise;
-      data_json["conga_spread"] = nm_params.conga_spread;
-      data_json["rim_decay"] = nm_params.rim_decay;
-      data_json["rim_tone"] = nm_params.rim_tone;
-      data_json["rim_pitch"] = nm_params.rim_pitch;
-      data_json["rim_mod_freq"] = nm_params.rim_mod_freq;
-      data_json["rim_noise_bp_freq"] = nm_params.rim_noise_bp_freq;
-      data_json["rim_drive"] = nm_params.rim_drive;
-      data_json["rim_click_level"] = nm_params.rim_click_level;
-      data_json["rim_noise_level"] = nm_params.rim_noise_level;
-      data_json["rim_spread"] = nm_params.rim_spread;
-      data_json["clap_repeats"] = nm_params.clap_repeats;
-      data_json["clap_spread"] = nm_params.clap_spread;
-      data_json["clap_tail"] = nm_params.clap_tail;
-      data_json["clap_bp_hz"] = nm_params.clap_bp_hz;
-      data_json["clap_bp_q"] = nm_params.clap_bp_q;
-      data_json["clap_decay"] = nm_params.clap_decay;
-      data_json["clap_drive"] = nm_params.clap_drive;
-      data_json["hh_mode"] = nm_params.hh_mode;
-      data_json["hh_tone"] = nm_params.hh_tone;
-      data_json["hh_noise"] = nm_params.hh_noise;
-      data_json["hh_bp_hz"] = nm_params.hh_bp_hz;
-      data_json["hh_bp_q"] = nm_params.hh_bp_q;
-      data_json["hh_decay"] = nm_params.hh_decay;
-      data_json["hh_drive"] = nm_params.hh_drive;
-      data_json["hh_detune"] = nm_params.hh_detune;
-      data_json["hh_spread"] = nm_params.hh_spread;
-      data_json["crash_tone"] = nm_params.crash_tone;
-      data_json["crash_bp_hz"] = nm_params.crash_bp_hz;
-      data_json["crash_bp_q"] = nm_params.crash_bp_q;
-      data_json["crash_decay"] = nm_params.crash_decay;
-      data_json["crash_spread"] = nm_params.crash_spread;
-      data_json["ride_tone"] = nm_params.ride_tone;
-      data_json["ride_bp_hz"] = nm_params.ride_bp_hz;
-      data_json["ride_bp_q"] = nm_params.ride_bp_q;
-      data_json["ride_decay"] = nm_params.ride_decay;
-      data_json["ride_spread"] = nm_params.ride_spread;
-      data_json["cb_freq1"] = nm_params.cb_freq1;
-      data_json["cb_freq2"] = nm_params.cb_freq2;
-      data_json["cb_amp_attack"] = nm_params.cb_amp_attack;
-      data_json["cb_amp_decay"] = nm_params.cb_amp_decay;
-      data_json["cb_tone_balance"] = nm_params.cb_tone_balance;
-      data_json["cb_noise"] = nm_params.cb_noise;
-      data_json["cb_drive"] = nm_params.cb_drive;
-      data_json["cb_spread"] = nm_params.cb_spread;
-      data_json["claves_hz"] = nm_params.claves_hz;
-      data_json["claves_decay"] = nm_params.claves_decay;
-      data_json["claves_drive"] = nm_params.claves_drive;
-      data_json["claves_spread"] = nm_params.claves_spread;
-      data_json["mar_bp_hz"] = nm_params.mar_bp_hz;
-      data_json["mar_bp_q"] = nm_params.mar_bp_q;
-      data_json["mar_decay"] = nm_params.mar_decay;
-      data_json["mar_spread"] = nm_params.mar_spread;
-      data_json["zap_pitch_start"] = nm_params.zap_pitch_start;
-      data_json["zap_pitch_end"] = nm_params.zap_pitch_end;
-      data_json["zap_decay"] = nm_params.zap_decay;
-      data_json["zap_spread"] = nm_params.zap_spread;
-      data_json["snap_decay"] = nm_params.snap_decay;
-      data_json["snap_tone"] = nm_params.snap_tone;
-      data_json["snap_pitch"] = nm_params.snap_pitch;
-      data_json["snap_drive"] = nm_params.snap_drive;
-      data_json["snap_spread"] = nm_params.snap_spread;
-      data_json["synth_midi_note"] = nm_params.synth_midi_note;
-      data_json["synth_attack"] = nm_params.synth_attack;
-      data_json["synth_decay"] = nm_params.synth_decay;
-      data_json["synth_sustain_level"] = nm_params.synth_sustain_level;
-      data_json["synth_release"] = nm_params.synth_release;
-      data_json["synth_filter_cutoff"] = nm_params.synth_filter_cutoff;
-      data_json["synth_filter_resonance"] = nm_params.synth_filter_resonance;
-      data_json["synth_filter_env_amount"] = nm_params.synth_filter_env_amount;
-      data_json["synth_filter_env_attack"] = nm_params.synth_filter_env_attack;
-      data_json["synth_filter_env_decay"] = nm_params.synth_filter_env_decay;
-      data_json["synth_filter_env_release"] = nm_params.synth_filter_env_release;
-      data_json["synth_waveform_mix"] = nm_params.synth_waveform_mix;
-      data_json["synth_octave_mix"] = nm_params.synth_octave_mix;
-      data_json["synth_detune"] = nm_params.synth_detune;
-      data_json["synth_noise_level"] = nm_params.synth_noise_level;
-      data_json["synth_noise_decay"] = nm_params.synth_noise_decay;
-      data_json["synth_pulse_width"] = nm_params.synth_pulse_width;
-      data_json["synth_waveform"] = nm_params.synth_waveform;
+      data_json[PSTR("category")] = nm_params.category;
+      data_json[PSTR("mode")] = nm_params.mode;
+      data_json[PSTR("randomizer")] = nm_params.randomizer;
+      data_json[PSTR("stereo_mode")] = nm_params.stereo_mode;
+      data_json[PSTR("stereo_width")] = nm_params.stereo_width;
+      data_json[PSTR("reverb_enable")] = nm_params.reverb_enable;
+      data_json[PSTR("reverb_room_size")] = nm_params.reverb_room_size;
+      data_json[PSTR("reverb_damping")] = nm_params.reverb_damping;
+      data_json[PSTR("reverb_wet")] = nm_params.reverb_wet;
+      data_json[PSTR("reverb_dry")] = nm_params.reverb_dry;
+      data_json[PSTR("reverb_width")] = nm_params.reverb_width;
+      data_json[PSTR("accent")] = nm_params.accent;
+      data_json[PSTR("bd_pitch")] = nm_params.bd_pitch;
+      data_json[PSTR("bd_pitch_env")] = nm_params.bd_pitch_env;
+      data_json[PSTR("bd_pitch_decay")] = nm_params.bd_pitch_decay;
+      data_json[PSTR("bd_attack")] = nm_params.bd_attack;
+      data_json[PSTR("bd_decay")] = nm_params.bd_decay;
+      data_json[PSTR("bd_release")] = nm_params.bd_release;
+      data_json[PSTR("bd_tone")] = nm_params.bd_tone;
+      data_json[PSTR("bd_click")] = nm_params.bd_click;
+      data_json[PSTR("bd_noise")] = nm_params.bd_noise;
+      data_json[PSTR("bd_drive")] = nm_params.bd_drive;
+      data_json[PSTR("bd_comp")] = nm_params.bd_comp;
+      data_json[PSTR("bd_spread")] = nm_params.bd_spread;
+      data_json[PSTR("sn_tone1")] = nm_params.sn_tone1;
+      data_json[PSTR("sn_tone2")] = nm_params.sn_tone2;
+      data_json[PSTR("sn_tone_mix")] = nm_params.sn_tone_mix;
+      data_json[PSTR("sn_pitch_env")] = nm_params.sn_pitch_env;
+      data_json[PSTR("sn_decay")] = nm_params.sn_decay;
+      data_json[PSTR("sn_noise")] = nm_params.sn_noise;
+      data_json[PSTR("sn_bp_freq")] = nm_params.sn_bp_freq;
+      data_json[PSTR("sn_bp_q")] = nm_params.sn_bp_q;
+      data_json[PSTR("sn_snap")] = nm_params.sn_snap;
+      data_json[PSTR("sn_drive")] = nm_params.sn_drive;
+      data_json[PSTR("sn_spread")] = nm_params.sn_spread;
+      data_json[PSTR("tom_pitch")] = nm_params.tom_pitch;
+      data_json[PSTR("tom_decay")] = nm_params.tom_decay;
+      data_json[PSTR("tom_pitch_env")] = nm_params.tom_pitch_env;
+      data_json[PSTR("tom_tone")] = nm_params.tom_tone;
+      data_json[PSTR("tom_noise")] = nm_params.tom_noise;
+      data_json[PSTR("tom_spread")] = nm_params.tom_spread;
+      data_json[PSTR("conga_pitch")] = nm_params.conga_pitch;
+      data_json[PSTR("conga_decay")] = nm_params.conga_decay;
+      data_json[PSTR("conga_tone")] = nm_params.conga_tone;
+      data_json[PSTR("conga_pitch_env")] = nm_params.conga_pitch_env;
+      data_json[PSTR("conga_noise")] = nm_params.conga_noise;
+      data_json[PSTR("conga_spread")] = nm_params.conga_spread;
+      data_json[PSTR("rim_decay")] = nm_params.rim_decay;
+      data_json[PSTR("rim_tone")] = nm_params.rim_tone;
+      data_json[PSTR("rim_pitch")] = nm_params.rim_pitch;
+      data_json[PSTR("rim_mod_freq")] = nm_params.rim_mod_freq;
+      data_json[PSTR("rim_noise_bp_freq")] = nm_params.rim_noise_bp_freq;
+      data_json[PSTR("rim_drive")] = nm_params.rim_drive;
+      data_json[PSTR("rim_click_level")] = nm_params.rim_click_level;
+      data_json[PSTR("rim_noise_level")] = nm_params.rim_noise_level;
+      data_json[PSTR("rim_spread")] = nm_params.rim_spread;
+      data_json[PSTR("clap_repeats")] = nm_params.clap_repeats;
+      data_json[PSTR("clap_spread")] = nm_params.clap_spread;
+      data_json[PSTR("clap_tail")] = nm_params.clap_tail;
+      data_json[PSTR("clap_bp_hz")] = nm_params.clap_bp_hz;
+      data_json[PSTR("clap_bp_q")] = nm_params.clap_bp_q;
+      data_json[PSTR("clap_decay")] = nm_params.clap_decay;
+      data_json[PSTR("clap_drive")] = nm_params.clap_drive;
+      data_json[PSTR("hh_mode")] = nm_params.hh_mode;
+      data_json[PSTR("hh_tone")] = nm_params.hh_tone;
+      data_json[PSTR("hh_noise")] = nm_params.hh_noise;
+      data_json[PSTR("hh_bp_hz")] = nm_params.hh_bp_hz;
+      data_json[PSTR("hh_bp_q")] = nm_params.hh_bp_q;
+      data_json[PSTR("hh_decay")] = nm_params.hh_decay;
+      data_json[PSTR("hh_drive")] = nm_params.hh_drive;
+      data_json[PSTR("hh_detune")] = nm_params.hh_detune;
+      data_json[PSTR("hh_spread")] = nm_params.hh_spread;
+      data_json[PSTR("crash_tone")] = nm_params.crash_tone;
+      data_json[PSTR("crash_bp_hz")] = nm_params.crash_bp_hz;
+      data_json[PSTR("crash_bp_q")] = nm_params.crash_bp_q;
+      data_json[PSTR("crash_decay")] = nm_params.crash_decay;
+      data_json[PSTR("crash_spread")] = nm_params.crash_spread;
+      data_json[PSTR("ride_tone")] = nm_params.ride_tone;
+      data_json[PSTR("ride_bp_hz")] = nm_params.ride_bp_hz;
+      data_json[PSTR("ride_bp_q")] = nm_params.ride_bp_q;
+      data_json[PSTR("ride_decay")] = nm_params.ride_decay;
+      data_json[PSTR("ride_spread")] = nm_params.ride_spread;
+      data_json[PSTR("cb_freq1")] = nm_params.cb_freq1;
+      data_json[PSTR("cb_freq2")] = nm_params.cb_freq2;
+      data_json[PSTR("cb_amp_attack")] = nm_params.cb_amp_attack;
+      data_json[PSTR("cb_amp_decay")] = nm_params.cb_amp_decay;
+      data_json[PSTR("cb_tone_balance")] = nm_params.cb_tone_balance;
+      data_json[PSTR("cb_noise")] = nm_params.cb_noise;
+      data_json[PSTR("cb_drive")] = nm_params.cb_drive;
+      data_json[PSTR("cb_spread")] = nm_params.cb_spread;
+      data_json[PSTR("claves_hz")] = nm_params.claves_hz;
+      data_json[PSTR("claves_decay")] = nm_params.claves_decay;
+      data_json[PSTR("claves_drive")] = nm_params.claves_drive;
+      data_json[PSTR("claves_spread")] = nm_params.claves_spread;
+      data_json[PSTR("mar_bp_hz")] = nm_params.mar_bp_hz;
+      data_json[PSTR("mar_bp_q")] = nm_params.mar_bp_q;
+      data_json[PSTR("mar_decay")] = nm_params.mar_decay;
+      data_json[PSTR("mar_spread")] = nm_params.mar_spread;
+      data_json[PSTR("zap_pitch_start")] = nm_params.zap_pitch_start;
+      data_json[PSTR("zap_pitch_end")] = nm_params.zap_pitch_end;
+      data_json[PSTR("zap_decay")] = nm_params.zap_decay;
+      data_json[PSTR("zap_spread")] = nm_params.zap_spread;
+      data_json[PSTR("snap_decay")] = nm_params.snap_decay;
+      data_json[PSTR("snap_tone")] = nm_params.snap_tone;
+      data_json[PSTR("snap_pitch")] = nm_params.snap_pitch;
+      data_json[PSTR("snap_drive")] = nm_params.snap_drive;
+      data_json[PSTR("snap_spread")] = nm_params.snap_spread;
+      data_json[PSTR("synth_midi_note")] = nm_params.synth_midi_note;
+      data_json[PSTR("synth_attack")] = nm_params.synth_attack;
+      data_json[PSTR("synth_decay")] = nm_params.synth_decay;
+      data_json[PSTR("synth_sustain_level")] = nm_params.synth_sustain_level;
+      data_json[PSTR("synth_release")] = nm_params.synth_release;
+      data_json[PSTR("synth_filter_cutoff")] = nm_params.synth_filter_cutoff;
+      data_json[PSTR("synth_filter_resonance")] = nm_params.synth_filter_resonance;
+      data_json[PSTR("synth_filter_env_amount")] = nm_params.synth_filter_env_amount;
+      data_json[PSTR("synth_filter_env_attack")] = nm_params.synth_filter_env_attack;
+      data_json[PSTR("synth_filter_env_decay")] = nm_params.synth_filter_env_decay;
+      data_json[PSTR("synth_filter_env_release")] = nm_params.synth_filter_env_release;
+      data_json[PSTR("synth_waveform_mix")] = nm_params.synth_waveform_mix;
+      data_json[PSTR("synth_octave_mix")] = nm_params.synth_octave_mix;
+      data_json[PSTR("synth_detune")] = nm_params.synth_detune;
+      data_json[PSTR("synth_noise_level")] = nm_params.synth_noise_level;
+      data_json[PSTR("synth_noise_decay")] = nm_params.synth_noise_decay;
+      data_json[PSTR("synth_pulse_width")] = nm_params.synth_pulse_width;
+      data_json[PSTR("synth_waveform")] = nm_params.synth_waveform;
 
       serializeJsonPretty(data_json, json);
       json.close();
@@ -2452,7 +2452,7 @@ FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/BRAIDS/pb%02d.json", number);
+    snprintf(filename, sizeof(filename), PSTR("/BRAIDS/pb%02d.json"), number);
     if (SD.exists(filename))
     {
       json = SD.open(filename);
@@ -2464,16 +2464,16 @@ FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
         if (mode == 0)
         {
           if (check_sd_braids_patch_exists(number))
-            strcpy(braids_osc.name, data_json["name"]);
+            strcpy(braids_osc.name, data_json[PSTR("name")]);
           else
-            strcpy(braids_osc.name, "-----EMPTY-----");
+            strcpy(braids_osc.name, PSTR("-----EMPTY-----"));
         }
         else if (mode == 1)
         {
           if (check_sd_braids_patch_exists(number))
-            strcpy(braids_osc.temp_name, data_json["name"]);
+            strcpy(braids_osc.temp_name, data_json[PSTR("name")]);
           else
-            strcpy(braids_osc.temp_name, "-----EMPTY-----");
+            strcpy(braids_osc.temp_name, PSTR("-----EMPTY-----"));
         }
       }
       return (true);
@@ -2492,9 +2492,9 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
     if (braidsmode == 0)
-      snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, BRAIDS_CONFIG_NAME);
+      snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, BRAIDS_CONFIG_NAME);
     else if (braidsmode == 1)
-      snprintf(filename, sizeof(filename), "/BRAIDS/pb%02d.json", number);
+      snprintf(filename, sizeof(filename), PSTR("/BRAIDS/pb%02d.json"), number);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -2517,41 +2517,41 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
         LOG.println();
 #endif
 
-        braids_osc.sound_intensity = data_json["vol"];
-        braids_osc.algo = data_json["algo"];
-        braids_osc.color = data_json["color"];
-        braids_osc.timbre = data_json["timbre"];
-        braids_osc.coarse = data_json["coarse"];
-        braids_osc.env_attack = data_json["attack"];
-        braids_osc.env_decay = data_json["decay"];
-        braids_osc.env_sustain = data_json["sustain"];
-        braids_osc.env_release = data_json["release"];
-        braids_osc.filter_mode = data_json["filter_mode"];
-        braids_osc.filter_freq_from = data_json["freq_from"];
-        braids_osc.filter_freq_to = data_json["freq_to"];
-        braids_osc.filter_resonance = data_json["res"];
-        braids_osc.filter_speed = data_json["filter_speed"];
-        braids_osc.rev_send = data_json["rev"];
-        braids_osc.flanger = data_json["flanger"];
-        braids_osc.flanger_spread = data_json["flanger_spread"];
-        braids_osc.delay_send_1 = data_json["delay_1"];
-        braids_osc.delay_send_2 = data_json["delay_2"];
-        braids_osc.midi_channel = data_json["midi"];
-        braids_osc.pan = data_json["pan"];
-        braids_osc.sidechain_send = data_json["sidechain_send"];
+        braids_osc.sound_intensity = data_json[PSTR("vol")];
+        braids_osc.algo = data_json[PSTR("algo")];
+        braids_osc.color = data_json[PSTR("color")];
+        braids_osc.timbre = data_json[PSTR("timbre")];
+        braids_osc.coarse = data_json[PSTR("coarse")];
+        braids_osc.env_attack = data_json[PSTR("attack")];
+        braids_osc.env_decay = data_json[PSTR("decay")];
+        braids_osc.env_sustain = data_json[PSTR("sustain")];
+        braids_osc.env_release = data_json[PSTR("release")];
+        braids_osc.filter_mode = data_json[PSTR("filter_mode")];
+        braids_osc.filter_freq_from = data_json[PSTR("freq_from")];
+        braids_osc.filter_freq_to = data_json[PSTR("freq_to")];
+        braids_osc.filter_resonance = data_json[PSTR("res")];
+        braids_osc.filter_speed = data_json[PSTR("filter_speed")];
+        braids_osc.rev_send = data_json[PSTR("rev")];
+        braids_osc.flanger = data_json[PSTR("flanger")];
+        braids_osc.flanger_spread = data_json[PSTR("flanger_spread")];
+        braids_osc.delay_send_1 = data_json[PSTR("delay_1")];
+        braids_osc.delay_send_2 = data_json[PSTR("delay_2")];
+        braids_osc.midi_channel = data_json[PSTR("midi")];
+        braids_osc.pan = data_json[PSTR("pan")];
+        braids_osc.sidechain_send = data_json[PSTR("sidechain_send")];
 
         if (braidsmode == 0)
         {
-          strcpy(braids_osc.name, "---FROM PERF---");
+          strcpy(braids_osc.name, PSTR("---FROM PERF---"));
           braids_presetno = 0;
           save_sd_braids_slot0_from_perf();
         }
         else if (braidsmode == 1)
         {
           if (check_sd_braids_patch_exists(number))
-            strcpy(braids_osc.name, data_json["name"]);
+            strcpy(braids_osc.name, data_json[PSTR("name")]);
           else
-            strcpy(braids_osc.name, "-----EMPTY-----");
+            strcpy(braids_osc.name, PSTR("-----EMPTY-----"));
         }
         braids_update_all_settings();
         return (true);
@@ -2620,9 +2620,9 @@ FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
   if (sd_card_internal > 0)
   {
     if (braidsmode == 0)
-      snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, BRAIDS_CONFIG_NAME);
+      snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, BRAIDS_CONFIG_NAME);
     else if (braidsmode == 1)
-      snprintf(filename, sizeof(filename), "/BRAIDS/pb%02d.json", number);
+      snprintf(filename, sizeof(filename), PSTR("/BRAIDS/pb%02d.json"), number);
 
 #ifdef DEBUG
     LOG.print(F("Saving braids"));
@@ -2636,33 +2636,33 @@ FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
     if (json)
     {
       auto& data_json = g_json_doc; data_json.clear();
-      data_json["vol"] = braids_osc.sound_intensity;
-      data_json["algo"] = braids_osc.algo;
-      data_json["color"] = braids_osc.color;
-      data_json["timbre"] = braids_osc.timbre;
-      data_json["coarse"] = braids_osc.coarse;
-      data_json["attack"] = braids_osc.env_attack;
-      data_json["decay"] = braids_osc.env_decay;
-      data_json["sustain"] = braids_osc.env_sustain;
-      data_json["release"] = braids_osc.env_release;
-      data_json["filter_mode"] = braids_osc.filter_mode;
-      data_json["freq_from"] = braids_osc.filter_freq_from;
-      data_json["freq_to"] = braids_osc.filter_freq_to;
-      data_json["res"] = braids_osc.filter_resonance;
-      data_json["filter_speed"] = braids_osc.filter_speed;
-      data_json["rev"] = braids_osc.rev_send;
-      data_json["flanger"] = braids_osc.flanger;
-      data_json["flanger_spread"] = braids_osc.flanger_spread;
-      data_json["delay_1"] = braids_osc.delay_send_1;
-      data_json["delay_2"] = braids_osc.delay_send_2;
-      data_json["midi"] = braids_osc.midi_channel;
-      data_json["pan"] = braids_osc.pan;
-      data_json["sidechain_send"] = braids_osc.sidechain_send;
+      data_json[PSTR("vol")] = braids_osc.sound_intensity;
+      data_json[PSTR("algo")] = braids_osc.algo;
+      data_json[PSTR("color")] = braids_osc.color;
+      data_json[PSTR("timbre")] = braids_osc.timbre;
+      data_json[PSTR("coarse")] = braids_osc.coarse;
+      data_json[PSTR("attack")] = braids_osc.env_attack;
+      data_json[PSTR("decay")] = braids_osc.env_decay;
+      data_json[PSTR("sustain")] = braids_osc.env_sustain;
+      data_json[PSTR("release")] = braids_osc.env_release;
+      data_json[PSTR("filter_mode")] = braids_osc.filter_mode;
+      data_json[PSTR("freq_from")] = braids_osc.filter_freq_from;
+      data_json[PSTR("freq_to")] = braids_osc.filter_freq_to;
+      data_json[PSTR("res")] = braids_osc.filter_resonance;
+      data_json[PSTR("filter_speed")] = braids_osc.filter_speed;
+      data_json[PSTR("rev")] = braids_osc.rev_send;
+      data_json[PSTR("flanger")] = braids_osc.flanger;
+      data_json[PSTR("flanger_spread")] = braids_osc.flanger_spread;
+      data_json[PSTR("delay_1")] = braids_osc.delay_send_1;
+      data_json[PSTR("delay_2")] = braids_osc.delay_send_2;
+      data_json[PSTR("midi")] = braids_osc.midi_channel;
+      data_json[PSTR("pan")] = braids_osc.pan;
+      data_json[PSTR("sidechain_send")] = braids_osc.sidechain_send;
 
       if (braidsmode == 0)
-        data_json["name"] = "-FROM PERF-";
+        data_json[PSTR("name")] = "-FROM PERF-";
       else if (braidsmode == 1)
-        data_json["name"] = braids_osc.name;
+        data_json[PSTR("name")] = braids_osc.name;
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
       LOG.println(F("Write JSON data:"));
@@ -2703,22 +2703,22 @@ FLASHMEM static bool synth_drums_write_file(const char* path, bool with_level = 
   if (json)
   {
     auto& data_json = g_json_doc; data_json.clear();
-    data_json["version"] = 1;
-    data_json["name"] = synth_drums_kit_name;
-    data_json["source"] = synth_drums_kit_source;
+    data_json[PSTR("version")] = 1;
+    data_json[PSTR("name")] = synth_drums_kit_name;
+    data_json[PSTR("source")] = synth_drums_kit_source;
     if (with_level)
-      data_json["level"] = synth_drums_level_get();   // the mixer's SYNTH DRM level: the performance's, not part of a global kit
+      data_json[PSTR("level")] = synth_drums_level_get();   // the mixer's SYNTH DRM level: the performance's, not part of a global kit
     for (uint8_t k = 0; k < AudioSynthDrums::kKeys; k++)
     {
-      JsonObject key = data_json["keys"].createNestedObject();
-      key["note"] = d.note(k);
-      key["model"] = d.model(k);
+      JsonObject key = data_json[PSTR("keys")].createNestedObject();
+      key[PSTR("note")] = d.note(k);
+      key[PSTR("model")] = d.model(k);
       if (d.sampleName(k)[0])
-        key["sample"] = d.sampleName(k);          // the name of the drum sample the key was made with
-      JsonArray knobs = key.createNestedArray("knobs");
+        key[PSTR("sample")] = d.sampleName(k);          // the name of the drum sample the key was made with
+      JsonArray knobs = key.createNestedArray(PSTR("knobs"));
       for (uint8_t i = 0; i < AudioSynthDrums::kKnobs; i++)
         knobs.add(d.knob(k, i));
-      JsonArray params = key.createNestedArray("params");
+      JsonArray params = key.createNestedArray(PSTR("params"));
       for (uint8_t i = 0; i < AudioSynthDrums::kKeyParams; i++)
         params.add(d.keyParam(k, (AudioSynthDrums::KeyParam)i));
     }
@@ -2753,26 +2753,26 @@ FLASHMEM static void synth_drums_apply_doc()
   AudioSynthDrums& d = synth_drums();
   auto& data_json = g_json_doc;
   d.loadDefaultKit();
-  strlcpy(synth_drums_kit_name, data_json["name"] | "", sizeof synth_drums_kit_name);
-  synth_drums_kit_source = data_json["source"] | (int)SYNTH_DRUMS_FROM_PERFORMANCE;
+  strlcpy(synth_drums_kit_name, data_json[PSTR("name")] | "", sizeof synth_drums_kit_name);
+  synth_drums_kit_source = data_json[PSTR("source")] | (int)SYNTH_DRUMS_FROM_PERFORMANCE;
 
-  JsonArray keys = data_json["keys"];
+  JsonArray keys = data_json[PSTR("keys")];
   uint8_t k = 0;
   for (JsonObject key : keys)
   {
     if (k >= AudioSynthDrums::kKeys)
       break;
-    if (key.containsKey("note"))
-      d.setNote(k, key["note"]);
-    if (key.containsKey("model"))
+    if (key.containsKey(PSTR("note")))
+      d.setNote(k, key[PSTR("note")]);
+    if (key.containsKey(PSTR("model")))
     {
-      uint8_t m = key["model"];
+      uint8_t m = key[PSTR("model")];
       if (m < AudioSynthDrums::kModels)
         d.setModel(k, m); // loads the model's default knobs first, the saved ones follow
     }
-    if (key.containsKey("sample"))
-      d.setSampleName(k, key["sample"] | "");
-    JsonArray knobs = key["knobs"];
+    if (key.containsKey(PSTR("sample")))
+      d.setSampleName(k, key[PSTR("sample")] | "");
+    JsonArray knobs = key[PSTR("knobs")];
     uint8_t i = 0;
     for (JsonVariant v : knobs)
     {
@@ -2780,7 +2780,7 @@ FLASHMEM static void synth_drums_apply_doc()
         break;
       d.setKnob(k, i++, constrain((int)v, 0, 127));
     }
-    JsonArray params = key["params"];
+    JsonArray params = key[PSTR("params")];
     i = 0;
     for (JsonVariant v : params)
     {
@@ -2799,7 +2799,7 @@ FLASHMEM bool save_sd_synth_drums_json(uint8_t number)
     return false;
   // from now on the kit that plays is the performance's own kit: the page shows "00:PERF"
   synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
-  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
   return synth_drums_write_file(filename, true);
 }
 
@@ -2809,7 +2809,7 @@ FLASHMEM bool load_sd_synth_drums_json(uint8_t number)
   if (sd_card_internal <= 0)
     return false;
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SYNTH_DRUMS_CONFIG_NAME);
   if (!synth_drums_read_file(filename))
   {
     synth_drums().loadDefaultKit(); // no (or a broken) file: the default kit
@@ -2819,7 +2819,7 @@ FLASHMEM bool load_sd_synth_drums_json(uint8_t number)
     return false;
   }
   synth_drums_apply_doc();
-  synth_drums_set_level(constrain((int)(g_json_doc["level"] | 100), 0, 100));   // none in older files: full
+  synth_drums_set_level(constrain((int)(g_json_doc[PSTR("level")] | 100), 0, 100));   // none in older files: full
   // the kit loaded with the performance is the performance's own kit ("00:PERF"), whichever preset it was made from
   synth_drums_kit_source = SYNTH_DRUMS_FROM_PERFORMANCE;
   return true;
@@ -2831,7 +2831,7 @@ FLASHMEM bool save_sd_synth_drums_preset(uint8_t slot)
     return false;
   if (!SD.exists(SYNTH_DRUMS_PRESET_PATH))
     SD.mkdir(SYNTH_DRUMS_PRESET_PATH);
-  snprintf(filename, sizeof(filename), "%s/pb%02d.json", SYNTH_DRUMS_PRESET_PATH, slot);
+  snprintf(filename, sizeof(filename), PSTR("%s/pb%02d.json"), SYNTH_DRUMS_PRESET_PATH, slot);
   const uint8_t old_source = synth_drums_kit_source;
   synth_drums_kit_source = slot; // the file says which slot it is
   const bool ok = synth_drums_write_file(filename);
@@ -2844,7 +2844,7 @@ FLASHMEM bool load_sd_synth_drums_preset(uint8_t slot)
 {
   if (sd_card_internal <= 0 || slot > 99)
     return false;
-  snprintf(filename, sizeof(filename), "%s/pb%02d.json", SYNTH_DRUMS_PRESET_PATH, slot);
+  snprintf(filename, sizeof(filename), PSTR("%s/pb%02d.json"), SYNTH_DRUMS_PRESET_PATH, slot);
   if (!synth_drums_read_file(filename))
     return false;
   synth_drums_apply_doc();
@@ -2857,10 +2857,10 @@ FLASHMEM bool get_sd_synth_drums_preset_name(uint8_t slot, char* name)
   name[0] = 0;
   if (sd_card_internal <= 0 || slot > 99)
     return false;
-  snprintf(filename, sizeof(filename), "%s/pb%02d.json", SYNTH_DRUMS_PRESET_PATH, slot);
+  snprintf(filename, sizeof(filename), PSTR("%s/pb%02d.json"), SYNTH_DRUMS_PRESET_PATH, slot);
   if (!synth_drums_read_file(filename))
     return false;
-  strlcpy(name, g_json_doc["name"] | "", SYNTH_DRUMS_NAME_LEN + 1);
+  strlcpy(name, g_json_doc[PSTR("name")] | "", SYNTH_DRUMS_NAME_LEN + 1);
   return true;
 }
 
@@ -2874,7 +2874,7 @@ FLASHMEM static bool load_sd_trio_inst(uint8_t number, uint8_t inst)
   if (sd_card_internal <= 0) return false;
 
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/trio%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/trio%s.json"), PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
   if (!SD.exists(filename)) return false;
   json = SD.open(filename);
@@ -2884,34 +2884,34 @@ FLASHMEM static bool load_sd_trio_inst(uint8_t number, uint8_t inst)
   deserializeJson(data_json, json);
   json.close();
 
-  o.sound_intensity = data_json["vol"]  | (uint8_t)100;
-  o.wave            = data_json["wave"] | (uint8_t)0;
-  o.int2            = data_json["int2"] | (int8_t)0;
-  o.int3            = data_json["int3"] | (int8_t)-12;
-  o.dtn             = data_json["dtn"]  | (uint8_t)6;
-  o.mode            = data_json["mode"] | (uint8_t)0;
-  o.cut             = data_json["cut"]  | (uint8_t)80;
-  o.res             = data_json["res"]  | (uint8_t)40;
-  o.pw              = data_json["pw"]   | (uint8_t)64;
-  o.ktr             = data_json["ktr"]  | (uint8_t)0;   // 0 = older files sound unchanged
-  o.env_attack      = data_json["atk"]  | (uint8_t)10;
-  o.env_decay       = data_json["dec"]  | (uint8_t)70;
-  o.env_sustain     = data_json["sus"]  | (uint8_t)90;
-  o.env_release     = data_json["rel"]  | (uint8_t)60;
-  o.rev_send        = data_json["rev"]  | (uint8_t)0;
-  o.delay_send_1    = data_json["dly1"] | (uint8_t)0;
-  o.delay_send_2    = data_json["dly2"] | (uint8_t)0;
-  o.pan             = data_json["pan"]  | (uint8_t)20;
-  o.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_TRIO_MIDI_CHANNEL;
-  o.sidechain_send  = data_json["sc"]   | (uint8_t)0;
-  o.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
-  o.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
+  o.sound_intensity = data_json[PSTR("vol")]  | (uint8_t)100;
+  o.wave            = data_json[PSTR("wave")] | (uint8_t)0;
+  o.int2            = data_json[PSTR("int2")] | (int8_t)0;
+  o.int3            = data_json[PSTR("int3")] | (int8_t)-12;
+  o.dtn             = data_json[PSTR("dtn")]  | (uint8_t)6;
+  o.mode            = data_json[PSTR("mode")] | (uint8_t)0;
+  o.cut             = data_json[PSTR("cut")]  | (uint8_t)80;
+  o.res             = data_json[PSTR("res")]  | (uint8_t)40;
+  o.pw              = data_json[PSTR("pw")]   | (uint8_t)64;
+  o.ktr             = data_json[PSTR("ktr")]  | (uint8_t)0;   // 0 = older files sound unchanged
+  o.env_attack      = data_json[PSTR("atk")]  | (uint8_t)10;
+  o.env_decay       = data_json[PSTR("dec")]  | (uint8_t)70;
+  o.env_sustain     = data_json[PSTR("sus")]  | (uint8_t)90;
+  o.env_release     = data_json[PSTR("rel")]  | (uint8_t)60;
+  o.rev_send        = data_json[PSTR("rev")]  | (uint8_t)0;
+  o.delay_send_1    = data_json[PSTR("dly1")] | (uint8_t)0;
+  o.delay_send_2    = data_json[PSTR("dly2")] | (uint8_t)0;
+  o.pan             = data_json[PSTR("pan")]  | (uint8_t)20;
+  o.midi_channel    = data_json[PSTR("midi")] | (uint8_t)DEFAULT_TRIO_MIDI_CHANNEL;
+  o.sidechain_send  = data_json[PSTR("sc")]   | (uint8_t)0;
+  o.env_to_cut      = data_json[PSTR("env_to_cut")] | (uint8_t)0;
+  o.env_to_pw       = data_json[PSTR("env_to_pw")]  | (uint8_t)0;
   // velocity sensitivity (0..100 %); files saved before this existed get the defaults
-  o.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
-  o.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
-  o.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
+  o.vel_to_amp      = constrain((int)(data_json[PSTR("vel_to_amp")] | (uint8_t)60), 0, 100);
+  o.vel_to_cut      = constrain((int)(data_json[PSTR("vel_to_cut")] | (uint8_t)20), 0, 100);
+  o.transpose       = constrain((int)(data_json[PSTR("transpose")] | (int8_t)0), -24, 24);
   {
-    const char* n = data_json["name"] | "";
+    const char* n = data_json[PSTR("name")] | "";
     strncpy(o.name, n, FILENAME_MAX_LEN - 1);
     o.name[FILENAME_MAX_LEN - 1] = '\0';
   }
@@ -2925,40 +2925,40 @@ FLASHMEM static bool save_sd_trio_inst(uint8_t number, uint8_t inst)
   if (sd_card_internal <= 0) return false;
 
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/trio%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/trio%s.json"), PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
   SD.remove(filename);
   json = SD.open(filename, FILE_WRITE);
   if (!json) return false;
 
   auto& data_json = g_json_doc; data_json.clear();
-  data_json["vol"]  = o.sound_intensity;
-  data_json["wave"] = o.wave;
-  data_json["int2"] = o.int2;
-  data_json["int3"] = o.int3;
-  data_json["dtn"]  = o.dtn;
-  data_json["mode"] = o.mode;
-  data_json["cut"]  = o.cut;
-  data_json["res"]  = o.res;
-  data_json["pw"]   = o.pw;
-  data_json["ktr"]  = o.ktr;
-  data_json["atk"]  = o.env_attack;
-  data_json["dec"]  = o.env_decay;
-  data_json["sus"]  = o.env_sustain;
-  data_json["rel"]  = o.env_release;
-  data_json["rev"]  = o.rev_send;
-  data_json["dly1"] = o.delay_send_1;
-  data_json["dly2"] = o.delay_send_2;
-  data_json["pan"]  = o.pan;
-  data_json["midi"] = o.midi_channel;
-  data_json["sc"]   = o.sidechain_send;
-  data_json["name"] = o.name;
+  data_json[PSTR("vol")]  = o.sound_intensity;
+  data_json[PSTR("wave")] = o.wave;
+  data_json[PSTR("int2")] = o.int2;
+  data_json[PSTR("int3")] = o.int3;
+  data_json[PSTR("dtn")]  = o.dtn;
+  data_json[PSTR("mode")] = o.mode;
+  data_json[PSTR("cut")]  = o.cut;
+  data_json[PSTR("res")]  = o.res;
+  data_json[PSTR("pw")]   = o.pw;
+  data_json[PSTR("ktr")]  = o.ktr;
+  data_json[PSTR("atk")]  = o.env_attack;
+  data_json[PSTR("dec")]  = o.env_decay;
+  data_json[PSTR("sus")]  = o.env_sustain;
+  data_json[PSTR("rel")]  = o.env_release;
+  data_json[PSTR("rev")]  = o.rev_send;
+  data_json[PSTR("dly1")] = o.delay_send_1;
+  data_json[PSTR("dly2")] = o.delay_send_2;
+  data_json[PSTR("pan")]  = o.pan;
+  data_json[PSTR("midi")] = o.midi_channel;
+  data_json[PSTR("sc")]   = o.sidechain_send;
+  data_json[PSTR("name")] = o.name;
 
-  data_json["env_to_cut"] = o.env_to_cut;
-  data_json["env_to_pw"]  = o.env_to_pw;
-  data_json["vel_to_amp"] = o.vel_to_amp;
-  data_json["vel_to_cut"] = o.vel_to_cut;
-  data_json["transpose"]  = o.transpose;
+  data_json[PSTR("env_to_cut")] = o.env_to_cut;
+  data_json[PSTR("env_to_pw")]  = o.env_to_pw;
+  data_json[PSTR("vel_to_amp")] = o.vel_to_amp;
+  data_json[PSTR("vel_to_cut")] = o.vel_to_cut;
+  data_json[PSTR("transpose")]  = o.transpose;
 
   serializeJsonPretty(data_json, json);
   json.close();
@@ -2972,7 +2972,7 @@ FLASHMEM static bool load_sd_analog_inst(uint8_t number, uint8_t inst)
   if (sd_card_internal <= 0) return false;
 
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/analog%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/analog%s.json"), PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
   if (!SD.exists(filename)) return false;
   json = SD.open(filename);
@@ -2982,33 +2982,33 @@ FLASHMEM static bool load_sd_analog_inst(uint8_t number, uint8_t inst)
   deserializeJson(data_json, json);
   json.close();
 
-  o.sound_intensity = data_json["vol"]  | (uint8_t)100;
-  o.wave            = data_json["wave"] | (uint8_t)0;
-  o.dtn             = data_json["dtn"]  | (uint8_t)10;
-  o.mix             = data_json["mix"]  | (uint8_t)64;
-  o.nois            = data_json["nois"] | (uint8_t)0;
-  o.cut             = data_json["cut"]  | (uint8_t)90;
-  o.res             = data_json["res"]  | (uint8_t)30;
-  o.drv             = data_json["drv"]  | (uint8_t)0;
-  o.ktr             = data_json["ktr"]  | (uint8_t)64;
-  o.env_attack      = data_json["atk"]  | (uint8_t)10;
-  o.env_decay       = data_json["dec"]  | (uint8_t)70;
-  o.env_sustain     = data_json["sus"]  | (uint8_t)90;
-  o.env_release     = data_json["rel"]  | (uint8_t)60;
-  o.rev_send        = data_json["rev"]  | (uint8_t)0;
-  o.delay_send_1    = data_json["dly1"] | (uint8_t)0;
-  o.delay_send_2    = data_json["dly2"] | (uint8_t)0;
-  o.pan             = data_json["pan"]  | (uint8_t)20;
-  o.midi_channel    = data_json["midi"] | (uint8_t)DEFAULT_ANALOG_MIDI_CHANNEL;
-  o.sidechain_send  = data_json["sc"]   | (uint8_t)0;
-  o.env_to_cut      = data_json["env_to_cut"] | (uint8_t)0;
-  o.env_to_pw       = data_json["env_to_pw"]  | (uint8_t)0;
+  o.sound_intensity = data_json[PSTR("vol")]  | (uint8_t)100;
+  o.wave            = data_json[PSTR("wave")] | (uint8_t)0;
+  o.dtn             = data_json[PSTR("dtn")]  | (uint8_t)10;
+  o.mix             = data_json[PSTR("mix")]  | (uint8_t)64;
+  o.nois            = data_json[PSTR("nois")] | (uint8_t)0;
+  o.cut             = data_json[PSTR("cut")]  | (uint8_t)90;
+  o.res             = data_json[PSTR("res")]  | (uint8_t)30;
+  o.drv             = data_json[PSTR("drv")]  | (uint8_t)0;
+  o.ktr             = data_json[PSTR("ktr")]  | (uint8_t)64;
+  o.env_attack      = data_json[PSTR("atk")]  | (uint8_t)10;
+  o.env_decay       = data_json[PSTR("dec")]  | (uint8_t)70;
+  o.env_sustain     = data_json[PSTR("sus")]  | (uint8_t)90;
+  o.env_release     = data_json[PSTR("rel")]  | (uint8_t)60;
+  o.rev_send        = data_json[PSTR("rev")]  | (uint8_t)0;
+  o.delay_send_1    = data_json[PSTR("dly1")] | (uint8_t)0;
+  o.delay_send_2    = data_json[PSTR("dly2")] | (uint8_t)0;
+  o.pan             = data_json[PSTR("pan")]  | (uint8_t)20;
+  o.midi_channel    = data_json[PSTR("midi")] | (uint8_t)DEFAULT_ANALOG_MIDI_CHANNEL;
+  o.sidechain_send  = data_json[PSTR("sc")]   | (uint8_t)0;
+  o.env_to_cut      = data_json[PSTR("env_to_cut")] | (uint8_t)0;
+  o.env_to_pw       = data_json[PSTR("env_to_pw")]  | (uint8_t)0;
   // velocity sensitivity (0..100 %); files saved before this existed get the defaults
-  o.vel_to_amp      = constrain((int)(data_json["vel_to_amp"] | (uint8_t)60), 0, 100);
-  o.vel_to_cut      = constrain((int)(data_json["vel_to_cut"] | (uint8_t)20), 0, 100);
-  o.transpose       = constrain((int)(data_json["transpose"] | (int8_t)0), -24, 24);
+  o.vel_to_amp      = constrain((int)(data_json[PSTR("vel_to_amp")] | (uint8_t)60), 0, 100);
+  o.vel_to_cut      = constrain((int)(data_json[PSTR("vel_to_cut")] | (uint8_t)20), 0, 100);
+  o.transpose       = constrain((int)(data_json[PSTR("transpose")] | (int8_t)0), -24, 24);
   {
-    const char* n = data_json["name"] | "";
+    const char* n = data_json[PSTR("name")] | "";
     strncpy(o.name, n, FILENAME_MAX_LEN - 1);
     o.name[FILENAME_MAX_LEN - 1] = '\0';
   }
@@ -3022,38 +3022,38 @@ FLASHMEM static bool save_sd_analog_inst(uint8_t number, uint8_t inst)
   if (sd_card_internal <= 0) return false;
 
   number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-  snprintf(filename, sizeof(filename), "/%s/%d/analog%s.json", PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/analog%s.json"), PERFORMANCE_CONFIG_PATH, number, inst ? "2" : "");
 
   SD.remove(filename);
   json = SD.open(filename, FILE_WRITE);
   if (!json) return false;
 
   auto& data_json = g_json_doc; data_json.clear();
-  data_json["vol"]  = o.sound_intensity;
-  data_json["wave"] = o.wave;
-  data_json["dtn"]  = o.dtn;
-  data_json["mix"]  = o.mix;
-  data_json["nois"] = o.nois;
-  data_json["cut"]  = o.cut;
-  data_json["res"]  = o.res;
-  data_json["drv"]  = o.drv;
-  data_json["ktr"]  = o.ktr;
-  data_json["atk"]  = o.env_attack;
-  data_json["dec"]  = o.env_decay;
-  data_json["sus"]  = o.env_sustain;
-  data_json["rel"]  = o.env_release;
-  data_json["rev"]  = o.rev_send;
-  data_json["dly1"] = o.delay_send_1;
-  data_json["dly2"] = o.delay_send_2;
-  data_json["pan"]  = o.pan;
-  data_json["midi"] = o.midi_channel;
-  data_json["transpose"] = o.transpose;
-  data_json["sc"]   = o.sidechain_send;
-  data_json["name"] = o.name;
-  data_json["env_to_cut"] = o.env_to_cut;
-  data_json["env_to_pw"]  = o.env_to_pw;
-  data_json["vel_to_amp"] = o.vel_to_amp;
-  data_json["vel_to_cut"] = o.vel_to_cut;
+  data_json[PSTR("vol")]  = o.sound_intensity;
+  data_json[PSTR("wave")] = o.wave;
+  data_json[PSTR("dtn")]  = o.dtn;
+  data_json[PSTR("mix")]  = o.mix;
+  data_json[PSTR("nois")] = o.nois;
+  data_json[PSTR("cut")]  = o.cut;
+  data_json[PSTR("res")]  = o.res;
+  data_json[PSTR("drv")]  = o.drv;
+  data_json[PSTR("ktr")]  = o.ktr;
+  data_json[PSTR("atk")]  = o.env_attack;
+  data_json[PSTR("dec")]  = o.env_decay;
+  data_json[PSTR("sus")]  = o.env_sustain;
+  data_json[PSTR("rel")]  = o.env_release;
+  data_json[PSTR("rev")]  = o.rev_send;
+  data_json[PSTR("dly1")] = o.delay_send_1;
+  data_json[PSTR("dly2")] = o.delay_send_2;
+  data_json[PSTR("pan")]  = o.pan;
+  data_json[PSTR("midi")] = o.midi_channel;
+  data_json[PSTR("transpose")] = o.transpose;
+  data_json[PSTR("sc")]   = o.sidechain_send;
+  data_json[PSTR("name")] = o.name;
+  data_json[PSTR("env_to_cut")] = o.env_to_cut;
+  data_json[PSTR("env_to_pw")]  = o.env_to_pw;
+  data_json[PSTR("vel_to_amp")] = o.vel_to_amp;
+  data_json[PSTR("vel_to_cut")] = o.vel_to_cut;
 
   serializeJsonPretty(data_json, json);
   json.close();
@@ -3670,7 +3670,7 @@ FLASHMEM bool load_sd_multiband_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, MULTIBAND_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, MULTIBAND_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -3693,31 +3693,31 @@ FLASHMEM bool load_sd_multiband_json(uint8_t number)
         LOG.println();
 #endif
 
-        MultiBandUIparams.master_gain = data_json["master_gain"];
-        MultiBandUIparams.master_mix = data_json["master_mix"];
-        MultiBandUIparams.crossover1 = data_json["crossover1"];
-        MultiBandUIparams.crossover2 = data_json["crossover2"];
-        MultiBandUIparams.crossover3 = data_json["crossover3"];
-        MultiBandUIparams.band1_thresh = data_json["band1_thresh"];
-        MultiBandUIparams.band1_ratio = data_json["band1_ratio"];
-        MultiBandUIparams.band1_attack = data_json["band1_attack"];
-        MultiBandUIparams.band1_release = data_json["band1_release"];
-        MultiBandUIparams.band1_gain = data_json["band1_gain"];
-        MultiBandUIparams.band2_thresh = data_json["band2_thresh"];
-        MultiBandUIparams.band2_ratio = data_json["band2_ratio"];
-        MultiBandUIparams.band2_attack = data_json["band2_attack"];
-        MultiBandUIparams.band2_release = data_json["band2_release"];
-        MultiBandUIparams.band2_gain = data_json["band2_gain"];
-        MultiBandUIparams.band3_thresh = data_json["band3_thresh"];
-        MultiBandUIparams.band3_ratio = data_json["band3_ratio"];
-        MultiBandUIparams.band3_attack = data_json["band3_attack"];
-        MultiBandUIparams.band3_release = data_json["band3_release"];
-        MultiBandUIparams.band3_gain = data_json["band3_gain"];
-        MultiBandUIparams.band4_thresh = data_json["band4_thresh"];
-        MultiBandUIparams.band4_ratio = data_json["band4_ratio"];
-        MultiBandUIparams.band4_attack = data_json["band4_attack"];
-        MultiBandUIparams.band4_release = data_json["band4_release"];
-        MultiBandUIparams.band4_gain = data_json["band4_gain"];
+        MultiBandUIparams.master_gain = data_json[PSTR("master_gain")];
+        MultiBandUIparams.master_mix = data_json[PSTR("master_mix")];
+        MultiBandUIparams.crossover1 = data_json[PSTR("crossover1")];
+        MultiBandUIparams.crossover2 = data_json[PSTR("crossover2")];
+        MultiBandUIparams.crossover3 = data_json[PSTR("crossover3")];
+        MultiBandUIparams.band1_thresh = data_json[PSTR("band1_thresh")];
+        MultiBandUIparams.band1_ratio = data_json[PSTR("band1_ratio")];
+        MultiBandUIparams.band1_attack = data_json[PSTR("band1_attack")];
+        MultiBandUIparams.band1_release = data_json[PSTR("band1_release")];
+        MultiBandUIparams.band1_gain = data_json[PSTR("band1_gain")];
+        MultiBandUIparams.band2_thresh = data_json[PSTR("band2_thresh")];
+        MultiBandUIparams.band2_ratio = data_json[PSTR("band2_ratio")];
+        MultiBandUIparams.band2_attack = data_json[PSTR("band2_attack")];
+        MultiBandUIparams.band2_release = data_json[PSTR("band2_release")];
+        MultiBandUIparams.band2_gain = data_json[PSTR("band2_gain")];
+        MultiBandUIparams.band3_thresh = data_json[PSTR("band3_thresh")];
+        MultiBandUIparams.band3_ratio = data_json[PSTR("band3_ratio")];
+        MultiBandUIparams.band3_attack = data_json[PSTR("band3_attack")];
+        MultiBandUIparams.band3_release = data_json[PSTR("band3_release")];
+        MultiBandUIparams.band3_gain = data_json[PSTR("band3_gain")];
+        MultiBandUIparams.band4_thresh = data_json[PSTR("band4_thresh")];
+        MultiBandUIparams.band4_ratio = data_json[PSTR("band4_ratio")];
+        MultiBandUIparams.band4_attack = data_json[PSTR("band4_attack")];
+        MultiBandUIparams.band4_release = data_json[PSTR("band4_release")];
+        MultiBandUIparams.band4_gain = data_json[PSTR("band4_gain")];
 
         MultiBandCompressor.setUI(MultiBandUIparams);
 
@@ -3747,7 +3747,7 @@ FLASHMEM bool save_sd_multiband_json(uint8_t number)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, MULTIBAND_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, MULTIBAND_CONFIG_NAME);
 #ifdef DEBUG
     LOG.print(F("Saving multiband"));
     LOG.print(number);
@@ -3761,31 +3761,31 @@ FLASHMEM bool save_sd_multiband_json(uint8_t number)
     {
       auto& data_json = g_json_doc; data_json.clear();
 
-      data_json["master_gain"] = MultiBandUIparams.master_gain;
-      data_json["master_mix"] = MultiBandUIparams.master_mix;
-      data_json["crossover1"] = MultiBandUIparams.crossover1;
-      data_json["crossover2"] = MultiBandUIparams.crossover2;
-      data_json["crossover3"] = MultiBandUIparams.crossover3;
-      data_json["band1_thresh"] = MultiBandUIparams.band1_thresh;
-      data_json["band1_ratio"] = MultiBandUIparams.band1_ratio;
-      data_json["band1_attack"] = MultiBandUIparams.band1_attack;
-      data_json["band1_release"] = MultiBandUIparams.band1_release;
-      data_json["band1_gain"] = MultiBandUIparams.band1_gain;
-      data_json["band2_thresh"] = MultiBandUIparams.band2_thresh;
-      data_json["band2_ratio"] = MultiBandUIparams.band2_ratio;
-      data_json["band2_attack"] = MultiBandUIparams.band2_attack;
-      data_json["band2_release"] = MultiBandUIparams.band2_release;
-      data_json["band2_gain"] = MultiBandUIparams.band2_gain;
-      data_json["band3_thresh"] = MultiBandUIparams.band3_thresh;
-      data_json["band3_ratio"] = MultiBandUIparams.band3_ratio;
-      data_json["band3_attack"] = MultiBandUIparams.band3_attack;
-      data_json["band3_release"] = MultiBandUIparams.band3_release;
-      data_json["band3_gain"] = MultiBandUIparams.band3_gain;
-      data_json["band4_thresh"] = MultiBandUIparams.band4_thresh;
-      data_json["band4_ratio"] = MultiBandUIparams.band4_ratio;
-      data_json["band4_attack"] = MultiBandUIparams.band4_attack;
-      data_json["band4_release"] = MultiBandUIparams.band4_release;
-      data_json["band4_gain"] = MultiBandUIparams.band4_gain;
+      data_json[PSTR("master_gain")] = MultiBandUIparams.master_gain;
+      data_json[PSTR("master_mix")] = MultiBandUIparams.master_mix;
+      data_json[PSTR("crossover1")] = MultiBandUIparams.crossover1;
+      data_json[PSTR("crossover2")] = MultiBandUIparams.crossover2;
+      data_json[PSTR("crossover3")] = MultiBandUIparams.crossover3;
+      data_json[PSTR("band1_thresh")] = MultiBandUIparams.band1_thresh;
+      data_json[PSTR("band1_ratio")] = MultiBandUIparams.band1_ratio;
+      data_json[PSTR("band1_attack")] = MultiBandUIparams.band1_attack;
+      data_json[PSTR("band1_release")] = MultiBandUIparams.band1_release;
+      data_json[PSTR("band1_gain")] = MultiBandUIparams.band1_gain;
+      data_json[PSTR("band2_thresh")] = MultiBandUIparams.band2_thresh;
+      data_json[PSTR("band2_ratio")] = MultiBandUIparams.band2_ratio;
+      data_json[PSTR("band2_attack")] = MultiBandUIparams.band2_attack;
+      data_json[PSTR("band2_release")] = MultiBandUIparams.band2_release;
+      data_json[PSTR("band2_gain")] = MultiBandUIparams.band2_gain;
+      data_json[PSTR("band3_thresh")] = MultiBandUIparams.band3_thresh;
+      data_json[PSTR("band3_ratio")] = MultiBandUIparams.band3_ratio;
+      data_json[PSTR("band3_attack")] = MultiBandUIparams.band3_attack;
+      data_json[PSTR("band3_release")] = MultiBandUIparams.band3_release;
+      data_json[PSTR("band3_gain")] = MultiBandUIparams.band3_gain;
+      data_json[PSTR("band4_thresh")] = MultiBandUIparams.band4_thresh;
+      data_json[PSTR("band4_ratio")] = MultiBandUIparams.band4_ratio;
+      data_json[PSTR("band4_attack")] = MultiBandUIparams.band4_attack;
+      data_json[PSTR("band4_release")] = MultiBandUIparams.band4_release;
+      data_json[PSTR("band4_gain")] = MultiBandUIparams.band4_gain;
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
       LOG.println(F("Write JSON data:"));
@@ -3824,7 +3824,7 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SAMPLES_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SAMPLES_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -3854,10 +3854,10 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
 
         for (int i = 0; i < NUM_CUSTOM_SAMPLES; i++) {
           // missing entries or too long strings (samples.json edited by hand or in the web remote)
-          strlcpy(drum_config[i + NUM_STATIC_PITCHED_SAMPLES].name, data_json[i]["name"] | "", FILENAME_MAX_LEN);
+          strlcpy(drum_config[i + NUM_STATIC_PITCHED_SAMPLES].name, data_json[i][PSTR("name")] | "", FILENAME_MAX_LEN);
 
           char fullpath[FULLPATH_MAX_LEN] = { 0 };
-          strlcpy(fullpath, data_json[i]["filename"] | "", sizeof(fullpath));
+          strlcpy(fullpath, data_json[i][PSTR("filename")] | "", sizeof(fullpath));
           drum_config[i + NUM_STATIC_PITCHED_SAMPLES].filename[0] = '\0';
           char* lastSlash = strrchr(fullpath, '/');
           if (lastSlash != nullptr) {
@@ -3865,10 +3865,10 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
             *lastSlash = '\0';
             strcpy(customSamples[i].filepath, fullpath);
           }
-          if (data_json[i].containsKey("start")) {
-            customSamples[i].start = data_json[i]["start"];
-            customSamples[i].end = data_json[i]["end"];
-            customSamples[i].loopType = data_json[i]["loop"];
+          if (data_json[i].containsKey(PSTR("start"))) {
+            customSamples[i].start = data_json[i][PSTR("start")];
+            customSamples[i].end = data_json[i][PSTR("end")];
+            customSamples[i].loopType = data_json[i][PSTR("loop")];
           }
           else {
             customSamples[i].start = 0;    // 0%
@@ -3876,7 +3876,7 @@ FLASHMEM bool load_sd_samples_json(uint8_t number)
             customSamples[i].loopType = 0; // loop_type::looptype_none
           }
 
-          uint8_t drumClass = data_json[i]["class"];
+          uint8_t drumClass = data_json[i][PSTR("class")];
           if (drumClass == 0) {
             drumClass = DRUM_POLY;
           }
@@ -3910,7 +3910,7 @@ FLASHMEM bool save_sd_samples_json(uint8_t number)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SAMPLES_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SAMPLES_CONFIG_NAME);
 #ifdef DEBUG
     LOG.print(F("Saving custom samples"));
     LOG.print(number);
@@ -3934,13 +3934,13 @@ FLASHMEM bool save_sd_samples_json(uint8_t number)
         const drum_config_t& dc = drum_config[i + NUM_STATIC_PITCHED_SAMPLES];
         if (dc.drum_data == nullptr || dc.len == 0 || dc.len > 10000000) {
           char defname[FILENAME_MAX_LEN];
-          snprintf(defname, sizeof(defname), "CUSTOM%02d", i + 1);
-          data_json[json_index]["name"] = defname;
-          data_json[json_index]["filename"] = "/";
-          data_json[json_index]["start"] = 0;
-          data_json[json_index]["end"] = 1000;
-          data_json[json_index]["loop"] = 0;
-          data_json[json_index]["class"] = DRUM_POLY;
+          snprintf(defname, sizeof(defname), PSTR("CUSTOM%02d"), i + 1);
+          data_json[json_index][PSTR("name")] = defname;
+          data_json[json_index][PSTR("filename")] = "/";
+          data_json[json_index][PSTR("start")] = 0;
+          data_json[json_index][PSTR("end")] = 1000;
+          data_json[json_index][PSTR("loop")] = 0;
+          data_json[json_index][PSTR("class")] = DRUM_POLY;
           json_index++;
           continue;
         }
@@ -3987,12 +3987,12 @@ FLASHMEM bool save_sd_samples_json(uint8_t number)
         *dest = '\0';
 
         // Only add entry if path was valid
-        data_json[json_index]["name"] = drum_config[i + NUM_STATIC_PITCHED_SAMPLES].name;
-        data_json[json_index]["filename"] = fullpath;
-        data_json[json_index]["start"] = customSamples[i].start;
-        data_json[json_index]["end"] = customSamples[i].end;
-        data_json[json_index]["loop"] = customSamples[i].loopType;
-        data_json[json_index]["class"] = drum_config[i + NUM_STATIC_PITCHED_SAMPLES].drum_class;
+        data_json[json_index][PSTR("name")] = drum_config[i + NUM_STATIC_PITCHED_SAMPLES].name;
+        data_json[json_index][PSTR("filename")] = fullpath;
+        data_json[json_index][PSTR("start")] = customSamples[i].start;
+        data_json[json_index][PSTR("end")] = customSamples[i].end;
+        data_json[json_index][PSTR("loop")] = customSamples[i].loopType;
+        data_json[json_index][PSTR("class")] = drum_config[i + NUM_STATIC_PITCHED_SAMPLES].drum_class;
 
         json_index++; // Only increment when we add an entry
       }
@@ -4043,7 +4043,7 @@ FLASHMEM bool load_sd_slices_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SLICES_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SLICES_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -4057,18 +4057,18 @@ FLASHMEM bool load_sd_slices_json(uint8_t number)
         deserializeJson(data_json, json);
         json.close();
 
-        slices_scrollspeed = data_json["slices_scrollspeed"];
-        slices_autoalign = data_json["slices_autoalign"];
+        slices_scrollspeed = data_json[PSTR("slices_scrollspeed")];
+        slices_autoalign = data_json[PSTR("slices_autoalign")];
 
         for (int j = 0; j < 2; j++)
         {
-          num_slices[j] = data_json["num_slices"][j];
-          selected_slice_sample[j] = data_json["selected_slice_sample"][j];
+          num_slices[j] = data_json[PSTR("num_slices")][j];
+          selected_slice_sample[j] = data_json[PSTR("selected_slice_sample")][j];
 
           for (int i = 0; i < 16; i++)
           {
-            slice_start[j][i] = data_json["start"][j][i];
-            slice_end[j][i] = data_json["end"][j][i];
+            slice_start[j][i] = data_json[PSTR("start")][j][i];
+            slice_end[j][i] = data_json[PSTR("end")][j][i];
           }
         }
 
@@ -4083,7 +4083,7 @@ FLASHMEM bool save_sd_slices_json(uint8_t number)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SLICES_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SLICES_CONFIG_NAME);
 
     SD.remove(filename);
     json = SD.open(filename, FILE_WRITE);
@@ -4091,18 +4091,18 @@ FLASHMEM bool save_sd_slices_json(uint8_t number)
     {
       auto& data_json = g_json_doc; data_json.clear();
 
-      data_json["slices_scrollspeed"] = slices_scrollspeed;
-      data_json["slices_autoalign"] = slices_autoalign;
+      data_json[PSTR("slices_scrollspeed")] = slices_scrollspeed;
+      data_json[PSTR("slices_autoalign")] = slices_autoalign;
 
       for (int j = 0; j < 2; j++)
       {
-        data_json["num_slices"][j] = num_slices[j];
-        data_json["selected_slice_sample"][j] = selected_slice_sample[j];
+        data_json[PSTR("num_slices")][j] = num_slices[j];
+        data_json[PSTR("selected_slice_sample")][j] = selected_slice_sample[j];
 
         for (int i = 0; i < 16; i++)
         {
-          data_json["start"][j][i] = slice_start[j][i];
-          data_json["end"][j][i] = slice_end[j][i];
+          data_json[PSTR("start")][j][i] = slice_start[j][i];
+          data_json[PSTR("end")][j][i] = slice_end[j][i];
         }
       }
 
@@ -4130,7 +4130,7 @@ FLASHMEM bool load_sd_sidechain_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SIDECHAIN_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SIDECHAIN_CONFIG_NAME);
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -4153,12 +4153,12 @@ FLASHMEM bool load_sd_sidechain_json(uint8_t number)
         LOG.println();
 #endif
 
-        sidechain_active = data_json["active"];
-        sidechain_sample_number = data_json["sample_number"];
-        if (data_json["speed"] > 0)
-          sidechain_speed = data_json["speed"];
-        if (data_json["steps"] > 0)
-          sidechain_steps = data_json["steps"];
+        sidechain_active = data_json[PSTR("active")];
+        sidechain_sample_number = data_json[PSTR("sample_number")];
+        if (data_json[PSTR("speed")] > 0)
+          sidechain_speed = data_json[PSTR("speed")];
+        if (data_json[PSTR("steps")] > 0)
+          sidechain_steps = data_json[PSTR("steps")];
 
         return (true);
       }
@@ -4186,7 +4186,7 @@ FLASHMEM bool save_sd_sidechain_json(uint8_t number)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SIDECHAIN_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SIDECHAIN_CONFIG_NAME);
 #ifdef DEBUG
     LOG.print(F("Saving sidechain"));
     LOG.print(number);
@@ -4200,12 +4200,12 @@ FLASHMEM bool save_sd_sidechain_json(uint8_t number)
     {
       auto& data_json = g_json_doc; data_json.clear();
 
-      data_json["active"] = sidechain_active;
+      data_json[PSTR("active")] = sidechain_active;
 
-      data_json["sample_number"] = sidechain_sample_number;
+      data_json[PSTR("sample_number")] = sidechain_sample_number;
 
-      data_json["speed"] = sidechain_speed;
-      data_json["steps"] = sidechain_steps;
+      data_json[PSTR("speed")] = sidechain_speed;
+      data_json[PSTR("steps")] = sidechain_steps;
 
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
@@ -4247,7 +4247,7 @@ FLASHMEM bool load_sd_granular_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, "granular");
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, PSTR("granular"));
 
     // first check if file exists...
     if (SD.exists(filename))
@@ -4266,24 +4266,24 @@ FLASHMEM bool load_sd_granular_json(uint8_t number)
 
         // Load granular parameters
 
-        granular_params.sample_note = data_json["sample_note"];
-        granular_params.attack = data_json["attack"];
-        granular_params.release = data_json["release"];
-        granular_params.grain_size = data_json["grain_size"];
-        granular_params.grain_position = data_json["grain_position"];
-        granular_params.play_mode = data_json["play_mode"];
-        granular_params.semitones = data_json["semitones"];
-        granular_params.volume = data_json["volume"];
-        granular_params.density = data_json["density"];
-        granular_params.spread = data_json["spread"];
-        granular_params.filter_mode = data_json["filter_mode"];
-        granular_params.rev_send = data_json["rev_send"];
-        granular_params.filter_freq = data_json["filter_freq"] | 0;
-        granular_params.filter_resonance = data_json["filter_resonance"];
-        granular_params.delay_send_1 = data_json["delay_send_1"];
-        granular_params.delay_send_2 = data_json["delay_send_2"];
-        granular_params.pan = data_json["pan"];
-        granular_params.midi_channel = data_json["midi_channel"] | 11;
+        granular_params.sample_note = data_json[PSTR("sample_note")];
+        granular_params.attack = data_json[PSTR("attack")];
+        granular_params.release = data_json[PSTR("release")];
+        granular_params.grain_size = data_json[PSTR("grain_size")];
+        granular_params.grain_position = data_json[PSTR("grain_position")];
+        granular_params.play_mode = data_json[PSTR("play_mode")];
+        granular_params.semitones = data_json[PSTR("semitones")];
+        granular_params.volume = data_json[PSTR("volume")];
+        granular_params.density = data_json[PSTR("density")];
+        granular_params.spread = data_json[PSTR("spread")];
+        granular_params.filter_mode = data_json[PSTR("filter_mode")];
+        granular_params.rev_send = data_json[PSTR("rev_send")];
+        granular_params.filter_freq = data_json[PSTR("filter_freq")] | 0;
+        granular_params.filter_resonance = data_json[PSTR("filter_resonance")];
+        granular_params.delay_send_1 = data_json[PSTR("delay_send_1")];
+        granular_params.delay_send_2 = data_json[PSTR("delay_send_2")];
+        granular_params.pan = data_json[PSTR("pan")];
+        granular_params.midi_channel = data_json[PSTR("midi_channel")] | 11;
 
         if (granular_params.midi_channel == 0)
           granular_params.midi_channel = DEFAULT_GRANULAR_MIDI_CHANNEL;
@@ -4305,7 +4305,7 @@ FLASHMEM bool save_sd_granular_json(uint8_t number)
 {
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, "granular");
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, PSTR("granular"));
 
     SD.remove(filename);
     json = SD.open(filename, FILE_WRITE);
@@ -4315,24 +4315,24 @@ FLASHMEM bool save_sd_granular_json(uint8_t number)
 
       // Save granular parameters
 
-      data_json["sample_note"] = granular_params.sample_note;
-      data_json["grain_size"] = granular_params.grain_size;
-      data_json["grain_position"] = granular_params.grain_position;
-      data_json["play_mode"] = granular_params.play_mode;
-      data_json["semitones"] = granular_params.semitones;
-      data_json["volume"] = granular_params.volume;
-      data_json["density"] = granular_params.density;
-      data_json["spread"] = granular_params.spread;
-      data_json["attack"] = granular_params.attack;
-      data_json["release"] = granular_params.release;
-      data_json["filter_mode"] = granular_params.filter_mode;
-      data_json["rev_send"] = granular_params.rev_send;
-      data_json["filter_freq"] = granular_params.filter_freq;
-      data_json["filter_resonance"] = granular_params.filter_resonance;
-      data_json["delay_send_1"] = granular_params.delay_send_1;
-      data_json["delay_send_2"] = granular_params.delay_send_2;
-      data_json["pan"] = granular_params.pan;
-      data_json["midi_channel"] = granular_params.midi_channel;
+      data_json[PSTR("sample_note")] = granular_params.sample_note;
+      data_json[PSTR("grain_size")] = granular_params.grain_size;
+      data_json[PSTR("grain_position")] = granular_params.grain_position;
+      data_json[PSTR("play_mode")] = granular_params.play_mode;
+      data_json[PSTR("semitones")] = granular_params.semitones;
+      data_json[PSTR("volume")] = granular_params.volume;
+      data_json[PSTR("density")] = granular_params.density;
+      data_json[PSTR("spread")] = granular_params.spread;
+      data_json[PSTR("attack")] = granular_params.attack;
+      data_json[PSTR("release")] = granular_params.release;
+      data_json[PSTR("filter_mode")] = granular_params.filter_mode;
+      data_json[PSTR("rev_send")] = granular_params.rev_send;
+      data_json[PSTR("filter_freq")] = granular_params.filter_freq;
+      data_json[PSTR("filter_resonance")] = granular_params.filter_resonance;
+      data_json[PSTR("delay_send_1")] = granular_params.delay_send_1;
+      data_json[PSTR("delay_send_2")] = granular_params.delay_send_2;
+      data_json[PSTR("pan")] = granular_params.pan;
+      data_json[PSTR("midi_channel")] = granular_params.midi_channel;
 
       serializeJsonPretty(data_json, json);
       json.close();
@@ -4419,7 +4419,7 @@ save_sd_analog_json(number);
 
   for (uint8_t i = 0; i < NUM_DEXED; i++)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s%d.json", PERFORMANCE_CONFIG_PATH, number, VOICE_CONFIG_NAME, i);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s%d.json"), PERFORMANCE_CONFIG_PATH, number, VOICE_CONFIG_NAME, i);
 #ifdef DEBUG
     LOG.print(F("Write Voice-Config for sequencer"));
     LOG.println(filename);
@@ -4431,7 +4431,7 @@ save_sd_analog_json(number);
   }
   if (sd_card_internal > 0)
   {
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
 #ifdef DEBUG
     LOG.print(F("Saving sequencer config "));
     LOG.print(number);
@@ -4448,27 +4448,27 @@ save_sd_analog_json(number);
       // sequencer.json keeps the settings that are not sequencer data
       for (uint8_t i = 0; i < FILENAME_LEN; i++)
       {
-        data_json["seq_name"][i] = seq.name[i];
+        data_json[PSTR("seq_name")][i] = seq.name[i];
       }
-      data_json["drum_midi_channel"] = drum_midi_channel;
-      data_json["slices_midi_channel"] = slices_midi_channel;
-      data_json["synth_drums_midi_channel"] = synth_drums_midi_channel;
+      data_json[PSTR("drum_midi_channel")] = drum_midi_channel;
+      data_json[PSTR("slices_midi_channel")] = slices_midi_channel;
+      data_json[PSTR("synth_drums_midi_channel")] = synth_drums_midi_channel;
 #ifdef LXR_DRUMS
-      data_json["lxr_drums_midi_channel"] = lxrdrums_midi_channel;
-      data_json["lxr_note_midi_channel"] = lxrdrums_note_midi_channel;
+      data_json[PSTR("lxr_drums_midi_channel")] = lxrdrums_midi_channel;
+      data_json[PSTR("lxr_note_midi_channel")] = lxrdrums_note_midi_channel;
 #endif
 
       // Save voice group configuration
       for (uint8_t i = 0; i < NUM_VOICE_GROUPS; i++)
       {
-        data_json["sample_group_config"][i]["max_voices"] = sample_voice_group_config[i].max_voices;
-        data_json["sample_group_config"][i]["strategy"] = sample_voice_group_config[i].strategy;
+        data_json[PSTR("sample_group_config")][i][PSTR("max_voices")] = sample_voice_group_config[i].max_voices;
+        data_json[PSTR("sample_group_config")][i][PSTR("strategy")] = sample_voice_group_config[i].strategy;
       }
 
       // Save voice group assignments for all samples (internal + custom)
       for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG; i++)
       {
-        data_json["sample_voice_group"][i] = drum_config[i].voice_group;
+        data_json[PSTR("sample_voice_group")][i] = drum_config[i].voice_group;
       }
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
@@ -4506,7 +4506,7 @@ FLASHMEM bool check_performance_directory(uint8_t number)
 
   if (sd_card_internal > 0)
   {
-    snprintf(dir, sizeof(dir), "/%s/%d", PERFORMANCE_CONFIG_PATH, number);
+    snprintf(dir, sizeof(dir), PSTR("/%s/%d"), PERFORMANCE_CONFIG_PATH, number);
 
     if (!SD.exists(dir))
     {
@@ -4543,7 +4543,7 @@ FLASHMEM void get_sd_performance_name_json(uint8_t number)
   if (sd_card_internal > 0)
   {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
 
     // first check if file exists...
     // AudioNoInterrupts();
@@ -4559,11 +4559,11 @@ FLASHMEM void get_sd_performance_name_json(uint8_t number)
         json.close();
         // AudioInterrupts();
       }
-      if (data_json["seq_name"][0] != 0)
+      if (data_json[PSTR("seq_name")][0] != 0)
       {
         for (uint8_t i = 0; i < FILENAME_LEN; i++)
         {
-          seq.name_temp[i] = data_json["seq_name"][i];
+          seq.name_temp[i] = data_json[PSTR("seq_name")][i];
         }
 #ifdef DEBUG
         LOG.print(F("Get performance name for "));
@@ -4660,7 +4660,7 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
   if (sd_card_internal > 0)
   {
     //snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
-    sprintf(filename, "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
+    sprintf(filename, PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
     // first check if file exists...
     if (SD.exists(filename))
     {
@@ -4689,11 +4689,11 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 
         if (bitRead(perf_load_options, perf_seq))
         {
-          if (data_json["seq_name"][0] != 0)
+          if (data_json[PSTR("seq_name")][0] != 0)
           {
             for (uint8_t i = 0; i < FILENAME_LEN; i++)
             {
-              seq.name[i] = data_json["seq_name"][i];
+              seq.name[i] = data_json[PSTR("seq_name")][i];
             }
           }
 
@@ -4701,35 +4701,35 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
 
         // A channel is taken when it was saved (OMNI is 0, so "> 0" lost a saved OMNI);
         // never saved before: the default channel stays
-        if (data_json.containsKey("drum_midi_channel"))
-          drum_midi_channel = data_json["drum_midi_channel"];
-        if (data_json.containsKey("slices_midi_channel"))
-          slices_midi_channel = data_json["slices_midi_channel"];
-        if (data_json.containsKey("synth_drums_midi_channel"))
-          synth_drums_midi_channel = data_json["synth_drums_midi_channel"];
-        else if (data_json.containsKey("loom_drums_midi_channel")) // the name test builds used before the rename
-          synth_drums_midi_channel = data_json["loom_drums_midi_channel"];
+        if (data_json.containsKey(PSTR("drum_midi_channel")))
+          drum_midi_channel = data_json[PSTR("drum_midi_channel")];
+        if (data_json.containsKey(PSTR("slices_midi_channel")))
+          slices_midi_channel = data_json[PSTR("slices_midi_channel")];
+        if (data_json.containsKey(PSTR("synth_drums_midi_channel")))
+          synth_drums_midi_channel = data_json[PSTR("synth_drums_midi_channel")];
+        else if (data_json.containsKey(PSTR("loom_drums_midi_channel"))) // the name test builds used before the rename
+          synth_drums_midi_channel = data_json[PSTR("loom_drums_midi_channel")];
 #ifdef LXR_DRUMS
-        if (data_json.containsKey("lxr_drums_midi_channel"))
-          lxrdrums_midi_channel = data_json["lxr_drums_midi_channel"];
-        if (data_json.containsKey("lxr_note_midi_channel"))
-          lxrdrums_note_midi_channel = data_json["lxr_note_midi_channel"];
+        if (data_json.containsKey(PSTR("lxr_drums_midi_channel")))
+          lxrdrums_midi_channel = data_json[PSTR("lxr_drums_midi_channel")];
+        if (data_json.containsKey(PSTR("lxr_note_midi_channel")))
+          lxrdrums_note_midi_channel = data_json[PSTR("lxr_note_midi_channel")];
 #endif
 
         // Load voice group configuration with validation
-        if (data_json.containsKey("sample_group_config"))
+        if (data_json.containsKey(PSTR("sample_group_config")))
         {
           for (uint8_t i = 0; i < NUM_VOICE_GROUPS; i++)
           {
-            if (data_json["sample_group_config"][i].containsKey("max_voices"))
+            if (data_json[PSTR("sample_group_config")][i].containsKey(PSTR("max_voices")))
             {
-              uint8_t max_voices = data_json["sample_group_config"][i]["max_voices"];
+              uint8_t max_voices = data_json[PSTR("sample_group_config")][i][PSTR("max_voices")];
               sample_voice_group_config[i].max_voices = constrain(max_voices, 0, NUM_DRUMS);
             }
 
-            if (data_json["sample_group_config"][i].containsKey("strategy"))
+            if (data_json[PSTR("sample_group_config")][i].containsKey(PSTR("strategy")))
             {
-              uint8_t strategy = data_json["sample_group_config"][i]["strategy"];
+              uint8_t strategy = data_json[PSTR("sample_group_config")][i][PSTR("strategy")];
               if (strategy <= ALLOCATION_LAST_NOTE_PRIORITY)
                 sample_voice_group_config[i].strategy = (allocation_strategy_t)strategy;
             }
@@ -4747,13 +4747,13 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
         }
 
         // Load voice group assignments for all samples (internal + custom)
-        if (data_json.containsKey("sample_voice_group"))
+        if (data_json.containsKey(PSTR("sample_voice_group")))
         {
           for (uint8_t i = 0; i < NUM_DRUMSET_CONFIG; i++)
           {
-            if (data_json["sample_voice_group"][i] >= 0 && data_json["sample_voice_group"][i] < NUM_VOICE_GROUPS)
+            if (data_json[PSTR("sample_voice_group")][i] >= 0 && data_json[PSTR("sample_voice_group")][i] < NUM_VOICE_GROUPS)
             {
-              drum_config[i].voice_group = data_json["sample_voice_group"][i];
+              drum_config[i].voice_group = data_json[PSTR("sample_voice_group")][i];
             }
           }
 #ifdef DEBUG
@@ -4840,7 +4840,7 @@ FLASHMEM bool check_sd_performance_exists(uint8_t number)
   {
     char filename[CONFIG_FILENAME_LEN];
 
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, SEQUENCER_CONFIG_NAME);
 
     // check if file exists...
     if (SD.exists(filename))
@@ -4871,7 +4871,7 @@ FLASHMEM bool check_sd_braids_patch_exists(uint8_t number)
   {
     char filename[CONFIG_FILENAME_LEN];
 
-    snprintf(filename, sizeof(filename), "/BRAIDS/pb%02d.json", number);
+    snprintf(filename, sizeof(filename), PSTR("/BRAIDS/pb%02d.json"), number);
 
     // check if file exists...
     if (SD.exists(filename))
@@ -4897,7 +4897,7 @@ FLASHMEM bool check_sd_noisemaker_config_exists()
   if (sd_card_internal > 0)
   {
     char filename[CONFIG_FILENAME_LEN];
-    snprintf(filename, sizeof(filename), "/%s.json", CONFIG_NOISEMAKER);
+    snprintf(filename, sizeof(filename), PSTR("/%s.json"), CONFIG_NOISEMAKER);
 
     // check if file exists...
     if (SD.exists(filename))
@@ -5076,7 +5076,7 @@ FLASHMEM bool get_bank_name(uint8_t p, uint8_t b, char* bank_name)
     File sysex_dir;
     char bankdir[FILENAME_LEN + 4];
 
-    snprintf(bankdir, sizeof(bankdir), "/%s/%d/%d", DEXED_CONFIG_PATH, p, b);
+    snprintf(bankdir, sizeof(bankdir), PSTR("/%s/%d/%d"), DEXED_CONFIG_PATH, p, b);
 
     sysex_dir = SD.open(bankdir);
     if (!sysex_dir)
@@ -5130,7 +5130,7 @@ FLASHMEM bool get_voice_name(uint8_t p, uint8_t b, uint8_t v, char* voice_name)
     File sysex_dir;
     char bankdir[FILENAME_LEN + 4];
 
-    snprintf(bankdir, sizeof(bankdir), "/%s/%d/%d", DEXED_CONFIG_PATH, p, b);
+    snprintf(bankdir, sizeof(bankdir), PSTR("/%s/%d/%d"), DEXED_CONFIG_PATH, p, b);
 
     sysex_dir = SD.open(bankdir);
     if (!sysex_dir)
@@ -5226,7 +5226,7 @@ FLASHMEM bool save_sd_multisample_presets_json(uint8_t number) {
 
   if (sd_card_internal > 0) {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, MULTISAMPLE_PRESETS_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, MULTISAMPLE_PRESETS_CONFIG_NAME);
 #ifdef DEBUG
     LOG.print(F("Saving multisample slot "));
     LOG.print(number);
@@ -5245,33 +5245,33 @@ FLASHMEM bool save_sd_multisample_presets_json(uint8_t number) {
       auto& data_json = g_json_doc; data_json.clear();
 
       for (uint8_t i = 0; i < NUM_MULTISAMPLES; i++) {
-        data_json[i]["name"] = msp[i].name;
-        data_json[i]["sound_intensity"] = msp[i].sound_intensity;
-        data_json[i]["midi_channel"] = msp[i].midi_channel;
-        data_json[i]["velocity_to_filter"] = msp[i].velocity_to_filter;
+        data_json[i][PSTR("name")] = msp[i].name;
+        data_json[i][PSTR("sound_intensity")] = msp[i].sound_intensity;
+        data_json[i][PSTR("midi_channel")] = msp[i].midi_channel;
+        data_json[i][PSTR("velocity_to_filter")] = msp[i].velocity_to_filter;
 
         // Save metadata about the format
-        data_json[i]["num_zones"] = NUM_MULTISAMPLE_ZONES; // Save that we're using 16 zones
-        data_json[i]["version"] = 2; // Version 2 for 16 zones
+        data_json[i][PSTR("num_zones")] = NUM_MULTISAMPLE_ZONES; // Save that we're using 16 zones
+        data_json[i][PSTR("version")] = 2; // Version 2 for 16 zones
 
         for (uint8_t j = 0; j < NUM_MULTISAMPLE_ZONES; j++) { // Changed from 8 to 16
           strcpy(zone_filename, msz[i][j].filename);
           if (strchr(zone_filename, '.')) {
             *(strchr(zone_filename, '.')) = '\0';
           }
-          data_json[i]["zones"]["filename"][j] = zone_filename;
-          data_json[i]["zones"]["root"][j] = msz[i][j].rootnote;
-          data_json[i]["zones"]["psram_no"][j] = msz[i][j].psram_entry_number;
-          data_json[i]["zones"]["low"][j] = msz[i][j].low;
-          data_json[i]["zones"]["high"][j] = msz[i][j].high;
-          data_json[i]["zones"]["playmode"][j] = msz[i][j].playmode;
-          data_json[i]["zones"]["vol"][j] = msz[i][j].vol;
-          data_json[i]["zones"]["pan"][j] = msz[i][j].pan;
-          data_json[i]["zones"]["rev"][j] = msz[i][j].rev;
-          data_json[i]["zones"]["tune"][j] = msz[i][j].tune;
-          data_json[i]["zones"]["loop_type"][j] = msz[i][j].loop_type;
-          data_json[i]["zones"]["loop_start"][j] = msz[i][j].loop_start;
-          data_json[i]["zones"]["loop_end"][j] = msz[i][j].loop_end;
+          data_json[i][PSTR("zones")][PSTR("filename")][j] = zone_filename;
+          data_json[i][PSTR("zones")][PSTR("root")][j] = msz[i][j].rootnote;
+          data_json[i][PSTR("zones")][PSTR("psram_no")][j] = msz[i][j].psram_entry_number;
+          data_json[i][PSTR("zones")][PSTR("low")][j] = msz[i][j].low;
+          data_json[i][PSTR("zones")][PSTR("high")][j] = msz[i][j].high;
+          data_json[i][PSTR("zones")][PSTR("playmode")][j] = msz[i][j].playmode;
+          data_json[i][PSTR("zones")][PSTR("vol")][j] = msz[i][j].vol;
+          data_json[i][PSTR("zones")][PSTR("pan")][j] = msz[i][j].pan;
+          data_json[i][PSTR("zones")][PSTR("rev")][j] = msz[i][j].rev;
+          data_json[i][PSTR("zones")][PSTR("tune")][j] = msz[i][j].tune;
+          data_json[i][PSTR("zones")][PSTR("loop_type")][j] = msz[i][j].loop_type;
+          data_json[i][PSTR("zones")][PSTR("loop_start")][j] = msz[i][j].loop_start;
+          data_json[i][PSTR("zones")][PSTR("loop_end")][j] = msz[i][j].loop_end;
         }
       }
 
@@ -5304,7 +5304,7 @@ FLASHMEM bool load_sd_multisample_presets_json(uint8_t number) {
 
   if (sd_card_internal > 0) {
     number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
-    snprintf(filename, sizeof(filename), "/%s/%d/%s.json", PERFORMANCE_CONFIG_PATH, number, MULTISAMPLE_PRESETS_CONFIG_NAME);
+    snprintf(filename, sizeof(filename), PSTR("/%s/%d/%s.json"), PERFORMANCE_CONFIG_PATH, number, MULTISAMPLE_PRESETS_CONFIG_NAME);
 
     if (SD.exists(filename)) {
 #ifdef DEBUG
@@ -5335,15 +5335,15 @@ FLASHMEM bool load_sd_multisample_presets_json(uint8_t number) {
 #endif
 
         for (uint8_t i = 0; i < NUM_MULTISAMPLES; i++) {
-          strcpy(msp[i].name, data_json[i]["name"] | "");
-          msp[i].sound_intensity = data_json[i]["sound_intensity"] | 100;
-          msp[i].midi_channel = data_json[i]["midi_channel"] |
+          strcpy(msp[i].name, data_json[i][PSTR("name")] | "");
+          msp[i].sound_intensity = data_json[i][PSTR("sound_intensity")] | 100;
+          msp[i].midi_channel = data_json[i][PSTR("midi_channel")] |
             (i == 0 ? DEFAULT_MSP_MIDI_CHANNEL_INST0 : DEFAULT_MSP_MIDI_CHANNEL_INST1);
 
-          msp[i].velocity_to_filter = data_json[i]["velocity_to_filter"];
+          msp[i].velocity_to_filter = data_json[i][PSTR("velocity_to_filter")];
           // Check version or num_zones to determine if we have old 8-zone or new 16-zone format
-          uint8_t saved_num_zones = data_json[i]["num_zones"] | 8; // Default to 8 for old files
-          uint8_t version = data_json[i]["version"] | 1; // Default to 1 for old files
+          uint8_t saved_num_zones = data_json[i][PSTR("num_zones")] | 8; // Default to 8 for old files
+          uint8_t version = data_json[i][PSTR("version")] | 1; // Default to 1 for old files
 
           // Initialize all 16 zones with defaults
           for (uint8_t j = 0; j < NUM_MULTISAMPLE_ZONES; j++) {
@@ -5367,23 +5367,23 @@ FLASHMEM bool load_sd_multisample_presets_json(uint8_t number) {
           uint8_t zones_to_load = min(saved_num_zones, (uint8_t)NUM_MULTISAMPLE_ZONES);
 
           for (uint8_t j = 0; j < zones_to_load; j++) {
-            const char* zone_filename = data_json[i]["zones"]["filename"][j] | "";
+            const char* zone_filename = data_json[i][PSTR("zones")][PSTR("filename")][j] | "";
             strcpy(msz[i][j].filename, zone_filename);
             if (strlen(msz[i][j].filename) > 0)
-              strcat(msz[i][j].filename, ".wav");
+              strcat(msz[i][j].filename, PSTR(".wav"));
 
-            msz[i][j].rootnote = data_json[i]["zones"]["root"][j] | 0;
-            msz[i][j].psram_entry_number = data_json[i]["zones"]["psram_no"][j] | 0;
-            msz[i][j].low = data_json[i]["zones"]["low"][j] | 0;
-            msz[i][j].high = data_json[i]["zones"]["high"][j] | 0;
-            msz[i][j].playmode = data_json[i]["zones"]["playmode"][j] | 0;
-            msz[i][j].vol = data_json[i]["zones"]["vol"][j] | 100;
-            msz[i][j].pan = data_json[i]["zones"]["pan"][j] | 20;
-            msz[i][j].rev = data_json[i]["zones"]["rev"][j] | 0;
-            msz[i][j].tune = data_json[i]["zones"]["tune"][j] | 100;
-            msz[i][j].loop_type = data_json[i]["zones"]["loop_type"][j] | 0;
-            msz[i][j].loop_start = data_json[i]["zones"]["loop_start"][j] | 0;
-            msz[i][j].loop_end = data_json[i]["zones"]["loop_end"][j] | 0;
+            msz[i][j].rootnote = data_json[i][PSTR("zones")][PSTR("root")][j] | 0;
+            msz[i][j].psram_entry_number = data_json[i][PSTR("zones")][PSTR("psram_no")][j] | 0;
+            msz[i][j].low = data_json[i][PSTR("zones")][PSTR("low")][j] | 0;
+            msz[i][j].high = data_json[i][PSTR("zones")][PSTR("high")][j] | 0;
+            msz[i][j].playmode = data_json[i][PSTR("zones")][PSTR("playmode")][j] | 0;
+            msz[i][j].vol = data_json[i][PSTR("zones")][PSTR("vol")][j] | 100;
+            msz[i][j].pan = data_json[i][PSTR("zones")][PSTR("pan")][j] | 20;
+            msz[i][j].rev = data_json[i][PSTR("zones")][PSTR("rev")][j] | 0;
+            msz[i][j].tune = data_json[i][PSTR("zones")][PSTR("tune")][j] | 100;
+            msz[i][j].loop_type = data_json[i][PSTR("zones")][PSTR("loop_type")][j] | 0;
+            msz[i][j].loop_start = data_json[i][PSTR("zones")][PSTR("loop_start")][j] | 0;
+            msz[i][j].loop_end = data_json[i][PSTR("zones")][PSTR("loop_end")][j] | 0;
 
             // For old files (version 1), set default tune if 0
             if (version == 1 && msz[i][j].tune == 0)
@@ -5473,7 +5473,7 @@ FLASHMEM void load_sd_directory()
       break;
 
     // skip special files
-    if (strcmp(sd_entry.name(), "System Volume Information") && strstr(sd_entry.name(), "._") == NULL)
+    if (strcmp(sd_entry.name(), PSTR("System Volume Information")) && strstr(sd_entry.name(), PSTR("._")) == NULL)
     {
       storage_file_s entry;
       entry.name = sd_entry.name();
@@ -5509,7 +5509,7 @@ extern FLASHMEM void encodeUint32(File& file, uint32_t value);
 FLASHMEM void saveNoiseToSdCard()
 {
   if (!SD.begin(BUILTIN_SDCARD)) {
-    Serial.println("SD Card initialization failed!");
+    Serial.println(PSTR("SD Card initialization failed!"));
     return;
   }
 
@@ -5517,11 +5517,11 @@ FLASHMEM void saveNoiseToSdCard()
 
   // Construct the full path
   char path[FULLPATH_MAX_LEN];
-  snprintf(path, sizeof(path), "/CUSTOM/%s/%s", noisemaker_short_category_names[nm_params.category], drum_config[targetSlot].filename);
+  snprintf(path, sizeof(path), PSTR("/CUSTOM/%s/%s"), noisemaker_short_category_names[nm_params.category], drum_config[targetSlot].filename);
 
   // Create directories if they don't exist
   char dir_path[FULLPATH_MAX_LEN];
-  snprintf(dir_path, sizeof(dir_path), "/CUSTOM/%s", noisemaker_short_category_names[nm_params.category]);
+  snprintf(dir_path, sizeof(dir_path), PSTR("/CUSTOM/%s"), noisemaker_short_category_names[nm_params.category]);
   if (!SD.exists(dir_path)) {
     if (!SD.mkdir(dir_path)) {
       return;
@@ -5581,7 +5581,7 @@ FLASHMEM void saveCustomSampleToSdCard(uint8_t sample_id)
 
   // Construct the full file path
   char fullPath[FULLPATH_MAX_LEN]; // Use a buffer large enough for the full path
-  snprintf(fullPath, sizeof(fullPath), "%s/%s", directoryPath, fileName);
+  snprintf(fullPath, sizeof(fullPath), PSTR("%s/%s"), directoryPath, fileName);
 
   // Check if SD card is initialized
   if (!SD.begin(BUILTIN_SDCARD)) {

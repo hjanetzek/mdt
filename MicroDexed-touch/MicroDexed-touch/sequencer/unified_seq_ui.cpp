@@ -59,12 +59,20 @@ UseqSelection useqSel;
 // (green lines at button edges, colored dots in the piano roll; the web
 // remote shows them correctly). Those are drawn as lines, like the rest of
 // the firmware does.
+// ESP32 display: it draws everything at 2 x scale, but a line only 1 physical
+// px wide, so a 1 px strip drawn as a line leaves a black line beside it (e.g.
+// between the stacked fields of a two-line button). fillRect is scaled in
+// both directions and has no stale color there, so the ESP32 always fills.
 USEQ_FLASHMEM void ug_fill(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t c) {
   if (w <= 0 || h <= 0) return;
   checkWebRemote();
+#if defined ESP_DISPLAY
+  display.fillRect(x, y, w, h, c);
+#else
   if (w == 1) display.drawLine(x, y, x, y + h - 1, c);
   else if (h == 1) display.drawLine(x, y, x + w - 1, y, c);
   else display.fillRect(x, y, w, h, c);
+#endif
 }
 
 USEQ_FLASHMEM void ug_circle(int16_t x, int16_t y, int16_t r, uint16_t c) {
@@ -244,15 +252,15 @@ USEQ_FLASHMEM void useq_ui_last_note_label(uint8_t t, char* out) {
 
 USEQ_FLASHMEM void ug_note_name(uint8_t note, char* out) {
   static const char names[12][3] = { "C-", "C#", "D-", "D#", "E-", "F-", "F#", "G-", "G#", "A-", "A#", "B-" };
-  if (note > 127) { strcpy(out, "---"); return; }
+  if (note > 127) { strcpy(out, PSTR("---")); return; }
   const int8_t oct = (int8_t)(note / 12) - 1;
-  if (oct < 0) snprintf(out, 4, "%c%c%c", names[note % 12][0], names[note % 12][1], 'm');
-  else snprintf(out, 4, "%s%d", names[note % 12], oct > 9 ? 9 : oct);
+  if (oct < 0) snprintf(out, 4, PSTR("%c%c%c"), names[note % 12][0], names[note % 12][1], 'm');
+  else snprintf(out, 4, PSTR("%s%d"), names[note % 12], oct > 9 ? 9 : oct);
 }
 
 USEQ_FLASHMEM const char* useq_instrument_name(uint8_t ins) {
   const int8_t e = engine_by_useq_any(ins);   // the engine table (engines.h)
-  return e >= 0 ? engine_get(e)->name : "?";
+  return e >= 0 ? engine_get(e)->name : PSTR("?");
 }
 
 USEQ_FLASHMEM const char* useq_device_name(uint8_t dev) {
@@ -271,10 +279,10 @@ USEQ_FLASHMEM const char* useq_arp_mode_name(uint8_t m) {
 }
 
 USEQ_FLASHMEM void useq_dest_name(uint8_t dest, char* out) {
-  if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, "USB %u", dest - USEQ_DEST_USB_BASE + 1);
-  else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, "DIN %u", dest - USEQ_DEST_DIN_BASE + 1);
-  else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, "INT %u", dest - USEQ_DEST_INT_BASE + 1);
-  else if (dest == USEQ_DEST_CV) strcpy(out, "CV");
+  if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, PSTR("USB %u"), dest - USEQ_DEST_USB_BASE + 1);
+  else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, PSTR("DIN %u"), dest - USEQ_DEST_DIN_BASE + 1);
+  else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, PSTR("INT %u"), dest - USEQ_DEST_INT_BASE + 1);
+  else if (dest == USEQ_DEST_CV) strcpy(out, PSTR("CV"));
   else {
     strncpy(out, useq_instrument_name(dest), 8);
     out[8] = 0;
@@ -309,7 +317,7 @@ USEQ_FLASHMEM void ug_piano_key_row(int16_t y, int16_t w, int16_t rh, uint8_t p,
   }
   if (pc == 0) {                                              // "C3" on the C key (no black key on its row)
     char b[4];
-    snprintf(b, sizeof(b), "C%d", (p / 12 - 1) % 10);
+    snprintf(b, sizeof(b), PSTR("C%d"), (p / 12 - 1) % 10);
     ug_text(2, y + (rh - 8) / 2, b, cur ? COLOR_SYSTEXT : GREY3, cur ? curC : GREY1);
   }
 }
@@ -424,13 +432,13 @@ USEQ_FLASHMEM static void sdrumKeyAbbrev(uint8_t k, char* out) {
     "XB", "XS", "XH", "XC", "XT", "XR", "XF", "XN", "CL", "SO",     // x kick .. x noise, clang, sophie
     "9B", "9S", "9T", "9R", "9C", "SM", "9H", "9O", "RD", "CY" };   // 909 kick .. clap, sample, 909 hat open ride crash
   const uint8_t m = synth_drums().model(k);
-  const char* a = (m == kKeyModel[k]) ? kKeyAbbr[k] : (m < AudioSynthDrums::kModels ? kModelAbbr[m] : "??");
+  const char* a = (m == kKeyModel[k]) ? kKeyAbbr[k] : (m < AudioSynthDrums::kModels ? kModelAbbr[m] : PSTR("??"));
   out[0] = a[0]; out[1] = a[1]; out[2] = 0;
 }
 
 USEQ_FLASHMEM void useq_sdrum_short(uint8_t note, char* out) {
   const int16_t k = useq_sdrum_index(note);
-  if (k < 0) { snprintf(out, 4, "?%u", note % 100); return; }
+  if (k < 0) { snprintf(out, 4, PSTR("?%u"), note % 100); return; }
   sdrumKeyAbbrev((uint8_t)k, out);
   // another listed key with the same letters: add the key number (1-9, A, B)
   for (uint8_t j = 0; j < AudioSynthDrums::kKeys; j++) {
@@ -448,10 +456,10 @@ USEQ_FLASHMEM void useq_sdrum_short(uint8_t note, char* out) {
 USEQ_FLASHMEM const char* useq_sdrum_name(uint8_t note) {
   static char b[32];
   const int16_t k = useq_sdrum_index(note);
-  if (k < 0) { snprintf(b, sizeof(b), "NOT IN THE KIT (%u)", note); return b; }
+  if (k < 0) { snprintf(b, sizeof(b), PSTR("NOT IN THE KIT (%u)"), note); return b; }
   char sh[4];
   useq_sdrum_short(note, sh);
-  snprintf(b, sizeof(b), "KEY %d %s  %s", k + 1, AudioSynthDrums::modelName(synth_drums().model((uint8_t)k)), sh);
+  snprintf(b, sizeof(b), PSTR("KEY %d %s  %s"), k + 1, AudioSynthDrums::modelName(synth_drums().model((uint8_t)k)), sh);
   for (char* c = b; *c; c++) *c = (char)toupper((unsigned char)*c);
   return b;
 }
@@ -688,9 +696,9 @@ USEQ_FLASHMEM static uint8_t rowPatternLength(uint8_t row, uint8_t except) {
 // first free pattern and chain, chain into the song row
 USEQ_FLASHMEM static bool createRecPattern(uint8_t t, uint8_t row, uint8_t steps) {   // t: the selected track
   const uint8_t p = useqStore.findFreePattern();
-  if (p == USEQ_NONE) { useq_ui_message("NO FREE PATTERN"); return false; }
+  if (p == USEQ_NONE) { useq_ui_message(PSTR("NO FREE PATTERN")); return false; }
   const uint8_t c = useqStore.findFreeChain();
-  if (c == USEQ_NONE) { useq_ui_message("NO FREE CHAIN"); return false; }
+  if (c == USEQ_NONE) { useq_ui_message(PSTR("NO FREE CHAIN")); return false; }
   useqStore.setLength(p, steps);
   {
     const uint8_t dst = useq_track_dest(useqStore.track(t));
@@ -698,11 +706,11 @@ USEQ_FLASHMEM static bool createRecPattern(uint8_t t, uint8_t row, uint8_t steps
       : (useq_dest_is_drum(dst) ? USEQ_VIEW_DRUM : USEQ_VIEW_INST);
   }
   useqStore.touch(p);
-  if (!useqStore.setChainSlot(c, 0, p) || !useqStore.setSongCell(row, t, c)) { useq_ui_message("CREATE FAILED"); return false; }
+  if (!useqStore.setChainSlot(c, 0, p) || !useqStore.setSongCell(row, t, c)) { useq_ui_message(PSTR("CREATE FAILED")); return false; }
   useqSel.pattern = p;
   useqSel.chain = c;
   char m[28];
-  snprintf(m, sizeof(m), "NEW P%u C%u", p, c);       // the selected track; fits the status bar
+  snprintf(m, sizeof(m), PSTR("NEW P%u C%u"), p, c);       // the selected track; fits the status bar
   useq_ui_message(m);
   return true;
 }
@@ -719,7 +727,7 @@ USEQ_FLASHMEM bool useq_ui_start_song_at(uint8_t recRow, uint8_t startRow) {
   const uint8_t row = recRow;
   if (useqRecorder.armed() && useqStore.track(t).mode == USEQ_TRACK_LIVE &&
     useqStore.liveEnsurePattern(t) == USEQ_NONE) {      // LIVE: the live pattern, no dialog
-    useq_ui_message("NO FREE PATTERN");
+    useq_ui_message(PSTR("NO FREE PATTERN"));
     return false;
   }
   if (useqRecorder.armed() && useqStore.track(t).mode == USEQ_TRACK_PATTERN && useqStore.songCell(row, t) == USEQ_NONE) {
@@ -775,9 +783,9 @@ USEQ_FLASHMEM void useq_toggle_play(void) {
 // ---------------------------------------------------------------------------
 //  Status bar
 // ---------------------------------------------------------------------------
-// The status bar is aligned with the tab strip below it (tabX(i) = i * 320 / 6).
-// Every pair of adjacent buttons has a 2 px gap, and the right edge of EXIT
-// matches the right edge of the MORE tab (318).
+// The status bar is aligned with the tab strip below it (tabX(i) = i * 321 / 6:
+// tabs of 52 / 53 px with a 1 px gap, the last one ends at the right border 319).
+// PLAY and REC end where the SONG and CHAIN tabs end; KEYS covers the MORE tab.
 static constexpr int16_t SB_PLAY_X = 0, SB_PLAY_W = 52;
 static constexpr int16_t SB_REC_X = 54, SB_REC_W = 52;
 static constexpr int16_t SB_TXT_X = SB_REC_X + SB_REC_W + 4;
@@ -787,13 +795,13 @@ static constexpr int16_t SB_BPM_X = SB_TXT_X;
 static constexpr int16_t SB_POS_X = SB_TXT_X + 42;
 static constexpr int16_t SB_SEL_X = SB_TXT_X;
 static constexpr int16_t SB_MSG_X = SB_TXT_X + 68;
-static constexpr int16_t SB_KEYS_W = 56, SB_KEYS_X = W - SB_KEYS_W;   // KEYS (on-screen keyboard), where EXIT was
+static constexpr int16_t SB_KEYS_W = 53, SB_KEYS_X = W - SB_KEYS_W;   // KEYS (on-screen keyboard): above the MORE tab (267..319)
 
 USEQ_FLASHMEM static void drawStatus(bool full) {
   const bool running = useq_running();
   if (full || s_sc.running != (int8_t)running) {
     s_sc.running = running;
-    ug_box(SB_PLAY_X, 0, SB_PLAY_W, BUTTON_H, running ? "STOP" : "PLAY",
+    ug_box(SB_PLAY_X, 0, SB_PLAY_W, BUTTON_H, running ? PSTR("STOP") : PSTR("PLAY"),
       COLOR_SYSTEXT, running ? RED : MIDDLEGREEN);
   }
   if (full) {
@@ -802,14 +810,14 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
   const int8_t rec = !useqRecorder.armed() ? 0 : (useqEngine.inCountIn() ? 2 : 1);
   if (full || rec != s_sc.rec) {
     s_sc.rec = rec;
-    ug_box(SB_REC_X, 0, SB_REC_W, BUTTON_H, rec == 2 ? "CNT" : "REC",
+    ug_box(SB_REC_X, 0, SB_REC_W, BUTTON_H, rec == 2 ? PSTR("CNT") : PSTR("REC"),
       rec ? COLOR_SYSTEXT : GREY1, rec ? RED : GREY3);
   }
 
   const int16_t bpm10 = (int16_t)(useq_get_bpm() * 10.0f + 0.5f);
   if (full || bpm10 != s_sc.bpm10) {
     s_sc.bpm10 = bpm10;
-    ug_textf(SB_BPM_X, SB_LINE1, COLOR_SYSTEXT, COLOR_BACKGROUND, "%3d.%d", bpm10 / 10, bpm10 % 10);
+    ug_textf(SB_BPM_X, SB_LINE1, COLOR_SYSTEXT, COLOR_BACKGROUND, PSTR("%3d.%d"), bpm10 / 10, bpm10 % 10);
   }
 
   const UseqTrack& seltrack = useqStore.track(useqSel.track);
@@ -831,20 +839,20 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
   if (full || pos != s_sc.pos) {
     s_sc.pos = pos;
     char b[24];
-    if (!running) snprintf(b, sizeof(b), "ROW %u STOP", useqSel.row + 1);
+    if (!running) snprintf(b, sizeof(b), PSTR("ROW %u STOP"), useqSel.row + 1);
     else if (seltrack.mode == USEQ_TRACK_LIVE) {
       const uint8_t plen = (tp.pattern != USEQ_NONE) ? useqStore.header(tp.pattern).length : 0;
-      snprintf(b, sizeof(b), "LIVE P%u %u/%u", tp.pattern, tp.step + 1, plen);
+      snprintf(b, sizeof(b), PSTR("LIVE P%u %u/%u"), tp.pattern, tp.step + 1, plen);
     }
     else if (seltrack.mode == USEQ_TRACK_TAPE) {
       uint8_t sg = 0, st = 0, tk = 0;
       if (!useqEngine.tapePosition(useqSel.track, sg, st, tk)) { sg = 0; st = 0; }
-      snprintf(b, sizeof(b), "TAPE %u:%u", sg + 1, st + 1);
+      snprintf(b, sizeof(b), PSTR("TAPE %u:%u"), sg + 1, st + 1);
     }
     else {
-      snprintf(b, sizeof(b), "ROW %u %u/%u", useqEngine.row() + 1, useqEngine.rowStep() + 1, useqEngine.rowLength());
+      snprintf(b, sizeof(b), PSTR("ROW %u %u/%u"), useqEngine.row() + 1, useqEngine.rowStep() + 1, useqEngine.rowLength());
     }
-    ug_textf(SB_POS_X, SB_LINE1, running ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND, "%-17.17s", b);
+    ug_textf(SB_POS_X, SB_LINE1, running ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND, PSTR("%-17.17s"), b);
   }
 
   // KEYS: only in views with an on-screen keyboard (PATT: TRK / ROLL)
@@ -854,14 +862,14 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
     if (full || kb != shownKb) {
       shownKb = kb;
       if (kb < 0) ug_fill(SB_KEYS_X, 0, SB_KEYS_W, BUTTON_H, COLOR_BACKGROUND);
-      else ug_box(SB_KEYS_X, 0, SB_KEYS_W, BUTTON_H, "KEYS", kb ? COLOR_SYSTEXT : GREY1, kb ? RED : GREY3);
+      else ug_box(SB_KEYS_X, 0, SB_KEYS_W, BUTTON_H, PSTR("KEYS"), kb ? COLOR_SYSTEXT : GREY1, kb ? RED : GREY3);
     }
   }
 
   const uint16_t sel = ((uint16_t)useqSel.track << 8) | useqSel.pattern;
   if (full || sel != s_sc.sel) {
     s_sc.sel = sel;
-    ug_textf(SB_SEL_X, SB_LINE2, GREY1, COLOR_BACKGROUND, "T%u P%u   ", useqSel.track + 1, useqSel.pattern);
+    ug_textf(SB_SEL_X, SB_LINE2, GREY1, COLOR_BACKGROUND, PSTR("T%u P%u   "), useqSel.track + 1, useqSel.pattern);
   }
 
   const bool msgActive = s_msg[0] && (int32_t)(s_msgUntil - millis()) > 0;
@@ -869,7 +877,7 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
     if (full || !s_sc.msg || s_sc.voices == -2) {
       s_sc.msg = true;
       s_sc.voices = -1;
-      ug_textf(SB_MSG_X, SB_LINE2, COLOR_SYSTEXT, COLOR_BACKGROUND, "%-14.14s", s_msg);   // up to the KEYS button
+      ug_textf(SB_MSG_X, SB_LINE2, COLOR_SYSTEXT, COLOR_BACKGROUND, PSTR("%-14.14s"), s_msg);   // up to the KEYS button
     }
   }
   else {
@@ -878,7 +886,7 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
     if (full || s_sc.msg || v != s_sc.voices) {
       s_sc.msg = false;
       s_sc.voices = v;
-      ug_textf(SB_MSG_X, SB_LINE2, GREY2, COLOR_BACKGROUND, "VOICES %-3d  ", v);
+      ug_textf(SB_MSG_X, SB_LINE2, GREY2, COLOR_BACKGROUND, PSTR("VOICES %-3d  "), v);
     }
   }
 }
@@ -886,7 +894,10 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
 // ---------------------------------------------------------------------------
 //  Tabs
 // ---------------------------------------------------------------------------
-USEQ_FLASHMEM static int16_t tabX(uint8_t i) { return (int16_t)((int32_t)i * W / USEQ_TAB_COUNT); }
+// tab i starts at tabX(i); each tab ends 1 px before the next one starts. With
+// (W + 1) the last tab ends exactly at the right border (319): 6 tabs of
+// 52 / 53 px (320 - 5 gaps can not be split into 6 equal widths)
+USEQ_FLASHMEM static int16_t tabX(uint8_t i) { return (int16_t)((int32_t)i * (W + 1) / USEQ_TAB_COUNT); }
 
 USEQ_FLASHMEM static void drawTabs() {
   for (uint8_t i = 0; i < USEQ_TAB_COUNT; i++) {
@@ -925,7 +936,7 @@ USEQ_FLASHMEM static void touchStatus(const UseqTouch& t) {
   }
   else if (useq_hit(t, SB_REC_X, 0, SB_REC_W, STATUS_H)) {
     useqRecorder.setArmed(!useqRecorder.armed());
-    useq_ui_message(useqRecorder.armed() ? "REC ARMED" : "REC OFF");
+    useq_ui_message(useqRecorder.armed() ? PSTR("REC ARMED") : PSTR("REC OFF"));
   }
   else if (useq_hit(t, SB_KEYS_X, 0, SB_KEYS_W, STATUS_H) && view()->keyboardState() >= 0) {
     view()->toggleKeyboard();
@@ -1150,7 +1161,7 @@ FLASHMEM void UI_func_unified_sequencer(uint8_t param) {
     {
       static bool wasFull = false;
       const bool full = useqRecorder.layersFull();
-      if (full && !wasFull) useq_ui_message("ALL 4 LAYERS USED");
+      if (full && !wasFull) useq_ui_message(PSTR("ALL 4 LAYERS USED"));
       wasFull = full;
     }
     previewService();
@@ -1222,13 +1233,13 @@ USEQ_FLASHMEM uint8_t UseqListView::visibleRows() const {
 USEQ_FLASHMEM void UseqListView::valueText(uint8_t i, char* buf) {
   const UseqListItem& it = items_[i];
   if (it.action) {
-    if (confirmItem_ == (int8_t)i) { strcpy(buf, "PRESS AGAIN"); return; }
-    if (!it.get) { strcpy(buf, "..."); return; }
+    if (confirmItem_ == (int8_t)i) { strcpy(buf, PSTR("PRESS AGAIN")); return; }
+    if (!it.get) { strcpy(buf, PSTR("...")); return; }
   }
   if (!it.get) { buf[0] = 0; return; }
   const int16_t v = it.get();
   if (it.format) it.format(v, buf);
-  else sprintf(buf, "%d", v);
+  else sprintf(buf, PSTR("%d"), v);
 }
 
 // OLEDs / LED ring: the row's label and value; a value row gives its range to the ring
@@ -1283,15 +1294,16 @@ USEQ_FLASHMEM void UseqListView::drawRow(uint8_t vis) {
 USEQ_FLASHMEM void UseqListView::drawBar() {
   const int16_t y = H - BAR_H;                  // separator line: only on a full redraw
   const UseqListItem& it = items_[cursor_];
-  const char* hint = it.action ? (it.set ? "L:VAL PRESS:RUN" : "PRESS: RUN")          // 16 chars fit
-    : (global_edit_state ? "R/L:VAL PRESS:OK" : "PRESS:EDIT L:VAL");
+  const char* hint = it.action ? (it.set ? PSTR("L:VAL PRESS:RUN") : PSTR("PRESS: RUN"))          // 16 chars fit
+    : (global_edit_state ? PSTR("R/L:VAL PRESS:OK") : PSTR("PRESS:EDIT L:VAL"));
   if (!it.action && !it.set) hint = "";
   ug_field(cache_, CK_ROWS, 0, y + 1, 104, BAR_H - 1, hint, 4, 9, GREY2, COLOR_BACKGROUND);
-  ug_field_c(cache_, CK_ROWS + 4, 108, y + 3, 42, BAR_H - 5, "UP", GREY1, GREY3);     // a screen of rows
-  ug_field_c(cache_, CK_ROWS + 5, 152, y + 3, 42, BAR_H - 5, "DN", GREY1, GREY3);
+  ug_field_c(cache_, CK_ROWS + 4, 108, y + 3, 42, BAR_H - 5, PSTR("UP"), GREY1, GREY3);     // a screen of rows
+  ug_field_c(cache_, CK_ROWS + 5, 152, y + 3, 42, BAR_H - 5, PSTR("DN"), GREY1, GREY3);
   const bool canChange = it.set != nullptr;
-  ug_field_c(cache_, CK_ROWS + 1, 196, y + 3, 56, BAR_H - 5, "-", canChange ? GREY1 : GREY2, canChange ? GREY3 : GREY4);
-  ug_field_c(cache_, CK_ROWS + 2, 258, y + 3, 60, BAR_H - 5, "+", canChange ? GREY1 : GREY2, canChange ? GREY3 : GREY4);
+  // - and + : 61 px each, 2 px gaps like UP / DN, + ends at the right border (319)
+  ug_field_c(cache_, CK_ROWS + 1, 196, y + 3, 61, BAR_H - 5, "-", canChange ? GREY1 : GREY2, canChange ? GREY3 : GREY4);
+  ug_field_c(cache_, CK_ROWS + 2, 259, y + 3, 61, BAR_H - 5, "+", canChange ? GREY1 : GREY2, canChange ? GREY3 : GREY4);
 }
 
 USEQ_FLASHMEM void UseqListView::draw(bool full) {
@@ -1440,7 +1452,7 @@ USEQ_FLASHMEM void UseqListView::touch(const UseqTouch& t) {
   const int16_t barY = H - BAR_H;
   if (t.y >= barY) {
     if (!(t.pressed || t.repeat)) return;
-    if (t.x >= 196 && t.x < 252) change(-1);
+    if (t.x >= 196 && t.x < 258) change(-1);       // - : 196..256, + : 259..319
     else if (t.x >= 258) change(+1);
     else if (t.x >= 108 && t.x < 150) { global_edit_state = false; moveCursor((int8_t)-visibleRows()); dirty = true; }
     else if (t.x >= 152 && t.x < 194) { global_edit_state = false; moveCursor((int8_t)visibleRows()); dirty = true; }

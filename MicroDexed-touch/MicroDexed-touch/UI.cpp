@@ -847,9 +847,9 @@ char midi_channel_name[5];
 FLASHMEM const char* get_midi_channel_name(uint8_t midi_channel)
 {
   if (midi_channel == MIDI_CHANNEL_OMNI)
-    snprintf_P(midi_channel_name, sizeof(midi_channel_name), PSTR("%s"), "OMNI");
+    snprintf_P(midi_channel_name, sizeof(midi_channel_name), PSTR("%s"), PSTR("OMNI"));
   else if (midi_channel == MIDI_CHANNEL_OFF)
-    snprintf_P(midi_channel_name, sizeof(midi_channel_name), PSTR("%s"), "OFF ");
+    snprintf_P(midi_channel_name, sizeof(midi_channel_name), PSTR("%s"), PSTR("OFF "));
   else
     snprintf_P(midi_channel_name, sizeof(midi_channel_name), PSTR("%02d"), midi_channel);
   return midi_channel_name;
@@ -866,7 +866,7 @@ FLASHMEM void print_fav_search_text(bool dir)
   if (dir == FAV_LEFT)
     display.print(F("<<SEARCH"));
   else    if (dir == FAV_RIGHT)
-    display.print("SEARCH>>");
+    display.print(PSTR("SEARCH>>"));
 
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 
@@ -956,7 +956,7 @@ FLASHMEM void show_smallfont_noGrid(int pos_y, int pos_x, uint8_t field_size, co
   // Buffer large enough for any field (max 15 characters + null)
   char tmp[20];
   // Format: left-justify, take at most field_size chars from str, pad to field_size.
-  snprintf(tmp, sizeof(tmp), "%-*.*s", field_size, field_size, str);
+  snprintf(tmp, sizeof(tmp), PSTR("%-*.*s"), field_size, field_size, str);
   display.setCursor(pos_x, pos_y);
   display.print(tmp);
 }
@@ -2565,7 +2565,7 @@ FLASHMEM void print_small_scaled_bar(uint8_t x, uint8_t y, int16_t input_value,
   else if (!pad_zeros) {
     uint8_t field_w = (limit_max < 100) ? 2 : (limit_max < 1000) ? 3 : 4;
     char buf[8];
-    snprintf(buf, sizeof(buf), "%-*u", field_w, (unsigned)input_value);
+    snprintf(buf, sizeof(buf), PSTR("%-*u"), field_w, (unsigned)input_value);
     display.print(buf);
   }
   else if (limit_max < 100) {
@@ -5103,7 +5103,7 @@ FLASHMEM void addInstanceEditor(
   void (*renderer)(Editor* param, bool refresh) = &draw_instance_editor)
 {
   ui.addEditor(
-    "INSTANCE", 0, 3, &selected_instance_id, NULL,
+    PSTR("INSTANCE"), 0, 3, &selected_instance_id, NULL,
     [](Editor* editor, int16_t value) -> void
     {
       selected_instance_id = value;
@@ -5384,7 +5384,7 @@ FLASHMEM void UI_func_filter_cutoff(uint8_t param)
   {
     encoderDir[ENC_R].reset();
 
-    display_bar_int("Filter Cutoff", configuration.fx.filter_cutoff[selected_instance_id], 1.0, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 3, false, false, true);
+    display_bar_int(PSTR("Filter Cutoff"), configuration.fx.filter_cutoff[selected_instance_id], 1.0, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 3, false, false, true);
 
     UI_update_instance_icons();
   }
@@ -5401,7 +5401,7 @@ FLASHMEM void UI_func_filter_cutoff(uint8_t param)
       UI_update_instance_icons();
     }
 
-    display_bar_int("Filter Cutoff", configuration.fx.filter_cutoff[selected_instance_id], 1.0, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 3, false, false, false);
+    display_bar_int(PSTR("Filter Cutoff"), configuration.fx.filter_cutoff[selected_instance_id], 1.0, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 3, false, false, false);
     MicroDexed[selected_instance_id]->setFilterCutoff(mapfloat(configuration.fx.filter_cutoff[selected_instance_id], FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 1.0, 0.0));
   }
 
@@ -5417,7 +5417,7 @@ FLASHMEM void UI_func_filter_resonance(uint8_t param)
   {
     encoderDir[ENC_R].reset();
 
-    display_bar_int("Filter Reso.", configuration.fx.filter_resonance[selected_instance_id], 1.0, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 3, false, false, true);
+    display_bar_int(PSTR("Filter Reso."), configuration.fx.filter_resonance[selected_instance_id], 1.0, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 3, false, false, true);
 
     UI_update_instance_icons();
   }
@@ -5434,7 +5434,7 @@ FLASHMEM void UI_func_filter_resonance(uint8_t param)
       UI_update_instance_icons();
     }
 
-    display_bar_int("Filter Reso.", configuration.fx.filter_resonance[selected_instance_id], 1.0, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 3, false, false, false);
+    display_bar_int(PSTR("Filter Reso."), configuration.fx.filter_resonance[selected_instance_id], 1.0, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 3, false, false, false);
 
     MicroDexed[selected_instance_id]->setFilterResonance(mapfloat(configuration.fx.filter_resonance[selected_instance_id], FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 1.0, 0.0));
   }
@@ -5474,7 +5474,7 @@ FLASHMEM void getNoteName(char* noteName, uint8_t noteNumber)
   }
   int octave = (int)noteNumber / 12 - 1;   // 0→C-1, 12→C0, 24→C1, etc.
   int index = noteNumber % 12;
-  sprintf(noteName, "%s%d", notes[index], octave);
+  sprintf(noteName, PSTR("%s%d"), notes[index], octave);
 }
 
 
@@ -5484,7 +5484,7 @@ FLASHMEM void UI_func_sound_intensity(uint8_t param)
   {
     encoderDir[ENC_R].reset();
 
-    display_bar_int("Voice Level", configuration.dexed[selected_instance_id].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, true);
+    display_bar_int(PSTR("Voice Level"), configuration.dexed[selected_instance_id].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, true);
 
     UI_update_instance_icons();
   }
@@ -5501,7 +5501,7 @@ FLASHMEM void UI_func_sound_intensity(uint8_t param)
       UI_update_instance_icons();
     }
 
-    display_bar_int("Voice Level", configuration.dexed[selected_instance_id].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
+    display_bar_int(PSTR("Voice Level"), configuration.dexed[selected_instance_id].sound_intensity, 1.0, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 3, false, false, false);
     MicroDexed[selected_instance_id]->setGain(midi_volume_transform(map(configuration.dexed[selected_instance_id].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
   }
 
@@ -5858,9 +5858,9 @@ FLASHMEM void UI_func_dexed_audio(uint8_t param)
     addInstanceEditor(&dexed_voice_name_renderer);
 
     ui.setCursor(1, 4);
-    ui.printLn("DEXED AUDIO SETUP");
+    ui.printLn(PSTR("DEXED AUDIO SETUP"));
     ui.printLn("");
-    ui.addEditor("VOLUME", SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, &configuration.dexed[0].sound_intensity,
+    ui.addEditor(PSTR("VOLUME"), SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, &configuration.dexed[0].sound_intensity,
       &dexed_current_instance_getter, [](Editor* editor, int16_t value)
       {
         dexed_current_instance_setter(editor, value);
@@ -5870,7 +5870,7 @@ FLASHMEM void UI_func_dexed_audio(uint8_t param)
     // pan: custom getter and setter to center pan around 0 for a nice pan bar
     const int16_t pan_center = (PANORAMA_MAX + PANORAMA_MIN) / 2;
     ui.addEditor(
-      "PAN", (int16_t)(PANORAMA_MIN - pan_center), (int16_t)(PANORAMA_MAX - pan_center), &configuration.dexed[0].pan,
+      PSTR("PAN"), (int16_t)(PANORAMA_MIN - pan_center), (int16_t)(PANORAMA_MAX - pan_center), &configuration.dexed[0].pan,
       [](Editor* editor) -> int16_t
       {
         return dexed_current_instance_getter(editor) - pan_center; // center around 0
@@ -5886,14 +5886,14 @@ FLASHMEM void UI_func_dexed_audio(uint8_t param)
       });
 
     ui.printLn("");
-    ui.printLn("CHORUS", RED);
+    ui.printLn(PSTR("CHORUS"), RED);
     ui.printLn("");
-    ui.addEditor("FREQUENCY", CHORUS_FREQUENCY_MIN, CHORUS_FREQUENCY_MAX, &configuration.fx.chorus_frequency[0],
+    ui.addEditor(PSTR("FREQUENCY"), CHORUS_FREQUENCY_MIN, CHORUS_FREQUENCY_MAX, &configuration.fx.chorus_frequency[0],
       &fx_current_instance_getter, [](Editor* editor, int16_t value)
       {
         fx_current_instance_setter(editor, value);
         chorus_modulator[selected_instance_id]->frequency(value / 20.0); });
-    ui.addEditor("WAVEFORM", CHORUS_WAVEFORM_MIN, CHORUS_WAVEFORM_MAX, &configuration.fx.chorus_waveform[0],
+    ui.addEditor(PSTR("WAVEFORM"), CHORUS_WAVEFORM_MIN, CHORUS_WAVEFORM_MAX, &configuration.fx.chorus_waveform[0],
       &fx_current_instance_getter, [](Editor* editor, int16_t value)
       {
         fx_current_instance_setter(editor, value);
@@ -5907,12 +5907,12 @@ FLASHMEM void UI_func_dexed_audio(uint8_t param)
           display.print(F("[SINE    ]"));
         //         ui.print(editor->get() ? "[SINE    ]" : "[TRIANGLE]");  //not working correctly
       });
-    ui.addEditor("DEPTH", CHORUS_DEPTH_MIN, CHORUS_DEPTH_MAX, &configuration.fx.chorus_depth[0],
+    ui.addEditor(PSTR("DEPTH"), CHORUS_DEPTH_MIN, CHORUS_DEPTH_MAX, &configuration.fx.chorus_depth[0],
       &fx_current_instance_getter, [](Editor* editor, int16_t value)
       {
         fx_current_instance_setter(editor, value);
         chorus_modulator[selected_instance_id]->amplitude(value / 100.0); });
-    ui.addEditor("LEVEL", CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, &configuration.fx.chorus_level[0],
+    ui.addEditor(PSTR("LEVEL"), CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, &configuration.fx.chorus_level[0],
       &fx_current_instance_getter, [](Editor* editor, int16_t value)
       {
         fx_current_instance_setter(editor, value);
@@ -5921,22 +5921,22 @@ FLASHMEM void UI_func_dexed_audio(uint8_t param)
         dexed_chorus_mixer_l[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
       });
     ui.printLn("");
-    ui.printLn("EFFECTS", RED);
+    ui.printLn(PSTR("EFFECTS"), RED);
     ui.printLn("");
-    ui.addEditor("DELAY SEND", DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, &configuration.fx.delay_level1[0],
+    ui.addEditor(PSTR("DELAY SEND"), DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, &configuration.fx.delay_level1[0],
       &fx_current_instance_getter, [](Editor* editor, int16_t value)
       {
         fx_current_instance_setter(editor, value);
         set_dexed_delay_level(0, selected_instance_id, value);
       });
-    ui.addEditor("REVERB SEND", REVERB_SEND_MIN, REVERB_SEND_MAX, &configuration.fx.reverb_send[0],
+    ui.addEditor(PSTR("REVERB SEND"), REVERB_SEND_MIN, REVERB_SEND_MAX, &configuration.fx.reverb_send[0],
       &fx_current_instance_getter, [](Editor* editor, int16_t value)
       {
         fx_current_instance_setter(editor, value);
         MD_sendControlChange(configuration.dexed[selected_instance_id].midi_channel, 91, value);
         reverb_mixer_l.gain(selected_instance_id, volume_transform(mapfloat(value, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
         reverb_mixer_r.gain(selected_instance_id, volume_transform(mapfloat(value, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT))); });
-    ui.addEditor("DELAY TO REVERB", REVERB_SEND_MIN, REVERB_SEND_MAX, &configuration.fx.delay_to_reverb[0],
+    ui.addEditor(PSTR("DELAY TO REVERB"), REVERB_SEND_MIN, REVERB_SEND_MAX, &configuration.fx.delay_to_reverb[0],
       &fx_current_instance_getter, &fx_current_instance_setter);
 
   }
@@ -5974,22 +5974,22 @@ FLASHMEM void UI_func_dexed_setup(uint8_t param)
     addInstanceEditor(&dexed_voice_name_renderer);
 
     ui.setCursor(1, 4);
-    ui.printLn("DEXED INSTANCE SETUP");
+    ui.printLn(PSTR("DEXED INSTANCE SETUP"));
     ui.printLn("");
 
-    ui.printLn("MIDI");
+    ui.printLn(PSTR("MIDI"));
     ui.printLn("");
-    ui.addEditor("MIDI CHANNEL", MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1, &configuration.dexed[0].midi_channel, &dexed_current_instance_getter, dexed_current_instance_setter);
-    ui.addEditor("LOWEST NOTE", INSTANCE_LOWEST_NOTE_MIN, INSTANCE_LOWEST_NOTE_MAX, &configuration.dexed[0].lowest_note,
+    ui.addEditor(PSTR("MIDI CHANNEL"), MIDI_CHANNEL_MIN, MIDI_CHANNEL_MAX + 1, &configuration.dexed[0].midi_channel, &dexed_current_instance_getter, dexed_current_instance_setter);
+    ui.addEditor(PSTR("LOWEST NOTE"), INSTANCE_LOWEST_NOTE_MIN, INSTANCE_LOWEST_NOTE_MAX, &configuration.dexed[0].lowest_note,
       &dexed_current_instance_getter, &dexed_current_instance_setter, &note_name_renderer);
-    ui.addEditor("HIGHEST NOTE", INSTANCE_HIGHEST_NOTE_MIN, INSTANCE_HIGHEST_NOTE_MAX, &configuration.dexed[0].highest_note,
+    ui.addEditor(PSTR("HIGHEST NOTE"), INSTANCE_HIGHEST_NOTE_MIN, INSTANCE_HIGHEST_NOTE_MAX, &configuration.dexed[0].highest_note,
       &dexed_current_instance_getter, &dexed_current_instance_setter, &note_name_renderer);
     ui.printLn("");
 
-    ui.printLn("POLYPHONY");
+    ui.printLn(PSTR("POLYPHONY"));
     ui.printLn("");
     ui.addEditor(
-      "POLY/MONO", MONOPOLY_MIN, MONOPOLY_MAX, &configuration.dexed[0].monopoly,
+      PSTR("POLY/MONO"), MONOPOLY_MIN, MONOPOLY_MAX, &configuration.dexed[0].monopoly,
       &dexed_current_instance_getter, [](Editor* editor, int16_t value)
       {
         dexed_current_instance_setter(editor, value);
@@ -6005,51 +6005,51 @@ FLASHMEM void UI_func_dexed_setup(uint8_t param)
           display.print(F("[POLY]"));
 
       });
-    ui.addEditor("POLYPHONY", POLYPHONY_MIN, POLYPHONY_MAX, &configuration.dexed[0].polyphony,
+    ui.addEditor(PSTR("POLYPHONY"), POLYPHONY_MIN, POLYPHONY_MAX, &configuration.dexed[0].polyphony,
       &dexed_current_instance_getter, [](Editor* editor, int16_t value)
       {
         dexed_current_instance_setter(editor, value);
         MicroDexed[selected_instance_id]->setMaxNotes(value); });
     //ui.printLn("");
     ui.setCursor(27, 4);
-    ui.printLn("TUNING");
+    ui.printLn(PSTR("TUNING"));
     ui.printLn("");
-    ui.addEditor("TRANSPOSE", TRANSPOSE_MIN, TRANSPOSE_MAX, &configuration.dexed[0].transpose,
+    ui.addEditor(PSTR("TRANSPOSE"), TRANSPOSE_MIN, TRANSPOSE_MAX, &configuration.dexed[0].transpose,
       &dexed_current_instance_getter, [](Editor* editor, int16_t value)
       {
         dexed_current_instance_setter(editor, value);
         MicroDexed[selected_instance_id]->setTranspose(value);
         MicroDexed[selected_instance_id]->notesOff();
         send_sysex_param(configuration.dexed[selected_instance_id].midi_channel, 144, value, 0); });
-    ui.addEditor("FINE TUNE", TUNE_MIN, TUNE_MAX, &configuration.dexed[0].tune,
+    ui.addEditor(PSTR("FINE TUNE"), TUNE_MIN, TUNE_MAX, &configuration.dexed[0].tune,
       &dexed_current_instance_getter, [](Editor* editor, int16_t value)
       {
         dexed_current_instance_setter(editor, value);
         MD_sendControlChange(configuration.dexed[selected_instance_id].midi_channel, 94, value); });
     ui.printLn("");
 
-    ui.printLn("PORTAMENTO", RED);
+    ui.printLn(PSTR("PORTAMENTO"), RED);
     ui.printLn("");
-    ui.addEditor("MODE", PORTAMENTO_MODE_MIN, PORTAMENTO_MODE_MAX, &configuration.dexed[0].portamento_mode,
+    ui.addEditor(PSTR("MODE"), PORTAMENTO_MODE_MIN, PORTAMENTO_MODE_MAX, &configuration.dexed[0].portamento_mode,
       &dexed_current_instance_getter, &dexed_portamento_setter, [](struct Editor* editor, bool refresh)
       {
         prepare_multi_options(editor, refresh);
         uint8_t mode = editor->get();
         uint8_t monopoly = configuration.dexed[selected_instance_id].monopoly;
-        if (!mode && monopoly) display.print("[RETAIN]");
-        if (!mode && !monopoly) display.print("[FINGER]");
-        if (mode && monopoly) display.print("[FOLLOW]");
-        if (mode && !monopoly) display.print("[FULL  ]"); });
-    ui.addEditor("GLISSANDO", PORTAMENTO_GLISSANDO_MIN, PORTAMENTO_GLISSANDO_MAX, &configuration.dexed[0].portamento_glissando,
+        if (!mode && monopoly) display.print(PSTR("[RETAIN]"));
+        if (!mode && !monopoly) display.print(PSTR("[FINGER]"));
+        if (mode && monopoly) display.print(PSTR("[FOLLOW]"));
+        if (mode && !monopoly) display.print(PSTR("[FULL  ]")); });
+    ui.addEditor(PSTR("GLISSANDO"), PORTAMENTO_GLISSANDO_MIN, PORTAMENTO_GLISSANDO_MAX, &configuration.dexed[0].portamento_glissando,
       &dexed_current_instance_getter, &dexed_portamento_setter);
-    ui.addEditor("TIME", PORTAMENTO_TIME_MIN, PORTAMENTO_TIME_MAX, &configuration.dexed[0].portamento_time,
+    ui.addEditor(PSTR("TIME"), PORTAMENTO_TIME_MIN, PORTAMENTO_TIME_MAX, &configuration.dexed[0].portamento_time,
       &dexed_current_instance_getter, &dexed_portamento_setter);
     ui.printLn("");
 
-    ui.printLn("INTERNALS", RED);
+    ui.printLn(PSTR("INTERNALS"), RED);
     ui.printLn("");
     ui.addEditor(
-      "NOTE REFRESH", NOTE_REFRESH_MIN, NOTE_REFRESH_MAX, &configuration.dexed[0].note_refresh,
+      PSTR("NOTE REFRESH"), NOTE_REFRESH_MIN, NOTE_REFRESH_MAX, &configuration.dexed[0].note_refresh,
       &dexed_current_instance_getter, [](Editor* editor, int16_t value)
       {
         dexed_current_instance_setter(editor, value);
@@ -6062,7 +6062,7 @@ FLASHMEM void UI_func_dexed_setup(uint8_t param)
         else
           display.print(F("[RETRIG.]"));
       });
-    ui.addEditor("VELOCITY LEVEL", VELOCITY_LEVEL_MIN, VELOCITY_LEVEL_MAX, &configuration.dexed[0].velocity_level,
+    ui.addEditor(PSTR("VELOCITY LEVEL"), VELOCITY_LEVEL_MIN, VELOCITY_LEVEL_MAX, &configuration.dexed[0].velocity_level,
       &dexed_current_instance_getter, &dexed_current_instance_setter);
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
@@ -6504,17 +6504,17 @@ FLASHMEM static void as_trio_preset_set(Editor* e, int16_t v)
 FLASHMEM static void as_analog_wave_renderer(Editor* e, bool refresh)
 {
   prepare_multi_options(e, refresh);
-  display.printf("%-4s", N_ANALOG_WAVE[e->get()]);
+  display.printf(PSTR("%-4s"), N_ANALOG_WAVE[e->get()]);
 }
 FLASHMEM static void as_trio_wave_renderer(Editor* e, bool refresh)
 {
   prepare_multi_options(e, refresh);
-  display.printf("%-5s", N_TRIO_WAVE[e->get()]);
+  display.printf(PSTR("%-5s"), N_TRIO_WAVE[e->get()]);
 }
 FLASHMEM static void as_trio_mode_renderer(Editor* e, bool refresh)
 {
   prepare_multi_options(e, refresh);
-  display.printf("[%s]", N_TRIO_MODE[e->get()]);
+  display.printf(PSTR("[%s]"), N_TRIO_MODE[e->get()]);
 }
 
 /* --- Drawing helpers --------------------------------------------------- */
@@ -7321,19 +7321,19 @@ FLASHMEM void drum_page_show_sample_size() {
     display.setTextColor(RED, COLOR_BACKGROUND);
     uint32_t size_mb_main = sample_size_bytes / (1024 * 1024);
     uint32_t size_mb_rem = (sample_size_bytes % (1024 * 1024)) / (1024 * 1024 / 100);
-    display.printf("%2lu.%02lu MB", size_mb_main, size_mb_rem);
+    display.printf(PSTR("%2lu.%02lu MB"), size_mb_main, size_mb_rem);
   }
   else {
     display.setTextColor(GREY1, COLOR_BACKGROUND);
     uint32_t size_kb = sample_size_bytes / 1024;
-    display.printf("%4lu KB", size_kb);
+    display.printf(PSTR("%4lu KB"), size_kb);
   }
 }
 
 #ifdef COMPILE_FOR_PSRAM
 
 FLASHMEM void trimSample() {
-  TouchButton::drawButton(GRID.X[2], GRID.Y[5], "TRIM", "SAMPLE", TouchButton::BUTTON_RED);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("TRIM"), PSTR("SAMPLE"), TouchButton::BUTTON_RED);
   uint8_t targetSlot = activeSample;
 
   if (!isCustomSample(targetSlot) || drum_config[targetSlot].drum_data == nullptr) {
@@ -7376,25 +7376,25 @@ FLASHMEM void trimSample() {
     drum_page_show_sample_size();
   }
   delay(80);
-  TouchButton::drawButton(GRID.X[2], GRID.Y[5], "TRIM", "SAMPLE", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("TRIM"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
 }
 
 extern FLASHMEM void saveCustomSampleToSdCard(uint8_t sample_id);
 
 FLASHMEM void saveSample() {
-  TouchButton::drawButton(GRID.X[4], GRID.Y[5], "SAVE", "SAMPLE", TouchButton::BUTTON_RED);
+  TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("SAVE"), PSTR("SAMPLE"), TouchButton::BUTTON_RED);
 
   uint8_t targetSlot = activeSample;
   if (isCustomSample(targetSlot) && drum_config[targetSlot].drum_data != nullptr) {
     saveCustomSampleToSdCard(targetSlot);
   }
   delay(80);
-  TouchButton::drawButton(GRID.X[4], GRID.Y[5], "SAVE", "SAMPLE", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("SAVE"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
 
 }
 
 FLASHMEM void fadeSample() {
-  TouchButton::drawButton(GRID.X[3], GRID.Y[5], "FADE", "OUT", TouchButton::BUTTON_RED);
+  TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("FADE"), PSTR("OUT"), TouchButton::BUTTON_RED);
   uint8_t targetSlot = activeSample;
 
   if (!isCustomSample(targetSlot) || drum_config[targetSlot].drum_data == nullptr) {
@@ -7432,26 +7432,26 @@ FLASHMEM void fadeSample() {
 
   drawDrumsSampleWave(true);
   delay(80);
-  TouchButton::drawButton(GRID.X[3], GRID.Y[5], "FADE", "OUT", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("FADE"), PSTR("OUT"), TouchButton::BUTTON_ACTIVE);
 }
 
 FLASHMEM void _draw_drum_page_dynamic_touch_buttons()
 {
   if (isCustomSample(activeSample) && drum_config[activeSample].len != 0)
   {
-    TouchButton::drawButton(GRID.X[2], GRID.Y[5], "TRIM", "SAMPLE", TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[3], GRID.Y[5], "FADE", "OUT", TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[4], GRID.Y[5], "SAVE", "SAMPLE", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("TRIM"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("FADE"), PSTR("OUT"), TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("SAVE"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
   }
   else
   {
-    TouchButton::drawButton(GRID.X[2], GRID.Y[5], "TRIM", "SAMPLE", TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[3], GRID.Y[5], "FADE", "OUT", TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[4], GRID.Y[5], "SAVE", "SAMPLE", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("TRIM"), PSTR("SAMPLE"), TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("FADE"), PSTR("OUT"), TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("SAVE"), PSTR("SAMPLE"), TouchButton::BUTTON_NORMAL);
   }
 
   // Always show the voice allocation button
-  TouchButton::drawButton(GRID.X[5], GRID.Y[5], "EDIT V.", "GROUPS", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("EDIT V."), PSTR("GROUPS"), TouchButton::BUTTON_ACTIVE);
 }
 
 FLASHMEM void drum_page_drawButtonsOnStateChange() {
@@ -7482,7 +7482,7 @@ static FLASHMEM void voice_group_render_in_drums(Editor* param, bool refresh) {
   // Show value
   setCursor_textGrid_small(param->x, param->y);
   setModeColor(param->select_id);
-  display.printf("%2d", group);
+  display.printf(PSTR("%2d"), group);
 
   // Show warning if group has no voices
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -7490,7 +7490,7 @@ static FLASHMEM void voice_group_render_in_drums(Editor* param, bool refresh) {
     display.print(F(" (MUTE!)"));
   }
   else {
-    display.printf(" (%2dV)       ", sample_voice_group_config[group].max_voices);
+    display.printf(PSTR(" (%2dV)       "), sample_voice_group_config[group].max_voices);
   }
 }
 
@@ -7576,7 +7576,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
 
     ui.setCursor(0, 0);
     drawDrumsSampleWave(true); //otherwise it does not draw a custom sample when entering the page
-    TouchButton::drawButton(GRID.X[1], GRID.Y[5], "PLAY", "SAMPLE", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[5], PSTR("PLAY"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
 #ifdef COMPILE_FOR_PSRAM
     _draw_drum_page_dynamic_touch_buttons(); //only force draw on init
 #endif
@@ -7595,7 +7595,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
         // render the current selected drum sample slot number and name
 
         char header[24];
-        snprintf(header, sizeof(header), "%02u:  %.14s", (unsigned)activeSample, basename(drum_config[activeSample].name));
+        snprintf(header, sizeof(header), PSTR("%02u:  %.14s"), (unsigned)activeSample, basename(drum_config[activeSample].name));
 
         // char header[21] = { " " };  //old version, crashing on mdt linux/circle
         // sprintf(header, "%02i:  %s", activeSample, basename(drum_config[activeSample].name));
@@ -7617,7 +7617,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
 
         display.setTextSize(1);
         display.setCursor(276, 6);
-        display.print((drum_config[activeSample].numChannels == 1) ? "  MONO" : "STEREO");
+        display.print((drum_config[activeSample].numChannels == 1) ? PSTR("  MONO") : PSTR("STEREO"));
         display.setCursor(234, 18);
         display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         print_sample_type(1);
@@ -7646,7 +7646,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
 
     setCursor_textGrid_small(0, 10);
     display.setTextColor(RED);
-    display.print("ENVELOPE");
+    display.print(PSTR("ENVELOPE"));
 
     ui.setCursor(0, 11);
 
@@ -7660,7 +7660,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
 
     setCursor_textGrid_small(0, 16);
     display.setTextColor(RED);
-    display.print("FILTER");
+    display.print(PSTR("FILTER"));
     ui.setCursor(0, 17);
 
     addDrumParameterEditor_uint8_t("", 0, 3, &drum_config[0].filter_mode);
@@ -7676,7 +7676,7 @@ FLASHMEM void UI_func_drums(uint8_t param)
 
     handleCustomSliceEditor(isCustomSample(activeSample), true); // force update custom sample title
 
-    addDrumParameterEditor_uint8_t("TYPE", 1, 11, &drum_config[0].drum_class, [](Editor* param, bool refresh) {
+    addDrumParameterEditor_uint8_t(PSTR("TYPE"), 1, 11, &drum_config[0].drum_class, [](Editor* param, bool refresh) {
       if (isCustomSample(activeSample)) {
         print_small_scaled_bar(param->x, param->y, param->get(), param->limit_min, param->limit_max, param->select_id, 1, NULL);
         setCursor_textGrid_small(param->x + 10, param->y);
@@ -7722,13 +7722,13 @@ FLASHMEM void UI_func_drums(uint8_t param)
 
     display.setTextColor(RED, COLOR_BACKGROUND);
     setCursor_textGrid_small(20, 16);
-    display.print("GLOBAL");
+    display.print(PSTR("GLOBAL"));
 
     // Voice group assignment per drum sample (0 = shared, 1-15 = groups)
     // Header in red above the value editor
     setCursor_textGrid_small(20, 14);
     display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print("VOICE GROUP");
+    display.print(PSTR("VOICE GROUP"));
     ui.setCursor(20, 15);
 
     addDrumParameterEditor_uint8_t("", 0, NUM_VOICE_GROUPS - 1, &drum_config[0].voice_group, voice_group_render_in_drums);
@@ -7818,7 +7818,7 @@ static FLASHMEM void voice_group_voices_render(Editor* editor, bool refresh)
     display.print(F(" (OFF)  "));
   }
   else {
-    display.printf("   %2d   ", value);
+    display.printf(PSTR("   %2d   "), value);
   }
 }
 
@@ -7917,7 +7917,7 @@ FLASHMEM void UI_func_voice_group_config(uint8_t param)
       // Group number (non-editable, just display)
       setCursor_textGrid_small(0, 3 + i);
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      display.printf("%3d", i);
+      display.printf(PSTR("%3d"), i);
 
       // VOICES editor
       addVoiceGroupVoicesEditor(i);
@@ -7940,7 +7940,7 @@ FLASHMEM void UI_func_voice_group_config(uint8_t param)
 
     setCursor_textGrid_small(18, 23);
     display.setTextColor(total_voices_used > NUM_DRUMS ? RED : GREY2, COLOR_BACKGROUND);
-    display.printf("%3d/%d", total_voices_used, NUM_DRUMS);
+    display.printf(PSTR("%3d/%d"), total_voices_used, NUM_DRUMS);
   }
 
   if (LCDML.FUNC_close()) {
@@ -8001,7 +8001,7 @@ FLASHMEM void drawNoiseMakerWaveform(bool slot_or_temp) {
       display.setTextColor(GREY2, COLOR_BACKGROUND);
       display.setTextSize(1);
       display.setCursor(plotX + (plotW - 40) / 2, plotY + (plotH - 8) / 2);
-      display.print("NO DATA");
+      display.print(PSTR("NO DATA"));
       return;
     }
 
@@ -8035,7 +8035,7 @@ FLASHMEM void drawNoiseMakerWaveform(bool slot_or_temp) {
       display.setTextColor(GREY2, COLOR_BACKGROUND);
       display.setTextSize(1);
       display.setCursor(plotX + (plotW - 40) / 2, plotY + (plotH - 8) / 2);
-      display.print("NO DATA");
+      display.print(PSTR("NO DATA"));
       return;
     }
 
@@ -8077,13 +8077,13 @@ FLASHMEM void print_noisemaker_synth_wave()
     setCursor_textGrid_small(36, 9);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     if (nm_params.synth_waveform == 0)
-      display.print("MDT  ");
+      display.print(PSTR("MDT  "));
     else  if (nm_params.synth_waveform == 1)
-      display.print("SINE ");
+      display.print(PSTR("SINE "));
     else  if (nm_params.synth_waveform == 2)
-      display.print("SAW  ");
+      display.print(PSTR("SAW  "));
     else  if (nm_params.synth_waveform == 3)
-      display.print("PULSE");
+      display.print(PSTR("PULSE"));
 
   }
 }
@@ -8094,7 +8094,7 @@ FLASHMEM void nm_print_note_text() {
   {
     setCursor_textGrid_small(13, 15);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.print(" NOTE");
+    display.print(PSTR(" NOTE"));
   }
 }
 
@@ -8143,20 +8143,20 @@ FLASHMEM void print_nm_style()
   display.setTextSize(1);
   setCursor_textGrid_small(9, 3);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
-  display.printf(" (");
+  display.printf(PSTR(" ("));
 
   if (nm_params.category != NM_SYNTH)
   {
     if (nm_params.mode == NM_MODE_TR808)
-      display.printf("808");
+      display.printf(PSTR("808"));
     else
       if (nm_params.mode == NM_MODE_TR909)
-        display.printf("909");
+        display.printf(PSTR("909"));
   }
   else
-    display.printf("SYN");
+    display.printf(PSTR("SYN"));
 
-  display.printf(") ");
+  display.printf(PSTR(") "));
 
 }
 
@@ -8173,244 +8173,244 @@ FLASHMEM void addNoiseMakerParameterEditors(NoiseMakerParams& p) {
     display.print(t);
     };
 
-  header(0, 5, "GLOBAL");
+  header(0, 5, PSTR("GLOBAL"));
   ui.setCursor(0, 6);
-  addAutoUpdateParameterEditor_uint8_t("LEVEL", 1, 100, &p.accent);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("LEVEL"), 1, 100, &p.accent);
 
-  header(0, 8, "GLOBAL REVERB");
+  header(0, 8, PSTR("GLOBAL REVERB"));
   ui.setCursor(0, 9);
 
-  addAutoUpdateParameterEditor_uint8_t("ROOM SIZE", 0, 100, &p.reverb_room_size);
-  addAutoUpdateParameterEditor_uint8_t("DAMPING", 0, 100, &p.reverb_damping);
-  addAutoUpdateParameterEditor_uint8_t("DRY", 0, 100, &p.reverb_dry);
-  addAutoUpdateParameterEditor_uint8_t("WET", 0, 100, &p.reverb_wet);
-  addAutoUpdateParameterEditor_uint8_t("WIDTH", 0, 100, &p.reverb_width);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("ROOM SIZE"), 0, 100, &p.reverb_room_size);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("DAMPING"), 0, 100, &p.reverb_damping);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("DRY"), 0, 100, &p.reverb_dry);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("WET"), 0, 100, &p.reverb_wet);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("WIDTH"), 0, 100, &p.reverb_width);
 
   switch (p.category) {
 
     // -------------------- Bass Drum --------------------
   case NM_BD: {
 
-    header(0, 15, "BASIC");
+    header(0, 15, PSTR("BASIC"));
     ui.setCursor(0, 16);
-    addAutoUpdateParameterEditor_uint8_t("PITCH", 1, 200, &p.bd_pitch);
-    addAutoUpdateParameterEditor_uint8_t("P.ENV", 1, 100, &p.bd_pitch_env);
-    addAutoUpdateParameterEditor_uint16_t("P.DECAY", 1, 100, &p.bd_pitch_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("PITCH"), 1, 200, &p.bd_pitch);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("P.ENV"), 1, 100, &p.bd_pitch_env);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("P.DECAY"), 1, 100, &p.bd_pitch_decay);
 
-    header(23, 8, "AMP ENV");
+    header(23, 8, PSTR("AMP ENV"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 30, &p.bd_attack);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.bd_decay);
-    addAutoUpdateParameterEditor_uint8_t("RELEASE", 0, 100, &p.bd_release);
-    header(23, 13, "OTHER");
+    addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 30, &p.bd_attack);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.bd_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("RELEASE"), 0, 100, &p.bd_release);
+    header(23, 13, PSTR("OTHER"));
     ui.setCursor(23, 14);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.bd_tone);
-    addAutoUpdateParameterEditor_uint8_t("CLICK", 0, 100, &p.bd_click);
-    addAutoUpdateParameterEditor_uint8_t("NOISE", 0, 100, &p.bd_noise);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.bd_drive);
-    addAutoUpdateParameterEditor_uint8_t("COMP", 0, 100, &p.bd_comp);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.bd_spread);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.bd_tone);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("CLICK"), 0, 100, &p.bd_click);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE"), 0, 100, &p.bd_noise);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.bd_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("COMP"), 0, 100, &p.bd_comp);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.bd_spread);
 
   } break;
 
     // -------------------- Snare --------------------
   case NM_SD: {
-    header(0, 15, "BASIC");
+    header(0, 15, PSTR("BASIC"));
     ui.setCursor(0, 16);
-    addAutoUpdateParameterEditor_uint16_t("TONE1", 100, 1000, &p.sn_tone1);
-    addAutoUpdateParameterEditor_uint16_t("TONE2", 100, 1000, &p.sn_tone2);
-    addAutoUpdateParameterEditor_uint8_t("MIX", 0, 100, &p.sn_tone_mix);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("TONE1"), 100, 1000, &p.sn_tone1);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("TONE2"), 100, 1000, &p.sn_tone2);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("MIX"), 0, 100, &p.sn_tone_mix);
 
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint8_t("P.ENV", 0, 100, &p.sn_pitch_env);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.sn_decay);
-    addAutoUpdateParameterEditor_uint8_t("NOISE", 0, 100, &p.sn_noise);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("P.ENV"), 0, 100, &p.sn_pitch_env);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.sn_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE"), 0, 100, &p.sn_noise);
 
-    header(23, 13, "FILTER");
+    header(23, 13, PSTR("FILTER"));
     ui.setCursor(23, 14);
-    addAutoUpdateParameterEditor_uint16_t("BP FREQ", 0, 6000, &p.sn_bp_freq);
-    addAutoUpdateParameterEditor_uint8_t("BP Q", 0, 25, &p.sn_bp_q);
-    addAutoUpdateParameterEditor_uint8_t("SNAP", 0, 100, &p.sn_snap);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.sn_drive);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.sn_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("BP FREQ"), 0, 6000, &p.sn_bp_freq);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("BP Q"), 0, 25, &p.sn_bp_q);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SNAP"), 0, 100, &p.sn_snap);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.sn_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.sn_spread);
   } break;
 
     // -------------------- Toms --------------------
   case NM_TOM: {
-    header(23, 8, "BASIC");
+    header(23, 8, PSTR("BASIC"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("PITCH", 50, 500, &p.tom_pitch);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.tom_decay);
-    addAutoUpdateParameterEditor_uint8_t("P.ENV", 0, 100, &p.tom_pitch_env);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.tom_tone);
-    addAutoUpdateParameterEditor_uint8_t("NOISE", 0, 100, &p.tom_noise);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.tom_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("PITCH"), 50, 500, &p.tom_pitch);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.tom_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("P.ENV"), 0, 100, &p.tom_pitch_env);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.tom_tone);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE"), 0, 100, &p.tom_noise);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.tom_spread);
 
   } break;
 
   case NM_CONGA: {
-    header(23, 8, "CONGA");
+    header(23, 8, PSTR("CONGA"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("PITCH", 50, 500, &p.conga_pitch);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.conga_decay);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 1, 100, &p.conga_tone);
-    addAutoUpdateParameterEditor_uint8_t("P.ENV", 1, 100, &p.conga_pitch_env);
-    addAutoUpdateParameterEditor_uint8_t("NOISE", 0, 100, &p.conga_noise);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.conga_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("PITCH"), 50, 500, &p.conga_pitch);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.conga_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 1, 100, &p.conga_tone);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("P.ENV"), 1, 100, &p.conga_pitch_env);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE"), 0, 100, &p.conga_noise);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.conga_spread);
   } break;
 
 
   case NM_RIM: {
-    header(23, 8, "RIMSHOT");
+    header(23, 8, PSTR("RIMSHOT"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("PITCH", 800, 2500, &p.rim_pitch);
-    addAutoUpdateParameterEditor_uint16_t("MOD FREQ", 800, 5000, &p.rim_mod_freq);
-    addAutoUpdateParameterEditor_uint16_t("NOISE BP", 2000, 8000, &p.rim_noise_bp_freq);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.rim_decay);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.rim_tone);
-    addAutoUpdateParameterEditor_uint8_t("CLICK LVL", 0, 100, &p.rim_click_level);
-    addAutoUpdateParameterEditor_uint8_t("NOISE LVL", 0, 100, &p.rim_noise_level);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.rim_drive);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.rim_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("PITCH"), 800, 2500, &p.rim_pitch);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("MOD FREQ"), 800, 5000, &p.rim_mod_freq);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("NOISE BP"), 2000, 8000, &p.rim_noise_bp_freq);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.rim_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.rim_tone);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("CLICK LVL"), 0, 100, &p.rim_click_level);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE LVL"), 0, 100, &p.rim_noise_level);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.rim_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.rim_spread);
 
   } break;
 
     // -------------------- Clap --------------------
   case NM_CLAP: {
-    header(23, 8, "CLAP OSC");
+    header(23, 8, PSTR("CLAP OSC"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint8_t("REPEATS", 2, 10, &p.clap_repeats);
-    addAutoUpdateParameterEditor_uint8_t("TAIL", 0, 100, &p.clap_tail);
-    addAutoUpdateParameterEditor_uint16_t("BP FREQ", 0, 1000, &p.clap_bp_hz);
-    addAutoUpdateParameterEditor_uint8_t("BP Q", 0, 80, &p.clap_bp_q);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.clap_decay);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.clap_drive);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.clap_spread);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("REPEATS"), 2, 10, &p.clap_repeats);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TAIL"), 0, 100, &p.clap_tail);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("BP FREQ"), 0, 1000, &p.clap_bp_hz);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("BP Q"), 0, 80, &p.clap_bp_q);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.clap_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.clap_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.clap_spread);
   } break;
 
     // -------------------- Hi-Hats --------------------
   case NM_HH: {
-    header(23, 8, "HIHAT");
+    header(23, 8, PSTR("HIHAT"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint8_t("OPEN", 0, 1, &p.hh_mode);   // Closed/Open
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.hh_tone);
-    addAutoUpdateParameterEditor_uint8_t("NOISE", 0, 100, &p.hh_noise);
-    addAutoUpdateParameterEditor_uint16_t("BP FREQ", 500, 10000, &p.hh_bp_hz);
-    addAutoUpdateParameterEditor_uint8_t("BP Q", 1, 20, &p.hh_bp_q);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.hh_decay);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.hh_drive);
-    addAutoUpdateParameterEditor_uint8_t("DETUNE", 0, 10, &p.hh_detune);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.hh_spread);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("OPEN"), 0, 1, &p.hh_mode);   // Closed/Open
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.hh_tone);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE"), 0, 100, &p.hh_noise);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("BP FREQ"), 500, 10000, &p.hh_bp_hz);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("BP Q"), 1, 20, &p.hh_bp_q);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.hh_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.hh_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DETUNE"), 0, 10, &p.hh_detune);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.hh_spread);
   } break;
 
     // -------------------- Cymbals --------------------
   case NM_CRASH: {
-    header(23, 8, "CRASH");
+    header(23, 8, PSTR("CRASH"));
 
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.crash_tone);
-    addAutoUpdateParameterEditor_uint16_t("BP FREQ", 2000, 12000, &p.crash_bp_hz);
-    addAutoUpdateParameterEditor_uint8_t("BP Q", 0, 100, &p.crash_bp_q);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.crash_decay);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.crash_spread);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.crash_tone);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("BP FREQ"), 2000, 12000, &p.crash_bp_hz);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("BP Q"), 0, 100, &p.crash_bp_q);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.crash_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.crash_spread);
   } break;
 
   case NM_RIDE: {
-    header(23, 8, "RIDE");
+    header(23, 8, PSTR("RIDE"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.ride_tone);
-    addAutoUpdateParameterEditor_uint16_t("BP FREQ", 2000, 12000, &p.ride_bp_hz);
-    addAutoUpdateParameterEditor_uint8_t("BP Q", 0, 100, &p.ride_bp_q);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.ride_decay);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.ride_spread);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.ride_tone);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("BP FREQ"), 2000, 12000, &p.ride_bp_hz);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("BP Q"), 0, 100, &p.ride_bp_q);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.ride_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.ride_spread);
   } break;
 
     // -------------------- Cowbell --------------------
   case NM_COWBELL: {
-    header(23, 8, "COWBELL");
+    header(23, 8, PSTR("COWBELL"));
     ui.setCursor(23, 9);
 
-    addAutoUpdateParameterEditor_uint16_t("FREQ 1", 200, 1000, &p.cb_freq1);
-    addAutoUpdateParameterEditor_uint16_t("FREQ 2", 200, 1000, &p.cb_freq2);
-    addAutoUpdateParameterEditor_uint8_t("BALANCE", 0, 100, &p.cb_tone_balance);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("FREQ 1"), 200, 1000, &p.cb_freq1);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("FREQ 2"), 200, 1000, &p.cb_freq2);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("BALANCE"), 0, 100, &p.cb_tone_balance);
 
     // Column 2 - Envelope & Effects
-    header(23, 13, "ENVELOPE");
+    header(23, 13, PSTR("ENVELOPE"));
     ui.setCursor(23, 14);
-    addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 5, &p.cb_amp_attack);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 5, 250, &p.cb_amp_decay);
-    addAutoUpdateParameterEditor_uint8_t("NOISE", 0, 20, &p.cb_noise);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 60, &p.cb_drive);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.cb_spread);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 5, &p.cb_amp_attack);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 5, 250, &p.cb_amp_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE"), 0, 20, &p.cb_noise);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 60, &p.cb_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.cb_spread);
 
   } break;
 
     // -------------------- Claves --------------------
   case NM_CLAVES: {
-    header(23, 8, "CLAVES");
+    header(23, 8, PSTR("CLAVES"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("HZ", 50, 2000, &p.claves_hz);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.claves_decay);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.claves_drive);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.claves_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("HZ"), 50, 2000, &p.claves_hz);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.claves_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.claves_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.claves_spread);
   } break;
 
     // -------------------- Maracas --------------------
   case NM_MARACAS: {
-    header(23, 8, "MARACAS");
+    header(23, 8, PSTR("MARACAS"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("BP FREQ", 1000, 6000, &p.mar_bp_hz); // center freq
-    addAutoUpdateParameterEditor_uint8_t("RESO", 50, 100, &p.mar_bp_q);        // resonance
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 1, 100, &p.mar_decay);       // AR envelope
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.mar_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("BP FREQ"), 1000, 6000, &p.mar_bp_hz); // center freq
+    addAutoUpdateParameterEditor_uint8_t(PSTR("RESO"), 50, 100, &p.mar_bp_q);        // resonance
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 1, 100, &p.mar_decay);       // AR envelope
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.mar_spread);
   } break;
 
     // -------------------- Tambourine --------------------
   case NM_ZAP: {
-    header(23, 8, "ZAP");
+    header(23, 8, PSTR("ZAP"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("START PITCH", 1000, 10000, &p.zap_pitch_start);
-    addAutoUpdateParameterEditor_uint16_t("END PITCH", 100, 1000, &p.zap_pitch_end);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.zap_decay);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.zap_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("START PITCH"), 1000, 10000, &p.zap_pitch_start);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("END PITCH"), 100, 1000, &p.zap_pitch_end);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.zap_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.zap_spread);
   } break;
 
     // -------------------- Rimshot --------------------
   case NM_SNAP: {
-    header(23, 8, "SNAP/WOODBLOCK");
+    header(23, 8, PSTR("SNAP/WOODBLOCK"));
     ui.setCursor(23, 9);
-    addAutoUpdateParameterEditor_uint16_t("PITCH", 300, 4000, &p.snap_pitch);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.snap_decay);
-    addAutoUpdateParameterEditor_uint8_t("TONE", 0, 100, &p.snap_tone);
-    addAutoUpdateParameterEditor_uint8_t("DRIVE", 0, 100, &p.snap_drive);
-    addAutoUpdateParameterEditor_uint8_t("SPREAD", 0, 100, &p.snap_spread);
+    addAutoUpdateParameterEditor_uint16_t(PSTR("PITCH"), 300, 4000, &p.snap_pitch);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.snap_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("TONE"), 0, 100, &p.snap_tone);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DRIVE"), 0, 100, &p.snap_drive);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SPREAD"), 0, 100, &p.snap_spread);
   } break;
 
   case NM_SYNTH: {
 
-    header(0, 14, "SYNTH");
+    header(0, 14, PSTR("SYNTH"));
     ui.setCursor(0, 15);
     addAutoUpdateParameterEditor_uint8_t_note("", 12, 126, &p.synth_midi_note);
-    addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 100, &p.synth_attack);
-    addAutoUpdateParameterEditor_uint8_t("DECAY", 0, 100, &p.synth_decay);
-    addAutoUpdateParameterEditor_uint8_t("SUST.LVL", 0, 100, &p.synth_sustain_level);
-    addAutoUpdateParameterEditor_uint8_t("RELEASE", 0, 100, &p.synth_release);
-    header(20, 8, "SYNTH");
+    addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 100, &p.synth_attack);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("DECAY"), 0, 100, &p.synth_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("SUST.LVL"), 0, 100, &p.synth_sustain_level);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("RELEASE"), 0, 100, &p.synth_release);
+    header(20, 8, PSTR("SYNTH"));
     ui.setCursor(20, 9);
 
-    addAutoUpdateParameterEditor_uint8_t_wave("WAVE:", 0, 3, &p.synth_waveform);
-    addAutoUpdateParameterEditor_uint8_t("PULSE WIDTH", 0, 100, &p.synth_pulse_width);
-    addAutoUpdateParameterEditor_uint8_t("FILT CUTOFF", 0, 100, &p.synth_filter_cutoff);
-    addAutoUpdateParameterEditor_uint8_t("FILT RESO", 0, 100, &p.synth_filter_resonance);
-    addAutoUpdateParameterEditor_uint8_t("FILT ENV AMT", 0, 100, &p.synth_filter_env_amount);
-    addAutoUpdateParameterEditor_uint8_t("FILT ENV ATTK", 0, 100, &p.synth_filter_env_attack);
-    addAutoUpdateParameterEditor_uint8_t("FILT ENV DECAY", 0, 100, &p.synth_filter_env_decay);
+    addAutoUpdateParameterEditor_uint8_t_wave(PSTR("WAVE:"), 0, 3, &p.synth_waveform);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("PULSE WIDTH"), 0, 100, &p.synth_pulse_width);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("FILT CUTOFF"), 0, 100, &p.synth_filter_cutoff);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("FILT RESO"), 0, 100, &p.synth_filter_resonance);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("FILT ENV AMT"), 0, 100, &p.synth_filter_env_amount);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("FILT ENV ATTK"), 0, 100, &p.synth_filter_env_attack);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("FILT ENV DECAY"), 0, 100, &p.synth_filter_env_decay);
     //  addAutoUpdateParameterEditor_uint8_t("FILT ENV REL",0, 100, &p.synth_filter_env_release);
-    addAutoUpdateParameterEditor_uint8_t("WAVE MIX", 0, 100, &p.synth_waveform_mix);
-    addAutoUpdateParameterEditor_uint8_t("OCTAVE MIX", 0, 100, &p.synth_octave_mix);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("WAVE MIX"), 0, 100, &p.synth_waveform_mix);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("OCTAVE MIX"), 0, 100, &p.synth_octave_mix);
     // addAutoUpdateParameterEditor_uint8_t("DETUNE",       0, 100, &p.synth_detune);
-    addAutoUpdateParameterEditor_uint8_t("NOISE LEVEL", 0, 100, &p.synth_noise_level);
-    addAutoUpdateParameterEditor_uint8_t("NOISE DECAY", 0, 100, &p.synth_noise_decay);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE LEVEL"), 0, 100, &p.synth_noise_level);
+    addAutoUpdateParameterEditor_uint8_t(PSTR("NOISE DECAY"), 0, 100, &p.synth_noise_decay);
 
   } break;
 
@@ -8439,12 +8439,12 @@ FLASHMEM void draw_nm_checkfreeslot()
   if (drum_config[NUM_STATIC_PITCHED_SAMPLES + noisemaker_custom_slot].drum_data != nullptr && drum_config[NUM_STATIC_PITCHED_SAMPLES + noisemaker_custom_slot].len > 0)
   {
     display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print("USED ");
+    display.print(PSTR("USED "));
   }
   else
   {
     display.setTextColor(GREEN, COLOR_BACKGROUND);
-    display.print("EMPTY");
+    display.print(PSTR("EMPTY"));
   }
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 }
@@ -8469,12 +8469,12 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
     display.setTextSize(1);
     display.setTextColor(RED, COLOR_BACKGROUND);
     setCursor_textGrid_small(0, 0);
-    display.print("NOISEMAKER");
+    display.print(PSTR("NOISEMAKER"));
     display.setTextSize(1);
 
     // --- CATEGORY SELECTOR ---
     ui.setCursor(0, 2);
-    ui.addEditor("CATEGORY", 0, NM_CATEGORY_COUNT - 1,
+    ui.addEditor(PSTR("CATEGORY"), 0, NM_CATEGORY_COUNT - 1,
       [](Editor* editor) -> int16_t {
         return nm_params.category;
       },
@@ -8491,7 +8491,7 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
         setCursor_textGrid_small(editor->x, editor->y);
         display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         display.setTextSize(1);
-        display.printf("TYPE: ");
+        display.printf(PSTR("TYPE: "));
         setModeColor(editor->select_id);
         display.print(noisemaker_category_names[nm_params.category]);
         print_empty_spaces(5, 1);
@@ -8501,7 +8501,7 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
 
     // --- SLOT SELECTOR ---
     ui.setCursor(0, 3);
-    ui.addEditor("SLOT", 0, NUM_CUSTOM_SAMPLES - 1,
+    ui.addEditor(PSTR("SLOT"), 0, NUM_CUSTOM_SAMPLES - 1,
       [](Editor* editor) -> int16_t {
         noisemaker_needs_refresh = true;
         return noisemaker_custom_slot;
@@ -8514,19 +8514,19 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
         setCursor_textGrid_small(editor->x, editor->y);
         display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         display.setTextSize(1);
-        display.printf("SLOT: ");
+        display.printf(PSTR("SLOT: "));
         setModeColor(editor->select_id);
-        display.printf("C%02d", noisemaker_custom_slot + 1);
+        display.printf(PSTR("C%02d"), noisemaker_custom_slot + 1);
         print_nm_style();
       }
     );
 
     // --- Touch buttons ---
-    TouchButton::drawButton(GRID.X[1], GRID.Y[5], "RENDER", "SOUND", TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[2], GRID.Y[5], "PLAY", "SOUND", TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[3], GRID.Y[5], "RAND", "", TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[4], GRID.Y[5], "SAVE", "SLOT", TouchButton::BUTTON_ACTIVE);
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SLOT", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[5], PSTR("RENDER"), PSTR("SOUND"), TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("PLAY"), PSTR("SOUND"), TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("RAND"), "", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("SAVE"), PSTR("SLOT"), TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SLOT"), TouchButton::BUTTON_ACTIVE);
 
     draw_nm_emulation_mode_button();
     draw_nm_monostereo();
@@ -8552,11 +8552,11 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
       display.setTextSize(1);
       display.setTextColor(RED, COLOR_BACKGROUND);
       setCursor_textGrid_small(0, 0);
-      display.print("NOISEMAKER");
+      display.print(PSTR("NOISEMAKER"));
 
       // --- CATEGORY SELECTOR ---
       ui.setCursor(0, 2);
-      ui.addEditor("CATEGORY", 0, NM_CATEGORY_COUNT - 1,
+      ui.addEditor(PSTR("CATEGORY"), 0, NM_CATEGORY_COUNT - 1,
         [](Editor* editor) -> int16_t {
           return nm_params.category;
         },
@@ -8569,7 +8569,7 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
           setCursor_textGrid_small(editor->x, editor->y);
           display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
           display.setTextSize(1);
-          display.printf("TYPE: ");
+          display.printf(PSTR("TYPE: "));
           setModeColor(editor->select_id);
           display.print(noisemaker_category_names[nm_params.category]);
           print_empty_spaces(5, 1);
@@ -8578,7 +8578,7 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
 
       // --- SLOT SELECTOR ---
       ui.setCursor(0, 3);
-      ui.addEditor("SLOT", 0, NUM_CUSTOM_SAMPLES - 1,
+      ui.addEditor(PSTR("SLOT"), 0, NUM_CUSTOM_SAMPLES - 1,
         [](Editor* editor) -> int16_t {
           draw_nm_checkfreeslot();
           return noisemaker_custom_slot;
@@ -8592,9 +8592,9 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
           setCursor_textGrid_small(editor->x, editor->y);
           display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
           display.setTextSize(1);
-          display.printf("SLOT: ");
+          display.printf(PSTR("SLOT: "));
           setModeColor(editor->select_id);
-          display.printf("C%02d", noisemaker_custom_slot + 1);
+          display.printf(PSTR("C%02d"), noisemaker_custom_slot + 1);
           print_nm_style();
         }
       );
@@ -8605,12 +8605,12 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
       nm_print_note_text();
 
       // --- Touch buttons ---
-      TouchButton::drawButton(GRID.X[1], GRID.Y[5], "RENDER", "SOUND", TouchButton::BUTTON_ACTIVE);
-      TouchButton::drawButton(GRID.X[2], GRID.Y[5], "PLAY", "SOUND", TouchButton::BUTTON_ACTIVE);
+      TouchButton::drawButton(GRID.X[1], GRID.Y[5], PSTR("RENDER"), PSTR("SOUND"), TouchButton::BUTTON_ACTIVE);
+      TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("PLAY"), PSTR("SOUND"), TouchButton::BUTTON_ACTIVE);
 
-      TouchButton::drawButton(GRID.X[3], GRID.Y[5], "RAND", "", TouchButton::BUTTON_ACTIVE);
-      TouchButton::drawButton(GRID.X[4], GRID.Y[5], "SAVE", "SLOT", TouchButton::BUTTON_ACTIVE);
-      TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SLOT", TouchButton::BUTTON_ACTIVE);
+      TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("RAND"), "", TouchButton::BUTTON_ACTIVE);
+      TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("SAVE"), PSTR("SLOT"), TouchButton::BUTTON_ACTIVE);
+      TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SLOT"), TouchButton::BUTTON_ACTIVE);
 
       draw_nm_emulation_mode_button();
       draw_nm_monostereo();
@@ -8625,7 +8625,7 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
     display.setTextSize(1);
     display.setTextColor(GREEN, COLOR_BACKGROUND);
     setCursor_textGrid_small(0, 0);
-    display.print("SETTINGS SAVED");
+    display.print(PSTR("SETTINGS SAVED"));
 
     save_sd_noisemaker_json();
     delay(200);
@@ -8641,7 +8641,7 @@ FLASHMEM void refreshNoisemakerParameterEditors() {
   if (noisemaker_update_params_flag && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_noisemaker)) {
     ui.draw_editors(true); // refresh all editors to show new values
     noisemaker_update_params_flag = false;
-    TouchButton::drawButton(GRID.X[3], GRID.Y[5], "RAND", "", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("RAND"), "", TouchButton::BUTTON_ACTIVE);
   }
 }
 #else
@@ -8703,7 +8703,7 @@ FLASHMEM void slice_editor_update_file_counts()
 {
   if (fm.sample_source == 0) // source = SD CARD
   {
-    sd_card_count_files_from_directory("/DRUMS");
+    sd_card_count_files_from_directory(PSTR("/DRUMS"));
   }
 }
 
@@ -8764,7 +8764,7 @@ FLASHMEM void print_slices_static_text()
     {
       setCursor_textGrid_small(26, y + 3);
       display.setTextColor(GREY1, COLOR_BACKGROUND);
-      display.print("SLICE");
+      display.print(PSTR("SLICE"));
 
       setCursor_textGrid_small(42, y + 3);
       display.setTextColor(GREY1, COLOR_BACKGROUND);
@@ -8854,17 +8854,17 @@ FLASHMEM void draw_header_slice_editor()
       display.print(F("                                "));
 
     if (strlen(msz[fm.sample_source - 2][temp_int].filename) < 2)
-      display.printf("%04d", 0);
+      display.printf(PSTR("%04d"), 0);
     else
-      display.printf("%04d", drum_config[msz[fm.sample_source - 2][temp_int].psram_entry_number].len / 1024);
+      display.printf(PSTR("%04d"), drum_config[msz[fm.sample_source - 2][temp_int].psram_entry_number].len / 1024);
   }
   else //slice/normal sample
   {
-    display.printf("%04d", drum_config[temp_int].len / 1024);
+    display.printf(PSTR("%04d"), drum_config[temp_int].len / 1024);
   }
   setCursor_textGrid_small(32, 1);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
-  display.print(" KB  ");
+  display.print(PSTR(" KB  "));
 }
 
 FLASHMEM void draw_waveform_slice_editor(uint8_t slice)
@@ -8995,22 +8995,22 @@ FLASHMEM void print_sliced_status()
   if (selected_slice_sample[0] != 99 && temp_int == selected_slice_sample[0])
   {
     display.print(F("SLICED1/2"));
-    draw_button_on_grid(33, 23, "SLICES", itoa(num_slices[0], buf, 10), 1);
+    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(num_slices[0], buf, 10), 1);
   }
   else if (selected_slice_sample[0] != 99 && temp_int == selected_slice_sample[1])
   {
     display.print(F("SLICED2/2"));
-    draw_button_on_grid(33, 23, "SLICES", itoa(num_slices[1], buf, 10), 1);
+    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(num_slices[1], buf, 10), 1);
   }
   else if (selected_slice_sample[0] != 99 && temp_int != selected_slice_sample[0])
   {
     display.print(F("NORMAL   "));
-    draw_button_on_grid(33, 23, "SLICES", itoa(0, buf, 10), 0);
+    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(0, buf, 10), 0);
   }
   else if (selected_slice_sample[0] == 99)
   {
     display.print(F("NORMAL   "));
-    draw_button_on_grid(33, 23, "SLICES", itoa(0, buf, 10), 1);
+    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(0, buf, 10), 1);
   }
 }
 
@@ -9126,11 +9126,11 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
 
     draw_loop_buttons();
 
-    draw_button_on_grid(17, 23, "SCRLSP", itoa(slices_scrollspeed, buf, 10), 1);
-    draw_button_on_grid(25, 23, "AUTO", "ALIGN", 0);
+    draw_button_on_grid(17, 23, PSTR("SCRLSP"), itoa(slices_scrollspeed, buf, 10), 1);
+    draw_button_on_grid(25, 23, PSTR("AUTO"), PSTR("ALIGN"), 0);
 
     //draw_button_on_grid(33, 23, "SLICES", itoa(num_slices, buf, 10), 1);
-    draw_button_on_grid(45, 23, "PLAY", "SAMPLE", 0);
+    draw_button_on_grid(45, 23, PSTR("PLAY"), PSTR("SAMPLE"), 0);
 
     slice_editor_update_file_counts();
     print_available_loop_options();
@@ -9296,7 +9296,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
     {
       if (strlen(msz[fm.sample_source - 2][temp_int].filename) < 2)
       {
-        show_smallfont_noGrid(CHAR_height_small + 2, CHAR_width_small * 14, 16, "EMPTY  ");
+        show_smallfont_noGrid(CHAR_height_small + 2, CHAR_width_small * 14, 16, PSTR("EMPTY  "));
         checkWebRemote();
         display.fillRect(0, 72, DISPLAY_WIDTH, 100, GREY3);
         display.console = false;
@@ -10154,34 +10154,34 @@ FLASHMEM void print_sample_type(bool dir)
   if (activeSample < NUM_DRUMSET_CONFIG - 1)
   {
     if (drum_config[activeSample].drum_class == 0)
-      strcpy(text, "NONE");
+      strcpy(text, PSTR("NONE"));
     else if (drum_config[activeSample].drum_class == 1)
-      strcpy(text, "BASSDRUM");
+      strcpy(text, PSTR("BASSDRUM"));
     else if (drum_config[activeSample].drum_class == 2)
-      strcpy(text, "SNARE DRUM");
+      strcpy(text, PSTR("SNARE DRUM"));
     else if (drum_config[activeSample].drum_class == 3)
-      strcpy(text, "HIGH HAT");
+      strcpy(text, PSTR("HIGH HAT"));
     else if (drum_config[activeSample].drum_class == 4)
-      strcpy(text, "HANDCLAP");
+      strcpy(text, PSTR("HANDCLAP"));
     else if (drum_config[activeSample].drum_class == 5)
-      strcpy(text, "RIDE CYMBAL");
+      strcpy(text, PSTR("RIDE CYMBAL"));
     else if (drum_config[activeSample].drum_class == 6)
-      strcpy(text, "CRASH CYMBAL");
+      strcpy(text, PSTR("CRASH CYMBAL"));
     else if (drum_config[activeSample].drum_class == 7)
-      strcpy(text, "LOW TOM");
+      strcpy(text, PSTR("LOW TOM"));
     else if (drum_config[activeSample].drum_class == 8)
-      strcpy(text, "MID TOM");
+      strcpy(text, PSTR("MID TOM"));
     else if (drum_config[activeSample].drum_class == 9)
-      strcpy(text, "HIGH TOM");
+      strcpy(text, PSTR("HIGH TOM"));
     else if (drum_config[activeSample].drum_class == 10)
-      strcpy(text, "PERCUSSION");
+      strcpy(text, PSTR("PERCUSSION"));
     else if (drum_config[activeSample].drum_class == 11)
-      strcpy(text, "POLY/SYNTH");
+      strcpy(text, PSTR("POLY/SYNTH"));
     else
-      strcpy(text, "other");
+      strcpy(text, PSTR("other"));
   }
   else
-    strcpy(text, "NONE");
+    strcpy(text, PSTR("NONE"));
 
   len = strlen(text);
   if (dir == 0) //left adjusted
@@ -11086,7 +11086,7 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
     }
     else
     {
-      TouchButton::drawButton(GRID.X[5], GRID.Y[0], "MORE", "PARAM.", TouchButton::BUTTON_ACTIVE);
+      TouchButton::drawButton(GRID.X[5], GRID.Y[0], PSTR("MORE"), PSTR("PARAM."), TouchButton::BUTTON_ACTIVE);
       drawVirtualKeyboard();
     }
     print_static_texts_microsynth();
@@ -11352,23 +11352,23 @@ FLASHMEM void UI_func_load_performance(uint8_t param)
     setCursor_textGrid(0, 4);
     display.print(F("SELECT PERFORMANCE PARTS:"));
 
-    TouchButton::drawButton(GRID.X[0], GRID.Y[2], "DEXED", "", bitRead(perf_load_options, perf_dexed) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[1], GRID.Y[2], "MSYNTH", "", bitRead(perf_load_options, perf_msynth) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[2], GRID.Y[2], "EPIANO", "", bitRead(perf_load_options, perf_epiano) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[3], GRID.Y[2], "BRAIDS", "", bitRead(perf_load_options, perf_braids) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[4], GRID.Y[2], "CUST.", "SAMPLES", bitRead(perf_load_options, perf_samples) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[2], PSTR("DEXED"), "", bitRead(perf_load_options, perf_dexed) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[2], PSTR("MSYNTH"), "", bitRead(perf_load_options, perf_msynth) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[2], GRID.Y[2], PSTR("EPIANO"), "", bitRead(perf_load_options, perf_epiano) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[2], PSTR("BRAIDS"), "", bitRead(perf_load_options, perf_braids) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[2], PSTR("CUST."), PSTR("SAMPLES"), bitRead(perf_load_options, perf_samples) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
 
-    TouchButton::drawButton(GRID.X[0], GRID.Y[3], "EFFECT", "SET.", bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[1], GRID.Y[3], "SEQ", "DATA", bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[3], PSTR("EFFECT"), PSTR("SET."), bitRead(perf_load_options, perf_effects) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[1], GRID.Y[3], PSTR("SEQ"), PSTR("DATA"), bitRead(perf_load_options, perf_seq) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
     draw_lxrdrums_load_button();   // LXR DRUMS (with LXR_DRUMS; the old LIVESEQ DATA place)
-    TouchButton::drawButton(GRID.X[3], GRID.Y[3], "TRIO", "", bitRead(perf_load_options, perf_trio) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
-    TouchButton::drawButton(GRID.X[4], GRID.Y[3], "ANALOG", "", bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
-    TouchButton::drawButton(GRID.X[5], GRID.Y[3], "SYNTH", "DRUMS", bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[3], GRID.Y[3], PSTR("TRIO"), "", bitRead(perf_load_options, perf_trio) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
+    TouchButton::drawButton(GRID.X[4], GRID.Y[3], PSTR("ANALOG"), "", bitRead(perf_load_options, perf_analog) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);   // NEW
+    TouchButton::drawButton(GRID.X[5], GRID.Y[3], PSTR("SYNTH"), PSTR("DRUMS"), bitRead(perf_load_options, perf_synthdrums) ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
 
-    TouchButton::drawButton(GRID.X[0], GRID.Y[4], "PREVIEW", perf_load_preview ? "ON" : "OFF",
+    TouchButton::drawButton(GRID.X[0], GRID.Y[4], PSTR("PREVIEW"), perf_load_preview ? PSTR("ON") : PSTR("OFF"),
       perf_load_preview ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[4], GRID.Y[4], "NONE", "", TouchButton::BUTTON_NORMAL);
-    TouchButton::drawButton(GRID.X[5], GRID.Y[4], "ALL", "", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[4], GRID.Y[4], PSTR("NONE"), "", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[4], PSTR("ALL"), "", TouchButton::BUTTON_NORMAL);
 
     helptext_r(F("LOAD PERF."));
   }
@@ -11530,14 +11530,14 @@ FLASHMEM void UI_func_save_performance(uint8_t param)
         if (overwrite == false || yesno == true) {
           save_sd_performance_json(temp_int);
           display.setTextColor(GREEN, COLOR_BACKGROUND);
-          show(2, 1, 16, "Done.");
+          show(2, 1, 16, PSTR("Done."));
           delay(MESSAGE_WAIT_TIME);
           LCDML.FUNC_goBackToMenu();
         }
         else if (overwrite == true && yesno == false) {
           mode = 0;
           setCursor_textGrid(1, 2);
-          display.printf("[%2d]   ", temp_int);
+          display.printf(PSTR("[%2d]   "), temp_int);
         }
       }
     }
@@ -11545,7 +11545,7 @@ FLASHMEM void UI_func_save_performance(uint8_t param)
     if (mode == 0) {
       overwrite = check_sd_performance_exists(temp_int);
       setCursor_textGrid(1, 2);
-      display.printf("[%2d] ", temp_int);
+      display.printf(PSTR("[%2d] "), temp_int);
       setCursor_textGrid(6, 2);
       if (overwrite) {
         get_sd_performance_name_json(temp_int);
@@ -11690,7 +11690,7 @@ FLASHMEM void print_master_effects_reverb_labels()
       const uint8_t row = item - 31;
       uint8_t* value = galactic_row(item, &label);
       setCursor_textGrid_small(33, row);
-      display.print(label ? label : "         ");
+      display.print(label ? label : PSTR("         "));
       if (!value)
         display.fillRect(CHAR_width_small * 43, 10 * row, CHAR_width_small * 10, 8, GREY4);
     }
@@ -12274,7 +12274,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
 #ifdef PSRAM
     uint8_t size = external_psram_size;
     if (size != 0) {
-      display.printf("%2d MB PSRAM, MAX DELAY: 2x %dMS", size, DELAY_MAX_TIME);
+      display.printf(PSTR("%2d MB PSRAM, MAX DELAY: 2x %dMS"), size, DELAY_MAX_TIME);
     }
     else {
       display.print(F("NO VALID PSRAM FOUND"));
@@ -12803,11 +12803,11 @@ FLASHMEM void UI_func_information(uint8_t param)
     if (external_psram_size != 0)
     {
       display.print(external_psram_size);
-      display.print(" MB");
+      display.print(PSTR(" MB"));
     }
     else
     {
-      display.print("NONE");
+      display.print(PSTR("NONE"));
     }
 
     display.setCursor(CHAR_width_small * 4 - 2, CHAR_height_small * 27);
@@ -13015,11 +13015,11 @@ FLASHMEM void UI_refresh_bluetooth_status(void) {
   char buf[MAX_LEN + 1];
 
   if (!bt_enabled) {
-    snprintf(buf, sizeof(buf), "BT: OFF");
+    snprintf(buf, sizeof(buf), PSTR("BT: OFF"));
   }
   else if (bt_connected) {
     // Up to 10 chars of the connected device name.
-    snprintf(buf, sizeof(buf), "BT: %.*s", 10, bt_connected_name);
+    snprintf(buf, sizeof(buf), PSTR("BT: %.*s"), 10, bt_connected_name);
   }
   else if (bt_scanning) {
     // Animated dots. Fixed field width so the strip always repaints the
@@ -13032,10 +13032,10 @@ FLASHMEM void UI_refresh_bluetooth_status(void) {
       tick = (tick + 1) % 3;
     }
     static const char* dots[3] = { ".", "..", "..." };
-    snprintf(buf, sizeof(buf), "BT: SCAN%-3s", dots[tick]);
+    snprintf(buf, sizeof(buf), PSTR("BT: SCAN%-3s"), dots[tick]);
   }
   else {
-    snprintf(buf, sizeof(buf), "BT: --");
+    snprintf(buf, sizeof(buf), PSTR("BT: --"));
   }
 
   // Cache: skip the clear+redraw when the text has not changed.
@@ -13148,14 +13148,14 @@ FLASHMEM void drawCrossoverFrequencies(const MultiBandCompressor_UI_t& p) {
     if (freq >= 1000.0f) {
       float k_freq = freq / 1000.0f;
       dtostrf(k_freq, 0, 1, freq_str); // Convert float to string with 1 decimal place
-      strcat(freq_str, "KHz");
+      strcat(freq_str, PSTR("KHz"));
     }
     else if (freq > 0) {
       dtostrf(freq, 0, 0, freq_str); // Convert float to string with 0 decimal places
-      strcat(freq_str, "Hz");
+      strcat(freq_str, PSTR("Hz"));
     }
     else {
-      strcpy(freq_str, "0Hz");
+      strcpy(freq_str, PSTR("0Hz"));
     }
 
     // Position and print the frequency label
@@ -13173,9 +13173,9 @@ FLASHMEM void drawCrossoverFrequencies(const MultiBandCompressor_UI_t& p) {
   float crossover3_freq = MultiBandCompressor.getCrossover3Hz();
 
   // Draw the three crossover lines and their labels.
-  drawCrossoverLine(crossover1_freq, COLOR_DRUMS, "BAND 1/2");
-  drawCrossoverLine(crossover2_freq, COLOR_CHORDS, "BAND 2/3");
-  drawCrossoverLine(crossover3_freq, COLOR_PITCHSMP, "BAND 3/4");
+  drawCrossoverLine(crossover1_freq, COLOR_DRUMS, PSTR("BAND 1/2"));
+  drawCrossoverLine(crossover2_freq, COLOR_CHORDS, PSTR("BAND 2/3"));
+  drawCrossoverLine(crossover3_freq, COLOR_PITCHSMP, PSTR("BAND 3/4"));
 }
 
 FLASHMEM void drawSoloButton(int x, int y, bool is_soloed) {
@@ -13203,55 +13203,55 @@ FLASHMEM void addMultiBandParameterEditors(MultiBandCompressor_UI_t& p) {
     };
 
   // Master Controls
-  header(11, 5, "MASTER");
+  header(11, 5, PSTR("MASTER"));
   ui.setCursor(11, 6);
-  addAutoUpdateParameterEditor_uint8_t("GAIN", 0, 100, &p.master_gain);
-  addAutoUpdateParameterEditor_uint8_t("MIX", 0, 100, &p.master_mix);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("GAIN"), 0, 100, &p.master_gain);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("MIX"), 0, 100, &p.master_mix);
 
   // Crossover Frequencies
-  header(28, 5, "CROSSOVERS");
+  header(28, 5, PSTR("CROSSOVERS"));
   ui.setCursor(28, 6);
-  addAutoUpdateParameterEditor_uint8_t("LOW-MID", 1, 100, &p.crossover1);
-  addAutoUpdateParameterEditor_uint8_t("MID-HIGH", 1, 100, &p.crossover2);
-  addAutoUpdateParameterEditor_uint8_t("HIGH-TOP", 1, 100, &p.crossover3);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("LOW-MID"), 1, 100, &p.crossover1);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("MID-HIGH"), 1, 100, &p.crossover2);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("HIGH-TOP"), 1, 100, &p.crossover3);
 
   // Band 1 (Low)
-  header(8, 10, "BAND 1 (LOW)");
+  header(8, 10, PSTR("BAND 1 (LOW)"));
   ui.setCursor(8, 11);
-  addAutoUpdateParameterEditor_uint8_t("THRSH", 0, 100, &p.band1_thresh);
-  addAutoUpdateParameterEditor_uint8_t("RATIO", 0, 100, &p.band1_ratio);
-  addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 100, &p.band1_attack);
-  addAutoUpdateParameterEditor_uint8_t("RELEASE", 0, 100, &p.band1_release);
-  addAutoUpdateParameterEditor_uint8_t("GAIN", 0, 100, &p.band1_gain);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("THRSH"), 0, 100, &p.band1_thresh);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RATIO"), 0, 100, &p.band1_ratio);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 100, &p.band1_attack);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RELEASE"), 0, 100, &p.band1_release);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("GAIN"), 0, 100, &p.band1_gain);
 
 
   // Band 2 (Low-Mid)
-  header(28, 10, "BAND 2 (LOW-MID)");
+  header(28, 10, PSTR("BAND 2 (LOW-MID)"));
   ui.setCursor(28, 11);
-  addAutoUpdateParameterEditor_uint8_t("THRSH", 0, 100, &p.band2_thresh);
-  addAutoUpdateParameterEditor_uint8_t("RATIO", 0, 100, &p.band2_ratio);
-  addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 100, &p.band2_attack);
-  addAutoUpdateParameterEditor_uint8_t("RELEASE", 0, 100, &p.band2_release);
-  addAutoUpdateParameterEditor_uint8_t("GAIN", 0, 100, &p.band2_gain);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("THRSH"), 0, 100, &p.band2_thresh);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RATIO"), 0, 100, &p.band2_ratio);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 100, &p.band2_attack);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RELEASE"), 0, 100, &p.band2_release);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("GAIN"), 0, 100, &p.band2_gain);
 
 
   // Band 3 (Mid-High)
-  header(8, 17, "BAND 3 (MID-HIGH)");
+  header(8, 17, PSTR("BAND 3 (MID-HIGH)"));
   ui.setCursor(8, 18);
-  addAutoUpdateParameterEditor_uint8_t("THRSH", 0, 100, &p.band3_thresh);
-  addAutoUpdateParameterEditor_uint8_t("RATIO", 0, 100, &p.band3_ratio);
-  addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 100, &p.band3_attack);
-  addAutoUpdateParameterEditor_uint8_t("RELEASE", 0, 100, &p.band3_release);
-  addAutoUpdateParameterEditor_uint8_t("GAIN", 0, 100, &p.band3_gain);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("THRSH"), 0, 100, &p.band3_thresh);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RATIO"), 0, 100, &p.band3_ratio);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 100, &p.band3_attack);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RELEASE"), 0, 100, &p.band3_release);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("GAIN"), 0, 100, &p.band3_gain);
 
   // Band 4 (High)
-  header(28, 17, "BAND 4 (HIGH)");
+  header(28, 17, PSTR("BAND 4 (HIGH)"));
   ui.setCursor(28, 18);
-  addAutoUpdateParameterEditor_uint8_t("THRSH", 0, 100, &p.band4_thresh);
-  addAutoUpdateParameterEditor_uint8_t("RATIO", 0, 100, &p.band4_ratio);
-  addAutoUpdateParameterEditor_uint8_t("ATTACK", 0, 100, &p.band4_attack);
-  addAutoUpdateParameterEditor_uint8_t("RELEASE", 0, 100, &p.band4_release);
-  addAutoUpdateParameterEditor_uint8_t("GAIN", 0, 100, &p.band4_gain);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("THRSH"), 0, 100, &p.band4_thresh);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RATIO"), 0, 100, &p.band4_ratio);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("ATTACK"), 0, 100, &p.band4_attack);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("RELEASE"), 0, 100, &p.band4_release);
+  addAutoUpdateParameterEditor_uint8_t(PSTR("GAIN"), 0, 100, &p.band4_gain);
 
   // Add Solo button for Band 1, checking bit 0 of solo_mask
   drawSoloButton(8, 10, p.solo_mask & (1 << 0));
@@ -13276,12 +13276,12 @@ FLASHMEM void UI_func_multiband_dynamics(uint8_t param)
     setCursor_textGrid(0, 0);
     display.setTextSize(1);
     display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print("MULTIBAND COMPRESSOR");
+    display.print(PSTR("MULTIBAND COMPRESSOR"));
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     addMultiBandParameterEditors(MultiBandUIparams);
     MultiBandCompressor.setUI(MultiBandUIparams);  // initial setup
     drawCrossoverFrequencies(MultiBandUIparams); // Draw the graphic once on startup
-    TouchButton::drawButton(GRID.X[0], GRID.Y[1] + 7, "MULTI", "BAND", multiband_active ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[1] + 7, PSTR("MULTI"), PSTR("BAND"), multiband_active ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
   }
 
   // ****** LOOP: runs continuously while the page is active *********
@@ -13369,8 +13369,8 @@ FLASHMEM void startWavRecording()
 {
   display.setTextSize(2);
 
-  if (!SD.exists("/RECORDINGS"))
-    SD.mkdir("/RECORDINGS");
+  if (!SD.exists(PSTR("/RECORDINGS")))
+    SD.mkdir(PSTR("/RECORDINGS"));
 
   char fullpath[CONFIG_FILENAME_LEN * 2];
 
@@ -13386,7 +13386,7 @@ FLASHMEM void startWavRecording()
     }
   }
   snprintf_P(filename, CONFIG_FILENAME_LEN, PSTR("MDT_REC_%03d.wav"), temp_int);
-  sprintf(fullpath, "/RECORDINGS/%s", filename);
+  sprintf(fullpath, PSTR("/RECORDINGS/%s"), filename);
 
   record_x_pos = 0;
   record_timer = 0;
@@ -13396,7 +13396,7 @@ FLASHMEM void startWavRecording()
   setCursor_textGrid(14, 7);
   display.print(":");
   setCursor_textGrid(17, 7);
-  display.print("    ");
+  display.print(PSTR("    "));
 
   if (SD.exists(fullpath))
   {
@@ -13512,21 +13512,21 @@ FLASHMEM void stopWavRecording()
 
     setCursor_textGrid(9, 7);
     display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print("SAVED ");
+    display.print(PSTR("SAVED "));
     display.setTextColor(RED, COLOR_BACKGROUND);
     if (frec.size() / 1024 / 1024 > 0)
     {
       snprintf_P(tmp, sizeof(tmp), PSTR("%03d"), int(frec.size() / 1024 / 1024));
       display.print(tmp);
       display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.print(" MB  ");
+      display.print(PSTR(" MB  "));
     }
     else if (int(frec.size() / 1024) > 0)
     {
       snprintf_P(tmp, sizeof(tmp), PSTR("%03d"), int(frec.size() / 1024));
       display.print(tmp);
       display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.print(" KB  ");
+      display.print(PSTR(" KB  "));
     }
 
     // Update the WAV header main chunk size and data sub-chunk size
@@ -13564,7 +13564,7 @@ FLASHMEM void UI_func_recorder(uint8_t param)
 
     display.setTextColor(GREY2, COLOR_BACKGROUND);
     setCursor_textGrid(9, 7);
-    display.print("00:00:00");
+    display.print(PSTR("00:00:00"));
 
     // continue after the newest recording: the number after the highest existing file
     temp_int = 0;
@@ -13740,7 +13740,7 @@ FLASHMEM void update_selective_values_braids()
   {
     setModeColor(0);
     setCursor_textGrid_small(9, 1);
-    display.printf("P%02d", braids_presetno);
+    display.printf(PSTR("P%02d"), braids_presetno);
 
     setCursor_textGrid_small(13, 1);
     _print_braids_patchname(braids_presetno, 0);
@@ -13759,7 +13759,7 @@ FLASHMEM void update_selective_values_braids()
         display.print(F("SELECT"));
         display.setTextColor(COLOR_SYSTEXT, RED);
         setCursor_textGrid_small(9, 1);
-        display.printf("P%02d", seq.cycle_touch_element);
+        display.printf(PSTR("P%02d"), seq.cycle_touch_element);
         setCursor_textGrid_small(13, 1);
         _print_braids_patchname(seq.cycle_touch_element, 1);
       }
@@ -13937,7 +13937,7 @@ FLASHMEM void virtual_typewriter_waitforsysex()
   strcpy(tmp, edit_string_global);
   //sprintf(receive_bank_filename, "/%s/%d/%d/%s.syx", DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, tmp);
  // snprintf(receive_bank_filename, "%s.syx", tmp);
-  snprintf(receive_bank_filename, sizeof(receive_bank_filename), "%s.syx", tmp);
+  snprintf(receive_bank_filename, sizeof(receive_bank_filename), PSTR("%s.syx"), tmp);
   virtual_typewriter_active = false;
   setCursor_textGrid(1, 2);
   display.print(F("Waiting...         "));
@@ -14027,8 +14027,8 @@ FLASHMEM void UI_func_set_braids_name(uint8_t param)
       }
       else
       {
-        show(2, 4, BRAIDS_NAME_LEN, "-----EMPTY-----");
-        strcpy(braids_osc.name, "MyNewPresetName");
+        show(2, 4, BRAIDS_NAME_LEN, PSTR("-----EMPTY-----"));
+        strcpy(braids_osc.name, PSTR("MyNewPresetName"));
       }
     }
     if (mode == 1)
@@ -14071,7 +14071,7 @@ FLASHMEM static void braids_oled()
   char l2[12];
   int32_t v = 0;
   switch (m) {
-  case 0:  snprintf(l2, sizeof l2, PSTR("P%02u %s"), braids_presetno, braids_osc.name); break;
+  case 0:  snprintf(l2, sizeof l2, PSTR("P%02u %.6s"), braids_presetno, braids_osc.name);   // the OLED shows 10 characters break;
   case 1:  snprintf(l2, sizeof l2, PSTR("P%02u"), seq.cycle_touch_element); break;
   case 2:  strcpy(l2, PSTR("PUSH:EDIT")); break;
   case 25:
@@ -14229,7 +14229,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
         display.setTextSize(1);
         setCursor_textGrid_small(30, 1);
         if (check_sd_braids_patch_exists(seq.cycle_touch_element) == false && seq.cycle_touch_element == braids_presetno)
-          strcpy(braids_osc.name, "MyNewPresetName");
+          strcpy(braids_osc.name, PSTR("MyNewPresetName"));
 
         if (save_sd_braids_json(seq.cycle_touch_element, 1))
         {
@@ -14338,13 +14338,13 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
     if (configuration.sys.dac_5v)
     {
       setCursor_textGrid_small(34, 10);
-      display.print("0-5V MODE");
+      display.print(PSTR("0-5V MODE"));
     }
 
     else
     {
       setCursor_textGrid_small(33, 10);
-      display.print("0-10V MODE");
+      display.print(PSTR("0-10V MODE"));
     }
 
     display.setTextSize(1);
@@ -14430,7 +14430,7 @@ FLASHMEM void show_empty_folder_notice() {
     display.setTextSize(1);
     display.setTextColor(GREY1, COLOR_BACKGROUND);
     display.setCursor(CHAR_width_small * (3 + xoffset), CHAR_height_small * 7);
-    display.print("EMPTY FOLDER");
+    display.print(PSTR("EMPTY FOLDER"));
     fm.sd_selected_file = 0;      // Force highlight on ".."
     fm.sd_cap_rows = 0;           // No scrolling past ".."
   }
@@ -14480,8 +14480,8 @@ FLASHMEM void sd_printDirectory(bool forceReload)
 #ifdef COMPILE_FOR_PSRAM
     if (fm.sd_mode == FM_COPY_TO_PSRAM)
     {
-      fm.sd_prev_dir = "/CUSTOM/";
-      fm.sd_new_name = "/CUSTOM/";
+      fm.sd_prev_dir = PSTR("/CUSTOM/");
+      fm.sd_new_name = PSTR("/CUSTOM/");
     }
 #endif
 
@@ -14503,7 +14503,7 @@ FLASHMEM void sd_printDirectory(bool forceReload)
   if (fm.sd_parent_folder && fm.sd_folder_depth > 0)
   {
     fm.sd_is_folder = true;
-    fm.sd_temp_name = "..";
+    fm.sd_temp_name = PSTR("..");
     display.setTextColor(COLOR_SYSTEXT, COLOR_PITCHSMP);
   }
   else
@@ -14518,7 +14518,7 @@ FLASHMEM void sd_printDirectory(bool forceReload)
 #endif
 
     display.setCursor(CHAR_width_small * 3 + xoffset * CHAR_width_small, 4 * 11);
-    display.print("..");
+    display.print(PSTR(".."));
   }
   else
   {
@@ -14529,7 +14529,7 @@ FLASHMEM void sd_printDirectory(bool forceReload)
     drawBitmap(CHAR_width_small + xoffset * CHAR_width_small, 4 * 11 - 1, special_chars[BITMAP_FOLDER], 8, 8, COLOR_BACKGROUND);
 #endif
     display.setCursor(CHAR_width_small * 3 + xoffset * CHAR_width_small, 4 * 11);
-    display.print("/ ");
+    display.print(PSTR("/ "));
   }
 
   // ======== Empty-folder handling (do this BEFORE the file-loop) ========
@@ -14548,7 +14548,7 @@ FLASHMEM void sd_printDirectory(bool forceReload)
     // If we are in a subfolder, treat top as parent entry
     if (fm.sd_folder_depth > 0) {
       fm.sd_parent_folder = true;
-      fm.sd_temp_name = "..";
+      fm.sd_temp_name = PSTR("..");
       fm.sd_is_folder = true;
     }
     else {
@@ -14575,7 +14575,7 @@ FLASHMEM void sd_printDirectory(bool forceReload)
 #endif
       display.setTextColor(COLOR_BACKGROUND, COLOR_PITCHSMP); // inverted highlight
       display.setCursor(CHAR_width_small * 3 + xoffset * CHAR_width_small, 4 * 11);
-      display.print("..");
+      display.print(PSTR(".."));
     }
     else {
 #if defined ESP_DISPLAY
@@ -14585,13 +14585,13 @@ FLASHMEM void sd_printDirectory(bool forceReload)
 #endif
       display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
       display.setCursor(CHAR_width_small * 3 + xoffset * CHAR_width_small, 4 * 11);
-      display.print("/ ");
+      display.print(PSTR("/ "));
     }
 
     // Draw the "(empty folder)" notice (non-selectable)
     display.setTextColor(GREY2, COLOR_BACKGROUND);
     display.setCursor(CHAR_width_small * (3 + xoffset), (5 + 1) * 11);
-    display.print("EMPTY FOLDER");
+    display.print(PSTR("EMPTY FOLDER"));
 
     return; // skip the normal file list loop
   }
@@ -14631,7 +14631,7 @@ FLASHMEM void sd_printDirectory(bool forceReload)
       show_smallfont_noGrid(f * 11 + 5 * 11, CHAR_width_small * 3 + xoffset * CHAR_width_small, 17, sd_entry.name.c_str());
       display.setCursor(CHAR_width_small * 20 + xoffset * CHAR_width_small, f * 11 + 5 * 11);
       display.setTextColor(DX_DARKCYAN, COLOR_BACKGROUND);
-      display.print(" DIR  ");
+      display.print(PSTR(" DIR  "));
     }
     else
     {
@@ -14654,13 +14654,13 @@ FLASHMEM void sd_printDirectory(bool forceReload)
       display.setCursor(CHAR_width_small * 19 + xoffset * CHAR_width_small, f * 11 + 5 * 11);
       if (int(sd_entry.size / 1024) > 0)
       {
-        display.printf("%4d", sd_entry.size / 1024);
-        display.print(" KB");
+        display.printf(PSTR("%4d"), sd_entry.size / 1024);
+        display.print(PSTR(" KB"));
       }
       else
       {
-        display.printf("%4d", sd_entry.size);
-        display.print(" B ");
+        display.printf(PSTR("%4d"), sd_entry.size);
+        display.print(PSTR(" B "));
       }
     }
 
@@ -14698,7 +14698,7 @@ FLASHMEM void psram_printCustomSamplesList()
     }
 
     display.setCursor(CHAR_width_small * 29, i * 11);
-    display.printf("%02d", i - 5 + fm.psram_skip_files);
+    display.printf(PSTR("%02d"), i - 5 + fm.psram_skip_files);
 
     // --- Sample name ---
     if (isFocused && isSelected) {
@@ -14722,13 +14722,13 @@ FLASHMEM void psram_printCustomSamplesList()
 
     if (int(drum_config[i + fm.psram_skip_files].len / 1024) > 0)
     {
-      display.printf("%4d", ((drum_config[i + fm.psram_skip_files].len) / 1024) * 2);
-      display.print(" KB");
+      display.printf(PSTR("%4d"), ((drum_config[i + fm.psram_skip_files].len) / 1024) * 2);
+      display.print(PSTR(" KB"));
     }
     else
     {
-      display.printf("%4d", (drum_config[i + fm.psram_skip_files].len) * 2);
-      display.print(" B ");
+      display.printf(PSTR("%4d"), (drum_config[i + fm.psram_skip_files].len) * 2);
+      display.print(PSTR(" B "));
     }
   }
 }
@@ -14767,7 +14767,7 @@ FLASHMEM void print_note_name_and_octave(uint8_t note)
 {
   char buffer[6];
   if (note == 0) {
-    strcpy(buffer, "C1 ");
+    strcpy(buffer, PSTR("C1 "));
   }
   else {
     const char* names[] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
@@ -14776,10 +14776,10 @@ FLASHMEM void print_note_name_and_octave(uint8_t note)
     const char* name = names[n];
     uint8_t len = strlen(name);  // 1 or 2
     if (len == 1) {
-      snprintf(buffer, sizeof(buffer), "%s%d ", name, oct);  // e.g., "C4 "
+      snprintf(buffer, sizeof(buffer), PSTR("%s%d "), name, oct);  // e.g., "C4 "
     }
     else {
-      snprintf(buffer, sizeof(buffer), "%s%d", name, oct);   // e.g., "C#4"
+      snprintf(buffer, sizeof(buffer), PSTR("%s%d"), name, oct);   // e.g., "C#4"
     }
   }
   display.print(buffer);
@@ -15047,7 +15047,7 @@ FLASHMEM void print_msp_zone_text(uint8_t zone, bool fullrefresh_values) {
   const char* content;
   if (msz[seq.active_multisample][zone].entry_number == 0 &&
     global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8) {
-    content = "CLEAR ZONE ?";
+    content = PSTR("CLEAR ZONE ?");
   }
   else {
     content = msz[seq.active_multisample][zone].filename;
@@ -15061,7 +15061,7 @@ FLASHMEM void print_msp_zone_text(uint8_t zone, bool fullrefresh_values) {
     else fixedContent[i] = ' ';
   }
   fixedContent[14] = '\0';
-  snprintf(zoneText, sizeof(zoneText), "[%s]", fixedContent);
+  snprintf(zoneText, sizeof(zoneText), PSTR("[%s]"), fixedContent);
   display.print(zoneText);
 
 }
@@ -15393,7 +15393,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
             helptext_r(F("PUSH JUMPS TO RENAME MENU"));
             display.setTextSize(2);
             display.setTextColor(COLOR_SYSTEXT, RED);
-            show(1, 4, 11, "RENAME?");
+            show(1, 4, 11, PSTR("RENAME?"));
             // Clear the zone area to avoid showing stale data
             display.fillRect(0, 7 * (CHAR_height_small + 2),
               DISPLAY_WIDTH - 4,
@@ -15731,18 +15731,18 @@ FLASHMEM void previewWavSlot(drum_config_t& slot) {
 
 FLASHMEM void previewWavFilemanager() {
 #ifdef COMPILE_FOR_PSRAM
-  bool isWav = (!fm.sd_is_folder && fm.sd_temp_name.endsWith(".wav"));
+  bool isWav = (!fm.sd_is_folder && fm.sd_temp_name.endsWith(PSTR(".wav")));
 
   // Internal SD, left window
   if (fm.active_window == 0 && isWav) {
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SAMPLE", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
     fm.sd_full_name = fm.sd_new_name + "/" + fm.sd_temp_name;
     sampleLoader.loadSampleToDrums(fm.sd_full_name, previewSlot, SD);
     if (previewSlot.drum_data != nullptr) previewWavSlot(previewSlot);
   }
   // PSRAM, right window (when using internal SD)
   else if (!fm.SD_CARD_READER_EXT && fm.active_window == 1) {
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SAMPLE", TouchButton::BUTTON_ACTIVE);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
     previewWavSlot(drum_config[fm.psram_selected_file + 6 + fm.psram_skip_files]);
   }
 #ifdef SECOND_SD
@@ -15756,7 +15756,7 @@ FLASHMEM void previewWavFilemanager() {
 #endif
 
   delay(100);
-  TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SAMPLE", TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SAMPLE"), TouchButton::BUTTON_NORMAL);
 #endif
 }
 
@@ -15774,7 +15774,7 @@ static FLASHMEM bool fm_is_psram_slot_free(uint16_t customIdx)
   const bool noFilePath = (customSamples[customIdx].filepath[0] == '\0');
 
   char expected[16];
-  snprintf(expected, sizeof(expected), "CUSTOM%02d", (int)customIdx + 1);
+  snprintf(expected, sizeof(expected), PSTR("CUSTOM%02d"), (int)customIdx + 1);
 
   // Name must match default label OR be empty (some builds might leave it empty until first use)
   const bool nameIsDefault = (strncmp(drum_config[si].name, expected, sizeof(drum_config[si].name)) == 0)
@@ -15950,7 +15950,7 @@ FLASHMEM void print_psram_stats_filemanager()
   display.setCursor(CHAR_width_small * 44, 1 * CHAR_height_small);
   if (psram_size != 0)
   {
-    display.printf("%05d KB", (int)psram_size / 1024);
+    display.printf(PSTR("%05d KB"), (int)psram_size / 1024);
   }
   for (int i = 0; i < NUM_DRUMSET_CONFIG; i++) {
     total_data_size = total_data_size + drum_config[i].len;
@@ -15961,9 +15961,9 @@ FLASHMEM void print_psram_stats_filemanager()
   display.print(F("MEMORY USED/FREE:"));
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   display.setCursor(CHAR_width_small * 29, 5 * CHAR_height_small);
-  display.printf("%05d KB/%05d KB  USED", (int)total_data_size / 1024, (int)(psram_size / 1024));
+  display.printf(PSTR("%05d KB/%05d KB  USED"), (int)total_data_size / 1024, (int)(psram_size / 1024));
   display.setCursor(CHAR_width_small * 38, 6 * CHAR_height_small);
-  display.printf("%05d KB  FREE", (int)(psram_size / 1024 - total_data_size / 1024));
+  display.printf(PSTR("%05d KB  FREE"), (int)(psram_size / 1024 - total_data_size / 1024));
   fm.psram_sum_files = NUM_CUSTOM_SAMPLES;
 }
 
@@ -15987,11 +15987,11 @@ FLASHMEM void previewWavSliceEditor() {
     }
     else if (fm.sample_source == 4) {// PSRAM
       if (num_slices[0] == 0) {
-        draw_button_on_grid(45, 23, "PLAY", "SAMPLE", 0);
+        draw_button_on_grid(45, 23, PSTR("PLAY"), PSTR("SAMPLE"), 0);
         previewWavSlot(drum_config[temp_int]);
       }
       else {
-        draw_button_on_grid(45, 23, "PLAY", "SLC", 0);
+        draw_button_on_grid(45, 23, PSTR("PLAY"), PSTR("SLC"), 0);
         if (generic_temp_select_menu < 6) {
           generic_temp_select_menu = 6;
         }
@@ -16067,7 +16067,7 @@ FLASHMEM void showCopyProgress(const char* path, uint32_t copied, uint32_t total
   int pathLen = strlen(path);
   if (pathLen * CHAR_width_small > maxWidth) {
     int startPos = pathLen - (maxWidth / CHAR_width_small) + 3;
-    display.print("...");
+    display.print(PSTR("..."));
     display.print(path + startPos);
 
   }
@@ -16100,7 +16100,7 @@ FLASHMEM bool copyFileWithProgress(File& source, File& dest, const char* path) {
     if (n == 0) break;
 
     if (dest.write(buf, n) != n) {
-      showError("Write failed");
+      showError(PSTR("Write failed"));
       return false;
     }
     count += n;
@@ -16314,7 +16314,7 @@ FLASHMEM void file_manager_copy(bool internalToExternal) {
 FLASHMEM bool deleteFolderInternalSD(const String& path) {
   File dir = SD.open(path.c_str());  // Added .c_str() here
   if (!dir || !dir.isDirectory()) {
-    showError("Not a directory");
+    showError(PSTR("Not a directory"));
     return false;
   }
 
@@ -16326,7 +16326,7 @@ FLASHMEM bool deleteFolderInternalSD(const String& path) {
     }
     else {
       if (!SD.remove(entryPath.c_str())) {
-        showError("Failed to delete file");
+        showError(PSTR("Failed to delete file"));
         success = false;
       }
     }
@@ -16334,7 +16334,7 @@ FLASHMEM bool deleteFolderInternalSD(const String& path) {
   }
   dir.close();
   if (!SD.rmdir(path.c_str())) {  // Added .c_str() here
-    showError("Failed to remove dir");
+    showError(PSTR("Failed to remove dir"));
     success = false;
   }
   return success;
@@ -16380,9 +16380,9 @@ FLASHMEM void show_delete_info_psram()
   const uint8_t sampleIndex = customSampleIndex + NUM_STATIC_PITCHED_SAMPLES;
   if (drum_config[sampleIndex].drum_data != nullptr)
   {
-    String confirmMsg = "DELETE ";
+    String confirmMsg = PSTR("DELETE ");
     confirmMsg += drum_config[sampleIndex].name;
-    confirmMsg += "? PUSH ENC[R] TO CONFIRM";
+    confirmMsg += PSTR("? PUSH ENC[R] TO CONFIRM");
     showError(confirmMsg.c_str());
     fill_up_with_spaces_left_window_filemanager();
   }
@@ -16603,7 +16603,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
           drum_config[sampleIndex].len = 0;
           drum_config[sampleIndex].filename[0] = '\0';
           // drum_config[sampleIndex].name[0] = 'EMPTY\0';
-          sprintf(drum_config[sampleIndex].name, "CUSTOM%02d", customSampleIndex + 1);
+          sprintf(drum_config[sampleIndex].name, PSTR("CUSTOM%02d"), customSampleIndex + 1);
           customSamples[customSampleIndex].filepath[0] = '\0';
         }
 #if defined(COMPILE_FOR_PSRAM)
@@ -16617,7 +16617,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
 
       else if (fm.sd_mode == FM_DELETE_FILE_OR_FOLDER) {
         // Show deleting message
-        String deletingMsg = "Deleting: ";
+        String deletingMsg = PSTR("Deleting: ");
         deletingMsg += fm.sd_temp_name;
         showError(deletingMsg.c_str());
 
@@ -16719,7 +16719,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
         const uint8_t modeBeforeNav = fm.sd_mode;
 
         // --- Handle ".." first (works in ANY mode) ---
-        if (fm.sd_temp_name == "..")
+        if (fm.sd_temp_name == PSTR(".."))
         {
           if (fm.sd_folder_depth < 2)
           {
@@ -16800,7 +16800,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
         // --- Optional UI button (kept from your original code) ---
         if (fm.SD_CARD_READER_EXT == false)
         {
-          TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SAMPLE", TouchButton::BUTTON_NORMAL);
+          TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SAMPLE"), TouchButton::BUTTON_NORMAL);
         }
 
         return; // folder click handled
@@ -16811,7 +16811,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
 
 #ifdef COMPILE_FOR_PSRAM
         case FM_COPY_TO_PSRAM:
-          if (fm.sd_temp_name.endsWith(".wav") && fm.sd_temp_name.length() <= FILENAME_MAX_LEN - 1) {
+          if (fm.sd_temp_name.endsWith(PSTR(".wav")) && fm.sd_temp_name.length() <= FILENAME_MAX_LEN - 1) {
             fm.sd_full_name = fm.sd_new_name + "/" + fm.sd_temp_name;
             const uint8_t customSampleIndex = fm.psram_selected_file + fm.psram_skip_files;
             const uint8_t sampleIndex = customSampleIndex + NUM_STATIC_PITCHED_SAMPLES;
@@ -16833,7 +16833,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
               else {
                 fm_psram_copy_target = -1;
                 // NEW: PSRAM FULL
-                showError("PSRAM FULL");
+                showError(PSTR("PSRAM FULL"));
                 delay(1000);
                 // keep selection on the slot just used
               }
@@ -16843,7 +16843,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
           }
           else
           {
-            showError("FILENAME TOO LONG OR INVALID");
+            showError(PSTR("FILENAME TOO LONG OR INVALID"));
             delay(1000);
           }
 
@@ -16917,7 +16917,7 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
   // DRAW DELETE MESSAGE LAST - AFTER EVERYTHING ELSE
   if (fm.sd_mode == FM_DELETE_FILE_OR_FOLDER) {
 
-    if (fm.sd_temp_name == "..")
+    if (fm.sd_temp_name == PSTR(".."))
     {
       fm.sd_mode = FM_BROWSE_FILES;
       menuhelper_previous_val = 98;
@@ -16928,9 +16928,9 @@ FLASHMEM void UI_func_file_manager(uint8_t param)
     }
     else
     {
-      String confirmMsg = "DELETE: ";
+      String confirmMsg = PSTR("DELETE: ");
       confirmMsg += fm.sd_temp_name;
-      confirmMsg += "? PUSH ENC[R] TO CONFIRM";
+      confirmMsg += PSTR("? PUSH ENC[R] TO CONFIRM");
 
       // Clear only the message area
       file_manager_clear_text_line();
@@ -17287,7 +17287,7 @@ FLASHMEM void UI_func_sd_content_not_found(uint8_t param)
     display.print(F("https://discord.gg/XCYk5P8GzF"));
 
     registerTouchHandler(handle_touchscreen_sd_content_not_found);
-    TouchButton::drawButton(GRID.X[0], GRID.Y[5], "GO", "MAIN", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[5], PSTR("GO"), PSTR("MAIN"), TouchButton::BUTTON_NORMAL);
   }
   if (LCDML.FUNC_loop())
   {
@@ -18109,19 +18109,19 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     switch (setting_index) {
     case 0: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%3dms", configuration.sys.gamepad_speed);
+      snprintf(tmp, sizeof(tmp), PSTR("%3dms"), configuration.sys.gamepad_speed);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 1: {
       uint8_t start = configuration.sys.screen_saver_start;
       char tmp[VALUE_WIDTH + 1];
-      const char* unit = (start > 1) ? "MINS" : "MIN ";
+      const char* unit = (start > 1) ? PSTR("MINS") : PSTR("MIN ");
       if (start < 10) {
-        snprintf(tmp, sizeof(tmp), "%02d %s", start, unit);
+        snprintf(tmp, sizeof(tmp), PSTR("%02d %s"), start, unit);
       }
       else {
-        snprintf(tmp, sizeof(tmp), "%02d %s", start, unit);
+        snprintf(tmp, sizeof(tmp), PSTR("%02d %s"), start, unit);
       }
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
@@ -18139,67 +18139,67 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       case ScreenSaver::CM5_II:      mode_str = "CM5 II  "; break;
       case ScreenSaver::BLACKSCREEN: mode_str = "BLACK   "; break;
       case ScreenSaver::DISABLED:    mode_str = "OFF     "; break;
-      default:                       mode_str = "ERROR   "; break;
+      default:                       mode_str = PSTR("ERROR   "); break;
       }
       left_justify(val_buf, mode_str, VALUE_WIDTH);
       break;
     }
     case 3: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%02d", configuration.sys.display_rotation);
+      snprintf(tmp, sizeof(tmp), PSTR("%02d"), configuration.sys.display_rotation);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 4: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%02d", configuration.sys.touch_rotation);
+      snprintf(tmp, sizeof(tmp), PSTR("%02d"), configuration.sys.touch_rotation);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 5: {
-      const char* str = configuration.sys.reverse_encoder_pins ? "ON " : "OFF";
+      const char* str = configuration.sys.reverse_encoder_pins ? PSTR("ON ") : PSTR("OFF");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 6: {
-      const char* str = configuration.sys.boot_anim_skip ? "YES" : "NO ";
+      const char* str = configuration.sys.boot_anim_skip ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 7: {
-      const char* str = configuration.sys.invert_colors ? "YES" : "NO ";
+      const char* str = configuration.sys.invert_colors ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 8: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%3d", configuration.sys.brightness);
+      snprintf(tmp, sizeof(tmp), PSTR("%3d"), configuration.sys.brightness);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 9: {
       uint8_t engine = MicroDexed[0]->getEngineType();
-      const char* e_str = (engine == 0) ? "MSFA   " : (engine == 1) ? "MK-I   " : "OPL    ";
+      const char* e_str = (engine == 0) ? PSTR("MSFA   ") : (engine == 1) ? PSTR("MK-I   ") : PSTR("OPL    ");
       left_justify(val_buf, e_str, VALUE_WIDTH);
       break;
     }
     case 10: {
-      const char* str = configuration.sys.skip_midi_channel_warning ? "YES" : "NO ";
+      const char* str = configuration.sys.skip_midi_channel_warning ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 11: {
-      const char* str = configuration.sys.send_sysex_on_voice_change ? "YES" : "NO ";
+      const char* str = configuration.sys.send_sysex_on_voice_change ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 12: {
-      const char* str = configuration.sys.send_midi_cc ? "YES" : "NO ";
+      const char* str = configuration.sys.send_midi_cc ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 13: {
-      const char* str = configuration.sys.swap_midi_leds ? "YES" : "NO ";
+      const char* str = configuration.sys.swap_midi_leds ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
@@ -18208,7 +18208,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       uint8_t color = (setting_index == 14) ? configuration.sys.rgb_enc_color_def
         : configuration.sys.rgb_enc_color_sel;
       char num[4];
-      snprintf(num, sizeof(num), "%02d", color);
+      snprintf(num, sizeof(num), PSTR("%02d"), color);
       uint8_t num_len = strlen(num);
       display.print(num);
       if (num_len < VALUE_WIDTH) {
@@ -18222,46 +18222,46 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       return;
     }
     case 16: {
-      const char* str = configuration.sys.vol_control ? "YES" : "NO ";
+      const char* str = configuration.sys.vol_control ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 17: {
-      const char* str = configuration.sys.sus_pedal ? "YES" : "NO ";
+      const char* str = configuration.sys.sus_pedal ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 18: {
-      const char* str = configuration.sys.ext_clock ? "YES" : "NO ";
+      const char* str = configuration.sys.ext_clock ? PSTR("YES") : PSTR("NO ");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 19: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%02d", configuration.sys.dac_cv_2);
+      snprintf(tmp, sizeof(tmp), PSTR("%02d"), configuration.sys.dac_cv_2);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 20: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%02d", configuration.sys.dac_cv_4);
+      snprintf(tmp, sizeof(tmp), PSTR("%02d"), configuration.sys.dac_cv_4);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 21: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%02d", configuration.sys.dac_cv_transpose);
+      snprintf(tmp, sizeof(tmp), PSTR("%02d"), configuration.sys.dac_cv_transpose);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
     case 22: {
-      const char* str = configuration.sys.dac_5v ? "0-5V " : "0-10V";
+      const char* str = configuration.sys.dac_5v ? PSTR("0-5V ") : PSTR("0-10V");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
     case 23: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%2d", configuration.sys.led_ring_start_offset);
+      snprintf(tmp, sizeof(tmp), PSTR("%2d"), configuration.sys.led_ring_start_offset);
       left_justify(val_buf, tmp, VALUE_WIDTH);
       break;
     }
@@ -18320,10 +18320,10 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 
       char tmp[VALUE_WIDTH + 1];
       if (value <= 100) {
-        snprintf(tmp, sizeof(tmp), "%3d", value);          // hue
+        snprintf(tmp, sizeof(tmp), PSTR("%3d"), value);          // hue
       }
       else {
-        snprintf(tmp, sizeof(tmp), "G%02d", value - 101);  // greyscale
+        snprintf(tmp, sizeof(tmp), PSTR("G%02d"), value - 101);  // greyscale
       }
       left_justify(val_buf, tmp, VALUE_WIDTH);
 
@@ -18347,7 +18347,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     }
     case 33: {
       char tmp[VALUE_WIDTH + 1];
-      snprintf(tmp, sizeof(tmp), "%3d", configuration.sys.led_brightness_gradient);
+      snprintf(tmp, sizeof(tmp), PSTR("%3d"), configuration.sys.led_brightness_gradient);
       left_justify(val_buf, tmp, VALUE_WIDTH);
 
       uint16_t preview_x = PREVIEW_COL * CHAR_width_small;
@@ -18381,7 +18381,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       case 1:  str = "LOW "; break;
       case 2:  str = "MID "; break;
       case 3:  str = "HIGH"; break;
-      default: str = "??? "; break;
+      default: str = PSTR("??? "); break;
       }
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
@@ -18391,13 +18391,13 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 
 
     case 35: {
-      const char* str = configuration.sys.bluetooth_enabled ? "ON " : "OFF";
+      const char* str = configuration.sys.bluetooth_enabled ? PSTR("ON ") : PSTR("OFF");
       left_justify(val_buf, str, VALUE_WIDTH);
       break;
     }
 #ifdef NEW_INTERFACE
     case 36: {
-      left_justify(val_buf, configuration.sys.new_interface ? "ON " : "OFF", VALUE_WIDTH);
+      left_justify(val_buf, configuration.sys.new_interface ? PSTR("ON ") : PSTR("OFF"), VALUE_WIDTH);
       break;
     }
 #endif
@@ -18460,7 +18460,7 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
     display.print(F("SYSTEM SETTINGS"));
     helptext_r(F("SELECT PARAMETER"));
 
-    draw_button_on_grid(42, 1, "TOUCH", "TEST", 0);
+    draw_button_on_grid(42, 1, PSTR("TOUCH"), PSTR("TEST"), 0);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 
     _render_misc_settings(scroll_position, total_menu_items);
@@ -20311,7 +20311,7 @@ FLASHMEM void print_sidechain_static_texts()
 
   setCursor_textGrid_small(16, 6);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
-  display.print("MS");
+  display.print(PSTR("MS"));
 
   setCursor_textGrid_small(23, 6);
   snprintf_P(displayname, sizeof(displayname), PSTR("%02d"), sidechain_steps);
@@ -20322,7 +20322,7 @@ FLASHMEM void print_sidechain_static_texts()
   print_formatted_number(seq_current_bpm(), 3);
   setCursor_textGrid_small(40, 6);
   display.setTextColor(GREY1, COLOR_BACKGROUND);
-  display.print("BPM");
+  display.print(PSTR("BPM"));
 
 
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -20513,19 +20513,19 @@ FLASHMEM void print_voice_select_fav_search_button()
 {
   switch (configuration.sys.favorites) {
   case 0:
-    TouchButton::drawButton(GRID.X[5], GRID.Y[2], "ALL", "PRESET", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[2], PSTR("ALL"), PSTR("PRESET"), TouchButton::BUTTON_NORMAL);
     break;
 
   case 1:
-    TouchButton::drawButton(GRID.X[5], GRID.Y[2], "FAVs.", "ONLY", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[2], PSTR("FAVs."), PSTR("ONLY"), TouchButton::BUTTON_NORMAL);
     break;
 
   case 2:
-    TouchButton::drawButton(GRID.X[5], GRID.Y[2], "NON", "FAVs.", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[2], PSTR("NON"), PSTR("FAVs."), TouchButton::BUTTON_NORMAL);
     break;
 
   case 3:
-    TouchButton::drawButton(GRID.X[5], GRID.Y[2], "RND", "NONFAV", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[2], PSTR("RND"), PSTR("NONFAV"), TouchButton::BUTTON_NORMAL);
     break;
   }
 }
@@ -20617,8 +20617,8 @@ FLASHMEM void print_voice_settings_in_dexed_voice_select(bool fullrefresh_text, 
     {
       display.print(F("ALGO"));
       print_voice_select_fav_search_button();
-      TouchButton::drawButton(GRID.X[5], GRID.Y[3], "CHANGE", "ALGO", TouchButton::BUTTON_NORMAL);
-      TouchButton::drawButton(GRID.X[4], GRID.Y[5] - 23, "EDIT", "VOICE", TouchButton::BUTTON_NORMAL);
+      TouchButton::drawButton(GRID.X[5], GRID.Y[3], PSTR("CHANGE"), PSTR("ALGO"), TouchButton::BUTTON_NORMAL);
+      TouchButton::drawButton(GRID.X[4], GRID.Y[5] - 23, PSTR("EDIT"), PSTR("VOICE"), TouchButton::BUTTON_NORMAL);
       draw_algo();
     }
   }
@@ -20680,14 +20680,14 @@ FLASHMEM void print_voice_settings_in_dexed_voice_select(bool fullrefresh_text, 
       setModeColor(10);
       // setCursor_textGrid_small(2, 13);
       // display.print(F("VOICE"));
-      show_no_grid(13 * (CHAR_height_small + 2), 2 * CHAR_width_small, 5, "VOICE", 10, 1);
+      show_no_grid(13 * (CHAR_height_small + 2), 2 * CHAR_width_small, 5, PSTR("VOICE"), 10, 1);
     }
     if (menu_item_check(11) || fullrefresh_values)
     {
       setModeColor(11);
       // setCursor_textGrid_small(16, 13);
       // display.print(F("FX"));
-      show_no_grid(13 * (CHAR_height_small + 2), 16 * CHAR_width_small, 2, "FX", 11, 1);
+      show_no_grid(13 * (CHAR_height_small + 2), 16 * CHAR_width_small, 2, PSTR("FX"), 11, 1);
     }
 
     if (menu_item_check(12) || fullrefresh_values)
@@ -20789,7 +20789,7 @@ FLASHMEM void printLiveModButton(int8_t step) {
   const char* labels[4] = { "ATTACK", "DECAY", "SUSTAIN", "RELEASE" };
   if (seq.cycle_touch_element != 1) {
     char buf[5];
-    snprintf(buf, 5, "%+03i", dexed_live_mod.live_adsr_values[selected_instance_id][step]);
+    snprintf(buf, 5, PSTR("%+03i"), dexed_live_mod.live_adsr_values[selected_instance_id][step]);
     const TouchButton::Color c = (dexed_live_mod.active_button - 1) == step ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL;
     TouchButton::drawButton(GRID.X[step], GRID.Y[5] - 23, labels[step], buf, c);
   }
@@ -21018,7 +21018,7 @@ FLASHMEM void UI_func_voice_select_loop(EncoderEvents e) {
 
 FLASHMEM void drawVoiceNameButton() {
   if (seq.cycle_touch_element != 1)
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5] - 23, "VOICE", "NAME", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5] - 23, PSTR("VOICE"), PSTR("NAME"), TouchButton::BUTTON_NORMAL);
 }
 
 // Helper function to save voice name and exit naming mode
@@ -21168,7 +21168,7 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
       selected_instance_id);
 
     TouchButton::drawVirtualKeyboardButton(GRID.X[5], GRID.Y[0]);
-    TouchButton::drawButton(GRID.X[5], GRID.Y[1], "VOICE", "CAT", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[1], PSTR("VOICE"), PSTR("CAT"), TouchButton::BUTTON_NORMAL);
 
     print_voice_settings_in_dexed_voice_select(true, true);
     print_voice_select_default_help();
@@ -21374,7 +21374,7 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
       {
         setModeColor(1);
         display.setTextSize(1);
-        show_no_grid(6, CHAR_width_small * 22, 5, "DEXED", 1, 1);
+        show_no_grid(6, CHAR_width_small * 22, 5, PSTR("DEXED"), 1, 1);
       }
 
       // if (generic_temp_select_menu != 1)
@@ -21605,30 +21605,30 @@ FLASHMEM void UI_func_voice_editor(uint8_t param)
 FLASHMEM void dexed_mode_renderer(Editor* editor, bool refresh)
 {
   prepare_multi_options(editor, refresh);
-  display.print("          ");
+  display.print(PSTR("          "));
   setCursor_textGrid_small(editor->x, editor->y);
   uint8_t mode = editor->get();
   if (mode == 0)
-    display.print("LINEAR");
+    display.print(PSTR("LINEAR"));
   if (mode == 1)
-    display.print("REV.LINEAR");
+    display.print(PSTR("REV.LINEAR"));
   if (mode == 2)
-    display.print("DIRECT");
+    display.print(PSTR("DIRECT"));
 }
 
 // display the targets a controller can be assigned to (multiple choice bit field)
 FLASHMEM void dexed_assign_renderer(Editor* editor, bool refresh)
 {
   prepare_multi_options(editor, refresh);
-  display.print("          ");
+  display.print(PSTR("          "));
   setCursor_textGrid_small(editor->x, editor->y);
   uint8_t mode = editor->get();
   if (mode & 1)
-    display.print("PTH ");
+    display.print(PSTR("PTH "));
   if (mode & 2)
-    display.print("AMP ");
+    display.print(PSTR("AMP "));
   if (mode & 4)
-    display.print("EG");
+    display.print(PSTR("EG"));
 }
 
 // compare edited parameter location to a given one and send SysEx message if they match
@@ -21687,37 +21687,37 @@ FLASHMEM void UI_func_dexed_controllers(uint8_t param)
     addInstanceEditor(&dexed_voice_name_renderer);
 
     ui.setCursor(1, 5);
-    ui.printLn("PITCH BEND WHEEL");
-    ui.addEditor("PB RANGE", PB_RANGE_MIN, PB_RANGE_MAX, &configuration.dexed[0].pb_range,
+    ui.printLn(PSTR("PITCH BEND WHEEL"));
+    ui.addEditor(PSTR("PB RANGE"), PB_RANGE_MIN, PB_RANGE_MAX, &configuration.dexed[0].pb_range,
       &dexed_current_instance_getter, &dexed_controller_setter);
-    ui.addEditor("PB STEP", PB_STEP_MIN, PB_STEP_MAX, &configuration.dexed[0].pb_step,
+    ui.addEditor(PSTR("PB STEP"), PB_STEP_MIN, PB_STEP_MAX, &configuration.dexed[0].pb_step,
       &dexed_current_instance_getter, &dexed_controller_setter);
 
     ui.printLn("");
-    ui.printLn("MODULATION WHEEL");
-    ui.addEditor("MW RANGE", MW_RANGE_MIN, MW_RANGE_MAX, &configuration.dexed[0].mw_range, &dexed_current_instance_getter, &dexed_controller_setter);
-    ui.addEditor("MW ASSIGN", MW_ASSIGN_MIN, MW_ASSIGN_MAX, &configuration.dexed[0].mw_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
-    ui.addEditor("MW MODE", MW_MODE_MIN, MW_MODE_MAX, &configuration.dexed[0].mw_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
+    ui.printLn(PSTR("MODULATION WHEEL"));
+    ui.addEditor(PSTR("MW RANGE"), MW_RANGE_MIN, MW_RANGE_MAX, &configuration.dexed[0].mw_range, &dexed_current_instance_getter, &dexed_controller_setter);
+    ui.addEditor(PSTR("MW ASSIGN"), MW_ASSIGN_MIN, MW_ASSIGN_MAX, &configuration.dexed[0].mw_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
+    ui.addEditor(PSTR("MW MODE"), MW_MODE_MIN, MW_MODE_MAX, &configuration.dexed[0].mw_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
     ui.printLn("");
 
-    ui.printLn("FOOT CONTROLLER");
-    ui.addEditor("FC RANGE", FC_RANGE_MIN, FC_RANGE_MAX, &configuration.dexed[0].fc_range, &dexed_current_instance_getter, &dexed_controller_setter);
-    ui.addEditor("FC ASSIGN", FC_ASSIGN_MIN, FC_ASSIGN_MAX, &configuration.dexed[0].fc_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
-    ui.addEditor("FC MODE", FC_MODE_MIN, FC_MODE_MAX, &configuration.dexed[0].fc_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
+    ui.printLn(PSTR("FOOT CONTROLLER"));
+    ui.addEditor(PSTR("FC RANGE"), FC_RANGE_MIN, FC_RANGE_MAX, &configuration.dexed[0].fc_range, &dexed_current_instance_getter, &dexed_controller_setter);
+    ui.addEditor(PSTR("FC ASSIGN"), FC_ASSIGN_MIN, FC_ASSIGN_MAX, &configuration.dexed[0].fc_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
+    ui.addEditor(PSTR("FC MODE"), FC_MODE_MIN, FC_MODE_MAX, &configuration.dexed[0].fc_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
 
     ui.setCursor(29, 5);
-    ui.printLn("BREATH CONTROLLER");
+    ui.printLn(PSTR("BREATH CONTROLLER"));
 
-    ui.addEditor("BC RANGE", BC_RANGE_MIN, BC_RANGE_MAX, &configuration.dexed[0].bc_range, &dexed_current_instance_getter, &dexed_controller_setter);
-    ui.addEditor("BC ASSIGN", BC_ASSIGN_MIN, BC_ASSIGN_MAX, &configuration.dexed[0].bc_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
-    ui.addEditor("BC MODE", BC_MODE_MIN, BC_MODE_MAX, &configuration.dexed[0].bc_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
+    ui.addEditor(PSTR("BC RANGE"), BC_RANGE_MIN, BC_RANGE_MAX, &configuration.dexed[0].bc_range, &dexed_current_instance_getter, &dexed_controller_setter);
+    ui.addEditor(PSTR("BC ASSIGN"), BC_ASSIGN_MIN, BC_ASSIGN_MAX, &configuration.dexed[0].bc_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
+    ui.addEditor(PSTR("BC MODE"), BC_MODE_MIN, BC_MODE_MAX, &configuration.dexed[0].bc_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
 
     ui.printLn("");
-    ui.printLn("AFTERTOUCH");
+    ui.printLn(PSTR("AFTERTOUCH"));
 
-    ui.addEditor("AT RANGE", AT_RANGE_MIN, AT_RANGE_MAX, &configuration.dexed[0].at_range, &dexed_current_instance_getter, &dexed_controller_setter);
-    ui.addEditor("AT ASSIGN", AT_ASSIGN_MIN, AT_ASSIGN_MAX, &configuration.dexed[0].at_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
-    ui.addEditor("AT MODE", AT_MODE_MIN, AT_MODE_MAX, &configuration.dexed[0].at_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
+    ui.addEditor(PSTR("AT RANGE"), AT_RANGE_MIN, AT_RANGE_MAX, &configuration.dexed[0].at_range, &dexed_current_instance_getter, &dexed_controller_setter);
+    ui.addEditor(PSTR("AT ASSIGN"), AT_ASSIGN_MIN, AT_ASSIGN_MAX, &configuration.dexed[0].at_assign, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_assign_renderer);
+    ui.addEditor(PSTR("AT MODE"), AT_MODE_MIN, AT_MODE_MAX, &configuration.dexed[0].at_mode, &dexed_current_instance_getter, &dexed_controller_setter, &dexed_mode_renderer);
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
@@ -21768,7 +21768,7 @@ FLASHMEM void UI_func_volume(uint8_t param)
       // mb_set_compressor();
     }
     if (LCDML.MENU_getLastActiveFunctionID() == 0xff && ts.keyb_in_menu_activated == false)
-      TouchButton::drawButton(GRID.X[4], GRID.Y[5], "MULTI", "BAND", multiband_active ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
+      TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("MULTI"), PSTR("BAND"), multiband_active ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
@@ -21790,7 +21790,7 @@ FLASHMEM void UI_func_volume(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     // setCursor_textGrid(1, 1);
     // display.print(F("Master Volume"));
-    display_bar_int("MASTER VOL.", configuration.sys.vol, 1.0, VOLUME_MIN, VOLUME_MAX, 3, false, false, false);
+    display_bar_int(PSTR("MASTER VOL."), configuration.sys.vol, 1.0, VOLUME_MIN, VOLUME_MAX, 3, false, false, false);
     set_volume(configuration.sys.vol, configuration.sys.mono);
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
@@ -21832,7 +21832,7 @@ FLASHMEM void _print_instances_in_save_voice()
 
     // Handle empty voice names
     if (strlen(g_voice_name[i]) == 0) {
-      strcpy(display_name, "---");
+      strcpy(display_name, PSTR("---"));
     }
 
     display.print(display_name);
@@ -21908,7 +21908,7 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
 
       case 3: // Yes/No selection
         yesno = !yesno;
-        show(2, 2, 3, yesno ? "YES" : "NO");
+        show(2, 2, 3, yesno ? PSTR("YES") : PSTR("NO"));
         break;
       }
     }
@@ -21922,8 +21922,8 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
         display.print(F("Save to Bank "));
         show(2, 1, 2, configuration.dexed[selected_instance_id].bank);
         show(2, 5, 10, g_bank_name[selected_instance_id]);
-        show(2, 3, 2, " [");
-        show(2, 15, 3, "]  ");
+        show(2, 3, 2, PSTR(" ["));
+        show(2, 15, 3, PSTR("]  "));
         checkWebRemote();
         display.fillRect(CHAR_width * 1, CHAR_height * 3, 20 * CHAR_width, CHAR_height * 1, COLOR_BACKGROUND);
         helptext_r(F("< > SELECT DESTINATION BANK"));
@@ -21932,7 +21932,7 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
         break;
 
       case 2:
-        show(1, 1, 14, "Save to Voice ");
+        show(1, 1, 14, PSTR("Save to Voice "));
         // show(1, 16, 2, configuration.dexed[selected_instance_id].bank);
         show(2, 1, 2, configuration.dexed[selected_instance_id].voice + 1);
         show(2, 5, 10, g_voice_name[selected_instance_id]);
@@ -21942,8 +21942,8 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
         break;
 
       case 3:
-        show(1, 1, 16, "Overwrite?");
-        show(2, 1, 15, "[NO");
+        show(1, 1, 16, PSTR("Overwrite?"));
+        show(2, 1, 15, PSTR("[NO"));
         show(2, 5, 1, "]");
         break;
       default:
@@ -21958,7 +21958,7 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
 #else
           save_sd_voice(configuration.dexed[selected_instance_id].pool, configuration.dexed[selected_instance_id].bank, configuration.dexed[selected_instance_id].voice, selected_instance_id);
 #endif
-          show(2, 1, 16, "Done.");
+          show(2, 1, 16, PSTR("Done."));
           delay(MESSAGE_WAIT_TIME);
         }
         mode = 0xff;
@@ -22029,7 +22029,7 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
 
       case 1:
         yesno = !yesno;
-        show(2, 13, 3, yesno ? "YES" : "NO");
+        show(2, 13, 3, yesno ? PSTR("YES") : PSTR("NO"));
         break;
 
       case 2:
@@ -22041,10 +22041,10 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
     if (e.pressed) {
       if (mode == 0)
       {
-        if (strcmp(receive_bank_filename, "*ERROR*") != 0)
+        if (strcmp(receive_bank_filename, PSTR("*ERROR*")) != 0)
         {
           yesno = true;
-          strcpy(receive_bank_filename, "NONAME");
+          strcpy(receive_bank_filename, PSTR("NONAME"));
           mode = 2;
           setCursor_textGrid(1, 2);
           display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -22077,7 +22077,7 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
             char tmp[18];
             strcpy(tmp, edit_string_global);
             // sprintf(receive_bank_filename, "/%s/%d/%d/%s.syx", DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, tmp);
-            sprintf(receive_bank_filename, "%s.syx", tmp);
+            sprintf(receive_bank_filename, PSTR("%s.syx"), tmp);
             virtual_typewriter_active = false;
 
             mode = 0xff;
@@ -22307,7 +22307,7 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
 
       case 1: // Channel selection
         sysex_send_channel = constrain(sysex_send_channel + e.dir, 1, 16);
-        show(2, 1, 16, "Channel");
+        show(2, 1, 16, PSTR("Channel"));
         show(2, 12, 2, sysex_send_channel);
         break;
       }
@@ -22319,7 +22319,7 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
       switch (mode)
       {
       case 1:
-        show(2, 1, 16, "Channel");
+        show(2, 1, 16, PSTR("Channel"));
         show(2, 12, 2, sysex_send_channel);
         helptext_r(F("< > SELECT CHANNEL"));
         display.setTextSize(2);
@@ -22327,7 +22327,7 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
         break;
 
       case 2:
-        if (strcmp("*ERROR*", tmp_bank_name) != 0)
+        if (strcmp(PSTR("*ERROR*"), tmp_bank_name) != 0)
         {
           char filename[FILENAME_LEN + 10];
           snprintf_P(filename, sizeof(filename), PSTR("/%s/%d/%d/%s.syx"), DEXED_CONFIG_PATH, pool_number, bank_number, tmp_bank_name);
@@ -22342,7 +22342,7 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
 #ifdef DEBUG
             LOG.println(F("Cannot read from SD."));
 #endif
-            show(2, 1, 16, "Read error.");
+            show(2, 1, 16, PSTR("Read error."));
             bank_number = 0xff;
           }
           else
@@ -22351,17 +22351,17 @@ FLASHMEM void UI_func_sysex_send_bank(uint8_t param)
             sysex.read(bank_data, 4104);
             sysex.close();
 
-            show(2, 1, 16, "Sending Ch");
+            show(2, 1, 16, PSTR("Sending Ch"));
             show(2, 12, 2, sysex_send_channel);
             send_sysex_bank(sysex_send_channel, bank_data);
 
-            show(2, 1, 16, "Done.");
+            show(2, 1, 16, PSTR("Done."));
             bank_number = 0xff;
           }
         }
         else
         {
-          show(2, 1, 16, "No bank.");
+          show(2, 1, 16, PSTR("No bank."));
           bank_number = 0xff;
         }
         mode = 0xff;
@@ -22442,7 +22442,7 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
 
       case 2: // Channel selection
         sysex_send_channel = constrain(sysex_send_channel + e.dir, 1, 16);
-        show(2, 1, 16, "Channel");
+        show(2, 1, 16, PSTR("Channel"));
         show(2, 12, 2, sysex_send_channel);
         break;
       }
@@ -22459,17 +22459,17 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
         display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         break;
       case 2:
-        show(2, 1, 16, "Channel");
+        show(2, 1, 16, PSTR("Channel"));
         show(2, 12, 2, sysex_send_channel);
         helptext_r(F("< > SELECT CHANNEL"));
         display.setTextSize(2);
         display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         break;
       case 3:
-        if (strcmp("*ERROR*", tmp_bank_name) != 0)
+        if (strcmp(PSTR("*ERROR*"), tmp_bank_name) != 0)
         {
           char filename[FILENAME_LEN + 10];
-          snprintf(filename, sizeof(filename), "/%s/%d/%d/%s.syx", DEXED_CONFIG_PATH, pool_number, bank_number, tmp_bank_name);
+          snprintf(filename, sizeof(filename), PSTR("/%s/%d/%d/%s.syx"), DEXED_CONFIG_PATH, pool_number, bank_number, tmp_bank_name);
 #ifdef DEBUG
           LOG.print(F("Send voice "));
           LOG.print(voice_number);
@@ -22483,7 +22483,7 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
 #ifdef DEBUG
             LOG.println(F("Cannot read from SD."));
 #endif
-            show(2, 1, 16, "Read error.");
+            show(2, 1, 16, PSTR("Read error."));
             bank_number = 0xff;
           }
           else
@@ -22496,12 +22496,12 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
 
             MicroDexed[selected_instance_id]->decodeVoice(voice_data, encoded_voice_data);
 
-            show(2, 1, 16, "Sending Ch");
+            show(2, 1, 16, PSTR("Sending Ch"));
             show(2, 12, 2, sysex_send_channel);
             send_sysex_voice(sysex_send_channel, voice_data);
 
             delay(MESSAGE_WAIT_TIME);
-            show(2, 1, 16, "Done.");
+            show(2, 1, 16, PSTR("Done."));
             sysex.close();
 
             bank_number = 0xff;
@@ -22509,7 +22509,7 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
         }
         else
         {
-          show(2, 1, 16, "No voice.");
+          show(2, 1, 16, PSTR("No voice."));
           bank_number = 0xff;
         }
         mode = 0xff;
@@ -22546,12 +22546,12 @@ FLASHMEM void UI_func_startup_performance(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     old_load_at_startup_performance = configuration.sys.load_at_startup_performance;
     encoderDir[ENC_R].reset();
-    show(1, 1, 16, "Load at startup");
+    show(1, 1, 16, PSTR("Load at startup"));
     if (configuration.sys.load_at_startup_performance == 255)
-      show(2, 1, 16, "Last Performance");
+      show(2, 1, 16, PSTR("Last Performance"));
     else if (configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX)
     {
-      show(2, 1, 16, "Fixed Perf. [");
+      show(2, 1, 16, PSTR("Fixed Perf. ["));
       setCursor_textGrid(14, 2);
       print_formatted_number(configuration.sys.load_at_startup_performance, 2);
       show(2, 16, 1, "]");
@@ -22583,7 +22583,7 @@ FLASHMEM void UI_func_startup_performance(uint8_t param)
     else if (e.pressed)
     {
       stored = true;
-      show(2, 1, 16, "Done.");
+      show(2, 1, 16, PSTR("Done."));
       save_sd_sys_json();
       if (configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX && configuration.sys.load_at_startup_performance != configuration.sys.performance_number)
         load_sd_performance_json(configuration.sys.load_at_startup_performance);
@@ -22595,7 +22595,7 @@ FLASHMEM void UI_func_startup_performance(uint8_t param)
 
     if (configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX)
     {
-      show(2, 1, 16, "Fixed Perf. [");
+      show(2, 1, 16, PSTR("Fixed Perf. ["));
       setCursor_textGrid(14, 2);
       print_formatted_number(configuration.sys.load_at_startup_performance, 2);
       show(2, 16, 1, "]");
@@ -22606,10 +22606,10 @@ FLASHMEM void UI_func_startup_performance(uint8_t param)
         if (seq.name_temp[0] != 0)
           show(3, 1, 16, seq.name_temp);
         else
-          show(3, 1, 16, "----  DATA  ----");
+          show(3, 1, 16, PSTR("----  DATA  ----"));
       }
       else
-        show(3, 1, 16, "-- EMPTY SLOT --");
+        show(3, 1, 16, PSTR("-- EMPTY SLOT --"));
     }
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   }
@@ -22636,7 +22636,7 @@ FLASHMEM void UI_func_startup_page(uint8_t param)
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.setCursor(0, 0);
-    show(1, 1, 16, "Startup Page");
+    show(1, 1, 16, PSTR("Startup Page"));
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
@@ -22667,31 +22667,31 @@ FLASHMEM void UI_func_startup_page(uint8_t param)
     else if (e.pressed) {
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
       save_sd_sys_json();
-      show(2, 1, 18, "Done.");
+      show(2, 1, 18, PSTR("Done."));
       delay(MESSAGE_WAIT_TIME);
       LCDML.FUNC_goBackToMenu();
     }
     display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
     if (configuration.sys.load_at_startup_page == 0)
-      show(2, 1, 17, "DX Voice Select");
+      show(2, 1, 17, PSTR("DX Voice Select"));
     else if (configuration.sys.load_at_startup_page == 1)
-      show(2, 1, 17, "Sequencer      ");
+      show(2, 1, 17, PSTR("Sequencer      "));
     else if (configuration.sys.load_at_startup_page == 3)
-      show(2, 1, 17, "MicroSynth");
+      show(2, 1, 17, PSTR("MicroSynth"));
     else if (configuration.sys.load_at_startup_page == 5)
-      show(2, 1, 17, "MultiSample");
+      show(2, 1, 17, PSTR("MultiSample"));
     else if (configuration.sys.load_at_startup_page == 6)
-      show(2, 1, 17, "EPiano");
+      show(2, 1, 17, PSTR("EPiano"));
     else if (configuration.sys.load_at_startup_page == 7)
-      show(2, 1, 17, "Braids");
+      show(2, 1, 17, PSTR("Braids"));
     else if (configuration.sys.load_at_startup_page == 8)
-      show(2, 1, 17, "Master Mixer");
+      show(2, 1, 17, PSTR("Master Mixer"));
     else if (configuration.sys.load_at_startup_page == 10)
-      show(2, 1, 17, "Main Menu     ");
+      show(2, 1, 17, PSTR("Main Menu     "));
     else if (configuration.sys.load_at_startup_page == 12)
-      show(2, 1, 17, "NoiseMaker");
+      show(2, 1, 17, PSTR("NoiseMaker"));
     else if (configuration.sys.load_at_startup_page == 50)
-      show(2, 1, 17, "System Info  ");
+      show(2, 1, 17, PSTR("System Info  "));
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
@@ -22722,7 +22722,7 @@ FLASHMEM bool UI_select_name(uint8_t y, uint8_t x, uint8_t len, bool init)
     display.setTextSize(2);
     display.setTextColor(GREY3, COLOR_BACKGROUND);
     setCursor_textGrid(x + len + 3, y);
-    display.print(" OK ");
+    display.print(PSTR(" OK "));
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     setCursor_textGrid(x, y);
     edit_len_global = len;
@@ -22758,7 +22758,7 @@ FLASHMEM bool UI_select_name(uint8_t y, uint8_t x, uint8_t len, bool init)
           edit_pos_global++;
           display.setTextColor(COLOR_SYSTEXT, DARKGREEN);
           setCursor_textGrid(x + len + 3, y);
-          display.print("[OK]");
+          display.print(PSTR("[OK]"));
           display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 
         }
@@ -22810,7 +22810,7 @@ FLASHMEM bool UI_select_name(uint8_t y, uint8_t x, uint8_t len, bool init)
         {
           display.setTextColor(GREY3, COLOR_BACKGROUND);
           setCursor_textGrid(x + len + 3, y);
-          display.print("[OK]");
+          display.print(PSTR("[OK]"));
           display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         }
 
@@ -22902,7 +22902,7 @@ FLASHMEM void display_float(float var, uint8_t size_number, uint8_t size_fractio
     char tmp[display_cols + 1];
 
     strcpy(tmp, s);
-    sprintf(s, "[%s]", tmp);
+    sprintf(s, PSTR("[%s]"), tmp);
   }
 
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -23269,7 +23269,7 @@ FLASHMEM float eraseBytesPerSecond(const unsigned char* id)
 FLASHMEM void load_sd_directory_files_only()
 {
 
-  File sd_root = SD.open("/MIDI");
+  File sd_root = SD.open(PSTR("/MIDI"));
 
   fm.sd_sum_files = 0;
   sdcard_infos.files.clear();
@@ -23280,7 +23280,7 @@ FLASHMEM void load_sd_directory_files_only()
     if (!sd_entry)
       break;
 
-    if (sd_entry.isDirectory() == false && strstr(sd_entry.name(), "._") == NULL)
+    if (sd_entry.isDirectory() == false && strstr(sd_entry.name(), PSTR("._")) == NULL)
     {
 
       //new code
@@ -23736,25 +23736,25 @@ FLASHMEM void _print_smf_track_instruments()
         display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
 
     if (smf_track_inst[f] == 1)
-      display.print("D1");
+      display.print(PSTR("D1"));
     else if (smf_track_inst[f] == 2)
-      display.print("D2");
+      display.print(PSTR("D2"));
     else if (smf_track_inst[f] == 3)
-      display.print("D3");
+      display.print(PSTR("D3"));
     else if (smf_track_inst[f] == 4)
-      display.print("D4");
+      display.print(PSTR("D4"));
     else  if (smf_track_inst[f] == 5)
-      display.print("M1");
+      display.print(PSTR("M1"));
     else  if (smf_track_inst[f] == 6)
-      display.print("M2");
+      display.print(PSTR("M2"));
     else  if (smf_track_inst[f] == 7)
-      display.print("EP");
+      display.print(PSTR("EP"));
     else  if (smf_track_inst[f] == 8)
-      display.print("DR");
+      display.print(PSTR("DR"));
     else  if (smf_track_inst[f] == 9)
-      display.print("BR");
+      display.print(PSTR("BR"));
     else
-      display.print("??");
+      display.print(PSTR("??"));
   }
 }
 
@@ -23780,7 +23780,7 @@ FLASHMEM void _print_smf_track_instruments()
 FLASHMEM void play_midi_file()
 {
   int i;
-  sprintf(filename, "/MIDI/%s", sdcard_infos.files[generic_menu].name.c_str());
+  sprintf(filename, PSTR("/MIDI/%s"), sdcard_infos.files[generic_menu].name.c_str());
   // SMF.load("/MIDI/HIDNSEEK.mid");
   i = SMF.load(filename);
 
@@ -23882,9 +23882,9 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
     if (sd_card_internal > 0)
     {
       // Auto create missing folders if needed
-      if (!SD.exists("MIDI"))
+      if (!SD.exists(PSTR("MIDI")))
       {
-        SD.mkdir("MIDI");
+        SD.mkdir(PSTR("MIDI"));
       }
     }
     fm.sd_sum_files = 0;
@@ -24019,7 +24019,7 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
     else
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     setCursor_textGrid_small(37, 0);
-    display.print("FILES: ");
+    display.print(PSTR("FILES: "));
     display.print(fm.sd_sum_files);
 
     if (fm.sd_sum_files != 0)
@@ -24054,12 +24054,12 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
         else
         {
           display.setTextColor(GREY3, COLOR_BACKGROUND);
-          show_smallfont_noGrid(f * 11 + 4 * 11, CHAR_width_small * 1, 17, "---EMPTY---");
+          show_smallfont_noGrid(f * 11 + 4 * 11, CHAR_width_small * 1, 17, PSTR("---EMPTY---"));
         }
       }
 
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      sprintf(filename, "%s", sdcard_infos.files[generic_menu].name.c_str());
+      sprintf(filename, PSTR("%s"), sdcard_infos.files[generic_menu].name.c_str());
       show_smallfont_noGrid(CHAR_height_small * 1 + 2, CHAR_width_small * 33, 18, filename);
 
       if (generic_temp_select_menu == 0 && global_edit_state == false)
@@ -24088,9 +24088,9 @@ FLASHMEM void UI_func_midiplayer(uint8_t param)
 
       setCursor_textGrid_small(33, 6);
       if (smf_playing)
-        display.print("PLAYING");
+        display.print(PSTR("PLAYING"));
       else
-        display.print("STOPPED");
+        display.print(PSTR("STOPPED"));
 
       _print_smf_track_state();
       _print_smf_track_instruments();
@@ -24376,16 +24376,16 @@ FLASHMEM void bt_refresh_status_header(void) {
 }
 
 FLASHMEM void bt_draw_touch_buttons(void) {
-  TouchButton::drawButton(GRID.X[0], GRID.Y[5], "BACK", "", TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[1], GRID.Y[5], "SCAN", "NOW", TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[2], GRID.Y[5], "STOP", "SCAN", TouchButton::BUTTON_NORMAL);
-  TouchButton::drawButton(GRID.X[4], GRID.Y[5], "CONNECT", "DEVICE", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[0], GRID.Y[5], PSTR("BACK"), "", TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[1], GRID.Y[5], PSTR("SCAN"), PSTR("NOW"), TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("STOP"), PSTR("SCAN"), TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("CONNECT"), PSTR("DEVICE"), TouchButton::BUTTON_ACTIVE);
 
   if (bt_enabled) {
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5], "BT", "ON", TouchButton::BUTTON_HIGHLIGHTED);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("BT"), PSTR("ON"), TouchButton::BUTTON_HIGHLIGHTED);
   }
   else {
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5], "BT", "OFF", TouchButton::BUTTON_RED);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("BT"), PSTR("OFF"), TouchButton::BUTTON_RED);
   }
 }
 
@@ -24595,7 +24595,7 @@ FLASHMEM void sub_touchscreen_test_page_init()
   display.setTextColor(RED, COLOR_BACKGROUND);
   display.print(F("PUSH ENC_R TO CLEAR SCREEN"));
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  draw_button_on_grid(42, 1, "CLEAR", "SCRN", 0);
+  draw_button_on_grid(42, 1, PSTR("CLEAR"), PSTR("SCRN"), 0);
 };
 
 #if defined RA_DISPLAY
@@ -24645,14 +24645,14 @@ FLASHMEM void draw_favorite_icon(uint8_t p, uint8_t b, uint8_t v, uint8_t instan
   checkWebRemote();
   if (sd_card_internal > 0) {
     display.setTextSize(1);
-    sprintf(tmp, "/%s/%d/%s/%d/%d.fav", DEXED_CONFIG_PATH, p, FAV_CONFIG_PATH, b, v);
+    sprintf(tmp, PSTR("/%s/%d/%s/%d/%d.fav"), DEXED_CONFIG_PATH, p, FAV_CONFIG_PATH, b, v);
     if (SD.exists(tmp)) { // is Favorite
       display.fillRect(4 * CHAR_width + 18, 5, 9, 9, GREEN);
       display.setCursor(4 * CHAR_width + 20, 6);
       display.setTextColor(COLOR_BACKGROUND, GREEN);
       display.print(F("F"));
       if (ts.fav_buttton_state != 2) {
-        TouchButton::drawButton(GRID.X[4], GRID.Y[0], "REMOVE", "FAV", TouchButton::BUTTON_RED);
+        TouchButton::drawButton(GRID.X[4], GRID.Y[0], PSTR("REMOVE"), PSTR("FAV"), TouchButton::BUTTON_RED);
         ts.fav_buttton_state = 2;
       }
     }
@@ -24663,7 +24663,7 @@ FLASHMEM void draw_favorite_icon(uint8_t p, uint8_t b, uint8_t v, uint8_t instan
       display.setTextColor(COLOR_BACKGROUND, GREY2);
       display.print(F("F"));
       if (ts.fav_buttton_state != 1) {
-        TouchButton::drawButton(GRID.X[4], GRID.Y[0], "SET AS", "FAV", TouchButton::BUTTON_ACTIVE);
+        TouchButton::drawButton(GRID.X[4], GRID.Y[0], PSTR("SET AS"), PSTR("FAV"), TouchButton::BUTTON_ACTIVE);
         ts.fav_buttton_state = 1;
       }
     }
@@ -24798,7 +24798,7 @@ FLASHMEM void fill_msz(char filename[], const uint8_t preset_number, const uint8
   MatchState ms;
   ms.Target(filename);
 
-  char result = ms.Match("[-_ ][A-G]#?[0-9]");
+  char result = ms.Match(PSTR("[-_ ][A-G]#?[0-9]"));
   if (result > 0)
   {
     memcpy(root_note, filename + ms.MatchStart + 1, ms.MatchLength - 1);
@@ -25927,7 +25927,7 @@ FLASHMEM static void granularGaugeRenderer(Editor* e, bool refresh, const char* 
   setCursor_textGrid_small(e->x + 10, e->y);
   // display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   setModeColor(e->select_id);
-  display.printf("%s", label);
+  display.printf(PSTR("%s"), label);
 }
 
 // Custom panorama renderer that matches the drum page style
@@ -25958,19 +25958,19 @@ static void    granularRenderer_##index(Editor* e, bool refresh) { \
 }
 
 // Generate standard params with gauges
-GRANULAR_PARAM_FUNCTIONS(1, "GRAIN SIZE")
-GRANULAR_PARAM_FUNCTIONS(2, "POSITION")
-GRANULAR_PARAM_FUNCTIONS(3, "SPREAD")
-GRANULAR_PARAM_FUNCTIONS(4, "DENSITY")
-GRANULAR_PARAM_FUNCTIONS(5, "VOLUME")
-GRANULAR_PARAM_FUNCTIONS(6, "PITCH")
-GRANULAR_PARAM_FUNCTIONS(7, "ATTACK")
-GRANULAR_PARAM_FUNCTIONS(8, "RELEASE")
-GRANULAR_PARAM_FUNCTIONS(10, "FILTER FREQ")
-GRANULAR_PARAM_FUNCTIONS(11, "FILTER RESO")
-GRANULAR_PARAM_FUNCTIONS(12, "REVERB")
-GRANULAR_PARAM_FUNCTIONS(13, "DELAY1")
-GRANULAR_PARAM_FUNCTIONS(14, "DELAY2")
+GRANULAR_PARAM_FUNCTIONS(1, PSTR("GRAIN SIZE"))
+GRANULAR_PARAM_FUNCTIONS(2, PSTR("POSITION"))
+GRANULAR_PARAM_FUNCTIONS(3, PSTR("SPREAD"))
+GRANULAR_PARAM_FUNCTIONS(4, PSTR("DENSITY"))
+GRANULAR_PARAM_FUNCTIONS(5, PSTR("VOLUME"))
+GRANULAR_PARAM_FUNCTIONS(6, PSTR("PITCH"))
+GRANULAR_PARAM_FUNCTIONS(7, PSTR("ATTACK"))
+GRANULAR_PARAM_FUNCTIONS(8, PSTR("RELEASE"))
+GRANULAR_PARAM_FUNCTIONS(10, PSTR("FILTER FREQ"))
+GRANULAR_PARAM_FUNCTIONS(11, PSTR("FILTER RESO"))
+GRANULAR_PARAM_FUNCTIONS(12, PSTR("REVERB"))
+GRANULAR_PARAM_FUNCTIONS(13, PSTR("DELAY1"))
+GRANULAR_PARAM_FUNCTIONS(14, PSTR("DELAY2"))
 
 // Special cases with custom rendering
 FLASHMEM static int16_t granularSampleGetter(Editor* e) { return granular_params.sample_note; }
@@ -25984,21 +25984,21 @@ FLASHMEM static void granularSampleRenderer(Editor* e, bool refresh) {
 
     uint32_t sample_size_bytes = drum_config[granular_params.sample_note].len * sizeof(int16_t);
     char size_str[20];
-    const char* ch_str = "MONO";
+    const char* ch_str = PSTR("MONO");
 
     if (drum_config[granular_params.sample_note].numChannels == 2) {
-      ch_str = "STEREO";
+      ch_str = PSTR("STEREO");
     }
     if (sample_size_bytes >= 1024 * 1024) {
       uint32_t size_mb_main = sample_size_bytes / (1024 * 1024);
       uint32_t size_mb_rem = (sample_size_bytes % (1024 * 1024)) / (1024 * 1024 / 100);
-      sprintf(size_str, "%lu.%02lu MB", (unsigned long)size_mb_main, (unsigned long)size_mb_rem);
+      sprintf(size_str, PSTR("%lu.%02lu MB"), (unsigned long)size_mb_main, (unsigned long)size_mb_rem);
     }
     else {
       uint32_t size_kb = sample_size_bytes / 1024;
-      sprintf(size_str, "%lu KB", (unsigned long)size_kb);
+      sprintf(size_str, PSTR("%lu KB"), (unsigned long)size_kb);
     }
-    display.printf("%02d: %-34s (%s) %7s", granular_params.sample_note,
+    display.printf(PSTR("%02d: %-34s (%s) %7s"), granular_params.sample_note,
       drum_config[granular_params.sample_note].name, ch_str, size_str);
   }
 }
@@ -26013,7 +26013,7 @@ FLASHMEM static void    granularFilterModeRenderer(Editor* e, bool refresh) {
     e->limit_min, e->limit_max, e->select_id, 1, NULL);
   setCursor_textGrid_small(e->x + 10, e->y);
   setModeColor(e->select_id);
-  display.printf("FILTER MODE: %s", modes[granular_params.filter_mode]);
+  display.printf(PSTR("FILTER MODE: %s"), modes[granular_params.filter_mode]);
 }
 
 FLASHMEM static int16_t granularMidiGetter(Editor* e) { return granular_params.midi_channel; }
@@ -26025,7 +26025,7 @@ FLASHMEM static void    granularMidiRenderer(Editor* e, bool refresh) {
     e->limit_min, e->limit_max, e->select_id, 1, NULL);
   setCursor_textGrid_small(e->x + 10, e->y);
   setModeColor(e->select_id);
-  display.printf("MIDI CH:");
+  display.printf(PSTR("MIDI CH:"));
   _print_midi_channel(granular_params.midi_channel);
 
 }
@@ -26039,7 +26039,7 @@ FLASHMEM static void    granularPlayModeRenderer(Editor* e, bool refresh) {
     e->limit_min, e->limit_max, e->select_id, 1, NULL);
   setCursor_textGrid_small(e->x + 10, e->y);
   setModeColor(e->select_id);
-  display.printf("PLAY MODE: %s", modes[granular_params.play_mode]);
+  display.printf(PSTR("PLAY MODE: %s"), modes[granular_params.play_mode]);
 }
 
 extern void  display_granular_status();
@@ -26076,7 +26076,7 @@ FLASHMEM void UI_func_granular(uint8_t param)
     ui.clear();
     display_granular_status();
 
-    TouchButton::drawButton(GRID.X[5], GRID.Y[5], "PLAY", "SAMPLE", TouchButton::BUTTON_NORMAL);
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("PLAY"), PSTR("SAMPLE"), TouchButton::BUTTON_NORMAL);
 
     // Header
     setCursor_textGrid_small(0, 0);
@@ -26088,33 +26088,33 @@ FLASHMEM void UI_func_granular(uint8_t param)
 
     // SAMPLE selector with gauge
     ui.setCursor(0, 11);
-    ui.addEditor("SAMPLE", 0, NUM_DRUMSET_CONFIG - 2,
+    ui.addEditor(PSTR("SAMPLE"), 0, NUM_DRUMSET_CONFIG - 2,
       granularSampleGetter,
       granularSampleSetter,
       granularSampleRenderer);
 
     // First column with gauges
     ui.setCursor(0, 13);
-    ui.addCustomEditor("GRAIN SIZE", 0, 100, &granular_params.grain_size, granularGetter_1, granularSetter_1, granularRenderer_1);
-    ui.addCustomEditor("POSITION", 0, 100, &granular_params.grain_position, granularGetter_2, granularSetter_2, granularRenderer_2);
-    ui.addCustomEditor("SPREAD", 0, 100, &granular_params.spread, granularGetter_3, granularSetter_3, granularRenderer_3);
-    ui.addCustomEditor("DENSITY", 0, 100, &granular_params.density, granularGetter_4, granularSetter_4, granularRenderer_4);
-    ui.addCustomEditor("VOLUME", 0, 100, &granular_params.volume, granularGetter_5, granularSetter_5, granularRenderer_5);
-    ui.addCustomEditor("PITCH", 0, 100, &granular_params.semitones, granularGetter_6, granularSetter_6, granularRenderer_6);
-    ui.addCustomEditor("ATTACK", 0, 100, &granular_params.attack, granularGetter_7, granularSetter_7, granularRenderer_7);
-    ui.addCustomEditor("RELEASE", 0, 100, &granular_params.release, granularGetter_8, granularSetter_8, granularRenderer_8);
+    ui.addCustomEditor(PSTR("GRAIN SIZE"), 0, 100, &granular_params.grain_size, granularGetter_1, granularSetter_1, granularRenderer_1);
+    ui.addCustomEditor(PSTR("POSITION"), 0, 100, &granular_params.grain_position, granularGetter_2, granularSetter_2, granularRenderer_2);
+    ui.addCustomEditor(PSTR("SPREAD"), 0, 100, &granular_params.spread, granularGetter_3, granularSetter_3, granularRenderer_3);
+    ui.addCustomEditor(PSTR("DENSITY"), 0, 100, &granular_params.density, granularGetter_4, granularSetter_4, granularRenderer_4);
+    ui.addCustomEditor(PSTR("VOLUME"), 0, 100, &granular_params.volume, granularGetter_5, granularSetter_5, granularRenderer_5);
+    ui.addCustomEditor(PSTR("PITCH"), 0, 100, &granular_params.semitones, granularGetter_6, granularSetter_6, granularRenderer_6);
+    ui.addCustomEditor(PSTR("ATTACK"), 0, 100, &granular_params.attack, granularGetter_7, granularSetter_7, granularRenderer_7);
+    ui.addCustomEditor(PSTR("RELEASE"), 0, 100, &granular_params.release, granularGetter_8, granularSetter_8, granularRenderer_8);
 
     // Second column with gauges
     ui.setCursor(22, 13);
-    ui.addCustomEditor("PLAY MODE", 0, 2, &granular_params.play_mode, granularPlayModeGetter, granularPlayModeSetter, granularPlayModeRenderer);  // NEW
-    ui.addCustomEditor("FILTER MODE", 0, 3, &granular_params.filter_mode, granularFilterModeGetter, granularFilterModeSetter, granularFilterModeRenderer);
-    ui.addCustomEditor("FILTER FREQ", 0, 100, &granular_params.filter_freq, granularGetter_10, granularSetter_10, granularRenderer_10);
-    ui.addCustomEditor("FILTER RESO", 0, 100, &granular_params.filter_resonance, granularGetter_11, granularSetter_11, granularRenderer_11);
-    ui.addCustomEditor("REVERB", 0, 100, &granular_params.rev_send, granularGetter_12, granularSetter_12, granularRenderer_12);
-    ui.addCustomEditor("DELAY1", 0, 100, &granular_params.delay_send_1, granularGetter_13, granularSetter_13, granularRenderer_13);
-    ui.addCustomEditor("DELAY2", 0, 100, &granular_params.delay_send_2, granularGetter_14, granularSetter_14, granularRenderer_14);
-    ui.addCustomEditor("PAN", -99, 99, &granular_params.pan, granularPanGetter, granularPanSetter, granularPanRenderer);
-    ui.addEditor("MIDI CH", 1, 17, granularMidiGetter, granularMidiSetter, granularMidiRenderer);
+    ui.addCustomEditor(PSTR("PLAY MODE"), 0, 2, &granular_params.play_mode, granularPlayModeGetter, granularPlayModeSetter, granularPlayModeRenderer);  // NEW
+    ui.addCustomEditor(PSTR("FILTER MODE"), 0, 3, &granular_params.filter_mode, granularFilterModeGetter, granularFilterModeSetter, granularFilterModeRenderer);
+    ui.addCustomEditor(PSTR("FILTER FREQ"), 0, 100, &granular_params.filter_freq, granularGetter_10, granularSetter_10, granularRenderer_10);
+    ui.addCustomEditor(PSTR("FILTER RESO"), 0, 100, &granular_params.filter_resonance, granularGetter_11, granularSetter_11, granularRenderer_11);
+    ui.addCustomEditor(PSTR("REVERB"), 0, 100, &granular_params.rev_send, granularGetter_12, granularSetter_12, granularRenderer_12);
+    ui.addCustomEditor(PSTR("DELAY1"), 0, 100, &granular_params.delay_send_1, granularGetter_13, granularSetter_13, granularRenderer_13);
+    ui.addCustomEditor(PSTR("DELAY2"), 0, 100, &granular_params.delay_send_2, granularGetter_14, granularSetter_14, granularRenderer_14);
+    ui.addCustomEditor(PSTR("PAN"), -99, 99, &granular_params.pan, granularPanGetter, granularPanSetter, granularPanRenderer);
+    ui.addEditor(PSTR("MIDI CH"), 1, 17, granularMidiGetter, granularMidiSetter, granularMidiRenderer);
   }
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
@@ -26502,18 +26502,18 @@ FLASHMEM uint32_t mam_compute_crc(void)
     addByte('|');
     };
 
-  sep(); addStr((*mam_doc)["serial"] | "");
-  sep(); addStr((*mam_doc)["charge"] | "");
+  sep(); addStr((*mam_doc)[PSTR("serial")] | "");
+  sep(); addStr((*mam_doc)[PSTR("charge")] | "");
 
   {
-    const char* disp = (*mam_doc)["displayOption"] | "";
+    const char* disp = (*mam_doc)[PSTR("displayOption")] | "";
     sep();
-    if (strcmp(disp, "Other") == 0)
-      addStr((*mam_doc)["otherDisplay"] | "Andere (nicht spezifiziert)");
+    if (strcmp(disp, PSTR("Other")) == 0)
+      addStr((*mam_doc)[PSTR("otherDisplay")] | PSTR("Andere (nicht spezifiziert)"));
     else
       addStr(disp);
   }
-  sep(); addStr((*mam_doc)["displayNote"] | "");
+  sep(); addStr((*mam_doc)[PSTR("displayNote")] | "");
 
   // ---- ESP 7" only: internal ESP firmware is part of the CRC (JSON v3) ----
   // Matches the web editor: the segment exists only when
@@ -26522,50 +26522,50 @@ FLASHMEM uint32_t mam_compute_crc(void)
   // The firmware value may be up to 60 chars (full filename) — addStr()
   // reads until the terminating NUL, so arbitrary length is fine here.
   {
-    const char* disp = (*mam_doc)["displayOption"] | "";
-    if (strcmp(disp, "ESP 7\"") == 0) {
+    const char* disp = (*mam_doc)[PSTR("displayOption")] | "";
+    if (strcmp(disp, PSTR("ESP 7\"")) == 0) {
       sep();
-      addStr((*mam_doc)["espFirmware"] | "");
+      addStr((*mam_doc)[PSTR("espFirmware")] | "");
     }
   }
 
-  sep(); addStr((*mam_doc)["customerNumber"] | "");
-  sep(); addStr((*mam_doc)["customerName"] | "");
-  sep(); addStr((*mam_doc)["customerEmail"] | "");
-  sep(); addStr((*mam_doc)["customerPhone"] | "");
-  sep(); addStr((*mam_doc)["customerAddress"] | "");
-  sep(); addStr((*mam_doc)["purchaseDate"] | "");
+  sep(); addStr((*mam_doc)[PSTR("customerNumber")] | "");
+  sep(); addStr((*mam_doc)[PSTR("customerName")] | "");
+  sep(); addStr((*mam_doc)[PSTR("customerEmail")] | "");
+  sep(); addStr((*mam_doc)[PSTR("customerPhone")] | "");
+  sep(); addStr((*mam_doc)[PSTR("customerAddress")] | "");
+  sep(); addStr((*mam_doc)[PSTR("purchaseDate")] | "");
 
   {
-    JsonArray core = (*mam_doc)["coreFields"].as<JsonArray>();
+    JsonArray core = (*mam_doc)[PSTR("coreFields")].as<JsonArray>();
     for (JsonObject item : core) {
-      sep(); addStr((const char*)(item["name"] | ""));
-      sep(); addStr((const char*)(item["serial"] | ""));
+      sep(); addStr((const char*)(item[PSTR("name")] | ""));
+      sep(); addStr((const char*)(item[PSTR("serial")] | ""));
     }
   }
   {
-    JsonObject feat = (*mam_doc)["features"].as<JsonObject>();
-    sep(); addStr((bool)(feat["ledRing"] | false) ? "true" : "false");
-    sep(); addStr((bool)(feat["buttonInterface"] | false) ? "true" : "false");
-    sep(); addStr((bool)(feat["oledDisplays"] | false) ? "true" : "false");
+    JsonObject feat = (*mam_doc)[PSTR("features")].as<JsonObject>();
+    sep(); addStr((bool)(feat[PSTR("ledRing")] | false) ? PSTR("true") : PSTR("false"));
+    sep(); addStr((bool)(feat[PSTR("buttonInterface")] | false) ? PSTR("true") : PSTR("false"));
+    sep(); addStr((bool)(feat[PSTR("oledDisplays")] | false) ? PSTR("true") : PSTR("false"));
   }
   {
-    JsonArray pcbs = (*mam_doc)["additionalPcbs"].as<JsonArray>();
+    JsonArray pcbs = (*mam_doc)[PSTR("additionalPcbs")].as<JsonArray>();
     for (JsonObject item : pcbs) {
-      sep(); addStr((const char*)(item["name"] | ""));
-      sep(); addStr((const char*)(item["revision"] | ""));
-      sep(); addStr((const char*)(item["serial"] | ""));
+      sep(); addStr((const char*)(item[PSTR("name")] | ""));
+      sep(); addStr((const char*)(item[PSTR("revision")] | ""));
+      sep(); addStr((const char*)(item[PSTR("serial")] | ""));
     }
   }
   {
-    JsonArray enc = (*mam_doc)["enclosureParts"].as<JsonArray>();
+    JsonArray enc = (*mam_doc)[PSTR("enclosureParts")].as<JsonArray>();
     for (JsonObject item : enc) {
-      sep(); addStr((const char*)(item["name"] | ""));
-      sep(); addStr((const char*)(item["material"] | ""));
+      sep(); addStr((const char*)(item[PSTR("name")] | ""));
+      sep(); addStr((const char*)(item[PSTR("material")] | ""));
     }
   }
 
-  sep(); addStr((*mam_doc)["notes"] | "");
+  sep(); addStr((*mam_doc)[PSTR("notes")] | "");
 
   return crc ^ 0xFFFFFFFFu;
 }
@@ -26624,7 +26624,7 @@ FLASHMEM uint16_t mam_walk(bool render, uint16_t start, uint16_t count)
 
       // If the whole "prefix + value" fits on one 50-char row, do it in one go.
       if (plen + vlen <= 50) {
-        snprintf(buf, sizeof(buf), "%s%s", prefix ? prefix : "", value);
+        snprintf(buf, sizeof(buf), PSTR("%s%s"), prefix ? prefix : "", value);
         emitText(color, buf);
         return;
       }
@@ -26645,65 +26645,65 @@ FLASHMEM uint16_t mam_walk(bool render, uint16_t start, uint16_t count)
 
   // ---- Header ----
   {
-    int32_t v = (*mam_doc)["jsonVersion"].as<int32_t>();
+    int32_t v = (*mam_doc)[PSTR("jsonVersion")].as<int32_t>();
     if (v == 0) v = 1;
     snprintf(buf, sizeof(buf),
-      "MUSIKANDMORE MDT - mam.json (FILE FORMAT: V%ld)", (long)v);
+      PSTR("MUSIKANDMORE MDT - mam.json (FILE FORMAT: V%ld)"), (long)v);
     emitText(RED, buf);
     emitDivider(GREY3);
   }
 
   // ---- Customer ----
-  emitText(RED, "CUSTOMER");
-  snprintf(buf, sizeof(buf), "No:      %s", MAM_STR("customerNumber"));  emitText(COLOR_SYSTEXT, buf);
-  snprintf(buf, sizeof(buf), "Name:    %s", MAM_STR("customerName"));    emitText(COLOR_SYSTEXT, buf);
-  snprintf(buf, sizeof(buf), "E-Mail:  %s", MAM_STR("customerEmail"));   emitText(COLOR_SYSTEXT, buf);
-  snprintf(buf, sizeof(buf), "Phone:   %s", MAM_STR("customerPhone"));   emitText(COLOR_SYSTEXT, buf);
-  snprintf(buf, sizeof(buf), "Address: %s", MAM_STR("customerAddress")); emitText(COLOR_SYSTEXT, buf);
-  snprintf(buf, sizeof(buf), "Bought:  %s", MAM_STR("purchaseDate"));    emitText(COLOR_SYSTEXT, buf);
+  emitText(RED, PSTR("CUSTOMER"));
+  snprintf(buf, sizeof(buf), PSTR("No:      %s"), MAM_STR(PSTR("customerNumber")));  emitText(COLOR_SYSTEXT, buf);
+  snprintf(buf, sizeof(buf), PSTR("Name:    %s"), MAM_STR(PSTR("customerName")));    emitText(COLOR_SYSTEXT, buf);
+  snprintf(buf, sizeof(buf), PSTR("E-Mail:  %s"), MAM_STR(PSTR("customerEmail")));   emitText(COLOR_SYSTEXT, buf);
+  snprintf(buf, sizeof(buf), PSTR("Phone:   %s"), MAM_STR(PSTR("customerPhone")));   emitText(COLOR_SYSTEXT, buf);
+  snprintf(buf, sizeof(buf), PSTR("Address: %s"), MAM_STR(PSTR("customerAddress"))); emitText(COLOR_SYSTEXT, buf);
+  snprintf(buf, sizeof(buf), PSTR("Bought:  %s"), MAM_STR(PSTR("purchaseDate")));    emitText(COLOR_SYSTEXT, buf);
 
   emitDivider(GREY3);
   {
-    const char* sc = (*mam_doc)["securityCode"] | "";
-    if (strlen(sc) == 0) sc = (*mam_doc)["secretCode"] | "";
+    const char* sc = (*mam_doc)[PSTR("securityCode")] | "";
+    if (strlen(sc) == 0) sc = (*mam_doc)[PSTR("secretCode")] | "";
     if (sc && strlen(sc) >= 4) {
-      snprintf(buf, sizeof(buf), "SECURITY CODE: %s", sc);
+      snprintf(buf, sizeof(buf), PSTR("SECURITY CODE: %s"), sc);
       emitText(COLOR_PITCHSMP, buf);
     }
     else {
-      emitText(RED, "SECURITY CODE: not present");
+      emitText(RED, PSTR("SECURITY CODE: not present"));
     }
   }
   emitDivider(GREY3);
 
   // ---- Device ----
-  emitText(RED, "DEVICE");
-  snprintf(buf, sizeof(buf), "Serial:  %s", MAM_STR("serial")); emitText(COLOR_SYSTEXT, buf);
-  snprintf(buf, sizeof(buf), "Charge:  %s", MAM_STR("charge")); emitText(COLOR_SYSTEXT, buf);
+  emitText(RED, PSTR("DEVICE"));
+  snprintf(buf, sizeof(buf), PSTR("Serial:  %s"), MAM_STR(PSTR("serial"))); emitText(COLOR_SYSTEXT, buf);
+  snprintf(buf, sizeof(buf), PSTR("Charge:  %s"), MAM_STR(PSTR("charge"))); emitText(COLOR_SYSTEXT, buf);
   emitDivider(GREY3);
 
   // ---- Display ----
-  emitText(RED, "DISPLAY");
-  snprintf(buf, sizeof(buf), "Option:  %s", MAM_STR("displayOption")); emitText(COLOR_SYSTEXT, buf);
-  if ((*mam_doc)["otherDisplay"].is<const char*>()) {
-    snprintf(buf, sizeof(buf), "Other:   %s", MAM_STR("otherDisplay"));
+  emitText(RED, PSTR("DISPLAY"));
+  snprintf(buf, sizeof(buf), PSTR("Option:  %s"), MAM_STR(PSTR("displayOption"))); emitText(COLOR_SYSTEXT, buf);
+  if ((*mam_doc)[PSTR("otherDisplay")].is<const char*>()) {
+    snprintf(buf, sizeof(buf), PSTR("Other:   %s"), MAM_STR(PSTR("otherDisplay")));
     emitText(COLOR_SYSTEXT, buf);
   }
-  snprintf(buf, sizeof(buf), "Note:    %s", MAM_STR("displayNote"));
+  snprintf(buf, sizeof(buf), PSTR("Note:    %s"), MAM_STR(PSTR("displayNote")));
   emitText(COLOR_SYSTEXT, buf);
 
   // ESP internal firmware (only shown when displayOption == 'ESP 7"')
   // The value may be up to 60 chars (full filename). Reuse emitWrapped()
   // so a long value wraps cleanly into 50-char chunks on the display.
   {
-    const char* disp = (*mam_doc)["displayOption"] | "";
-    if (strcmp(disp, "ESP 7\"") == 0) {
-      const char* fw = (*mam_doc)["espFirmware"] | "";
+    const char* disp = (*mam_doc)[PSTR("displayOption")] | "";
+    if (strcmp(disp, PSTR("ESP 7\"")) == 0) {
+      const char* fw = (*mam_doc)[PSTR("espFirmware")] | "";
       if (fw && fw[0] != '\0') {
-        emitWrapped(COLOR_PITCHSMP, "ESP FW:  ", fw);
+        emitWrapped(COLOR_PITCHSMP, PSTR("ESP FW:  "), fw);
       }
       else {
-        emitText(GREY1, "ESP FW:  (not set)");
+        emitText(GREY1, PSTR("ESP FW:  (not set)"));
       }
     }
   }
@@ -26715,20 +26715,20 @@ FLASHMEM uint16_t mam_walk(bool render, uint16_t start, uint16_t count)
   // being truncated by the 50-char line buffer. All four entries use the
   // same code path, so nothing is special-cased by index — a short name
   // still lands on a single row.
-  emitText(RED, "CORE PCB (4 components)");
+  emitText(RED, PSTR("CORE PCB (4 components)"));
   {
-    JsonArray core = (*mam_doc)["coreFields"].as<JsonArray>();
+    JsonArray core = (*mam_doc)[PSTR("coreFields")].as<JsonArray>();
     uint8_t idx = 1;
     for (JsonObject item : core) {
       char prefix[8];
-      snprintf(prefix, sizeof(prefix), "%u. ", (unsigned)idx);
+      snprintf(prefix, sizeof(prefix), PSTR("%u. "), (unsigned)idx);
 
-      const char* name = (const char*)(item["name"] | "");
+      const char* name = (const char*)(item[PSTR("name")] | "");
       emitWrapped(COLOR_SYSTEXT, prefix, name, COLOR_SYSTEXT);
 
-      const char* serial = (const char*)(item["serial"] | "");
+      const char* serial = (const char*)(item[PSTR("serial")] | "");
       if (serial && serial[0] != '\0') {
-        emitWrapped(GREY1, "   SN: ", serial, GREY1);
+        emitWrapped(GREY1, PSTR("   SN: "), serial, GREY1);
       }
       idx++;
     }
@@ -26736,52 +26736,52 @@ FLASHMEM uint16_t mam_walk(bool render, uint16_t start, uint16_t count)
   emitDivider(GREY3);
 
   // ---- Features ----
-  emitText(RED, "OPTIONAL FEATURES");
+  emitText(RED, PSTR("OPTIONAL FEATURES"));
   {
-    JsonObject feat = (*mam_doc)["features"].as<JsonObject>();
-    snprintf(buf, sizeof(buf), "LED-RINGS:%s  BUTTONS:%s  OLED:%s",
-      (bool)(feat["ledRing"] | false) ? "[X]" : "[ ]",
-      (bool)(feat["buttonInterface"] | false) ? "[X]" : "[ ]",
-      (bool)(feat["oledDisplays"] | false) ? "[X]" : "[ ]");
+    JsonObject feat = (*mam_doc)[PSTR("features")].as<JsonObject>();
+    snprintf(buf, sizeof(buf), PSTR("LED-RINGS:%s  BUTTONS:%s  OLED:%s"),
+      (bool)(feat[PSTR("ledRing")] | false) ? PSTR("[X]") : PSTR("[ ]"),
+      (bool)(feat[PSTR("buttonInterface")] | false) ? PSTR("[X]") : PSTR("[ ]"),
+      (bool)(feat[PSTR("oledDisplays")] | false) ? PSTR("[X]") : PSTR("[ ]"));
     emitText(COLOR_SYSTEXT, buf);
   }
   emitDivider(GREY3);
 
   // ---- Additional PCBs ----
-  emitText(RED, "ADDITIONAL PCBs (max 3)");
+  emitText(RED, PSTR("ADDITIONAL PCBs (max 3)"));
   {
-    JsonArray pcbs = (*mam_doc)["additionalPcbs"].as<JsonArray>();
+    JsonArray pcbs = (*mam_doc)[PSTR("additionalPcbs")].as<JsonArray>();
     uint8_t idx = 1;
     for (JsonObject item : pcbs) {
       char prefix[8];
-      snprintf(prefix, sizeof(prefix), "%u. ", (unsigned)idx);
-      emitWrapped(COLOR_SYSTEXT, prefix, (const char*)(item["name"] | ""), COLOR_SYSTEXT);
-      emitWrapped(GREY1, "   Rev: ", (const char*)(item["revision"] | ""), GREY1);
-      emitWrapped(GREY1, "   SN:  ", (const char*)(item["serial"] | ""), GREY1);
+      snprintf(prefix, sizeof(prefix), PSTR("%u. "), (unsigned)idx);
+      emitWrapped(COLOR_SYSTEXT, prefix, (const char*)(item[PSTR("name")] | ""), COLOR_SYSTEXT);
+      emitWrapped(GREY1, PSTR("   Rev: "), (const char*)(item[PSTR("revision")] | ""), GREY1);
+      emitWrapped(GREY1, PSTR("   SN:  "), (const char*)(item[PSTR("serial")] | ""), GREY1);
       idx++;
     }
   }
   emitDivider(GREY3);
 
   // ---- Enclosure parts ----
-  emitText(RED, "ENCLOSURE PARTS (max 3)");
+  emitText(RED, PSTR("ENCLOSURE PARTS (max 3)"));
   {
-    JsonArray enc = (*mam_doc)["enclosureParts"].as<JsonArray>();
+    JsonArray enc = (*mam_doc)[PSTR("enclosureParts")].as<JsonArray>();
     uint8_t idx = 1;
     for (JsonObject item : enc) {
       char prefix[8];
-      snprintf(prefix, sizeof(prefix), "%u. ", (unsigned)idx);
-      emitWrapped(COLOR_SYSTEXT, prefix, (const char*)(item["name"] | ""), COLOR_SYSTEXT);
-      emitWrapped(GREY1, "   Mat: ", (const char*)(item["material"] | ""), GREY1);
+      snprintf(prefix, sizeof(prefix), PSTR("%u. "), (unsigned)idx);
+      emitWrapped(COLOR_SYSTEXT, prefix, (const char*)(item[PSTR("name")] | ""), COLOR_SYSTEXT);
+      emitWrapped(GREY1, PSTR("   Mat: "), (const char*)(item[PSTR("material")] | ""), GREY1);
       idx++;
     }
   }
   emitDivider(GREY3);
 
   // ---- Notes (newline-aware, skip-empty-chunks version) ----
-  emitText(RED, "NOTES");
+  emitText(RED, PSTR("NOTES"));
   {
-    const char* notes = (*mam_doc)["notes"] | "";
+    const char* notes = (*mam_doc)[PSTR("notes")] | "";
     if (notes && strlen(notes) > 0) {
       size_t len = strlen(notes);
       size_t pos = 0;
@@ -26838,27 +26838,27 @@ FLASHMEM uint16_t mam_walk(bool render, uint16_t start, uint16_t count)
       }
     }
     else {
-      emitText(GREY1, "(no notes)");
+      emitText(GREY1, PSTR("(no notes)"));
     }
   }
   emitDivider(GREY3);
 
   // ---- Checksum ----
-  emitText(RED, "CHECKSUM VERIFICATION");
+  emitText(RED, PSTR("CHECKSUM VERIFICATION"));
   {
-    uint32_t stored = (*mam_doc)["checksum"].as<uint32_t>();
+    uint32_t stored = (*mam_doc)[PSTR("checksum")].as<uint32_t>();
     uint32_t computed = mam_compute_crc();
 
-    snprintf(buf, sizeof(buf), "Stored:   %08lX", (unsigned long)stored);
+    snprintf(buf, sizeof(buf), PSTR("Stored:   %08lX"), (unsigned long)stored);
     emitText(COLOR_SYSTEXT, buf);
-    snprintf(buf, sizeof(buf), "Computed: %08lX", (unsigned long)computed);
+    snprintf(buf, sizeof(buf), PSTR("Computed: %08lX"), (unsigned long)computed);
     emitText(COLOR_SYSTEXT, buf);
     if (stored == computed) {
-      emitText(MIDDLEGREEN, "Status:   OK - data verified");
+      emitText(MIDDLEGREEN, PSTR("Status:   OK - data verified"));
     }
     else {
-      emitText(RED, "Status:   MISMATCH!");
-      emitText(RED, "          File may be corrupted.");
+      emitText(RED, PSTR("Status:   MISMATCH!"));
+      emitText(RED, PSTR("          File may be corrupted."));
     }
   }
 
@@ -26997,10 +26997,10 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
     }
 
     // ---- Open file ----
-    File f = SD.open("/mam.json", FILE_READ);
+    File f = SD.open(PSTR("/mam.json"), FILE_READ);
     if (!f) {
       mam_mode = 2;
-      strncpy(mam_error_msg, "File /mam.json not found!",
+      strncpy(mam_error_msg, PSTR("File /mam.json not found!"),
         sizeof(mam_error_msg) - 1);
       mam_show_error(mam_error_msg);
       helptext_r(F("RETRY"));
@@ -27011,7 +27011,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
     if (file_size == 0) {
       f.close();
       mam_mode = 2;
-      strncpy(mam_error_msg, "File /mam.json is empty!",
+      strncpy(mam_error_msg, PSTR("File /mam.json is empty!"),
         sizeof(mam_error_msg) - 1);
       mam_show_error(mam_error_msg);
       helptext_r(F("RETRY"));
@@ -27022,7 +27022,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
       f.close();
       mam_mode = 2;
       snprintf(mam_error_msg, sizeof(mam_error_msg),
-        "File too big: %u bytes (max 16384)", (unsigned)file_size);
+        PSTR("File too big: %u bytes (max 16384)"), (unsigned)file_size);
       mam_show_error(mam_error_msg);
       helptext_r(F("RETRY"));
       return;
@@ -27033,7 +27033,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
     if (!mam_doc) {
       f.close();
       mam_mode = 2;
-      strncpy(mam_error_msg, "Out of memory!",
+      strncpy(mam_error_msg, PSTR("Out of memory!"),
         sizeof(mam_error_msg) - 1);
       mam_show_error(mam_error_msg);
       helptext_r(F("RETRY"));
@@ -27046,7 +27046,7 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
     if (err) {
       mam_mode = 2;
       snprintf(mam_error_msg, sizeof(mam_error_msg),
-        "JSON error: %s", err.c_str());
+        PSTR("JSON error: %s"), err.c_str());
       mam_show_error(mam_error_msg);
       helptext_r(F("RETRY"));
       return;
@@ -27072,9 +27072,9 @@ FLASHMEM void UI_func_mam_info(uint8_t param)
     mam_mode = 1;
 
     {
-      const char* security_code = (*mam_doc)["securityCode"] | "";
+      const char* security_code = (*mam_doc)[PSTR("securityCode")] | "";
       if (strlen(security_code) == 0)
-        security_code = (*mam_doc)["secretCode"] | "";
+        security_code = (*mam_doc)[PSTR("secretCode")] | "";
 #if defined OLED_DISPLAYS
       bool security_present = (security_code && strlen(security_code) >= 4);
 #endif

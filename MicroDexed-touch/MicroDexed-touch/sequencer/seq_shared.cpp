@@ -137,15 +137,15 @@ FLASHMEM void print_formatted_number(uint16_t number, uint8_t length)
 
   switch (length) {
   case 4:
-    display.printf("%04d", number);
+    display.printf(PSTR("%04d"), number);
     break;
 
   case 3:
-    display.printf("%03d", number);
+    display.printf(PSTR("%03d"), number);
     break;
 
   default:
-    display.printf("%02d", number);
+    display.printf(PSTR("%02d"), number);
     break;
   }
 }
@@ -175,20 +175,20 @@ FLASHMEM void print_formatted_number(uint16_t number, uint8_t length, uint8_t tr
 
 FLASHMEM void print_formatted_number_trailing_space(uint16_t number, uint8_t length) {
   if (length == 4) {
-    display.printf("%-4d", number);
+    display.printf(PSTR("%-4d"), number);
   }
   else {// if not 4 then length defaults to 3    
-    display.printf("%-3d", number);
+    display.printf(PSTR("%-3d"), number);
   }
 }
 
 FLASHMEM void print_formatted_number_signed(int number, uint8_t length)
 {
   if (number > -1) {
-    display.printf("+%02d", number);
+    display.printf(PSTR("+%02d"), number);
   }
   else {
-    display.printf("%03d", number); // minus sign comes automatically
+    display.printf(PSTR("%03d"), number); // minus sign comes automatically
   }
 }
 #if defined GLOW
@@ -201,10 +201,10 @@ FLASHMEM void print_formatted_number_signed(int number, uint8_t length, uint8_t 
     set_glow_print_formatted_number_signed(display.getCursorX(), display.getCursorY(), number, length, menuitem, textsize);
 #endif
   if (number > -1) {
-    display.printf("+%02d", number);
+    display.printf(PSTR("+%02d"), number);
   }
   else {
-    display.printf("%03d", number); // minus sign comes automatically
+    display.printf(PSTR("%03d"), number); // minus sign comes automatically
   }
 }
 

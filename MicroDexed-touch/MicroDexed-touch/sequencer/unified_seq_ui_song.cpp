@@ -34,10 +34,13 @@ namespace {
   constexpr int16_t BODY_Y = HDR_Y + 24;          // 72
   constexpr int16_t BAR_Y = H - 24;              // 216
   constexpr uint8_t HB_N = 9;                    // header buttons, spread over the full width (CHAIN: 9, SONG: 10)
-  USEQ_FLASHMEM inline int16_t hbX(uint8_t i, uint8_t n = HB_N) { return (int16_t)((int32_t)i * W / n); }   // 9: 0 35 71 .. 284
-  // the last button is drawn to x = 320, the others leave a 2 px gap
-  USEQ_FLASHMEM inline int16_t hbW(uint8_t i, uint8_t n = HB_N) { return i + 1 >= n ? W - hbX(i, n) : hbX(i + 1, n) - hbX(i, n) - 2; }
-  USEQ_FLASHMEM inline uint8_t hbHit(int16_t x, uint8_t n = HB_N) { return x < 0 ? 0xFF : (uint8_t)((int32_t)x * n / W); }
+  // n buttons with 2 px gaps over the full width: spread over W + 2 (one gap
+  // more), so every button gets the same width +-1 px and the last one ends
+  // at the right border (319). 9: 0 35 71 107 143 178 214 250 286
+  USEQ_FLASHMEM inline int16_t hbX(uint8_t i, uint8_t n = HB_N) { return (int16_t)((int32_t)i * (W + 2) / n); }
+  USEQ_FLASHMEM inline int16_t hbW(uint8_t i, uint8_t n = HB_N) { return hbX(i + 1, n) - hbX(i, n) - 2; }
+  // the button at x (a touch in a gap counts for the button left of it)
+  USEQ_FLASHMEM inline uint8_t hbHit(int16_t x, uint8_t n = HB_N) { return x < 0 ? 0xFF : spreadIndex(x, n, 2); }
 
   constexpr uint16_t C_CURSOR = DX_DARKCYAN;
   constexpr uint16_t C_EDIT = RED;
@@ -60,18 +63,18 @@ namespace {
   }
 
   // bottom bar: two info lines on the left, - + and EDIT/DONE on the right
-  constexpr int16_t BB_MINUS_X = 196, BB_PLUS_X = 238, BB_EDIT_X = 280, BB_BTN_W = 39;
+  constexpr int16_t BB_MINUS_X = 196, BB_PLUS_X = 238, BB_EDIT_X = 280, BB_BTN_W = 40;   // - + EDIT: 40 px, 2 px gaps, EDIT ends at 319
   constexpr int16_t BB_UP_X = 108, BB_DN_X = 152, BB_SCR_W = 42;     // page up / down
 
   USEQ_FLASHMEM void drawBottomBar(UseqDrawCache& c, uint16_t idx, const char* line1, const char* line2,
     bool canChange, bool editing, const char* editLabel = nullptr) {
     ug_field(c, idx + 0, 0, BAR_Y + 2, BB_UP_X - 4, 10, line1, 2, 1, GREY1, COLOR_BACKGROUND);
     ug_field(c, idx + 1, 0, BAR_Y + 12, BB_UP_X - 4, 10, line2, 2, 1, GREY2, COLOR_BACKGROUND);
-    ug_field_c(c, idx + 5, BB_UP_X, BAR_Y + 1, BB_SCR_W, BUTTON_H, "UP", C_BTNTXT, C_BTN);
-    ug_field_c(c, idx + 6, BB_DN_X, BAR_Y + 1, BB_SCR_W, BUTTON_H, "DN", C_BTNTXT, C_BTN);
+    ug_field_c(c, idx + 5, BB_UP_X, BAR_Y + 1, BB_SCR_W, BUTTON_H, PSTR("UP"), C_BTNTXT, C_BTN);
+    ug_field_c(c, idx + 6, BB_DN_X, BAR_Y + 1, BB_SCR_W, BUTTON_H, PSTR("DN"), C_BTNTXT, C_BTN);
     ug_field_c(c, idx + 2, BB_MINUS_X, BAR_Y + 1, BB_BTN_W, BUTTON_H, "-", canChange ? C_BTNTXT : GREY2, canChange ? C_BTN : GREY4);
     ug_field_c(c, idx + 3, BB_PLUS_X, BAR_Y + 1, BB_BTN_W, BUTTON_H, "+", canChange ? C_BTNTXT : GREY2, canChange ? C_BTN : GREY4);
-    ug_field_c(c, idx + 4, BB_EDIT_X, BAR_Y + 1, W - BB_EDIT_X, BUTTON_H, editLabel ? editLabel : (editing ? "DONE" : "EDIT"),
+    ug_field_c(c, idx + 4, BB_EDIT_X, BAR_Y + 1, W - BB_EDIT_X, BUTTON_H, editLabel ? editLabel : (editing ? PSTR("DONE") : PSTR("EDIT")),
       COLOR_SYSTEXT, editing ? C_EDIT : C_BTN);
   }
 
@@ -106,7 +109,7 @@ namespace {   // local: all methods are plain functions in flash
       if (!hdrFocus_) { hdrFocus_ = true; trkFocus_ = false; dAll(); return true; }
       return false;
     }
-    USEQ_FLASHMEM const char* label() const override { return "SONG"; }
+    USEQ_FLASHMEM const char* label() const override { return PSTR("SONG"); }
 
     USEQ_FLASHMEM void enter() override { useq_ui_enter_part(false); global_edit_state = false; hdrFocus_ = false; trkFocus_ = false; dAll(); }
 
@@ -262,7 +265,8 @@ namespace {   // local: all methods are plain functions in flash
     static constexpr int16_t NOTE_Y = BODY_Y + 9, NOTE_H = 10;
     static constexpr int16_t GRID_Y = NOTE_Y + NOTE_H;
     static constexpr int16_t COL_X = 20;
-    static constexpr int16_t COL_W = 24;          // 12 tracks: 20 + 12 x 24 = 308
+    static constexpr int16_t COL_W = 25;          // 12 tracks: 20 + 12 x 25 = 320, the last column ends at the right border
+    static_assert(COL_X + USEQ_SONG_TRACKS * COL_W == W, "SONG grid ends at the right border");
 
     // 10 buttons, 30 px each: labels of at most 5 characters
     enum : uint8_t { HB_PLAY = 0, HB_LOOPS, HB_LOOPE, HB_NOLOOP, HB_INS, HB_DEL, HB_COPY, HB_PASTE, HB_NEW, HB_CLONE, HB_COUNT };
@@ -300,7 +304,7 @@ namespace {   // local: all methods are plain functions in flash
       const bool m = !isMuted(t);
       useqEngine.requestMute(t, m, USEQ_MUTE_NOW);   // on this page: at once
       char b[20];
-      snprintf(b, sizeof(b), "T%u %s", t + 1, m ? "MUTED" : "PLAYS");
+      snprintf(b, sizeof(b), PSTR("T%u %s"), t + 1, m ? PSTR("MUTED") : PSTR("PLAYS"));
       useq_ui_message(b);
       dGrid_ = dBar_ = true;
     }
@@ -321,7 +325,7 @@ namespace {   // local: all methods are plain functions in flash
     }
     // TAPE and LIVE tracks are not in the song grid (their columns are locked)
     USEQ_FLASHMEM bool isTape(uint8_t t) const { return useqStore.track(t).mode != USEQ_TRACK_PATTERN; }
-    USEQ_FLASHMEM const char* offGridMsg(uint8_t t) const { return useqStore.track(t).mode == USEQ_TRACK_LIVE ? "LIVE TRACK" : "TAPE TRACK"; }
+    USEQ_FLASHMEM const char* offGridMsg(uint8_t t) const { return useqStore.track(t).mode == USEQ_TRACK_LIVE ? PSTR("LIVE TRACK") : PSTR("TAPE TRACK"); }
 
     // UP / DN: a screen of rows
     USEQ_FLASHMEM void pageBy(int8_t d) {
@@ -356,10 +360,10 @@ namespace {   // local: all methods are plain functions in flash
         const char* a2 = l2[i];
         bool active = false, enabled = true;
         if (i == HB_PLAY) {                     // PLAY ROW / PLAY LOOP: says where it starts
-          if (useq_running()) { a1 = "STOP"; a2 = ""; active = true; }
-          else a2 = s.loopStart != USEQ_NONE ? "LOOP" : "ROW";
+          if (useq_running()) { a1 = PSTR("STOP"); a2 = ""; active = true; }
+          else a2 = s.loopStart != USEQ_NONE ? PSTR("LOOP") : PSTR("ROW");
         }
-        if (i == HB_COPY && mark_ >= 0) { a2 = "HERE"; active = true; }   // marked: the last row next
+        if (i == HB_COPY && mark_ >= 0) { a2 = PSTR("HERE"); active = true; }   // marked: the last row next
         if (i == HB_PASTE) enabled = clipRows_ > 0;
         if (i == HB_NOLOOP) enabled = s.loopStart != USEQ_NONE || s.loopEnd != USEQ_NONE;
         if (i == HB_CLONE) enabled = !isTape(useqSel.track) && useqStore.songCell(useqSel.row, useqSel.track) != USEQ_NONE;
@@ -370,7 +374,7 @@ namespace {   // local: all methods are plain functions in flash
     // a new empty chain in the selected cell (also replacing the cell's chain)
     USEQ_FLASHMEM uint8_t newChainHere() {
       const uint8_t c = useqStore.findFreeChain();
-      if (c == USEQ_NONE) { useq_ui_message("NO FREE CHAIN"); return USEQ_NONE; }
+      if (c == USEQ_NONE) { useq_ui_message(PSTR("NO FREE CHAIN")); return USEQ_NONE; }
       useqStore.setSongCell(useqSel.row, useqSel.track, c);
       lastChain_[useqSel.track] = c;
       return c;
@@ -382,7 +386,7 @@ namespace {   // local: all methods are plain functions in flash
       const uint8_t src = useqStore.songCell(useqSel.row, useqSel.track);
       if (src == USEQ_NONE) return newChainHere();
       const uint8_t c = useqStore.findFreeChain();
-      if (c == USEQ_NONE) { useq_ui_message("NO FREE CHAIN"); return USEQ_NONE; }
+      if (c == USEQ_NONE) { useq_ui_message(PSTR("NO FREE CHAIN")); return USEQ_NONE; }
       const UseqChain orig = useqStore.chain(src);
       uint8_t from[USEQ_CHAIN_SLOTS], to[USEQ_CHAIN_SLOTS];   // a pattern used twice is copied once
       uint8_t mapped = 0;
@@ -394,7 +398,7 @@ namespace {   // local: all methods are plain functions in flash
         if (np == USEQ_NONE) {
           np = useqStore.findFreePattern();
           if (np == USEQ_NONE || !useqStore.copyPattern(sl.pattern, np)) {
-            useq_ui_message("NO FREE PATTERN");
+            useq_ui_message(PSTR("NO FREE PATTERN"));
             useqStore.clearChain(c);                             // nothing half done
             for (uint8_t k = 0; k < mapped; k++) useqStore.clearPattern(to[k]);
             return USEQ_NONE;
@@ -417,22 +421,22 @@ namespace {   // local: all methods are plain functions in flash
         if (useq_running()) useq_stop();
         else {
           const uint8_t from = s.loopStart != USEQ_NONE ? s.loopStart : row;
-          if (!useq_ui_start_song_at(row, from) && !useq_running()) useq_ui_message("SONG IS EMPTY");
+          if (!useq_ui_start_song_at(row, from) && !useq_running()) useq_ui_message(PSTR("SONG IS EMPTY"));
         }
         break;
       case HB_LOOPS:
         s.loopStart = row;
         if (s.loopEnd != USEQ_NONE && s.loopEnd < row) s.loopEnd = row;
-        useq_ui_message("LOOP START");
+        useq_ui_message(PSTR("LOOP START"));
         break;
       case HB_LOOPE:
         s.loopEnd = row;
         if (s.loopStart == USEQ_NONE || s.loopStart > row) s.loopStart = row;
-        useq_ui_message("LOOP END");
+        useq_ui_message(PSTR("LOOP END"));
         break;
       case HB_NOLOOP:
         s.loopStart = s.loopEnd = USEQ_NONE;
-        useq_ui_message("NO LOOP");
+        useq_ui_message(PSTR("NO LOOP"));
         break;
       case HB_INS:
         useqStore.insertSongRow(row);
@@ -447,7 +451,7 @@ namespace {   // local: all methods are plain functions in flash
       case HB_COPY:
         if (mark_ < 0) {
           mark_ = row;
-          useq_ui_message("GO TO LAST ROW");
+          useq_ui_message(PSTR("GO TO LAST ROW"));
         }
         else {
           const uint8_t a = (uint8_t)(mark_ < row ? mark_ : row), z = (uint8_t)(mark_ < row ? row : mark_);
@@ -456,7 +460,7 @@ namespace {   // local: all methods are plain functions in flash
             for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++) clip_[i][t] = useqStore.songCell((uint8_t)(a + i), t);
           mark_ = -1;
           char m[20];
-          snprintf(m, sizeof(m), "%u ROWS COPIED", clipRows_);
+          snprintf(m, sizeof(m), PSTR("%u ROWS COPIED"), clipRows_);
           useq_ui_message(m);
         }
         break;
@@ -464,14 +468,14 @@ namespace {   // local: all methods are plain functions in flash
         for (uint8_t i = 0; i < clipRows_ && row + i < USEQ_SONG_ROWS; i++)
           for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++)
             if (!isTape(t)) useqStore.setSongCell((uint8_t)(row + i), t, clip_[i][t]);
-        if (clipRows_) useq_ui_message("PASTED");
+        if (clipRows_) useq_ui_message(PSTR("PASTED"));
         break;
       case HB_NEW:
       case HB_CLONE: {
         if (isTape(useqSel.track)) { useq_ui_message(offGridMsg(useqSel.track)); break; }
         const uint8_t c = b == HB_NEW ? newChainHere() : cloneChainHere();
         if (c == USEQ_NONE) break;
-        useq_ui_message(b == HB_NEW ? "NEW CHAIN" : "CHAIN CLONED");
+        useq_ui_message(b == HB_NEW ? PSTR("NEW CHAIN") : PSTR("CHAIN CLONED"));
         useqSel.chain = c;
         useq_ui_goto_tab(USEQ_TAB_CHAIN);
         return;
@@ -509,7 +513,7 @@ namespace {   // local: all methods are plain functions in flash
       const uint16_t nbg = playing ? C_PLAY : COLOR_BACKGROUND;
       char b[8];
       ug_field(cache_, ci, 0, y, 2, ROW_H, "", 0, 0, COLOR_BACKGROUND, inLoop ? RED : nbg);   // loop range
-      snprintf(b, sizeof(b), "%3u", row + 1);
+      snprintf(b, sizeof(b), PSTR("%3u"), row + 1);
       ug_field(cache_, ci + 1, 2, y, COL_X - 2, ROW_H, b, 0, 3, selRow ? COLOR_SYSTEXT : GREY2, nbg);
       for (uint8_t t = 0; t < USEQ_SONG_TRACKS; t++) {
         const uint8_t c = useqStore.songCell(row, t);
@@ -523,10 +527,10 @@ namespace {   // local: all methods are plain functions in flash
         if (cur) bg = global_edit_state ? C_EDIT : (glow ? glow : C_CURSOR);
         uint16_t fg = COLOR_SYSTEXT;
         int16_t tdx = 0;
-        if (isTape(t)) { strcpy(b, useqStore.track(t).mode == USEQ_TRACK_LIVE ? "LV" : "TP"); fg = GREY3; tdx = 3; }
-        else if (c == USEQ_NONE) { strcpy(b, "--"); fg = cur ? COLOR_SYSTEXT : GREY3; tdx = 3; }
+        if (isTape(t)) { strcpy(b, useqStore.track(t).mode == USEQ_TRACK_LIVE ? PSTR("LV") : PSTR("TP")); fg = GREY3; tdx = 3; }
+        else if (c == USEQ_NONE) { strcpy(b, PSTR("--")); fg = cur ? COLOR_SYSTEXT : GREY3; tdx = 3; }
         else {
-          snprintf(b, sizeof(b), "%3u", c);
+          snprintf(b, sizeof(b), PSTR("%3u"), c);
           if (!cur && useqStore.chainLength(c) == 0) fg = RED;  // warning: chain without patterns
           else if (!cur && isMuted(t)) fg = GREY2;              // a muted track: dimmed
         }
@@ -540,8 +544,8 @@ namespace {   // local: all methods are plain functions in flash
         const bool tape = isTape(t);
         const bool cur = t == useqSel.track;
         char b[4];
-        if (tape) strcpy(b, useqStore.track(t).mode == USEQ_TRACK_LIVE ? "LV" : "TP");
-        else snprintf(b, sizeof(b), "%2u", t + 1);
+        if (tape) strcpy(b, useqStore.track(t).mode == USEQ_TRACK_LIVE ? PSTR("LV") : PSTR("TP"));
+        else snprintf(b, sizeof(b), PSTR("%2u"), t + 1);
         const bool act = (actMask_ >> t) & 1;          // MIDI activity: red flash
         const bool focus = cur && trkFocus_;          // the mute row cursor
         uint16_t fg = act || cur ? COLOR_SYSTEXT : (tape ? COLOR_ARP : GREY2);
@@ -565,7 +569,7 @@ namespace {   // local: all methods are plain functions in flash
       const bool blink = (muteKey_ >> 24) & 1;
       uint16_t fg, bg;
       if (muted || pend) {
-        strcpy(b, "MUTE");
+        strcpy(b, PSTR("MUTE"));
         fg = COLOR_SYSTEXT;
         bg = pend ? (blink ? C_CURSOR : GREY3) : RED;
       }
@@ -592,28 +596,28 @@ namespace {   // local: all methods are plain functions in flash
           "INSERT EMPTY ROW", "DELETE THIS ROW", "MARK FIRST, LAST", "PASTE ROWS HERE",
           "NEW EMPTY CHAIN", "COPY CHAIN+PATTS" };
         if (hbtn_ == HB_PLAY)
-          snprintf(a, sizeof(a), "%s", useqStore.song().loopStart != USEQ_NONE ? "PLAY FROM LOOP" : "PLAY FROM ROW");
-        else snprintf(a, sizeof(a), "%s", h[hbtn_]);
-        snprintf(b, sizeof(b), "SONG: %u ROWS", useqStore.songLength());
+          snprintf(a, sizeof(a), PSTR("%s"), useqStore.song().loopStart != USEQ_NONE ? PSTR("PLAY FROM LOOP") : PSTR("PLAY FROM ROW"));
+        else snprintf(a, sizeof(a), PSTR("%s"), h[hbtn_]);
+        snprintf(b, sizeof(b), PSTR("SONG: %u ROWS"), useqStore.songLength());
       }
       else if (trkFocus_) {
-        snprintf(a, sizeof(a), "T%u: %s", t + 1, useqEngine.mutePending(t) ? "PENDING" : (isMuted(t) ? "MUTED" : "PLAYS"));
-        snprintf(b, sizeof(b), "R PUSH: (UN)MUTE");   // 17 chars fit
-        drawBottomBar(cache_, CI_BAR, a, b, false, false, isMuted(t) ? "UNMUT" : "MUTE");
+        snprintf(a, sizeof(a), PSTR("T%u: %s"), t + 1, useqEngine.mutePending(t) ? PSTR("PENDING") : (isMuted(t) ? PSTR("MUTED") : PSTR("PLAYS")));
+        snprintf(b, sizeof(b), PSTR("R PUSH: (UN)MUTE"));   // 17 chars fit
+        drawBottomBar(cache_, CI_BAR, a, b, false, false, isMuted(t) ? PSTR("UNMUT") : PSTR("MUTE"));
         return;
       }
       else if (isTape(t)) {
-        snprintf(a, sizeof(a), "T%u: TAPE TRACK", t + 1);
-        snprintf(b, sizeof(b), "NO SONG GRID");
+        snprintf(a, sizeof(a), PSTR("T%u: TAPE TRACK"), t + 1);
+        snprintf(b, sizeof(b), PSTR("NO SONG GRID"));
       }
       else {
-        if (c == USEQ_NONE) snprintf(a, sizeof(a), "R%u T%u: EMPTY", row + 1, t + 1);
-        else snprintf(a, sizeof(a), "R%u T%u: CHAIN %u", row + 1, t + 1, c);
+        if (c == USEQ_NONE) snprintf(a, sizeof(a), PSTR("R%u T%u: EMPTY"), row + 1, t + 1);
+        else snprintf(a, sizeof(a), PSTR("R%u T%u: CHAIN %u"), row + 1, t + 1, c);
         const uint16_t rl = useqEngine.lengthOfRow(row);
         if (c != USEQ_NONE)
-          snprintf(b, sizeof(b), "%u SL, %u STEPS", useqStore.chainLength(c), rl);
+          snprintf(b, sizeof(b), PSTR("%u SL, %u STEPS"), useqStore.chainLength(c), rl);
         else
-          snprintf(b, sizeof(b), "ROW: %u STEPS", rl);
+          snprintf(b, sizeof(b), PSTR("ROW: %u STEPS"), rl);
       }
       drawBottomBar(cache_, CI_BAR, a, b, global_edit_state, global_edit_state);
     }
@@ -679,7 +683,7 @@ namespace {   // local: all methods are plain functions in flash
 
   class UseqChainView : public UseqView {
   public:
-    USEQ_FLASHMEM const char* label() const override { return "CHAIN"; }
+    USEQ_FLASHMEM const char* label() const override { return PSTR("CHAIN"); }
     // ENC_L: an edit ends first, then the focus goes to the chain bar (chain
     // number, PLAY, NEW ...), only from there to the tabs (as in SONG)
     bool backToMenu() override {
@@ -699,7 +703,7 @@ namespace {   // local: all methods are plain functions in flash
         // per-slot SLOT column (length in steps = pattern.length x repeats).
         // STP still shows the raw pattern length, so the factor used for the
         // SLOT column remains visible.
-        ug_text(2, BODY_Y + 1, "SL    PAT  TRSP   REP   SLOT STP", GREY2, COLOR_BACKGROUND); //phtodo
+        ug_text(2, BODY_Y + 1, PSTR("SL    PAT  TRSP   REP   SLOT STP"), GREY2, COLOR_BACKGROUND); //phtodo
         drawBottomBarFrame();
         dAll();
       }
@@ -877,13 +881,13 @@ namespace {   // local: all methods are plain functions in flash
       static const char* const l1[HB_COUNT] = { "CHAIN", "PLAY", "NEW", "CLONE", "INS", "DEL", "COPY", "PASTE", "EDIT" };
       static const char* const l2[HB_COUNT] = { "", "PATT", "PATT", "PATT", "SLOT", "SLOT", "CHAIN", "CHAIN", "PATT" };
       char cl[6];
-      snprintf(cl, sizeof(cl), "%u", C());
+      snprintf(cl, sizeof(cl), PSTR("%u"), C());
       const bool mine = useq_running() && useqEngine.playMode() == USEQ_PLAY_PATTERN;
       for (uint8_t i = 0; i < HB_COUNT; i++) {
         const char* a1 = l1[i];
         const char* a2 = i == HB_CHAIN ? cl : l2[i];
         bool active = false, enabled = true;
-        if (i == HB_PLAY && mine) { a1 = "STOP"; active = true; }
+        if (i == HB_PLAY && mine) { a1 = PSTR("STOP"); active = true; }
         if (i == HB_PASTE) enabled = hasClip_;
         if ((i == HB_CLONE || i == HB_DEL || i == HB_PATT) && slot_ >= len()) enabled = false;
         drawHeaderButton2(cache_, CI_HDR + 2 * i, i, a1, a2, hdrFocus_ && hbtn_ == i, hdrFocus_ && hbtn_ == i && global_edit_state, active, enabled);
@@ -892,7 +896,7 @@ namespace {   // local: all methods are plain functions in flash
 
     USEQ_FLASHMEM uint8_t newPattern() {
       const uint8_t p = useqStore.findFreePattern();
-      if (p == USEQ_NONE) useq_ui_message("NO FREE PATTERN");
+      if (p == USEQ_NONE) useq_ui_message(PSTR("NO FREE PATTERN"));
       return p;
     }
 
@@ -911,7 +915,7 @@ namespace {   // local: all methods are plain functions in flash
         if (p == USEQ_NONE) break;
         if (slot_ >= len()) {
           slot_ = len();
-          if (!useqStore.setChainSlot(c, slot_, p)) { useq_ui_message("CHAIN FULL"); break; }
+          if (!useqStore.setChainSlot(c, slot_, p)) { useq_ui_message(PSTR("CHAIN FULL")); break; }
         }
         else {
           UseqChainSlot s = cs(slot_);
@@ -924,7 +928,7 @@ namespace {   // local: all methods are plain functions in flash
         }
         lastPattern_ = p;
         useqSel.pattern = p;
-        useq_ui_message("NEW PATTERN");
+        useq_ui_message(PSTR("NEW PATTERN"));
         break;
       }
       case HB_CLONE: {                   // a copy of the slot's pattern, only for this slot
@@ -935,12 +939,12 @@ namespace {   // local: all methods are plain functions in flash
         useqStore.copyPattern(s.pattern, p);
         useqStore.setChainSlot(c, slot_, p, s.transpose, s.layerMask, s.repeat);
         useqSel.pattern = p;
-        useq_ui_message("CLONED");
+        useq_ui_message(PSTR("CLONED"));
         break;
       }
       case HB_INS:
         if (!useqStore.insertChainSlot(c, slot_ < len() ? slot_ : len(), slot_ < len() ? cs(slot_).pattern : lastPattern_))
-          useq_ui_message("CHAIN FULL");
+          useq_ui_message(PSTR("CHAIN FULL"));
         break;
       case HB_DEL:
         if (slot_ < len()) useqStore.clearChainSlot(c, slot_);
@@ -948,13 +952,13 @@ namespace {   // local: all methods are plain functions in flash
       case HB_COPY:
         clip_ = useqStore.chain(c);
         hasClip_ = true;
-        useq_ui_message("CHAIN COPIED");
+        useq_ui_message(PSTR("CHAIN COPIED"));
         break;
       case HB_PASTE:
         if (hasClip_) {
           UseqLock lock;
           useqStore.chain(c) = clip_;
-          useq_ui_message("PASTED");
+          useq_ui_message(PSTR("PASTED"));
         }
         break;
       case HB_PATT:
@@ -1037,7 +1041,7 @@ namespace {   // local: all methods are plain functions in flash
       const bool playing = s == playSlot_;
       const uint16_t rbg = curRow ? GREY4 : COLOR_BACKGROUND;
       char b[10];
-      snprintf(b, sizeof(b), "%2u", s + 1);
+      snprintf(b, sizeof(b), PSTR("%2u"), s + 1);
       const bool act = playing && chainAct_;            // MIDI activity of this chain: red flash
       ug_field(cache_, ci, 0, y, kColX[0], h, b, 3, 4, act ? COLOR_SYSTEXT : (used ? GREY1 : GREY3),
         act ? RED : (playing ? C_PLAY : rbg));
@@ -1049,7 +1053,7 @@ namespace {   // local: all methods are plain functions in flash
         if (glow) fg = COLOR_BACKGROUND;
         b[0] = 0;
         if (!used) {
-          if (c == C_PAT && next) strcpy(b, "---");
+          if (c == C_PAT && next) strcpy(b, PSTR("---"));
         }
         else {
           const UseqChainSlot& x = cs(s);
@@ -1058,7 +1062,7 @@ namespace {   // local: all methods are plain functions in flash
           case C_TRSP: snprintf(b, sizeof(b), "%+d", x.transpose); break;
           case C_REP:  snprintf(b, sizeof(b), "x%u", x.repeat + 1); break;
           case C_LEN:  // slot length in steps: pattern length x repeats. Derived, not editable.
-            snprintf(b, sizeof(b), "%u", (unsigned)useqStore.header(x.pattern).length * (x.repeat + 1));
+            snprintf(b, sizeof(b), PSTR("%u"), (unsigned)useqStore.header(x.pattern).length * (x.repeat + 1));
             if (!cur) fg = GREY2;
             break;
           }
@@ -1066,7 +1070,7 @@ namespace {   // local: all methods are plain functions in flash
         ug_field(cache_, ci + 1 + c, kColX[c], y, kColW[c], h, b, 3, 4, glow ? COLOR_BACKGROUND : (cur ? COLOR_SYSTEXT : fg), bg);
       }
       // STP: raw pattern length in steps (factor used by the SLOT column)
-      if (used) snprintf(b, sizeof(b), "%3u", useqStore.header(cs(s).pattern).length);
+      if (used) snprintf(b, sizeof(b), PSTR("%3u"), useqStore.header(cs(s).pattern).length);
       else b[0] = 0;
       //ug_field(cache_, ci + 8, STP_X, y, PRV_X - STP_X, h, b, 2, 4, GREY2, rbg);
       ug_field(cache_, ci + 8, STP_X, y, PRV_X - STP_X - 2, h, b, 2, 4, GREY2, rbg);
@@ -1092,28 +1096,28 @@ namespace {   // local: all methods are plain functions in flash
           "CHAIN NUMBER", "LOOP SLOT PATTERN", "NEW EMPTY PATTERN",                  // 17 chars fit
           "OWN PATTERN COPY", "INSERT A SLOT", "DELETE THIS SLOT", "COPY WHOLE CHAIN",
           "PASTE CHAIN HERE", "EDIT SLOT PATTERN" };
-        snprintf(a, sizeof(a), "%s", h[hbtn_]);
+        snprintf(a, sizeof(a), PSTR("%s"), h[hbtn_]);
       }
       else if (col_ == C_LEN && slot_ < len()) {
         const UseqChainSlot& x = cs(slot_);
         const uint16_t pl = useqStore.header(x.pattern).length;
-        snprintf(a, sizeof(a), "SLOT LENGTH: %u x %u = %u", pl, x.repeat + 1, pl * (x.repeat + 1));
+        snprintf(a, sizeof(a), PSTR("SLOT LENGTH: %u x %u = %u"), pl, x.repeat + 1, pl * (x.repeat + 1));
       }
       else if (slot_ < len()) {
         const UseqChainSlot& x = cs(slot_);
         static const char* const st[USEQ_VIEW_COUNT] = { "DRUM", "INST", "CHORD", "SLICE", "LIVE", "SDRUM" };
         const uint8_t vh = useqStore.header(x.pattern).viewHint;
-        snprintf(a, sizeof(a), "S%u P%u %s %uEV", slot_ + 1, x.pattern, st[vh < USEQ_VIEW_COUNT ? vh : 1],
+        snprintf(a, sizeof(a), PSTR("S%u P%u %s %uEV"), slot_ + 1, x.pattern, st[vh < USEQ_VIEW_COUNT ? vh : 1],
           useqStore.noteCount(x.pattern));
       }
       else if (slot_ == len()) {
-        snprintf(a, sizeof(a), "PRESS = PATTERN");
+        snprintf(a, sizeof(a), PSTR("PRESS = PATTERN"));
       }
       else {
-        snprintf(a, sizeof(a), "SLOTS IN TURN");
+        snprintf(a, sizeof(a), PSTR("SLOTS IN TURN"));
       }
-      if (useqStore.chainInUse(c)) snprintf(b, sizeof(b), "C%u: %uSL %uST", c, len(), steps);
-      else snprintf(b, sizeof(b), "C%u: NOT IN SONG", c);
+      if (useqStore.chainInUse(c)) snprintf(b, sizeof(b), PSTR("C%u: %uSL %uST"), c, len(), steps);
+      else snprintf(b, sizeof(b), PSTR("C%u: NOT IN SONG"), c);
       const bool canChange = global_edit_state && (hdrFocus_ || col_ == C_PAT || col_ == C_TRSP || col_ == C_REP);
       drawBottomBar(cache_, CI_BAR, a, b, canChange, global_edit_state);
     }
@@ -1121,11 +1125,11 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM void press() {
       if (hdrFocus_) { action(hbtn_); return; }
       const uint8_t c = C();
-      if (slot_ > len()) { useq_ui_message("FILL SLOTS IN ORDER"); return; }
+      if (slot_ > len()) { useq_ui_message(PSTR("FILL SLOTS IN ORDER")); return; }
       if (col_ == C_LEN) return;                   // SLOT length is derived, not editable
       if (slot_ == len()) {                        // first edit of the next slot: last used pattern
         if (col_ != C_PAT) return;
-        if (!useqStore.setChainSlot(c, slot_, lastPattern_)) { useq_ui_message("CHAIN FULL"); return; }
+        if (!useqStore.setChainSlot(c, slot_, lastPattern_)) { useq_ui_message(PSTR("CHAIN FULL")); return; }
       }
       global_edit_state = !global_edit_state;
       drawRow(slot_);

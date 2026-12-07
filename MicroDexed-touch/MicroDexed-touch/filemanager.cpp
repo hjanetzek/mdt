@@ -130,7 +130,7 @@ static FmMidiStream fm_midi;
 static Stream* fm_io = &Serial;          // the transport of the request being answered
 
 // called by the USB MIDI SysEx handler: true if the message was for the file manager
-bool fm_midi_sysex(const uint8_t* data, unsigned len)
+FLASHMEM bool fm_midi_sysex(const uint8_t* data, unsigned len)
 {
   return fm_midi.sysex(data, len);
 }
@@ -168,7 +168,7 @@ DMAMEM static uint8_t fm_buf[FM_CHUNK_SIZE];
 // ---------------------------------------------------------------------------
 
 // CRC32 (IEEE 802.3, as zlib and the remote), with a 16 entry table
-static uint32_t fm_crc32(const uint8_t* data, size_t n, uint32_t crc = 0)
+FLASHMEM static uint32_t fm_crc32(const uint8_t* data, size_t n, uint32_t crc = 0)
 {
   static const uint32_t t[16] = {
     0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
@@ -183,7 +183,7 @@ static uint32_t fm_crc32(const uint8_t* data, size_t n, uint32_t crc = 0)
   return ~crc;
 }
 
-static void fm_u32(uint8_t* p, uint32_t v)
+FLASHMEM static void fm_u32(uint8_t* p, uint32_t v)
 {
   p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24;
 }
@@ -201,7 +201,7 @@ static bool fm_in_get = false;           // fm_send is running: input bytes are 
 static uint16_t fm_acks = 0;             // acknowledgements received (fm_send counts them down)
 static bool fm_cancel = false;           // the remote asked to stop
 
-static void fm_poll_get_input()
+FLASHMEM static void fm_poll_get_input()
 {
   while (fm_io->available()) {
     const int b = fm_io->read();
@@ -210,7 +210,7 @@ static void fm_poll_get_input()
   }
 }
 
-static bool fm_write(const uint8_t* p, size_t n)
+FLASHMEM static bool fm_write(const uint8_t* p, size_t n)
 {
   if (fm_write_failed)
     return false;
@@ -245,7 +245,7 @@ static bool fm_write(const uint8_t* p, size_t n)
   return true;
 }
 
-static void fm_frame(uint8_t type, const uint8_t* payload = nullptr, size_t n = 0)
+FLASHMEM static void fm_frame(uint8_t type, const uint8_t* payload = nullptr, size_t n = 0)
 {
   uint8_t h[2] = { FM_FRAME_START, type };
   fm_write(h, 2);
@@ -255,13 +255,40 @@ static void fm_frame(uint8_t type, const uint8_t* payload = nullptr, size_t n = 
   fm_write(&e, 1);
 }
 
-static void fm_end(uint8_t status)
+// a data chunk frame: header, the data (straight from the caller's buffer, no
+// copy into a frame buffer: that took 8 KB of RAM1) and CRC + end. Several
+// writes, like fm_frame(); the bytes on the wire are the same as before.
+// at: FM_SEND_CHUNK_AT with the file offset (length low byte first),
+// else FM_SEND_CHUNK (length high byte first)
+FLASHMEM static bool fm_write_chunk(bool at, uint32_t pos, const uint8_t* data, size_t n)
+{
+  uint8_t h[8];
+  size_t k = 0;
+  h[k++] = FM_FRAME_START;
+  if (at) {
+    h[k++] = FM_SEND_CHUNK_AT;
+    fm_u32(h + k, pos); k += 4;
+    h[k++] = (uint8_t)(n & 0xFF);
+    h[k++] = (uint8_t)(n >> 8);
+  }
+  else {
+    h[k++] = FM_SEND_CHUNK;
+    h[k++] = (uint8_t)(n >> 8);
+    h[k++] = (uint8_t)(n & 0xFF);
+  }
+  uint8_t t[5];
+  fm_u32(t, fm_crc32(data, n));
+  t[4] = FM_FRAME_END;
+  return fm_write(h, k) && fm_write(data, n) && fm_write(t, 5);
+}
+
+FLASHMEM static void fm_end(uint8_t status)
 {
   fm_frame(FM_END, &status, 1);
   fm_io->flush();
 }
 
-static void fm_ack(uint8_t status, uint32_t offset)
+FLASHMEM static void fm_ack(uint8_t status, uint32_t offset)
 {
   uint8_t p[5];
   p[0] = status;
@@ -270,7 +297,7 @@ static void fm_ack(uint8_t status, uint32_t offset)
   fm_io->flush();
 }
 
-static bool fm_exists(const char* path)
+FLASHMEM static bool fm_exists(const char* path)
 {
   FM_LOCK();
   bool e = SD.exists(path);
@@ -280,7 +307,7 @@ static bool fm_exists(const char* path)
 
 // split "a|b|c" in place; returns the number of fields (empty trailing fields
 // are dropped: "from|to|" has two)
-static uint8_t fm_split(char* s, char* field[], uint8_t max)
+FLASHMEM static uint8_t fm_split(char* s, char* field[], uint8_t max)
 {
   uint8_t n = 0;
   char* p = s;
@@ -394,12 +421,7 @@ FLASHMEM void sd_filemanager()
     if (len > FM_CHUNK_SIZE) len = FM_CHUNK_SIZE;
     for (uint32_t i = 0; i < len; i++) fm_buf[i] = (uint8_t)i;
     fm_frame(FM_START);
-    static uint8_t pf[FM_CHUNK_SIZE + 9];
-    pf[0] = FM_FRAME_START; pf[1] = FM_SEND_CHUNK; pf[2] = (uint8_t)(len >> 8); pf[3] = (uint8_t)(len & 0xFF);
-    memcpy(pf + 4, fm_buf, len);
-    fm_u32(pf + 4 + len, fm_crc32(fm_buf, len));
-    pf[8 + len] = FM_FRAME_END;
-    const bool sent = fm_write(pf, len + 9);
+    const bool sent = fm_write_chunk(false, 0, fm_buf, len);
     fm_io->flush();
     fm_end(sent ? FM_OK : FM_ERR_IO);
   }
@@ -419,7 +441,7 @@ FLASHMEM void sd_filemanager()
 //  commands
 // ---------------------------------------------------------------------------
 
-static void fm_info()
+FLASHMEM static void fm_info()
 {
   uint8_t p[3] = { FM_PROTOCOL_VERSION, (uint8_t)(FM_CHUNK_SIZE & 0xFF), (uint8_t)(FM_CHUNK_SIZE >> 8) };
   fm_frame(FM_START);
@@ -429,7 +451,7 @@ static void fm_info()
 
 // the custom sample slots as they are in memory now (loaded with the performance,
 // or put there with MDT's own file manager)
-static void fm_slots()
+FLASHMEM static void fm_slots()
 {
   fm_frame(FM_START);
 #ifdef COMPILE_FOR_PSRAM
@@ -469,7 +491,7 @@ static void fm_slots()
 
 // the menu of this build (UI.cpp: remote_menu_walk), one frame per entry
 extern void remote_menu_walk(void (*emit)(uint8_t id, uint8_t parent, uint8_t flags, const char* name));
-static void fm_menu_entry(uint8_t id, uint8_t parent, uint8_t flags, const char* name)
+FLASHMEM static void fm_menu_entry(uint8_t id, uint8_t parent, uint8_t flags, const char* name)
 {
   uint8_t p[4 + 32];
   const uint8_t n = (uint8_t)strnlen(name, 31);
@@ -477,14 +499,14 @@ static void fm_menu_entry(uint8_t id, uint8_t parent, uint8_t flags, const char*
   memcpy(p + 4, name, n);
   fm_frame(FM_MENU, p, 4 + n);
 }
-static void fm_menu()
+FLASHMEM static void fm_menu()
 {
   fm_frame(FM_START);
   remote_menu_walk(fm_menu_entry);
   fm_end(FM_OK);
 }
 
-static void fm_space()
+FLASHMEM static void fm_space()
 {
   fm_frame(FM_START);
   FM_LOCK();
@@ -560,7 +582,7 @@ FLASHMEM void sd_sendDirectory(const char* path)
 }
 
 // send a file on the card to the remote, from offset (resume)
-static void fm_send(const char* path, uint32_t offset, uint32_t piece, uint32_t windowBytes, bool at)
+FLASHMEM static void fm_send(const char* path, uint32_t offset, uint32_t piece, uint32_t windowBytes, bool at)
 {
   if (piece < 64) piece = 64;
   if (piece > FM_CHUNK_SIZE) piece = FM_CHUNK_SIZE;
@@ -632,25 +654,9 @@ static void fm_send(const char* path, uint32_t offset, uint32_t piece, uint32_t 
     if (n == 0)
       break;
     inFlight++;
-    static uint8_t frame[FM_CHUNK_SIZE + 16];
-    size_t k = 0;
-    frame[k++] = FM_FRAME_START;
-    if (at) {
-      frame[k++] = FM_SEND_CHUNK_AT;
-      fm_u32(frame + k, pos); k += 4;
-      frame[k++] = (uint8_t)(n & 0xFF);
-      frame[k++] = (uint8_t)(n >> 8);
-    }
-    else {
-      frame[k++] = FM_SEND_CHUNK;
-      frame[k++] = (uint8_t)(n >> 8);
-      frame[k++] = (uint8_t)(n & 0xFF);
-    }
-    memcpy(frame + k, fm_buf, n); k += n;
-    fm_u32(frame + k, fm_crc32(fm_buf, n)); k += 4;
-    frame[k++] = FM_FRAME_END;
+    const bool sent = fm_write_chunk(at, pos, fm_buf, (size_t)n);
     pos += n;
-    if (!fm_write(frame, k)) {                 // the computer does not take the data, or a cancel
+    if (!sent) {                 // the computer does not take the data, or a cancel
       status = fm_cancel ? FM_CANCELLED : FM_ERR_IO;
       break;
     }
@@ -668,7 +674,7 @@ FLASHMEM void sd_sendFile(const char* path)
 }
 
 // receive a file from the remote: chunks with CRC, each acknowledged
-static void fm_receive(const char* path, uint32_t size, uint32_t offset)
+FLASHMEM static void fm_receive(const char* path, uint32_t size, uint32_t offset)
 {
 #if defined(DEBUG) && DEBUG == 2   // only with the log on its own serial port: on Serial it would break the protocol
   LOG.printf("RECV [%s] %lu bytes from %lu\n", path, (unsigned long)size, (unsigned long)offset);
@@ -813,7 +819,7 @@ FLASHMEM void sd_renameFile(char* pathToSplit)
   FM_UNLOCK();
 }
 
-static void fm_mkdir(const char* path)
+FLASHMEM static void fm_mkdir(const char* path)
 {
   fm_frame(FM_START);
   if (fm_exists(path)) {
@@ -826,7 +832,7 @@ static void fm_mkdir(const char* path)
   fm_end(ok ? FM_OK : FM_ERR_IO);
 }
 
-static void fm_rmdir(const char* path)
+FLASHMEM static void fm_rmdir(const char* path)
 {
   fm_frame(FM_START);
   FM_LOCK();
@@ -859,7 +865,7 @@ static void fm_rmdir(const char* path)
 }
 
 // copy a file on the card; FM_PROGRESS about every 64 KB
-static void fm_copy(const char* from, const char* to)
+FLASHMEM static void fm_copy(const char* from, const char* to)
 {
   fm_frame(FM_START);
   if (!fm_exists(from)) {
@@ -916,9 +922,9 @@ static void fm_copy(const char* from, const char* to)
 //  wave: the format and a waveform summary of a WAV file, read on the card
 // ---------------------------------------------------------------------------
 
-static uint32_t fm_rd32(const uint8_t* p) { return p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+FLASHMEM static uint32_t fm_rd32(const uint8_t* p) { return p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 
-static void fm_wave(const char* path, uint8_t points)
+FLASHMEM static void fm_wave(const char* path, uint8_t points)
 {
   fm_frame(FM_START);
   FM_LOCK();

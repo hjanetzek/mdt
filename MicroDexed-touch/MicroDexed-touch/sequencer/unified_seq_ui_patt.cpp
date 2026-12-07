@@ -174,10 +174,10 @@ namespace {
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
     const int8_t e = engine_by_useq_any(dest);   // an internal instrument: the engine table (engines.h)
     if (e >= 0) strcpy(out, engine_get(e)->short_name);
-    else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, "U%u", dest - USEQ_DEST_USB_BASE + 1);
-    else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, "D%u", dest - USEQ_DEST_DIN_BASE + 1);
-    else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, "I%u", dest - USEQ_DEST_INT_BASE + 1);
-    else strcpy(out, "CV");
+    else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, PSTR("U%u"), dest - USEQ_DEST_USB_BASE + 1);
+    else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, PSTR("D%u"), dest - USEQ_DEST_DIN_BASE + 1);
+    else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, PSTR("I%u"), dest - USEQ_DEST_INT_BASE + 1);
+    else strcpy(out, PSTR("CV"));
   }
 
   USEQ_FLASHMEM bool cmdAllowed(uint8_t style, uint8_t cmd) {
@@ -197,7 +197,7 @@ namespace {
     case USEQ_FX_ARP_OCT:   sprintf(out, "%+d", (int)val - 2); break;
     case USEQ_FX_INS:       useq_dest_name(val, out); break;
     case USEQ_FX_VOICE_UP: case USEQ_FX_VOICE_DN: case USEQ_FX_VOICE_CLR: out[0] = 0; break;
-    default:                sprintf(out, "%u", val); break;
+    default:                sprintf(out, PSTR("%u"), val); break;
     }
   }
 
@@ -213,7 +213,7 @@ namespace {   // local: all methods are plain functions in flash
 
   class UseqPattView : public UseqView {
   public:
-    USEQ_FLASHMEM const char* label() const override { return "PATT"; }
+    USEQ_FLASHMEM const char* label() const override { return PSTR("PATT"); }
     void enter() override;
     void leave() override;
     bool backToMenu() override {
@@ -978,6 +978,11 @@ USEQ_FLASHMEM void UseqPattView::scrollRects(ScrollRects& r) const {
 //  follow), long press: mute / unmute it.
 // ============================================================================
 
+// layer bar: L1-L4 (62 px, 2 px gaps) and ALL (62 px) after a 4 px gap: the
+// 5 buttons end at the right border (4 x 62 + 3 x 2 + 4 + 62 = 320)
+USEQ_FLASHMEM static int16_t lbX(uint8_t i) { return (int16_t)(i * 64 + (i >= 4 ? 2 : 0)); }
+static_assert(4 * 64 + 2 + 62 == W, "layer bar ends at the right border");
+
 USEQ_FLASHMEM void UseqPattView::drawLayerBar() {
   if (kb_ || !layeredNow() || tools_ || barShown_ || editingNow()) { lbHidden_ = true; return; }
   if (lbHidden_) {                                     // shown again: draw everything
@@ -998,31 +1003,31 @@ USEQ_FLASHMEM void UseqPattView::drawLayerBar() {
     uint16_t fg, bg;
     if (i < USEQ_NUM_LAYERS) {
       const bool act = layer_ == i, has = (lbBits_ >> i) & 1, muted = (mutes >> i) & 1;
-      snprintf(b, sizeof(b), muted ? "L%u M" : "L%u", i + 1);
+      snprintf(b, sizeof(b), muted ? PSTR("L%u M") : PSTR("L%u"), i + 1);
       if (act) { bg = kLayerColor[i]; fg = COLOR_BACKGROUND; }           // active: filled
       else if (muted) { bg = COLOR_BACKGROUND; fg = GREY2; }              // muted: dimmed
       else if (has) { bg = GREY4; fg = kLayerColor[i]; }                  // content: its color
       else { bg = GREY4; fg = GREY3; }                                    // empty
     }
     else {
-      strcpy(b, "ALL");
+      strcpy(b, PSTR("ALL"));
       const bool act = layer_ >= USEQ_NUM_LAYERS;
       bg = act ? COLOR_SYSTEXT : GREY4;
       fg = act ? COLOR_BACKGROUND : GREY1;
     }
-    ug_field_c(cache_, CI_SCROLL + 2 + i, i * 64, LAYERBAR_Y + 1, 62, BUTTON_H, b, fg, bg);
+    ug_field_c(cache_, CI_SCROLL + 2 + i, lbX(i), LAYERBAR_Y + 1, 62, BUTTON_H, b, fg, bg);
   }
 }
 
 USEQ_FLASHMEM bool UseqPattView::layerBarTouch(const UseqTouch& t) {
   if (!layeredNow() || tools_ || barShown_ || editingNow()) return false;
   if (t.y < LAYERBAR_Y) { if (t.released) lbLong_ = false; return false; }
-  const uint8_t i = (uint8_t)(t.x / 64);
+  const uint8_t i = (uint8_t)(t.x / 64);             // ALL starts at 258: 256-257 is its gap
   if (i > 4) return true;
   if (t.pressed) { lbLong_ = false; return true; }
   if (t.down && !lbLong_ && t.heldMs >= 600 && i < USEQ_NUM_LAYERS) {   // long press: mute / unmute
     useqStore.track(useqSel.track).layerMute ^= (uint8_t)(1 << i);
-    useq_ui_message(((useqStore.track(useqSel.track).layerMute >> i) & 1) ? "LAYER MUTED" : "LAYER ON");
+    useq_ui_message(((useqStore.track(useqSel.track).layerMute >> i) & 1) ? PSTR("LAYER MUTED") : PSTR("LAYER ON"));
     lbLong_ = true;
     dirty = true;
     return true;
@@ -1043,8 +1048,8 @@ USEQ_FLASHMEM void UseqPattView::drawScrollButtons() {
   ScrollRects r;
   scrollRects(r);
   if (!r.any) return;
-  ug_field_c(cache_, CI_SCROLL, r.ux, r.uy, r.uw, BUTTON_H, "UP", C_BTNTXT, C_BTN);
-  ug_field_c(cache_, CI_SCROLL + 1, r.dx, r.dy, r.dw, BUTTON_H, "DN", C_BTNTXT, C_BTN);
+  ug_field_c(cache_, CI_SCROLL, r.ux, r.uy, r.uw, BUTTON_H, PSTR("UP"), C_BTNTXT, C_BTN);
+  ug_field_c(cache_, CI_SCROLL + 1, r.dx, r.dy, r.dw, BUTTON_H, PSTR("DN"), C_BTNTXT, C_BTN);
 }
 
 USEQ_FLASHMEM void UseqPattView::scrollBy(int8_t dir) {
@@ -1109,14 +1114,14 @@ USEQ_FLASHMEM void UseqPattView::barSpec(BarSpec& b) const {
   static const char* const kOct[4] = { "-OCT", "-1", "+1", "+OCT" };
   auto set = [&](const char* f, const char* const* l) { b.field = f; for (uint8_t i = 0; i < 4; i++) b.lab[i] = l[i]; };
   b.del = false;
-  b.next = "OK";
+  b.next = PSTR("OK");
   if (hdrFocus_ && global_edit_state) {
     static const char* const k16[4] = { "-16", "-1", "+1", "+16" };
     static const char* const kStep[4] = { "<", "<", ">", ">" };
     static const char* const kSnd[4] = { "<TRK", "<SND", "SND>", "TRK>" };
-    if (hfield_ == HF_MOD) set("GRID", kStep);       // ROLL grid: one value per step
-    else if (hfield_ == HF_TRACK) set("SOUND", kSnd);  // R: preview instrument, L: track
-    else set(hfield_ == HF_LEN ? "LENGTH" : "PATTERN", hfield_ == HF_LEN ? k16 : k10);
+    if (hfield_ == HF_MOD) set(PSTR("GRID"), kStep);       // ROLL grid: one value per step
+    else if (hfield_ == HF_TRACK) set(PSTR("SOUND"), kSnd);  // R: preview instrument, L: track
+    else set(hfield_ == HF_LEN ? PSTR("LENGTH") : PSTR("PATTERN"), hfield_ == HF_LEN ? k16 : k10);
   }
   else if (detail_) {
     detBarSpec(b);
@@ -1127,29 +1132,29 @@ USEQ_FLASHMEM void UseqPattView::barSpec(BarSpec& b) const {
     static const char* const kSmp[4] = { "<", "<", ">", ">" };
     const uint8_t kind = tgt_.kind();
     if (trkCol_ < 6 && (trkCol_ & 1) == 0) {
-      if (kind == USEQ_KIND_PITCHED_DRUM || drumStyle()) set(sdrumStyle() ? "SOUND" : "SAMPLE", kSmp);   // the sound list
-      else set("NOTE", kOct);
+      if (kind == USEQ_KIND_PITCHED_DRUM || drumStyle()) set(sdrumStyle() ? PSTR("SOUND") : PSTR("SAMPLE"), kSmp);   // the sound list
+      else set(PSTR("NOTE"), kOct);
     }
     else if (trkCol_ < 6) {
-      if (kind == USEQ_KIND_CHORD) set("CHORD", kChord);          // type, and voices (L / outer buttons)
-      else if (kind == USEQ_KIND_PITCHED_DRUM) set("PITCH", kOct);
-      else set("VALUE", k10);
+      if (kind == USEQ_KIND_CHORD) set(PSTR("CHORD"), kChord);          // type, and voices (L / outer buttons)
+      else if (kind == USEQ_KIND_PITCHED_DRUM) set(PSTR("PITCH"), kOct);
+      else set(PSTR("VALUE"), k10);
     }
-    else if ((trkCol_ & 1) == 0) set("FX", kFx);
-    else set("FX VAL", k10);
+    else if ((trkCol_ & 1) == 0) set(PSTR("FX"), kFx);
+    else set(PSTR("FX VAL"), k10);
   }
   else if (sub_ == SUB_GRID) {
-    set("SOUND", kOct);
+    set(PSTR("SOUND"), kOct);
   }
   else if (rlLaneEdit_) {
-    set("VALUE", k10);
+    set(PSTR("VALUE"), k10);
   }
   else {                                          // piano roll note
     static const char* const kMove[4] = { "<", "UP", "DOWN", ">" };
     static const char* const kLen[4] = { "-4", "-1", "+1", "+4" };
-    if (rlField_ == 0) { set("MOVE", kMove); b.next = "LEN>"; }
-    else if (rlField_ == 1) { set("LENGTH", kLen); b.next = "VEL>"; }
-    else { set("VELOCITY", k10); b.next = "DONE"; }
+    if (rlField_ == 0) { set(PSTR("MOVE"), kMove); b.next = PSTR("LEN>"); }
+    else if (rlField_ == 1) { set(PSTR("LENGTH"), kLen); b.next = PSTR("VEL>"); }
+    else { set(PSTR("VELOCITY"), k10); b.next = PSTR("DONE"); }
     b.del = true;
   }
 }
@@ -1171,7 +1176,7 @@ USEQ_FLASHMEM void UseqPattView::updateBar() {
     ug_field_c(cache_, CI_VBAR, 0, VBAR_Y, VB_SLOT - 2, BUTTON_H, bs.field, C_EDIT, COLOR_BACKGROUND);
     for (uint8_t i = 0; i < 4; i++)
       ug_field_c(cache_, CI_VBAR + 1 + i, (i + 1) * VB_SLOT, VBAR_Y, VB_SLOT - 2, BUTTON_H, bs.lab[i], COLOR_SYSTEXT, C_BTN);
-    ug_field_c(cache_, CI_VBAR + 5, 5 * VB_SLOT, VBAR_Y, VB_SLOT - 2, BUTTON_H, bs.del ? "DEL" : "",
+    ug_field_c(cache_, CI_VBAR + 5, 5 * VB_SLOT, VBAR_Y, VB_SLOT - 2, BUTTON_H, bs.del ? PSTR("DEL") : "",
       COLOR_SYSTEXT, bs.del ? RED : COLOR_BACKGROUND);
     ug_field_c(cache_, CI_VBAR + 6, 6 * VB_SLOT, VBAR_Y, W - 6 * VB_SLOT, BUTTON_H, bs.next, COLOR_SYSTEXT, C_EDIT);
     barShown_ = true;
@@ -1382,36 +1387,36 @@ USEQ_FLASHMEM void UseqPattView::headerLines(uint8_t f, char* l1, char* l2) cons
   const uint8_t p = pat();
   switch (f) {
   case HF_PAT:
-    strcpy(l1, "PATT");
-    if (useqStore.patternIsLive(p) && useq_is_live_track(useqSel.track)) sprintf(l2, "L%02u*", useqSel.track - USEQ_LIVE_FIRST + 1);
-    else sprintf(l2, "%02u%s", p, useqStore.patternIsTape(p) ? "T" : "");
+    strcpy(l1, PSTR("PATT"));
+    if (useqStore.patternIsLive(p) && useq_is_live_track(useqSel.track)) sprintf(l2, PSTR("L%02u*"), useqSel.track - USEQ_LIVE_FIRST + 1);
+    else sprintf(l2, PSTR("%02u%s"), p, useqStore.patternIsTape(p) ? "T" : "");
     break;
   case HF_TRACK:                                  // the preview instrument of this pattern
-    if (psState_ != PS_DONE) { strcpy(l1, "SEARCH"); strcpy(l2, "..."); break; }
-    if (psManual_ >= 0) strcpy(l1, "MANUAL");
-    else if (psSrc_ == PSRC_TYPE) strcpy(l1, psTypeDest_ == USEQ_INS_SLICES ? "SLICE" : (psTypeDest_ == USEQ_INS_SYNTHDRUMS ? "SDRUM" : "DRUMS"));
+    if (psState_ != PS_DONE) { strcpy(l1, PSTR("SEARCH")); strcpy(l2, PSTR("...")); break; }
+    if (psManual_ >= 0) strcpy(l1, PSTR("MANUAL"));
+    else if (psSrc_ == PSRC_TYPE) strcpy(l1, psTypeDest_ == USEQ_INS_SLICES ? PSTR("SLICE") : (psTypeDest_ == USEQ_INS_SYNTHDRUMS ? PSTR("SDRUM") : PSTR("DRUMS")));
     else trackLabel(psTrack_, l1, psSrc_ == PSRC_NOTFOUND);
     destShort(sound().dest, l2);
     break;
   case HF_LEN:   strcpy(l1, "LEN"); sprintf(l2, "%u", len()); break;
   case HF_VIEW:  strcpy(l1, "VIEW"); strcpy(l2, kSubNames[sub_]); break;
   case HF_LAYER:                                  // LIVE patterns only
-    strcpy(l1, "LYR");                            // 28 px wide: 4 characters
-    if (layer_ >= USEQ_NUM_LAYERS) strcpy(l2, "ALL");
-    else sprintf(l2, "%u", layer_ + 1);
+    strcpy(l1, PSTR("LYR"));                            // 28 px wide: 4 characters
+    if (layer_ >= USEQ_NUM_LAYERS) strcpy(l2, PSTR("ALL"));
+    else sprintf(l2, PSTR("%u"), layer_ + 1);
     break;
   case HF_MOD:
-    if (sub_ == SUB_TRK) { strcpy(l1, "CLEAR"); strcpy(l2, "STEP"); }
+    if (sub_ == SUB_TRK) { strcpy(l1, PSTR("CLEAR")); strcpy(l2, PSTR("STEP")); }
     else if (sub_ == SUB_GRID) {
-      if (grPages() > 1) { strcpy(l1, grZoomAll_ ? "ALL" : "PAGE"); sprintf(l2, "%s%u", grZoomAll_ ? "A" : "B", grBar_ + 1); }
-      else { strcpy(l1, "SHOW"); strcpy(l2, grZoomAll_ ? "ALL" : "16"); }
+      if (grPages() > 1) { strcpy(l1, grZoomAll_ ? PSTR("ALL") : PSTR("PAGE")); sprintf(l2, PSTR("%s%u"), grZoomAll_ ? "A" : "B", grBar_ + 1); }
+      else { strcpy(l1, PSTR("SHOW")); strcpy(l2, grZoomAll_ ? PSTR("ALL") : PSTR("16")); }
     }
-    else { strcpy(l1, "GRID"); strcpy(l2, useq_quantize_name(rlQ_)); }
+    else { strcpy(l1, PSTR("GRID")); strcpy(l2, useq_quantize_name(rlQ_)); }
     break;
   case HF_PLAY: {
     const bool mine = useq_running() && useqEngine.playMode() == USEQ_PLAY_PATTERN;
-    strcpy(l1, mine ? "STOP" : "PLAY");
-    strcpy(l2, "PATT");
+    strcpy(l1, mine ? PSTR("STOP") : PSTR("PLAY"));
+    strcpy(l2, PSTR("PATT"));
     break;
   }
   case HF_TOOLS: strcpy(l1, "TOOLS"); strcpy(l2, "..."); break;
@@ -1501,7 +1506,7 @@ USEQ_FLASHMEM void UseqPattView::headerChange(uint8_t f, int16_t d) {
     psManualStep(d > 0 ? 1 : -1);
     break;
   case HF_LEN:
-    if (useqStore.patternIsTape(pat())) { useq_ui_message("TAPE: FIXED"); break; }
+    if (useqStore.patternIsTape(pat())) { useq_ui_message(PSTR("TAPE: FIXED")); break; }
     useqStore.setLength(pat(), (uint8_t)clampi((int32_t)len() + d, 1, USEQ_MAX_STEPS));
     dBody_ = true;
     break;
@@ -1561,8 +1566,8 @@ USEQ_FLASHMEM void UseqPattView::changeSelTrack(int8_t d) {
 //  Preview sound: which instrument the pattern on screen sounds with
 // ============================================================================
 USEQ_FLASHMEM void UseqPattView::trackLabel(uint8_t t, char* out, bool unsure) const {
-  if (useq_is_live_track(t)) sprintf(out, "LIVE%u%s", t - USEQ_LIVE_FIRST + 1, unsure ? "?" : "");
-  else sprintf(out, unsure ? "TRK%u?" : "TRK %u", t + 1);
+  if (useq_is_live_track(t)) sprintf(out, PSTR("LIVE%u%s"), t - USEQ_LIVE_FIRST + 1, unsure ? "?" : "");
+  else sprintf(out, unsure ? PSTR("TRK%u?") : PSTR("TRK %u"), t + 1);
 }
 
 USEQ_FLASHMEM void UseqPattView::psDone(uint8_t src, uint8_t track, int8_t tr) {
@@ -1668,7 +1673,7 @@ USEQ_FLASHMEM void UseqPattView::psManualStep(int8_t d) {
   const int16_t v = pos < 0 ? -1 : (int16_t)useq_ins_list[pos];
   psManual_ = v;
   psRemember(pat(), v);                 // this pattern keeps it (AUTO forgets it)
-  if (v < 0) useq_ui_message("PREVIEW: AUTOMATIC");
+  if (v < 0) useq_ui_message(PSTR("PREVIEW: AUTOMATIC"));
   drawHeaderField(HF_TRACK);
   dInfo_ = true;
   if (useq_step_preview_allowed() && !detail_ && sub_ != SUB_GRID) {   // hear the new sound
@@ -1781,11 +1786,11 @@ USEQ_FLASHMEM void UseqPattView::headerPress(uint8_t f) {
       // CLEAR: remove every note, controller and FX of the step.
       StepView v;
       stepView(trkStep_, v);
-      if (v.notes == 0 && v.other == 0 && v.fxCount == 0) { useq_ui_message("STEP EMPTY"); break; }
+      if (v.notes == 0 && v.other == 0 && v.fxCount == 0) { useq_ui_message(PSTR("STEP EMPTY")); break; }
       useqStore.snapshot(pat());
       useqStore.removeNotes(pat(), trkStep_, trkStep_, 0x0F);
       useqStore.clearFx(pat(), trkStep_, trkStep_);
-      useq_ui_message("STEP CLEARED");
+      useq_ui_message(PSTR("STEP CLEARED"));
       prevVer_ = useqStore.version(pat());
       // the action is on the step: the cursor row stays highlighted
       hdrFocus_ = false;
@@ -1808,7 +1813,7 @@ USEQ_FLASHMEM void UseqPattView::headerPress(uint8_t f) {
     if (useqStore.undoPattern() != USEQ_NONE) {
       useqSel.pattern = useqStore.undoPattern();
       useqStore.undo();
-      useq_ui_message("UNDO");
+      useq_ui_message(PSTR("UNDO"));
       afterBulkEdit();
     }
     break;
@@ -1867,15 +1872,15 @@ USEQ_FLASHMEM void UseqPattView::defaultInfo(char* b, size_t n) {
     ug_note_name(root + 12, nn);
     nn[2] = 0;
     if (nn[1] == '-') nn[1] = 0;
-    snprintf(key, sizeof(key), "KEY %s %s", nn, scale == USEQ_SCALE_MINOR ? "MIN" : "MAJ");
+    snprintf(key, sizeof(key), PSTR("KEY %s %s"), nn, scale == USEQ_SCALE_MINOR ? PSTR("MIN") : PSTR("MAJ"));
   }
   uint8_t ch[3];
   const uint8_t used = useq_pattern_usage(useqStore, pat(), ch, 3);
   char use[24];
-  if (useqStore.patternIsTape(pat())) strcpy(use, "TAPE SEGMENT");
-  else if (!used) strcpy(use, "NOT IN A CHAIN");
-  else if (used == 1) snprintf(use, sizeof(use), "IN CHAIN %u", ch[0]);
-  else snprintf(use, sizeof(use), "IN %u CHAINS", used);
+  if (useqStore.patternIsTape(pat())) strcpy(use, PSTR("TAPE SEGMENT"));
+  else if (!used) strcpy(use, PSTR("NOT IN A CHAIN"));
+  else if (used == 1) snprintf(use, sizeof(use), PSTR("IN CHAIN %u"), ch[0]);
+  else snprintf(use, sizeof(use), PSTR("IN %u CHAINS"), used);
   const uint16_t beyond = useq_events_beyond_length(useqStore, pat());
   // the sound comes from the track: warn if style and instrument do not fit
   const UseqTrack& trk = useqStore.track(useqSel.track);
@@ -1885,10 +1890,10 @@ USEQ_FLASHMEM void UseqPattView::defaultInfo(char* b, size_t n) {
   if (!fits && !useqStore.isPatternEmpty(pat())) {
     char d[10];
     useq_dest_name(useq_track_dest(trk), d);
-    snprintf(b, n, "TRACK %u PLAYS %s  (TOOLS: STYLE)", useqSel.track + 1, d);
+    snprintf(b, n, PSTR("TRACK %u PLAYS %s  (TOOLS: STYLE)"), useqSel.track + 1, d);
     return;
   }
-  snprintf(b, n, "EV %u  %s  %s%s", useqStore.noteCount(pat()), key, use, beyond ? "  LEN!" : "");
+  snprintf(b, n, PSTR("EV %u  %s  %s%s"), useqStore.noteCount(pat()), key, use, beyond ? PSTR("  LEN!") : "");
 }
 
 USEQ_FLASHMEM void UseqPattView::infoText(char* b, size_t n) {
@@ -1904,7 +1909,7 @@ USEQ_FLASHMEM void UseqPattView::infoText(char* b, size_t n) {
       /* HF_TOOLS */ "TRANSPOSE QUANTIZE FILL GENERATE ...",
       /* HF_UNDO  */ "UNDO THE LAST EDIT"
     };
-    snprintf(b, n, "%s", h[hfield_]);
+    snprintf(b, n, PSTR("%s"), h[hfield_]);
     return;
   }
   if (detail_) { detInfo(b, n); return; }
@@ -2095,7 +2100,7 @@ USEQ_FLASHMEM void UseqPattView::trkDrawRow(uint8_t step) {
   // step number, green when playing
   char b[8];
   const bool playing = step == prevPlay_;
-  snprintf(b, sizeof(b), "%3u", step + 1);
+  snprintf(b, sizeof(b), PSTR("%3u"), step + 1);
   field(-1, b, beyond ? GREY3 : (playing ? COLOR_SYSTEXT : GREY2), playing ? C_PLAY : cellBg(-1));
 
   for (uint8_t s = 0; s < 3; s++) {
@@ -2126,14 +2131,14 @@ USEQ_FLASHMEM void UseqPattView::trkDrawRow(uint8_t step) {
         if (drumStyle()) sndShort(e.note, a, 3);    // 3 letters (synth drums: BD, SD ...); the full name shows
                                                     // in the status line while editing it
         else ug_note_name(e.note, a);
-        snprintf(vb, sizeof(vb), "%3u", e.vel);
+        snprintf(vb, sizeof(vb), PSTR("%3u"), e.vel);
         break;
       }
-      if (editingThis && delMark_) { strcpy(a, "DEL"); fa = COLOR_SYSTEXT; }
+      if (editingThis && delMark_) { strcpy(a, PSTR("DEL")); fa = COLOR_SYSTEXT; }
     }
     else {
-      strcpy(a, "---");
-      strcpy(vb, "  -");
+      strcpy(a, PSTR("---"));
+      strcpy(vb, PSTR("  -"));
     }
     field((int8_t)(s * 2), a, fa, cellBg((int8_t)(s * 2)));
     field((int8_t)(s * 2 + 1), vb, fb, cellBg((int8_t)(s * 2 + 1)));
@@ -2150,12 +2155,12 @@ USEQ_FLASHMEM void UseqPattView::trkDrawRow(uint8_t step) {
       char vt[12];
       fxValueText(f.cmd, f.val, vt);
       vt[3] = 0;
-      snprintf(vb, sizeof(vb), "%3.3s", vt);
+      snprintf(vb, sizeof(vb), PSTR("%3.3s"), vt);
       fg = beyond ? GREY3 : COLOR_CHORDS;
     }
     else {
-      strcpy(a, "--");
-      strcpy(vb, "  -");
+      strcpy(a, PSTR("--"));
+      strcpy(vb, PSTR("  -"));
     }
     field((int8_t)(6 + s * 2), a, fg, cellBg((int8_t)(6 + s * 2)));
     field((int8_t)(7 + s * 2), vb, fg, cellBg((int8_t)(7 + s * 2)));
@@ -2163,8 +2168,8 @@ USEQ_FLASHMEM void UseqPattView::trkDrawRow(uint8_t step) {
 
   // more: hidden notes, controllers, FX
   const uint8_t hidden = (uint8_t)((v.notes > 3 ? v.notes - 3 : 0) + v.other + (v.fxCount > 2 ? v.fxCount - 2 : 0));
-  if (hidden) snprintf(b, sizeof(b), "+%u", hidden > 99 ? 99 : hidden);
-  else strcpy(b, " .");
+  if (hidden) snprintf(b, sizeof(b), PSTR("+%u"), hidden > 99 ? 99 : hidden);
+  else strcpy(b, PSTR(" ."));
   field(10, b, hidden ? COLOR_ARP : GREY3, cellBg(10));
   if (step == trkStep_) drawHeaderField(HF_MOD);   // CLEAR colour depends on this step's content
 }
@@ -2198,7 +2203,7 @@ USEQ_FLASHMEM void UseqPattView::trkDraw(bool full) {
         const UseqFx& f = useqStore.fx(pat())[fi];
         useq_ui_message(kFxLong[f.cmd < USEQ_FX_COUNT ? f.cmd : 0]);
       }
-      else useq_ui_message("NO FX");
+      else useq_ui_message(PSTR("NO FX"));
     }
   }
 }
@@ -2213,7 +2218,7 @@ USEQ_FLASHMEM void UseqPattView::trkDrawTypeButtons() {
   const uint8_t st = style();
   const bool sel1 = !hdrFocus_ && trkCol_ == 11;
   const int16_t x = PRV_X, w = W - PRV_X;
-  ug_field_c(cache_, CI_TT, x, TT_Y, w, BUTTON_H / 2, "TYPE", sel1 ? COLOR_SYSTEXT : C_BTNTXT, sel1 ? C_CURSOR : C_BTN);
+  ug_field_c(cache_, CI_TT, x, TT_Y, w, BUTTON_H / 2, PSTR("TYPE"), sel1 ? COLOR_SYSTEXT : C_BTNTXT, sel1 ? C_CURSOR : C_BTN);
 
   // ug_field_c(cache_, CI_TT + 1, x, TT_Y + BUTTON_H / 2, w, BUTTON_H - BUTTON_H / 2, names[st < 5 ? st : 1],
   //   COLOR_SYSTEXT, sel1 ? C_CURSOR : (st == USEQ_VIEW_CHORD ? COLOR_CHORDS : (st == USEQ_VIEW_DRUM ? COLOR_DRUMS : C_BTN)));
@@ -2392,7 +2397,7 @@ USEQ_FLASHMEM void UseqPattView::trkPress() {
     const uint8_t slot = (uint8_t)(trkCol_ / 2);
     int32_t idx = v.note[slot];
     if (idx < 0) {
-      if (slot > (v.notes < 3 ? v.notes : 3)) { useq_ui_message("FILL NOTE 1 FIRST"); return; }
+      if (slot > (v.notes < 3 ? v.notes : 3)) { useq_ui_message(PSTR("FILL NOTE 1 FIRST")); return; }
       snapshot();
       UseqNote n = insertProto(trkStep_);
       if (slot > 0 && v.note[slot - 1] >= 0 && !drumStyle()) {   // next note above the last one
@@ -2400,7 +2405,7 @@ USEQ_FLASHMEM void UseqPattView::trkPress() {
         n.note = (uint8_t)clampi(up, 0, 127);
       }
       idx = useqStore.insertNote(pat(), n, USEQ_DUP_KEEP);
-      if (idx < 0) { useq_ui_message("PATTERN FULL"); return; }
+      if (idx < 0) { useq_ui_message(PSTR("PATTERN FULL")); return; }
       tgt_ = useqStore.notes(pat())[idx];
       audition(tgt_);
     }
@@ -2415,11 +2420,11 @@ USEQ_FLASHMEM void UseqPattView::trkPress() {
   else {
     const uint8_t slot = (uint8_t)((trkCol_ - 6) / 2);
     if (v.fx[slot] < 0) {
-      if (slot != v.fxCount) { useq_ui_message("FILL FX 1 FIRST"); return; }
+      if (slot != v.fxCount) { useq_ui_message(PSTR("FILL FX 1 FIRST")); return; }
       snapshot();
       uint8_t cmd = insFxCmd_;
       if (!cmdAllowed(style(), cmd)) cmd = USEQ_FX_REV;
-      if (useqStore.addFx(pat(), trkStep_, cmd, useq_fx_param_default[cmd]) < 0) { useq_ui_message("FX FULL"); return; }
+      if (useqStore.addFx(pat(), trkStep_, cmd, useq_fx_param_default[cmd]) < 0) { useq_ui_message(PSTR("FX FULL")); return; }
     }
     else {
       snapshot();
@@ -2486,7 +2491,7 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
       if (ni < 0) return;
       tgt_ = m;
       const char* nm = sndName(to);
-      useq_ui_message(nm[0] ? nm : "NO SAMPLE");
+      useq_ui_message(nm[0] ? nm : PSTR("NO SAMPLE"));
       audition(tgt_);
       prevVer_ = useqStore.version(pat());
       dBody_ = dInfo_ = true;
@@ -2523,7 +2528,7 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
           insDrum_ = n.note;
           insPitched_ = -1;                              // new notes: this drum
           const char* nm = sndName(n.note);              // the long sound name in the status line
-          useq_ui_message(nm[0] ? nm : "NO SAMPLE");
+          useq_ui_message(nm[0] ? nm : PSTR("NO SAMPLE"));
         }
         else insNote_ = n.note;
       }
@@ -2544,8 +2549,8 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
       {                                                  // the chord in words (the cell shows only its type)
         char m[24];
         const uint8_t tv = useqStore.track(psTrack_).chordVoices;   // the track that plays the pattern
-        if (tv) snprintf(m, sizeof(m), "%s TRACK:%u VOI", useq_chord_names[type % USEQ_CHORD_COUNT], tv);
-        else snprintf(m, sizeof(m), "%s %u VOICES", useq_chord_names[type % USEQ_CHORD_COUNT], cnt);
+        if (tv) snprintf(m, sizeof(m), PSTR("%s TRACK:%u VOI"), useq_chord_names[type % USEQ_CHORD_COUNT], tv);
+        else snprintf(m, sizeof(m), PSTR("%s %u VOICES"), useq_chord_names[type % USEQ_CHORD_COUNT], cnt);
         useq_ui_message(m);
       }
     }
@@ -2567,7 +2572,7 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
         c = (int16_t)((c + (d > 0 ? 1 : USEQ_FX_COUNT - 1)) % USEQ_FX_COUNT);
       } while (c != USEQ_FX_NONE && !cmdAllowed(style(), (uint8_t)c));
       useqStore.setFx(pat(), trkStep_, tgtFxSlot_, (uint8_t)c, useq_fx_param_default[c], f.target);
-      if (c == USEQ_FX_NONE) { global_edit_state = false; dBody_ = true; dInfo_ = true; useq_ui_message("FX REMOVED"); return; }
+      if (c == USEQ_FX_NONE) { global_edit_state = false; dBody_ = true; dInfo_ = true; useq_ui_message(PSTR("FX REMOVED")); return; }
       insFxCmd_ = (uint8_t)c;
       useq_ui_message(kFxLong[c]);                        // the FX in words (the cell: 2 letters)
     }
@@ -2648,44 +2653,44 @@ USEQ_FLASHMEM void UseqPattView::trkInfo(char* b, size_t n) {
     return;
   }
   if (trkCol_ == 10) {
-    snprintf(b, n, "STEP %u: %u NOTES %u CTRL %u FX  PRESS: ALL", trkStep_ + 1, v.notes, v.other, v.fxCount);
+    snprintf(b, n, PSTR("STEP %u: %u NOTES %u CTRL %u FX  PRESS: ALL"), trkStep_ + 1, v.notes, v.other, v.fxCount);
     return;
   }
-  if (trkCol_ == 11) { snprintf(b, n, "CONTENT TYPE OF P%02u  PRESS: NEXT", pat()); return; }
+  if (trkCol_ == 11) { snprintf(b, n, PSTR("CONTENT TYPE OF P%02u  PRESS: NEXT"), pat()); return; }
 
   if (trkCol_ < 6) {
     const int32_t idx = global_edit_state ? findTarget() : v.note[trkCol_ / 2];
     if (idx < 0) {
-      if (trkStep_ >= len()) { snprintf(b, n, "BEYOND LENGTH (%u)", len()); return; }
+      if (trkStep_ >= len()) { snprintf(b, n, PSTR("BEYOND LENGTH (%u)"), len()); return; }
       char nn[8];
-      if (drumStyle()) snprintf(b, n, "EMPTY  PRESS: NEW %s", sndName(insHit()));
-      else { ug_note_name(insNote_, nn); snprintf(b, n, "EMPTY  PRESS: NEW NOTE %s", nn); }
+      if (drumStyle()) snprintf(b, n, PSTR("EMPTY  PRESS: NEW %s"), sndName(insHit()));
+      else { ug_note_name(insNote_, nn); snprintf(b, n, PSTR("EMPTY  PRESS: NEW NOTE %s"), nn); }
       return;
     }
-    if (delMark_) { snprintf(b, n, "PRESS: DELETE   TURN UP: KEEP"); return; }
+    if (delMark_) { snprintf(b, n, PSTR("PRESS: DELETE   TURN UP: KEEP")); return; }
     const UseqNote& e = useqStore.notes(pat())[idx];
     char nn[8];
     ug_note_name(e.note, nn);
     const unsigned lenSteps10 = (unsigned)(e.len * 10u / USEQ_TICKS_PER_STEP);
     switch (e.kind()) {
     case USEQ_KIND_CHORD:
-      snprintf(b, n, "%s %s x%u  VEL %u  LEN %u.%u  L%u", nn, useq_chord_names[useq_chord_type(e.aux) % USEQ_CHORD_COUNT],
+      snprintf(b, n, PSTR("%s %s x%u  VEL %u  LEN %u.%u  L%u"), nn, useq_chord_names[useq_chord_type(e.aux) % USEQ_CHORD_COUNT],
         useq_chord_count(e.aux), e.vel, lenSteps10 / 10, lenSteps10 % 10, e.layer() + 1);
       break;
     case USEQ_KIND_PITCHED_DRUM:
-      snprintf(b, n, "%s  PITCH %s  VEL %u", useq_pitched_name(e.aux), nn, e.vel);
+      snprintf(b, n, PSTR("%s  PITCH %s  VEL %u"), useq_pitched_name(e.aux), nn, e.vel);
       break;
     default:
-      if (drumStyle()) snprintf(b, n, "%s  VEL %u  TICK %u  L%u", sndName(e.note), e.vel, e.tick, e.layer() + 1);
-      else if (e.len == USEQ_LEN_LATCH) snprintf(b, n, "%s  VEL %u  LATCH  TICK %u  L%u", nn, e.vel, e.tick, e.layer() + 1);
-      else snprintf(b, n, "%s  VEL %u  LEN %u.%u  TICK %u  L%u", nn, e.vel, lenSteps10 / 10, lenSteps10 % 10, e.tick, e.layer() + 1);
+      if (drumStyle()) snprintf(b, n, PSTR("%s  VEL %u  TICK %u  L%u"), sndName(e.note), e.vel, e.tick, e.layer() + 1);
+      else if (e.len == USEQ_LEN_LATCH) snprintf(b, n, PSTR("%s  VEL %u  LATCH  TICK %u  L%u"), nn, e.vel, e.tick, e.layer() + 1);
+      else snprintf(b, n, PSTR("%s  VEL %u  LEN %u.%u  TICK %u  L%u"), nn, e.vel, lenSteps10 / 10, lenSteps10 % 10, e.tick, e.layer() + 1);
       break;
     }
     return;
   }
   const uint8_t slot = (uint8_t)((trkCol_ - 6) / 2);
   if (v.fx[slot] < 0) {
-    snprintf(b, n, "NO FX  PRESS: NEW %s", kFxLong[cmdAllowed(style(), insFxCmd_) ? insFxCmd_ : (uint8_t)USEQ_FX_REV]);
+    snprintf(b, n, PSTR("NO FX  PRESS: NEW %s"), kFxLong[cmdAllowed(style(), insFxCmd_) ? insFxCmd_ : (uint8_t)USEQ_FX_REV]);
     return;
   }
   const UseqFx& f = useqStore.fx(pat())[v.fx[slot]];
@@ -2693,7 +2698,7 @@ USEQ_FLASHMEM void UseqPattView::trkInfo(char* b, size_t n) {
   fxValueText(f.cmd, f.val, vt);
   char tg[10] = "TRACK";
   if (f.target != USEQ_FX_TARGET_TRACK) useq_dest_name(f.target, tg);
-  snprintf(b, n, "%s %s  ON %s", kFxLong[f.cmd < USEQ_FX_COUNT ? f.cmd : 0], vt, tg);
+  snprintf(b, n, PSTR("%s %s  ON %s"), kFxLong[f.cmd < USEQ_FX_COUNT ? f.cmd : 0], vt, tg);
 }
 
 // ============================================================================
@@ -2824,7 +2829,7 @@ USEQ_FLASHMEM void UseqPattView::detBarSpec(BarSpec& b) const {
   case FI_FXVAL:  set("FX VAL", k10); break;
   case FI_FXTGT:  set("TARGET", kSel); break;
   case FI_AUTO:   set("AUTO", kSel); break;
-  default:        set("VALUE", k10); break;
+  default:        set(PSTR("VALUE"), k10); break;
   }
 }
 
@@ -2895,7 +2900,7 @@ USEQ_FLASHMEM void UseqPattView::detDrawRow(uint8_t vis) {
     lc = e.kind() == USEQ_KIND_PITCHED_DRUM ? COLOR_PITCHSMP : kLayerColor[e.layer()];
   }
   else if (r.type == DR_FX) {
-    snprintf(lab, sizeof(lab), "FX%u", r.fxSlot + 1);
+    snprintf(lab, sizeof(lab), PSTR("FX%u"), r.fxSlot + 1);
     lc = COLOR_CHORDS;
   }
   ug_field(cache_, ci, 0, y, 32, DET_ROW_H, lab, 3, 3, lc, rbg);
@@ -2927,8 +2932,8 @@ USEQ_FLASHMEM void UseqPattView::detDraw(bool full) {
   const uint8_t fx = useqStore.stepFx(pat(), detStep_, ff);
   const uint8_t ev = detCount_ > 4 ? (uint8_t)(detCount_ - 4 - fx) : 0;
   char t[40];
-  snprintf(t, sizeof(t), "STEP %u   %u EVENTS   %u FX", detStep_ + 1, ev, fx);
-  ug_field_c(cache_, CI_BODY + 90, 0, BODY_Y, 60, BUTTON_H, "BACK", C_BTNTXT, C_BTN);
+  snprintf(t, sizeof(t), PSTR("STEP %u   %u EVENTS   %u FX"), detStep_ + 1, ev, fx);
+  ug_field_c(cache_, CI_BODY + 90, 0, BODY_Y, 60, BUTTON_H, PSTR("BACK"), C_BTNTXT, C_BTN);
   ug_field(cache_, CI_BODY + 91, 62, BODY_Y, W - 62 - 50, BUTTON_H, t, 6, 7, GREY1, COLOR_BACKGROUND);
   (void)full;
   const uint8_t rows = (uint8_t)((bodyBottom() - DET_Y) / DET_ROW_H);
@@ -2963,7 +2968,7 @@ USEQ_FLASHMEM void UseqPattView::detPress() {
     default: {
       uint8_t cmd = cmdAllowed(style(), insFxCmd_) ? insFxCmd_ : (uint8_t)USEQ_FX_REV;
       const int32_t s = useqStore.addFx(pat(), detStep_, cmd, useq_fx_param_default[cmd]);
-      if (s < 0) { useq_ui_message("FX FULL"); return; }
+      if (s < 0) { useq_ui_message(PSTR("FX FULL")); return; }
       detBuild();
       for (uint8_t i = 0; i < detCount_; i++) if (det_[i].type == DR_FX && det_[i].fxSlot == s) detRow_ = i;
       detField_ = 0;
@@ -2971,7 +2976,7 @@ USEQ_FLASHMEM void UseqPattView::detPress() {
       return;
     }
     }
-    if (res < 0) { useq_ui_message("CANNOT ADD"); return; }
+    if (res < 0) { useq_ui_message(PSTR("CANNOT ADD")); return; }
     detBuild();
     for (uint8_t i = 0; i < detCount_; i++)
       if (det_[i].type == DR_EVENT && useq_note_key(det_[i].key) == useq_note_key(n)) detRow_ = i;
@@ -3151,7 +3156,7 @@ USEQ_FLASHMEM void UseqPattView::detTouch(const UseqTouch& t) {
 
 USEQ_FLASHMEM void UseqPattView::detInfo(char* b, size_t n) {
   const DetRow& r = det_[detRow_];
-  if (r.type >= DR_ADD_NOTE) { snprintf(b, n, "PRESS: ADD TO STEP %u", detStep_ + 1); return; }
+  if (r.type >= DR_ADD_NOTE) { snprintf(b, n, PSTR("PRESS: ADD TO STEP %u"), detStep_ + 1); return; }
   static const char* const names[] = {
     "", "NOTE (L: OCTAVE)", "VELOCITY", "LENGTH IN TICKS (24 = 1 STEP, 0 = LATCH)", "TICK INSIDE THE STEP (0-23)",
     "LAYER", "PRESS: DELETE", "CHORD TYPE (L: NUMBER OF NOTES)", "PITCHED SAMPLE", "CONTROLLER NUMBER",
@@ -3161,14 +3166,14 @@ USEQ_FLASHMEM void UseqPattView::detInfo(char* b, size_t n) {
   const uint8_t id = detFieldId(r.key, r.type, detField_);
   if (r.type == DR_FX && id == FI_FXCMD) {
     const UseqFx& f = useqStore.fx(pat())[r.idx];
-    snprintf(b, n, "FX: %s", kFxLong[f.cmd < USEQ_FX_COUNT ? f.cmd : 0]);
+    snprintf(b, n, PSTR("FX: %s"), kFxLong[f.cmd < USEQ_FX_COUNT ? f.cmd : 0]);
     return;
   }
   if (r.type == DR_EVENT && id == FI_NOTE && drumStyle()) {
-    snprintf(b, n, "%s", sndName(useqStore.notes(pat())[r.idx].note));
+    snprintf(b, n, PSTR("%s"), sndName(useqStore.notes(pat())[r.idx].note));
     return;
   }
-  snprintf(b, n, "%s", names[id < 18 ? id : 0]);
+  snprintf(b, n, PSTR("%s"), names[id < 18 ? id : 0]);
 }
 
 // ============================================================================
@@ -3247,7 +3252,7 @@ USEQ_FLASHMEM void UseqPattView::grDrawRuler() {
   for (uint8_t g = 0; g * group < cols && g < 20; g++) {
     const uint16_t step = grStart() + g * group;
     char b[4] = "";
-    if (step < l) snprintf(b, sizeof(b), "%u", step + 1);
+    if (step < l) snprintf(b, sizeof(b), PSTR("%u"), step + 1);
     const uint8_t n = (uint8_t)((g + 1) * group > cols ? cols - g * group : group);
     ug_field(cache_, CI_BODY + GRC_RULER + g, GR_X + g * group * cw, BODY_Y, n * cw, 8, b, 1, 0, GREY2, COLOR_BACKGROUND);
   }
@@ -3270,7 +3275,7 @@ USEQ_FLASHMEM void UseqPattView::grDrawLabel(uint8_t vis) {
     else ug_note_name(grNotes_[row], b);
   }
   else if (row == grRows_ && grAddRow()) {
-    strcpy(b, "+ROW");
+    strcpy(b, PSTR("+ROW"));
   }
   else {
     ug_field(cache_, CI_BODY + vis, 0, y, GR_X - 1, GR_ROW_H - 1, "", 0, 0, COLOR_BACKGROUND, COLOR_BACKGROUND);
@@ -3322,23 +3327,23 @@ USEQ_FLASHMEM void UseqPattView::grDrawVel() {
     const int32_t hi = grPitchedHitAt();
     const uint8_t p = hi >= 0 ? useqStore.notes(pat())[hi].note : insPitch_;
     if (!cache_.changed(CI_BODY + GRC_VEL, 0x10000UL | (uint32_t)p | ((uint32_t)cur << 8) | ((uint32_t)(hi >= 0) << 9))) return;
-    ug_box(0, y, GR_X - 1, INFO_Y - y - 1, "PIT", cur ? COLOR_SYSTEXT : C_BTNTXT, cur ? C_CURSOR : C_BTN);
+    ug_box(0, y, GR_X - 1, INFO_Y - y - 1, PSTR("PIT"), cur ? COLOR_SYSTEXT : C_BTNTXT, cur ? C_CURSOR : C_BTN);
     const int16_t sx = GR_X, sw = W - GR_X - 30;
     const int16_t fw = (int16_t)((int32_t)p * sw / 127);
     ug_fill(sx, y + 4, fw, 7, COLOR_PITCHSMP);
     ug_fill(sx + fw, y + 4, sw - fw, 7, GREY3);
     char nb[6];
     ug_note_name(p, nb);
-    ug_textf(W - 26, y + 4, hi >= 0 ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND, "%-4s", nb);
+    ug_textf(W - 26, y + 4, hi >= 0 ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND, PSTR("%-4s"), nb);
     return;
   }
   if (!cache_.changed(CI_BODY + GRC_VEL, (uint32_t)grVel_ | ((uint32_t)cur << 8))) return;
-  ug_box(0, y, GR_X - 1, INFO_Y - y - 1, "VEL", cur ? COLOR_SYSTEXT : C_BTNTXT, cur ? C_CURSOR : C_BTN);
+  ug_box(0, y, GR_X - 1, INFO_Y - y - 1, PSTR("VEL"), cur ? COLOR_SYSTEXT : C_BTNTXT, cur ? C_CURSOR : C_BTN);
   const int16_t sx = GR_X, sw = W - GR_X - 30;
   const int16_t fw = (int16_t)((int32_t)grVel_ * sw / 127);
   ug_fill(sx, y + 4, fw, 7, velColor(grVel_));
   ug_fill(sx + fw, y + 4, sw - fw, 7, GREY3);
-  ug_textf(W - 26, y + 4, GREY1, COLOR_BACKGROUND, "%3u", grVel_);
+  ug_textf(W - 26, y + 4, GREY1, COLOR_BACKGROUND, PSTR("%3u"), grVel_);
 }
 
 USEQ_FLASHMEM void UseqPattView::grDraw(bool full) {
@@ -3400,7 +3405,7 @@ USEQ_FLASHMEM void UseqPattView::grToggle(uint8_t row, uint8_t step) {
   }
   if (!removed) {
     const UseqNote n = grHit(note, step);
-    if (useqStore.insertNote(pat(), n) < 0) { useq_ui_message("PATTERN FULL"); return; }
+    if (useqStore.insertNote(pat(), n) < 0) { useq_ui_message(PSTR("PATTERN FULL")); return; }
     audition(n);
     if (!drumStyle()) insNote_ = note;
     else if (isPitchedKey(note)) insPitched_ = note - 210;
@@ -3599,24 +3604,24 @@ USEQ_FLASHMEM void UseqPattView::grTouch(const UseqTouch& t) {
 USEQ_FLASHMEM void UseqPattView::grInfo(char* b, size_t n) {
   const uint8_t velRow = grRows_ + (grAddRow() ? 1 : 0);
   const uint8_t bars = (uint8_t)((len() + 15) / 16);
-  if (grRow_ == velRow) { snprintf(b, n, "VELOCITY FOR NEW NOTES  (L: CHANGE)"); return; }
-  if (grAddRow() && grRow_ == grRows_) { snprintf(b, n, "PRESS: ADD A DRUM ROW"); return; }
+  if (grRow_ == velRow) { snprintf(b, n, PSTR("VELOCITY FOR NEW NOTES  (L: CHANGE)")); return; }
+  if (grAddRow() && grRow_ == grRows_) { snprintf(b, n, PSTR("PRESS: ADD A DRUM ROW")); return; }
   const uint8_t note = grNotes_[grRow_];
   char nn[8];
   ug_note_name(note, nn);
   const char* name = drumStyle() ? sndName(note) : nn;
   if (grX_ < 0) {
-    if (drumStyle()) snprintf(b, n, "%s  %s", name, global_edit_state ? "R/L: CHANGE SOUND" : "PRESS: CHANGE SOUND");
-    else snprintf(b, n, "%s  PRESS: LISTEN", name);
+    if (drumStyle()) snprintf(b, n, PSTR("%s  %s"), name, global_edit_state ? PSTR("R/L: CHANGE SOUND") : PSTR("PRESS: CHANGE SOUND"));
+    else snprintf(b, n, PSTR("%s  PRESS: LISTEN"), name);
     return;
   }
   const uint8_t step = (uint8_t)(grStart() + grX_);
   uint8_t vel;
   bool off, tail;
   if (step < len() && grCell(note, step, vel, off, tail))
-    snprintf(b, n, "BAR %u/%u  STEP %u  %s  VEL %u%s", step / 16 + 1, bars, step + 1, name, vel, off ? " OFFGRID" : "");
+    snprintf(b, n, PSTR("BAR %u/%u  STEP %u  %s  VEL %u%s"), step / 16 + 1, bars, step + 1, name, vel, off ? PSTR(" OFFGRID") : "");
   else
-    snprintf(b, n, "BAR %u/%u  STEP %u  %s  PRESS: SET", step / 16 + 1, bars, step + 1, name);
+    snprintf(b, n, PSTR("BAR %u/%u  STEP %u  %s  PRESS: SET"), step / 16 + 1, bars, step + 1, name);
 }
 
 // ============================================================================
@@ -3722,7 +3727,7 @@ USEQ_FLASHMEM void UseqPattView::rlDrawRulerNumbers() {
   const int32_t bar = 16 * USEQ_TICKS_PER_STEP;
   for (int32_t t = (rlStart_ / bar) * bar; t < rlStart_ + vl; t += bar) {
     if (t < rlStart_) continue;
-    ug_textf(rlX(t) + 4, RL_RULER_Y, GREY2, COLOR_BACKGROUND, "%u", (unsigned)(t / bar + 1));   // next to the marker
+    ug_textf(rlX(t) + 4, RL_RULER_Y, GREY2, COLOR_BACKGROUND, PSTR("%u"), (unsigned)(t / bar + 1));   // next to the marker
   }
   rlCurX_ = rlPlayX_ = -1;
   rlDrawRuler();
@@ -3925,13 +3930,13 @@ USEQ_FLASHMEM void UseqPattView::rlDrawLane() {
   // "PB", "AT" and "VL" fit on one line; CCs use two lines "CC" / "<number>".
   char lab1[3] = { 0, 0, 0 };
   char lab2[4] = { 0, 0, 0 };
-  if (ctl == CTL_VEL) strcpy(lab1, "VL");
-  else if (ctl == CTL_PB) strcpy(lab1, "PB");
-  else if (ctl == CTL_AT) strcpy(lab1, "AT");
+  if (ctl == CTL_VEL) strcpy(lab1, PSTR("VL"));
+  else if (ctl == CTL_PB) strcpy(lab1, PSTR("PB"));
+  else if (ctl == CTL_AT) strcpy(lab1, PSTR("AT"));
   else {
-    strcpy(lab1, "CC");
-    if (ctl > 99) snprintf(lab2, sizeof(lab2), "%02u", ctl % 100);  // display only
-    else snprintf(lab2, sizeof(lab2), "%u", ctl);
+    strcpy(lab1, PSTR("CC"));
+    if (ctl > 99) snprintf(lab2, sizeof(lab2), PSTR("%02u"), ctl % 100);  // display only
+    else snprintf(lab2, sizeof(lab2), PSTR("%u"), ctl);
   }
   const bool labSel = focus && rlLaneLabel_;
   const uint16_t lbg = labSel ? (rlLaneEdit_ ? C_EDIT : C_CURSOR) : C_BTN;
@@ -4084,7 +4089,7 @@ USEQ_FLASHMEM UseqEncResult UseqPattView::rlEncoder(const EncoderEvents& r, cons
       rlLaneEdit_ = !rlLaneEdit_;
       if (rlLaneEdit_ && !rlLaneLabel_ && rlCtl_ == CTL_VEL && rlLaneFind(rlTick_) < 0) {
         rlLaneEdit_ = false;                          // velocity: only where a note starts
-        useq_ui_message("NO NOTE HERE");
+        useq_ui_message(PSTR("NO NOTE HERE"));
       }
       else if (rlLaneEdit_ && !rlLaneLabel_) {
         snapshot();
@@ -4178,7 +4183,7 @@ USEQ_FLASHMEM UseqEncResult UseqPattView::rlEncoder(const EncoderEvents& r, cons
       else {
         const UseqNote n = useq_make_note((uint8_t)(rlTick_ / USEQ_TICKS_PER_STEP), (uint8_t)(rlTick_ % USEQ_TICKS_PER_STEP),
           rlPitch_, insVel_, (uint16_t)g, insLayer());
-        if (useqStore.insertNote(pat(), n) < 0) { useq_ui_message("PATTERN FULL"); return USEQ_ENC_DONE; }
+        if (useqStore.insertNote(pat(), n) < 0) { useq_ui_message(PSTR("PATTERN FULL")); return USEQ_ENC_DONE; }
         tgt_ = n;
         rlField_ = 0;
         prevVer_ = useqStore.version(pat());
@@ -4323,7 +4328,7 @@ USEQ_FLASHMEM void UseqPattView::rlTouch(const UseqTouch& t) {
     else {
       const UseqNote n = useq_make_note((uint8_t)(tk / USEQ_TICKS_PER_STEP), (uint8_t)(tk % USEQ_TICKS_PER_STEP),
         pitch, insVel_, (uint16_t)g, insLayer());
-      if (useqStore.insertNote(pat(), n) < 0) { useq_ui_message("PATTERN FULL"); return; }
+      if (useqStore.insertNote(pat(), n) < 0) { useq_ui_message(PSTR("PATTERN FULL")); return; }
       tgt_ = n;
       rlField_ = 1;
       rlDragging_ = false;
@@ -4363,28 +4368,28 @@ USEQ_FLASHMEM void UseqPattView::rlInfo(char* b, size_t n) {
   const unsigned bar = (unsigned)(rlTick_ / (16 * USEQ_TICKS_PER_STEP)) + 1;
   const unsigned step = (unsigned)(rlTick_ / USEQ_TICKS_PER_STEP) + 1;
   const unsigned tick = (unsigned)(rlTick_ % USEQ_TICKS_PER_STEP);
-  if (rlKb_) { snprintf(b, n, "R UP: HEADER  R DOWN: LANE  PRESS: ZOOM %u BAR", 1u << rlZoom_); return; }
+  if (rlKb_) { snprintf(b, n, PSTR("R UP: HEADER  R DOWN: LANE  PRESS: ZOOM %u BAR"), 1u << rlZoom_); return; }
   if (rlLane_) {
     // lane has focus: controller name, value, hint
     char ctl[10];
-    if (rlCtl_ == CTL_VEL) strcpy(ctl, "VELOCITY");
-    else if (rlCtl_ == CTL_PB) strcpy(ctl, "BEND");
-    else if (rlCtl_ == CTL_AT) strcpy(ctl, "PRESSURE");
-    else sprintf(ctl, "CC %u", rlCtl_);
-    if (rlLaneLabel_) { snprintf(b, n, "LANE %s  PRESS: CHOOSE CONTROLLER", ctl); return; }
+    if (rlCtl_ == CTL_VEL) strcpy(ctl, PSTR("VELOCITY"));
+    else if (rlCtl_ == CTL_PB) strcpy(ctl, PSTR("BEND"));
+    else if (rlCtl_ == CTL_AT) strcpy(ctl, PSTR("PRESSURE"));
+    else sprintf(ctl, PSTR("CC %u"), rlCtl_);
+    if (rlLaneLabel_) { snprintf(b, n, PSTR("LANE %s  PRESS: CHOOSE CONTROLLER"), ctl); return; }
     const int32_t idx = rlLaneFind(rlTick_);
-    if (idx >= 0) snprintf(b, n, "%s  STEP %u T%u  VALUE %d%s", ctl, step, tick, rlLaneValueAt(idx), rlLaneEdit_ ? "  R/L: VALUE" : "");
-    else if (rlCtl_ == CTL_VEL) snprintf(b, n, "%s  STEP %u  NO NOTE STARTS HERE", ctl, step);
-    else snprintf(b, n, "%s  STEP %u T%u  PRESS: SET VALUE", ctl, step, tick);
+    if (idx >= 0) snprintf(b, n, PSTR("%s  STEP %u T%u  VALUE %d%s"), ctl, step, tick, rlLaneValueAt(idx), rlLaneEdit_ ? PSTR("  R/L: VALUE") : "");
+    else if (rlCtl_ == CTL_VEL) snprintf(b, n, PSTR("%s  STEP %u  NO NOTE STARTS HERE"), ctl, step);
+    else snprintf(b, n, PSTR("%s  STEP %u T%u  PRESS: SET VALUE"), ctl, step, tick);
     return;
   }
   // not in the lane: append the current lane controller as a short suffix,
   // so its number stays readable even when the label box shows "CC / 64".
   char lane[14] = { 0 };
-  if (rlCtl_ == CTL_VEL) strcpy(lane, "  LANE VEL");
-  else if (rlCtl_ == CTL_PB) strcpy(lane, "  LANE PB");
-  else if (rlCtl_ == CTL_AT) strcpy(lane, "  LANE AT");
-  else snprintf(lane, sizeof(lane), "  LANE CC%u", rlCtl_);
+  if (rlCtl_ == CTL_VEL) strcpy(lane, PSTR("  LANE VEL"));
+  else if (rlCtl_ == CTL_PB) strcpy(lane, PSTR("  LANE PB"));
+  else if (rlCtl_ == CTL_AT) strcpy(lane, PSTR("  LANE AT"));
+  else snprintf(lane, sizeof(lane), PSTR("  LANE CC%u"), rlCtl_);
 
   char nn[8];
   ug_note_name(rlPitch_, nn);
@@ -4394,17 +4399,17 @@ USEQ_FLASHMEM void UseqPattView::rlInfo(char* b, size_t n) {
     const UseqNote& e = useqStore.notes(pat())[idx];
     char nn2[5];
     ug_note_name(e.note, nn2);
-    snprintf(b, n, "%s %s  STEP %u.%u  LEN %u  VEL %u%s", kRlFields[rlField_ < 3 ? rlField_ : 0], nn2,
+    snprintf(b, n, PSTR("%s %s  STEP %u.%u  LEN %u  VEL %u%s"), kRlFields[rlField_ < 3 ? rlField_ : 0], nn2,
       e.step + 1, e.tick, e.len, e.vel, lane);
     return;
   }
   const int32_t idx = rlNoteAt(rlTick_, rlPitch_);
   if (idx >= 0) {
     const UseqNote& e = useqStore.notes(pat())[idx];
-    snprintf(b, n, "BAR %u STEP %u  %s VEL %u LEN %u  PRESS: EDIT%s", bar, step, nn, e.vel, e.len, lane);
+    snprintf(b, n, PSTR("BAR %u STEP %u  %s VEL %u LEN %u  PRESS: EDIT%s"), bar, step, nn, e.vel, e.len, lane);
   }
   else {
-    snprintf(b, n, "BAR %u STEP %u T%u  %s  PRESS: ADD%s", bar, step, tick, nn, lane);
+    snprintf(b, n, PSTR("BAR %u STEP %u T%u  %s  PRESS: ADD%s"), bar, step, tick, nn, lane);
   }
 }
 
@@ -4421,24 +4426,24 @@ namespace {
 
   USEQ_FLASHMEM void done(int32_t r, const char* what) {
     char b[24];
-    if (r < 0) snprintf(b, sizeof(b), "%s FAILED", what);
-    else snprintf(b, sizeof(b), "%s %ld", what, (long)r);
+    if (r < 0) snprintf(b, sizeof(b), PSTR("%s FAILED"), what);
+    else snprintf(b, sizeof(b), PSTR("%s %ld"), what, (long)r);
     useq_ui_message(b);
     s_patt.afterBulkEdit();
     s_patt.closeTools();
   }
 
-  USEQ_FLASHMEM void fmtSigned(int16_t v, char* b) { sprintf(b, "%+d", v); }
+  USEQ_FLASHMEM void fmtSigned(int16_t v, char* b) { sprintf(b, PSTR("%+d"), v); }
   USEQ_FLASHMEM void fmtQ(int16_t v, char* b) { strcpy(b, useq_quantize_name((uint8_t)v)); }
-  USEQ_FLASHMEM void fmtPct(int16_t v, char* b) { sprintf(b, "%d %%", v); }
+  USEQ_FLASHMEM void fmtPct(int16_t v, char* b) { sprintf(b, PSTR("%d %%"), v); }
   USEQ_FLASHMEM void fmtRoot(int16_t v, char* b) { ug_note_name((uint8_t)(v + 12), b); b[2] = 0; if (b[1] == '-') b[1] = 0; }
   USEQ_FLASHMEM void fmtScale(int16_t v, char* b) { strcpy(b, useq_scale_names[v]); }
-  USEQ_FLASHMEM void fmtSteps(int16_t v, char* b) { sprintf(b, "%+d STEPS", v); }
-  USEQ_FLASHMEM void fmtEvery(int16_t v, char* b) { sprintf(b, "%d STEPS", v); }
-  USEQ_FLASHMEM void fmtTicks(int16_t v, char* b) { sprintf(b, "%d (%d.%d STEPS)", v, v / 24, (v % 24) * 10 / 24); }
-  USEQ_FLASHMEM void fmtPat(int16_t v, char* b) { sprintf(b, "PATTERN %d", v); }
+  USEQ_FLASHMEM void fmtSteps(int16_t v, char* b) { sprintf(b, PSTR("%+d STEPS"), v); }
+  USEQ_FLASHMEM void fmtEvery(int16_t v, char* b) { sprintf(b, PSTR("%d STEPS"), v); }
+  USEQ_FLASHMEM void fmtTicks(int16_t v, char* b) { sprintf(b, PSTR("%d (%d.%d STEPS)"), v, v / 24, (v % 24) * 10 / 24); }
+  USEQ_FLASHMEM void fmtPat(int16_t v, char* b) { sprintf(b, PSTR("PATTERN %d"), v); }
   USEQ_FLASHMEM void fmtGenStyle(int16_t v, char* b) { strcpy(b, useq_gen_style_names[v < USEQ_GEN_COUNT ? v : 0]); }
-  USEQ_FLASHMEM void fmtSrc(int16_t, char* b) { if (s_copySrc == USEQ_NONE) strcpy(b, "COPY FIRST"); else sprintf(b, "FROM %u", s_copySrc); }
+  USEQ_FLASHMEM void fmtSrc(int16_t, char* b) { if (s_copySrc == USEQ_NONE) strcpy(b, PSTR("COPY FIRST")); else sprintf(b, PSTR("FROM %u"), s_copySrc); }
 
   const uint8_t KIND_NOTES = (1 << USEQ_KIND_NOTE) | (1 << USEQ_KIND_CHORD) | (1 << USEQ_KIND_PITCHED_DRUM);
   const uint8_t KIND_CTRL = (1 << USEQ_KIND_CC) | (1 << USEQ_KIND_PITCHBEND) | (1 << USEQ_KIND_CHAN_PRESSURE) |
@@ -4451,24 +4456,24 @@ namespace {
     USEQ_FLASHMEM static void useq_kTools_5() {
     if (s_copySrc == USEQ_NONE || s_copySrc == P()) return;
     useqStore.snapshot(P());
-    done(useqStore.copyPattern(s_copySrc, P()) ? 1 : -1, "PASTED");
+    done(useqStore.copyPattern(s_copySrc, P()) ? 1 : -1, PSTR("PASTED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_6() { return s_swap; }
   USEQ_FLASHMEM static void useq_kTools_7(int16_t v) { s_swap = v; }
-  USEQ_FLASHMEM static void useq_kTools_8() { done(useqStore.swapPatterns(P(), (uint8_t)s_swap) ? 1 : -1, "SWAPPED"); }
-  USEQ_FLASHMEM static void useq_kTools_9() { useqStore.snapshot(P()); done(useqStore.clearPattern(P()) ? 1 : -1, "CLEARED"); }
-  USEQ_FLASHMEM static void useq_kTools_10() { useqStore.snapshot(P()); done(useq_tool_clear_kinds(useqStore, P(), KIND_NOTES, s_patt.layerMask()), "REMOVED"); }
+  USEQ_FLASHMEM static void useq_kTools_8() { done(useqStore.swapPatterns(P(), (uint8_t)s_swap) ? 1 : -1, PSTR("SWAPPED")); }
+  USEQ_FLASHMEM static void useq_kTools_9() { useqStore.snapshot(P()); done(useqStore.clearPattern(P()) ? 1 : -1, PSTR("CLEARED")); }
+  USEQ_FLASHMEM static void useq_kTools_10() { useqStore.snapshot(P()); done(useq_tool_clear_kinds(useqStore, P(), KIND_NOTES, s_patt.layerMask()), PSTR("REMOVED")); }
   // bridges between the SONG and the LIVE part
   static int16_t s_loadSrc = 0;
   USEQ_FLASHMEM static bool isLivePat() { return useqStore.patternIsLive(P()); }
   USEQ_FLASHMEM static bool isLiveTrackSel() { return useqStore.track(useqSel.track).mode == USEQ_TRACK_LIVE; }
   USEQ_FLASHMEM static void toolBounce() {
     const uint8_t q = useqStore.findFreePattern();
-    if (q == USEQ_NONE) { useq_ui_message("NO FREE PATTERN"); return; }
+    if (q == USEQ_NONE) { useq_ui_message(PSTR("NO FREE PATTERN")); return; }
     const uint8_t audible = (uint8_t)(~useqStore.track(useqSel.track).layerMute & 0x0F);
     const int32_t n = useq_tool_bounce(useqStore, P(), q, audible);
     char m[24];
-    if (n < 0) strcpy(m, "BOUNCE FAILED"); else snprintf(m, sizeof(m), "NEW P%u: %ld EV", q, (long)n);
+    if (n < 0) strcpy(m, PSTR("BOUNCE FAILED")); else snprintf(m, sizeof(m), PSTR("NEW P%u: %ld EV"), q, (long)n);
     useq_ui_message(m);
   }
   USEQ_FLASHMEM static int16_t getLoadSrc() { return s_loadSrc; }
@@ -4480,25 +4485,25 @@ namespace {
   }
   USEQ_FLASHMEM static void toolLoadIntoLive() {
     const uint8_t lp = useqStore.liveEnsurePattern(useqSel.track);
-    if (lp == USEQ_NONE || useqStore.patternIsHidden((uint8_t)s_loadSrc)) { useq_ui_message("NOT POSSIBLE"); return; }
+    if (lp == USEQ_NONE || useqStore.patternIsHidden((uint8_t)s_loadSrc)) { useq_ui_message(PSTR("NOT POSSIBLE")); return; }
     useqStore.snapshot(lp);
-    done(useq_tool_load_into_layer(useqStore, (uint8_t)s_loadSrc, lp, 0), "LOADED");
+    done(useq_tool_load_into_layer(useqStore, (uint8_t)s_loadSrc, lp, 0), PSTR("LOADED"));
   }
 
   USEQ_FLASHMEM static void toolRemoveDuplicates() {    // double triggered / copied notes: one note each
     useqStore.snapshot(P());
-    done(useq_tool_remove_duplicates(useqStore, P(), s_patt.layerMask(), 3), "MERGED");
+    done(useq_tool_remove_duplicates(useqStore, P(), s_patt.layerMask(), 3), PSTR("MERGED"));
   }
-  USEQ_FLASHMEM static void useq_kTools_11() { useqStore.snapshot(P()); done(useq_tool_clear_kinds(useqStore, P(), KIND_CTRL, s_patt.layerMask()), "REMOVED"); }
-  USEQ_FLASHMEM static void useq_kTools_12() { useqStore.snapshot(P()); done(useqStore.clearFx(P(), 0, USEQ_MAX_STEPS - 1), "REMOVED"); }
+  USEQ_FLASHMEM static void useq_kTools_11() { useqStore.snapshot(P()); done(useq_tool_clear_kinds(useqStore, P(), KIND_CTRL, s_patt.layerMask()), PSTR("REMOVED")); }
+  USEQ_FLASHMEM static void useq_kTools_12() { useqStore.snapshot(P()); done(useqStore.clearFx(P(), 0, USEQ_MAX_STEPS - 1), PSTR("REMOVED")); }
   USEQ_FLASHMEM static int16_t useq_kTools_13() { return s_trn; }
   USEQ_FLASHMEM static void useq_kTools_14(int16_t v) { s_trn = v; }
-  USEQ_FLASHMEM static void useq_kTools_15() { useqStore.snapshot(P()); done(useq_tool_transpose(useqStore, P(), (int8_t)s_trn, s_patt.layerMask()), "TRANSPOSED"); }
+  USEQ_FLASHMEM static void useq_kTools_15() { useqStore.snapshot(P()); done(useq_tool_transpose(useqStore, P(), (int8_t)s_trn, s_patt.layerMask()), PSTR("TRANSPOSED")); }
   USEQ_FLASHMEM static int16_t useq_kTools_16() { return s_qgrid; }
   USEQ_FLASHMEM static void useq_kTools_17(int16_t v) { s_qgrid = v; }
   USEQ_FLASHMEM static void useq_kTools_18() {
     useqStore.snapshot(P());
-    done(useq_tool_quantize(useqStore, P(), useq_quantize_ticks[s_qgrid], (uint8_t)s_qstr, s_patt.layerMask()), "MOVED");
+    done(useq_tool_quantize(useqStore, P(), useq_quantize_ticks[s_qgrid], (uint8_t)s_qstr, s_patt.layerMask()), PSTR("MOVED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_19() { return s_qstr; }
   USEQ_FLASHMEM static void useq_kTools_20(int16_t v) { s_qstr = v; }
@@ -4508,14 +4513,14 @@ namespace {
   USEQ_FLASHMEM static void useq_kTools_24(int16_t v) { s_scale = v; }
   USEQ_FLASHMEM static void useq_kTools_25() {
     useqStore.snapshot(P());
-    done(useq_tool_scale_quantize(useqStore, P(), (uint8_t)s_root, (uint8_t)s_scale, s_patt.layerMask()), "CHANGED");
+    done(useq_tool_scale_quantize(useqStore, P(), (uint8_t)s_root, (uint8_t)s_scale, s_patt.layerMask()), PSTR("CHANGED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_26() { return s_genStyle; }
   USEQ_FLASHMEM static void useq_kTools_27(int16_t v) { s_genStyle = v; }
   USEQ_FLASHMEM static void useq_kTools_28() {
     useqStore.snapshot(P());
     done(useq_tool_generate(useqStore, P(), (uint8_t)s_root, (uint8_t)s_scale, (uint8_t)s_genOct, (uint8_t)s_genStyle,
-      (uint8_t)s_genDens, (uint32_t)s_genSeed * 7919u, s_patt.insLayer()), "GENERATED");
+      (uint8_t)s_genDens, (uint32_t)s_genSeed * 7919u, s_patt.insLayer()), PSTR("GENERATED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_29() { return s_genOct; }
   USEQ_FLASHMEM static void useq_kTools_30(int16_t v) { s_genOct = v; }
@@ -4524,31 +4529,31 @@ namespace {
   USEQ_FLASHMEM static int16_t useq_kTools_33() { return s_genSeed; }
   USEQ_FLASHMEM static void useq_kTools_34(int16_t v) { s_genSeed = v; }
   USEQ_FLASHMEM static void useq_kTools_35() {
-    uint8_t r, sc; if (useq_detect_key(useqStore, P(), r, sc)) { s_root = r; s_scale = sc; useq_ui_message("KEY SET"); }
-    else useq_ui_message("NO NOTES");
+    uint8_t r, sc; if (useq_detect_key(useqStore, P(), r, sc)) { s_root = r; s_scale = sc; useq_ui_message(PSTR("KEY SET")); }
+    else useq_ui_message(PSTR("NO NOTES"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_36() { return s_rot; }
   USEQ_FLASHMEM static void useq_kTools_37(int16_t v) { s_rot = v; }
-  USEQ_FLASHMEM static void useq_kTools_38() { useqStore.snapshot(P()); done(useq_tool_rotate(useqStore, P(), s_rot, s_patt.layerMask()), "MOVED"); }
-  USEQ_FLASHMEM static void useq_kTools_39() { useqStore.snapshot(P()); done(useq_tool_reverse(useqStore, P(), s_patt.layerMask()), "REVERSED"); }
-  USEQ_FLASHMEM static void useq_kTools_40() { useqStore.snapshot(P()); done(useq_tool_double(useqStore, P()), "DOUBLED"); }
+  USEQ_FLASHMEM static void useq_kTools_38() { useqStore.snapshot(P()); done(useq_tool_rotate(useqStore, P(), s_rot, s_patt.layerMask()), PSTR("MOVED")); }
+  USEQ_FLASHMEM static void useq_kTools_39() { useqStore.snapshot(P()); done(useq_tool_reverse(useqStore, P(), s_patt.layerMask()), PSTR("REVERSED")); }
+  USEQ_FLASHMEM static void useq_kTools_40() { useqStore.snapshot(P()); done(useq_tool_double(useqStore, P()), PSTR("DOUBLED")); }
   USEQ_FLASHMEM static int16_t useq_kTools_41() { return s_every; }
   USEQ_FLASHMEM static void useq_kTools_42(int16_t v) { s_every = v; }
-  USEQ_FLASHMEM static void useq_kTools_43() { useqStore.snapshot(P()); done(useq_tool_fill(useqStore, P(), s_patt.insertProto(0), (uint8_t)s_every, 0), "ADDED"); }
+  USEQ_FLASHMEM static void useq_kTools_43() { useqStore.snapshot(P()); done(useq_tool_fill(useqStore, P(), s_patt.insertProto(0), (uint8_t)s_every, 0), PSTR("ADDED")); }
   USEQ_FLASHMEM static int16_t useq_kTools_44() { return s_hum; }
   USEQ_FLASHMEM static void useq_kTools_45(int16_t v) { s_hum = v; }
   USEQ_FLASHMEM static void useq_kTools_46() {
     useqStore.snapshot(P());
-    done(useq_tool_humanize(useqStore, P(), (uint8_t)s_hum, (uint8_t)(s_hum * 2), s_patt.layerMask(), millis()), "CHANGED");
+    done(useq_tool_humanize(useqStore, P(), (uint8_t)s_hum, (uint8_t)(s_hum * 2), s_patt.layerMask(), millis()), PSTR("CHANGED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_47() { return s_len; }
   USEQ_FLASHMEM static void useq_kTools_48(int16_t v) { s_len = v; }
-  USEQ_FLASHMEM static void useq_kTools_49() { useqStore.snapshot(P()); done(useq_tool_set_length(useqStore, P(), (uint16_t)s_len, s_patt.layerMask()), "CHANGED"); }
-  USEQ_FLASHMEM static void useq_kTools_50() { useqStore.snapshot(P()); done(useq_tool_thin_controllers(useqStore, P(), s_patt.layerMask()), "REMOVED"); }
+  USEQ_FLASHMEM static void useq_kTools_49() { useqStore.snapshot(P()); done(useq_tool_set_length(useqStore, P(), (uint16_t)s_len, s_patt.layerMask()), PSTR("CHANGED")); }
+  USEQ_FLASHMEM static void useq_kTools_50() { useqStore.snapshot(P()); done(useq_tool_thin_controllers(useqStore, P(), s_patt.layerMask()), PSTR("REMOVED")); }
   USEQ_FLASHMEM static void useq_kTools_51() {
     useqStore.snapshot(P()); int32_t n = 0;
     for (uint8_t l = 1; l < USEQ_NUM_LAYERS; l++) n += useq_tool_move_layer(useqStore, P(), l, 0);
-    done(n, "MERGED");
+    done(n, PSTR("MERGED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_52() { return (int16_t)useqStore.header(P()).chance; }
   USEQ_FLASHMEM static void useq_kTools_53(int16_t v) { useqStore.header(P()).chance = (uint8_t)v; useqStore.touch(P()); }
@@ -4678,7 +4683,7 @@ USEQ_FLASHMEM void UseqPattView::stepInput(uint8_t note, uint8_t vel, bool on) {
       n = useq_make_note(step, tick, note, vel, ln, insLayer(), USEQ_KIND_CHORD, insChord_ ? insChord_ : useq_chord_aux(USEQ_CHORD_MAJOR, 3));
     else
       n = useq_make_note(step, tick, note, vel, ln, insLayer());
-    if (useqStore.insertNote(pat(), n, USEQ_DUP_KEEP_LOUDER) < 0) { useq_ui_message("PATTERN FULL"); return; }
+    if (useqStore.insertNote(pat(), n, USEQ_DUP_KEEP_LOUDER) < 0) { useq_ui_message(PSTR("PATTERN FULL")); return; }
     if (drumStyle()) { if (n.kind() == USEQ_KIND_NOTE) { insDrum_ = note; insPitched_ = -1; } }
     else insNote_ = note;
     insVel_ = vel;

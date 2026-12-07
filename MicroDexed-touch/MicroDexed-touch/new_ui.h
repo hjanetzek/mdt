@@ -3555,7 +3555,7 @@ FLASHMEM static void ni_oled_param(char* out, const NiParam& p, uint8_t t)
   char lab[12], val[12], v2[12];
   np_label(p, lab);
   np_fmt(p, np_get(p, t), val);
-  if (global_edit_state) { snprintf(v2, sizeof v2, PSTR("> %s"), val); ni_oled_lines(out, lab, v2); }
+  if (global_edit_state) { snprintf(v2, sizeof v2, PSTR("> %.8s"), val); ni_oled_lines(out, lab, v2); }
   else ni_oled_lines(out, lab, val);
 }
 
@@ -3586,7 +3586,7 @@ FLASHMEM static void ni_oled_update()
     case NV_TRACKS:
     case NV_SEQ: {
       ni_trk_label(ni_track, b);
-      snprintf(a, sizeof a, PSTR("TRACK %s"), b);
+      snprintf(a, sizeof a, PSTR("TRACK %.4s"), b);   // the OLED shows 10 characters
       if (ni_view == NV_SEQ && ni_scol > 0 && ni_strip_ok(ni_track, NI_STRIP[ni_scol - 1])) {
         const NiParam p = { NP_TRK, NI_STRIP[ni_scol - 1], 0 };
         ni_oled_param(out, p, ni_track);
@@ -3599,7 +3599,7 @@ FLASHMEM static void ni_oled_update()
     case NV_TRACK:
       if (ni_tbar) {
         ni_trk_label(ni_track, b);
-        snprintf(a, sizeof a, PSTR("TRACK %s"), b);
+        snprintf(a, sizeof a, PSTR("TRACK %.4s"), b);   // the OLED shows 10 characters
         if (ni_tbarcur == 4) ni_oled_lines(out, a, ni_is_fav((uint8_t)ni_trk_dx(ni_track)) ? PSTR("FAV: YES") : PSTR("FAV: NO"));
         else ni_oled_lines(out, a, ni_sub_name(ni_tbarcur));
       }

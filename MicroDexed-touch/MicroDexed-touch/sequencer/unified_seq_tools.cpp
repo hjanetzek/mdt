@@ -573,20 +573,20 @@ USEQ_FLASHMEM static const char* detectType(const uint8_t* iv, uint8_t n) {
   const bool m3 = hasIv(iv, n, 3), M3 = hasIv(iv, n, 4), d5 = hasIv(iv, n, 6), P5 = hasIv(iv, n, 7);
   const bool a5 = hasIv(iv, n, 8), m7 = hasIv(iv, n, 10), M6 = hasIv(iv, n, 9), M7 = hasIv(iv, n, 11);
   if (n >= 4) {
-    if (M3 && P5 && m7) return "7th";
-    if (M3 && P5 && M7) return "Maj7";
-    if (m3 && P5 && m7) return "m7";
-    if (m3 && P5 && M7) return "mMaj7";
-    if (m3 && d5 && hasIv(iv, n, 9)) return "dim7";
-    if (m3 && d5 && m7) return "m7b5";
-    if (M3 && a5 && m7) return "aug7";
+    if (M3 && P5 && m7) return PSTR("7th");
+    if (M3 && P5 && M7) return PSTR("Maj7");
+    if (m3 && P5 && m7) return PSTR("m7");
+    if (m3 && P5 && M7) return PSTR("mMaj7");
+    if (m3 && d5 && hasIv(iv, n, 9)) return PSTR("dim7");
+    if (m3 && d5 && m7) return PSTR("m7b5");
+    if (M3 && a5 && m7) return PSTR("aug7");
     if (M3 && P5 && M6) return "6";
-    if (m3 && P5 && M6) return "m6";
+    if (m3 && P5 && M6) return PSTR("m6");
   }
-  if (M3 && P5) return "Major";
-  if (m3 && P5) return "Minor";
-  if (m3 && d5) return "Diminished";
-  if (M3 && a5) return "Augmented";
+  if (M3 && P5) return PSTR("Major");
+  if (m3 && P5) return PSTR("Minor");
+  if (m3 && d5) return PSTR("Diminished");
+  if (M3 && a5) return PSTR("Augmented");
   return nullptr;
 }
 
@@ -612,26 +612,26 @@ USEQ_FLASHMEM bool useq_detect_chord(const uint8_t* notes, uint8_t n, UseqChordI
     type = detectType(iv, n);
     if (type) hasSeventh = strstr(type, "7") != nullptr || n >= 4;
   }
-  if (!type && n == 3) { root = pc[0]; type = "Major"; hasSeventh = false; }
+  if (!type && n == 3) { root = pc[0]; type = PSTR("Major"); hasSeventh = false; }
   if (!type) return false;
   c.active = 1;
   c.root = root;
   c.hasSeventh = hasSeventh;
   // the tones as the original chooses them (its "m" test also matches
   // "Diminished" and "Augmented")
-  if (strstr(type, "Major") || strstr(type, "6")) {
+  if (strstr(type, PSTR("Major")) || strstr(type, "6")) {
     c.third = (root + 4) % 12; c.fifth = (root + 7) % 12;
-    if (strstr(type, "Maj7")) { c.seventh = (root + 11) % 12; c.hasSeventh = 1; }
+    if (strstr(type, PSTR("Maj7"))) { c.seventh = (root + 11) % 12; c.hasSeventh = 1; }
   }
-  else if (strstr(type, "Minor") || strstr(type, "m")) {
+  else if (strstr(type, PSTR("Minor")) || strstr(type, "m")) {
     c.third = (root + 3) % 12; c.fifth = (root + 7) % 12;
-    if (strstr(type, "mMaj7")) { c.seventh = (root + 11) % 12; c.hasSeventh = 1; }
-    else if (strstr(type, "m7")) { c.seventh = (root + 10) % 12; c.hasSeventh = 1; }
+    if (strstr(type, PSTR("mMaj7"))) { c.seventh = (root + 11) % 12; c.hasSeventh = 1; }
+    else if (strstr(type, PSTR("m7"))) { c.seventh = (root + 10) % 12; c.hasSeventh = 1; }
   }
-  else if (strstr(type, "Diminished")) {
+  else if (strstr(type, PSTR("Diminished"))) {
     c.third = (root + 3) % 12; c.fifth = (root + 6) % 12;
   }
-  else if (strstr(type, "Augmented")) {
+  else if (strstr(type, PSTR("Augmented"))) {
     c.third = (root + 4) % 12; c.fifth = (root + 8) % 12;
   }
   else if (strstr(type, "7")) {
@@ -643,7 +643,7 @@ USEQ_FLASHMEM bool useq_detect_chord(const uint8_t* notes, uint8_t n, UseqChordI
 
 USEQ_FLASHMEM void useq_chord_name(uint8_t root, const char* typeName, char* out) {
   static const char* const nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-  sprintf(out, "%s %s", nn[root % 12], typeName ? typeName : "");
+  sprintf(out, PSTR("%s %s"), nn[root % 12], typeName ? typeName : "");
 }
 
 // ============================================================================

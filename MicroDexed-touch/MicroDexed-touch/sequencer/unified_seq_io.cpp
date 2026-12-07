@@ -19,7 +19,7 @@ namespace {
   //  Paths
   // ============================================================================
   USEQ_FLASHMEM void perfPath(char* out, size_t n, uint8_t perf, const char* name) {
-    snprintf(out, n, "/%s/%u/%s", PERFORMANCE_CONFIG_PATH, perf, name);
+    snprintf(out, n, PSTR("/%s/%u/%s"), PERFORMANCE_CONFIG_PATH, perf, name);
   }
 
   // ============================================================================
@@ -35,7 +35,7 @@ namespace {
       va_start(ap, fmt);
       vsnprintf(b, sizeof(b) - 2, fmt, ap);
       va_end(ap);
-      strcat(b, "\n");
+      strcat(b, PSTR("\n"));
       if (ok) ok = io.write(b);
     }
   };
@@ -209,7 +209,7 @@ USEQ_FLASHMEM void useq_track_from_dest(UseqTrack& t, uint8_t dest) {
 // ============================================================================
 USEQ_FLASHMEM bool useq_saved_exists(UseqFileIO& io, uint8_t perf) {
   char path[48];
-  perfPath(path, sizeof(path), perf, "useq.txt");
+  perfPath(path, sizeof(path), perf, PSTR("useq.txt"));
   return io.exists(path);
 }
 
@@ -223,10 +223,10 @@ static bool useq_write(UseqFileIO& io, const UseqStore& st, const UseqEngine& en
 USEQ_FLASHMEM bool useq_save(UseqFileIO& io, const UseqStore& st, const UseqEngine& eng, uint8_t perf) {
   if (!st.isReady()) return false;
   char path[48], tmp[48], a[48], b[48];
-  snprintf(path, sizeof(path), "/%s/%u", PERFORMANCE_CONFIG_PATH, perf);
+  snprintf(path, sizeof(path), PSTR("/%s/%u"), PERFORMANCE_CONFIG_PATH, perf);
   io.makeDir(path);
-  perfPath(path, sizeof(path), perf, "useq.txt");
-  perfPath(tmp, sizeof(tmp), perf, "useq.tmp");
+  perfPath(path, sizeof(path), perf, PSTR("useq.txt"));
+  perfPath(tmp, sizeof(tmp), perf, PSTR("useq.tmp"));
   s_saveNo++;
   // 1. the new version into useq.tmp
   if (!useq_write(io, st, eng, tmp)) {
@@ -238,17 +238,17 @@ USEQ_FLASHMEM bool useq_save(UseqFileIO& io, const UseqStore& st, const UseqEngi
   const bool hadCurrent = io.exists(path);
   if (hadCurrent) {
     char n[12];
-    snprintf(n, sizeof(n), "useq%u.bak", USEQ_BACKUPS);
+    snprintf(n, sizeof(n), PSTR("useq%u.bak"), USEQ_BACKUPS);
     perfPath(a, sizeof(a), perf, n);
     io.removeFile(a);                                  // the oldest goes
     for (uint8_t i = USEQ_BACKUPS; i > 1; i--) {
-      snprintf(n, sizeof(n), "useq%u.bak", i - 1);
+      snprintf(n, sizeof(n), PSTR("useq%u.bak"), i - 1);
       perfPath(a, sizeof(a), perf, n);
-      snprintf(n, sizeof(n), "useq%u.bak", i);
+      snprintf(n, sizeof(n), PSTR("useq%u.bak"), i);
       perfPath(b, sizeof(b), perf, n);
       if (io.exists(a)) io.renameFile(a, b);
     }
-    perfPath(a, sizeof(a), perf, "useq1.bak");
+    perfPath(a, sizeof(a), perf, PSTR("useq1.bak"));
     if (!io.renameFile(path, a)) {
       // no rename on this port: save directly as before (no backups)
       io.removeFile(tmp);
@@ -263,30 +263,30 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
   if (!io.openWrite(path)) return false;
   Out o(io);
 
-  o.line("USEQ 2");
-  o.line("SAVENO %lu", (unsigned long)s_saveNo);
-  o.line("BPM %d", (int)(eng.bpm() * 10.0f + 0.5f));
-  o.line("CLOCK %u", eng.clockMode());
-  o.line("LOOP %u %u", st.song().loopStart, st.song().loopEnd);
-  o.line("ARRANGER %u %u", st.song().arranger, st.song().partSwitch);
-  o.line("TAPEMUTE %u", st.song().tapeMute);       // TAPE1-4 (the song track's layers) muted
+  o.line(PSTR("USEQ 2"));
+  o.line(PSTR("SAVENO %lu"), (unsigned long)s_saveNo);
+  o.line(PSTR("BPM %d"), (int)(eng.bpm() * 10.0f + 0.5f));
+  o.line(PSTR("CLOCK %u"), eng.clockMode());
+  o.line(PSTR("LOOP %u %u"), st.song().loopStart, st.song().loopEnd);
+  o.line(PSTR("ARRANGER %u %u"), st.song().arranger, st.song().partSwitch);
+  o.line(PSTR("TAPEMUTE %u"), st.song().tapeMute);       // TAPE1-4 (the song track's layers) muted
   for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++) {    // TAPE1-4: their instruments (their notes: TAPE lines)
     const UseqTapeCfg& c = useqTapeCfg[l];
-    o.line("TAPEINS %u %u %u %u %u", l, c.device, c.instrument, c.channel, c.quantize);
+    o.line(PSTR("TAPEINS %u %u %u %u %u"), l, c.device, c.instrument, c.channel, c.quantize);
   }
   {                                                  // song grid: mode, bars per row, start, end, loop; rows with layers
     const UseqSong& sg = st.song();
-    o.line("GRID %u %u %u %u %u", sg.gridMode, sg.gridBars, sg.gridStart, sg.gridEnd, sg.gridLoop);
+    o.line(PSTR("GRID %u %u %u %u %u"), sg.gridMode, sg.gridBars, sg.gridStart, sg.gridEnd, sg.gridLoop);
     for (uint8_t r = 0; r < USEQ_GRID_ROWS; r++) {
       bool any = false;
       for (uint8_t t = 0; t < USEQ_LIVE_TRACKS; t++) any |= sg.grid[r][t] != 0;
       if (!any) continue;
       const uint8_t* g = sg.grid[r];
-      o.line("GRIDROW %u %u %u %u %u %u %u %u %u %u %u %u %u", r,
+      o.line(PSTR("GRIDROW %u %u %u %u %u %u %u %u %u %u %u %u %u"), r,
         g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9], g[10], g[11]);
     }
   }
-  o.line("ZONES %u %u %u %u %u", st.song().chordZoneLo, st.song().chordZoneHi, st.song().songZoneLo,
+  o.line(PSTR("ZONES %u %u %u %u %u"), st.song().chordZoneLo, st.song().chordZoneHi, st.song().songZoneLo,
     st.song().songZoneOn, st.song().chordAutostart);
   for (uint8_t i = 0; i < USEQ_SONG_PARTS; i++) {
     const UseqSongPart& pt = st.song().parts[i];
@@ -295,8 +295,8 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
     uint8_t k = 0;
     for (; k < 8 && pt.name[k]; k++) nm[k] = pt.name[k] == ' ' ? '_' : pt.name[k];   // one token
     nm[k] = 0;
-    o.line("PART %u %u %u %u %s", i, pt.startRow, pt.endRow, pt.color, k ? nm : "-");
-    if (pt.contRow != USEQ_NONE) o.line("PARTCONT %u %u", i, pt.contRow);   // the continue row
+    o.line(PSTR("PART %u %u %u %u %s"), i, pt.startRow, pt.endRow, pt.color, k ? nm : "-");
+    if (pt.contRow != USEQ_NONE) o.line(PSTR("PARTCONT %u %u"), i, pt.contRow);   // the continue row
   }
 
   for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) {
@@ -309,7 +309,7 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
     //        a.velocity, a.octShift, a.latch, a.noteRepeat, a.freerun, a.swing, k.newLen);
 
     // the last field (arp fade) was added later; older files read it as on
-    o.line("TRACK %u %u %u %u %u %u %u %d %d %u %u %u %u %u %u %u %u %u %u %u %u %d %u %u %u %d %u %u %u",
+    o.line(PSTR("TRACK %u %u %u %u %u %u %u %d %d %u %u %u %u %u %u %u %u %u %u %u %u %d %u %u %u %d %u %u %u"),
       t, k.mode, k.device, k.instrument, k.channel, k.quantize, k.velocity, k.swing, k.transpose,
       k.layerMute, k.flags & (USEQ_TRK_MUTE | USEQ_TRK_SOLO), k.harmonize,
       a.enabled, a.mode, a.rate, a.octaves, a.gate, a.steps, a.maxNotes, a.euclid, a.euclidOffs,
@@ -321,33 +321,33 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
     for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) used |= st.songCell((uint8_t)r, t) != USEQ_NONE;
     if (!used) continue;
     char b[120];
-    int n = snprintf(b, sizeof(b), "ROW %u", r);
-    for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) n += snprintf(b + n, sizeof(b) - n, " %u", st.songCell((uint8_t)r, t));
-    o.line("%s", b);
+    int n = snprintf(b, sizeof(b), PSTR("ROW %u"), r);
+    for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) n += snprintf(b + n, sizeof(b) - n, PSTR(" %u"), st.songCell((uint8_t)r, t));
+    o.line(PSTR("%s"), b);
   }
 
   for (uint16_t c = 0; c < USEQ_NUM_CHAINS; c++) {
     const uint8_t len = st.chainLength((uint8_t)c);
     if (!len) continue;
     char b[200];
-    int n = snprintf(b, sizeof(b), "CHAIN %u %u", c, len);
+    int n = snprintf(b, sizeof(b), PSTR("CHAIN %u %u"), c, len);
     for (uint8_t s = 0; s < len; s++) {
       const UseqChainSlot& x = st.chain((uint8_t)c).slot[s];
-      n += snprintf(b + n, sizeof(b) - n, " %u %d %u %u", x.pattern, x.transpose, x.layerMask, x.repeat);
+      n += snprintf(b + n, sizeof(b) - n, PSTR(" %u %d %u %u"), x.pattern, x.transpose, x.layerMask, x.repeat);
     }
-    o.line("%s", b);
+    o.line(PSTR("%s"), b);
   }
 
   for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
     for (uint8_t s = 0; s < USEQ_TAPE_SEGMENTS; s++)
-      if (st.tapeSegment(t, s) != USEQ_NONE) o.line("TAPE %u %u %u", t, s, st.tapeSegment(t, s));
+      if (st.tapeSegment(t, s) != USEQ_NONE) o.line(PSTR("TAPE %u %u %u"), t, s, st.tapeSegment(t, s));
   for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
-    if (st.track(t).livePattern != USEQ_NONE) o.line("LIVE %u %u", t, st.track(t).livePattern);
-  o.line("LIVELEN %u", st.song().liveDefaultLen);
-  if (st.song().freeLen) o.line("FREELEN %u", st.song().freeLen);
+    if (st.track(t).livePattern != USEQ_NONE) o.line(PSTR("LIVE %u %u"), t, st.track(t).livePattern);
+  o.line(PSTR("LIVELEN %u"), st.song().liveDefaultLen);
+  if (st.song().freeLen) o.line(PSTR("FREELEN %u"), st.song().freeLen);
   for (uint16_t i = 0; i < st.songAutoCount(); i++) {
     const UseqSongAuto& a = st.songAuto(i);
-    o.line("SAUTO %lu %u %u %u %u", (unsigned long)a.tick, a.track, a.layer, a.mute, a.songLayer);
+    o.line(PSTR("SAUTO %lu %u %u %u %u"), (unsigned long)a.tick, a.track, a.layer, a.mute, a.songLayer);
   }
 
   for (uint16_t p = 0; p < USEQ_NUM_PATTERNS && o.ok; p++) {
@@ -355,15 +355,15 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
     const bool defaultHdr = h.length == 16 && h.chance == 100 && h.velVar == 0 && h.color == 0 &&
       (h.flags & ~USEQ_PAT_TAPE) == 0;
     if (st.isPatternEmpty((uint8_t)p) && defaultHdr && !st.patternIsTape((uint8_t)p)) continue;
-    o.line("PAT %u %u %u %u %u %u %u", p, h.length, h.viewHint, h.chance, h.velVar, h.color, h.flags);
+    o.line(PSTR("PAT %u %u %u %u %u %u %u"), p, h.length, h.viewHint, h.chance, h.velVar, h.color, h.flags);
     const UseqNote* n = st.notes((uint8_t)p);
     for (uint16_t i = 0; i < st.noteCount((uint8_t)p) && o.ok; i++)
-      o.line("N %u %u %u %u %u %u %u", n[i].step, n[i].tick, n[i].note, n[i].vel, n[i].len, n[i].flags, n[i].aux);
+      o.line(PSTR("N %u %u %u %u %u %u %u"), n[i].step, n[i].tick, n[i].note, n[i].vel, n[i].len, n[i].flags, n[i].aux);
     const UseqFx* f = st.fx((uint8_t)p);
     for (uint16_t i = 0; i < st.fxCount((uint8_t)p) && o.ok; i++)
-      o.line("F %u %u %u %u %u %u", f[i].step, f[i].slot, f[i].cmd, f[i].val, f[i].target, f[i].flags);
+      o.line(PSTR("F %u %u %u %u %u %u"), f[i].step, f[i].slot, f[i].cmd, f[i].val, f[i].target, f[i].flags);
   }
-  o.line("END");
+  o.line(PSTR("END"));
   io.close();
   return o.ok;
 }
@@ -489,7 +489,7 @@ static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngine& eng, const
 
 USEQ_FLASHMEM bool useq_load(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uint8_t perf) {
   char path[48];
-  perfPath(path, sizeof(path), perf, "useq.txt");
+  perfPath(path, sizeof(path), perf, PSTR("useq.txt"));
   if (useq_load_file(io, st, eng, path)) return true;
   s_saveNo = 0;                                       // a new project: its saves count from 1
   return false;
@@ -498,7 +498,7 @@ USEQ_FLASHMEM bool useq_load(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uin
 USEQ_FLASHMEM bool useq_restore_backup(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uint8_t perf, uint8_t n) {
   if (n < 1 || n > USEQ_BACKUPS) return false;
   char name[12], path[48];
-  snprintf(name, sizeof(name), "useq%u.bak", n);
+  snprintf(name, sizeof(name), PSTR("useq%u.bak"), n);
   perfPath(path, sizeof(path), perf, name);
   if (!io.exists(path)) return false;
   const uint32_t keep = s_saveNo;                     // the next save goes on counting
@@ -511,11 +511,11 @@ USEQ_FLASHMEM bool useq_backup_info(UseqFileIO& io, uint8_t perf, uint8_t n, uin
   saveNo = 0;
   if (n < 1 || n > USEQ_BACKUPS) return false;
   char name[12], path[48], line[64];
-  snprintf(name, sizeof(name), "useq%u.bak", n);
+  snprintf(name, sizeof(name), PSTR("useq%u.bak"), n);
   perfPath(path, sizeof(path), perf, name);
   if (!io.exists(path) || !io.openRead(path)) return false;
   for (uint8_t i = 0; i < 4 && io.readLine(line, sizeof(line)) >= 0; i++)   // in the first lines
-    if (!strncmp(line, "SAVENO ", 7)) { saveNo = (uint32_t)strtoul(line + 7, nullptr, 10); break; }
+    if (!strncmp(line, PSTR("SAVENO "), 7)) { saveNo = (uint32_t)strtoul(line + 7, nullptr, 10); break; }
   io.close();
   return true;
 }
@@ -546,7 +546,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
   s_saveNo = 0;
 
   char line[220];
-  if (io.readLine(line, sizeof(line)) < 0 || strncmp(line, "USEQ ", 5) != 0) { io.close(); return false; }
+  if (io.readLine(line, sizeof(line)) < 0 || strncmp(line, PSTR("USEQ "), 5) != 0) { io.close(); return false; }
 
   st.clearAll();
   useq_tape_cfg_reset();                      // a file without TAPEINS lines: DX1-DX4
@@ -582,7 +582,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       f.target = (uint8_t)t.next(255); f.flags = (uint8_t)t.next();
       fx.push(f);
     }
-    else if (!strcmp(kw, "PAT")) {
+    else if (!strcmp(kw, PSTR("PAT"))) {
       flush();
       const long id = t.next(-1);
       if (id < 0 || id >= USEQ_NUM_PATTERNS) continue;
@@ -598,7 +598,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       if (h.viewHint >= USEQ_VIEW_COUNT) h.viewHint = USEQ_VIEW_INST;   // a type from a newer firmware
       st.touch((uint8_t)id);
     }
-    else if (!strcmp(kw, "TRACK")) {
+    else if (!strcmp(kw, PSTR("TRACK"))) {
       const long id = t.next(-1);
       if (id < 0 || id >= USEQ_NUM_TRACKS) continue;
       UseqTrack& x = st.track((uint8_t)id);
@@ -616,12 +616,12 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       a.fade = t.next(1) != 0 ? 1 : 0;
       { const long cv = t.next(0); x.chordVoices = (uint8_t)(cv >= 1 && cv <= 8 ? cv : 0); }   // later field: older files 0
     }
-    else if (!strcmp(kw, "ROW")) {
+    else if (!strcmp(kw, PSTR("ROW"))) {
       const long r = t.next(-1);
       if (r < 0 || r >= USEQ_SONG_ROWS) continue;
       for (uint8_t tr = 0; tr < USEQ_NUM_TRACKS; tr++) st.setSongCell((uint8_t)r, tr, (uint8_t)t.next(USEQ_NONE));
     }
-    else if (!strcmp(kw, "CHAIN")) {
+    else if (!strcmp(kw, PSTR("CHAIN"))) {
       const long c = t.next(-1);
       const long n = t.next(0);
       if (c < 0 || c >= USEQ_NUM_CHAINS) continue;
@@ -633,47 +633,47 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
         st.setChainSlot((uint8_t)c, (uint8_t)s, pp, tr, m, rp);
       }
     }
-    else if (!strcmp(kw, "LIVE")) {
+    else if (!strcmp(kw, PSTR("LIVE"))) {
       const long tr = t.next(-1), pp = t.next(-1);
       if (tr >= 0 && tr < USEQ_NUM_TRACKS && pp >= 0 && pp < USEQ_NUM_PATTERNS) st.track((uint8_t)tr).livePattern = (uint8_t)pp;
     }
-    else if (!strcmp(kw, "FREELEN")) {
+    else if (!strcmp(kw, PSTR("FREELEN"))) {
       const long l = t.next(0);
       st.song().freeLen = (uint16_t)(l < 0 ? 0 : (l > 65535 ? 65535 : l));
     }
-    else if (!strcmp(kw, "LIVELEN")) {
+    else if (!strcmp(kw, PSTR("LIVELEN"))) {
       const long l = t.next(64);
       st.song().liveDefaultLen = (uint8_t)(l < 1 ? 1 : (l > USEQ_MAX_STEPS ? USEQ_MAX_STEPS : l));
     }
-    else if (!strcmp(kw, "TAPE")) {
+    else if (!strcmp(kw, PSTR("TAPE"))) {
       const long tr = t.next(-1), sg = t.next(-1), pp = t.next(-1);
       if (tr >= 0 && sg >= 0 && pp >= 0) st.setTapeSegment((uint8_t)tr, (uint8_t)sg, (uint8_t)pp);
     }
-    else if (!strcmp(kw, "BPM")) {
+    else if (!strcmp(kw, PSTR("BPM"))) {
       eng.setBpm((float)t.next(1200) / 10.0f);
     }
-    else if (!strcmp(kw, "CLOCK")) {
+    else if (!strcmp(kw, PSTR("CLOCK"))) {
       eng.setClockMode((UseqClockMode)t.next(0));
     }
-    else if (!strcmp(kw, "LOOP")) {
+    else if (!strcmp(kw, PSTR("LOOP"))) {
       st.song().loopStart = (uint8_t)t.next(USEQ_NONE);
       st.song().loopEnd = (uint8_t)t.next(USEQ_NONE);
     }
-    else if (!strcmp(kw, "ARRANGER")) {
+    else if (!strcmp(kw, PSTR("ARRANGER"))) {
       st.song().arranger = (uint8_t)t.next(0);
       st.song().partSwitch = (uint8_t)t.next(0);
     }
-    else if (!strcmp(kw, "SAUTO")) {
+    else if (!strcmp(kw, PSTR("SAUTO"))) {
       const long tk = t.next(-1), tr = t.next(-1), ly = t.next(-1), mu = t.next(0), sl = t.next(0);
       if (tk >= 0 && tr >= 0 && ly >= 0) st.addSongAuto((uint32_t)tk, (uint8_t)tr, (uint8_t)ly, mu != 0, (uint8_t)(sl >= 0 && sl <= 4 ? sl : 0));
     }
-    else if (!strcmp(kw, "SAVENO")) {
+    else if (!strcmp(kw, PSTR("SAVENO"))) {
       s_saveNo = (uint32_t)t.next(0);
     }
-    else if (!strcmp(kw, "TAPEMUTE")) {
+    else if (!strcmp(kw, PSTR("TAPEMUTE"))) {
       st.song().tapeMute = (uint8_t)(t.next(0) & 0x0F);
     }
-    else if (!strcmp(kw, "TAPEINS") || !strcmp(kw, "TAPECFG")) {
+    else if (!strcmp(kw, PSTR("TAPEINS")) || !strcmp(kw, PSTR("TAPECFG"))) {
       // TAPEINS <tape> <device> <instrument> <channel> <quantize>; TAPECFG (a short-lived
       // test version) had <track> <own> before them: its TAPE notes were in that
       // LIVE track's tape, they are moved into the TAPE after loading
@@ -693,7 +693,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
         c.quantize = (uint8_t)(q >= 0 && q < USEQ_Q_COUNT ? q : 0);
       }
     }
-    else if (!strcmp(kw, "GRID")) {
+    else if (!strcmp(kw, PSTR("GRID"))) {
       UseqSong& sg = st.song();
       sg.gridMode = (uint8_t)(t.next(0) != 0);
       const long b = t.next(4);
@@ -703,12 +703,12 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       if (sg.gridEnd < sg.gridStart) sg.gridEnd = sg.gridStart;
       sg.gridLoop = (uint8_t)(t.next(1) != 0);
     }
-    else if (!strcmp(kw, "GRIDROW")) {
+    else if (!strcmp(kw, PSTR("GRIDROW"))) {
       const long r = t.next(-1);
       if (r >= 0 && r < USEQ_GRID_ROWS)
         for (uint8_t k = 0; k < USEQ_LIVE_TRACKS; k++) st.song().grid[r][k] = (uint8_t)(t.next(0) & 0x0F);
     }
-    else if (!strcmp(kw, "ZONES")) {
+    else if (!strcmp(kw, PSTR("ZONES"))) {
       UseqSong& sg = st.song();
       sg.chordZoneLo = (uint8_t)t.next(0);
       sg.chordZoneHi = (uint8_t)t.next(0);
@@ -716,7 +716,7 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       sg.songZoneOn = (uint8_t)t.next(0);
       sg.chordAutostart = (uint8_t)t.next(0);
     }
-    else if (!strcmp(kw, "PART")) {
+    else if (!strcmp(kw, PSTR("PART"))) {
       const long i = t.next(-1);
       if (i < 0 || i >= USEQ_SONG_PARTS) continue;
       UseqSongPart& pt = st.song().parts[i];
@@ -729,11 +729,11 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       pt.name[k] = 0;
       if (!strcmp(pt.name, "-")) pt.name[0] = 0;
     }
-    else if (!strcmp(kw, "PARTCONT")) {
+    else if (!strcmp(kw, PSTR("PARTCONT"))) {
       const long i = t.next(-1), r = t.next(-1);
       if (i >= 0 && i < USEQ_SONG_PARTS && r >= 0 && r < USEQ_SONG_ROWS) st.song().parts[i].contRow = (uint8_t)r;
     }
-    else if (!strcmp(kw, "END")) {
+    else if (!strcmp(kw, PSTR("END"))) {
       break;
     }
   }
@@ -815,7 +815,7 @@ namespace {
     uint32_t sz;
     char* b = readFile(io, perf, file, sz);
     if (!b) return false;
-    const char* p = jfind(b, b + sz, "fx");
+    const char* p = jfind(b, b + sz, PSTR("fx"));
     bool ok = false;
     if (p && *p == '"') {
       p++;
@@ -862,22 +862,22 @@ namespace {
     char* b = readFile(io, perf, name, sz);
     if (!b) return;
     const char* e = b + sz;
-    const int32_t n = jintKey(b, e, "number_of_events", 0);
+    const int32_t n = jintKey(b, e, PSTR("number_of_events"), 0);
     for (int32_t i = 0; i < n; i++) {
       char key[16];
-      snprintf(key, sizeof(key), "%ld", (long)i);
+      snprintf(key, sizeof(key), PSTR("%ld"), (long)i);
       const char* o = jfind(b, e, key);
       if (!o || *o != '{') continue;
       const char* oe = jend(o, e);
       LiveEv ev;
-      ev.source = (uint8_t)jintKey(o, oe, "source", 1);
-      ev.ms = (uint16_t)jintKey(o, oe, "patternMs", 0);
-      ev.bar = (uint8_t)jintKey(o, oe, "patternNumber", 0);
-      ev.track = (uint8_t)jintKey(o, oe, "track", 0);
-      ev.layer = (uint8_t)jintKey(o, oe, "layer", 0);
-      ev.type = (uint8_t)jintKey(o, oe, "event", 0);
-      ev.d1 = (uint8_t)jintKey(o, oe, "note_in", 0);
-      ev.d2 = (uint8_t)jintKey(o, oe, "note_in_velocity", 0);
+      ev.source = (uint8_t)jintKey(o, oe, PSTR("source"), 1);
+      ev.ms = (uint16_t)jintKey(o, oe, PSTR("patternMs"), 0);
+      ev.bar = (uint8_t)jintKey(o, oe, PSTR("patternNumber"), 0);
+      ev.track = (uint8_t)jintKey(o, oe, PSTR("track"), 0);
+      ev.layer = (uint8_t)jintKey(o, oe, PSTR("layer"), 0);
+      ev.type = (uint8_t)jintKey(o, oe, PSTR("event"), 0);
+      ev.d1 = (uint8_t)jintKey(o, oe, PSTR("note_in"), 0);
+      ev.d2 = (uint8_t)jintKey(o, oe, PSTR("note_in_velocity"), 0);
       ev.songPattern = songPattern;
       // Pattern chunks also hold song events (source 0 = EVENT_SONG): the
       // Live Sequencer copies the song events of the playing song pattern into
@@ -1024,10 +1024,10 @@ USEQ_FLASHMEM bool useq_performance_name(UseqFileIO& io, uint8_t perf, char* out
   out[0] = 0;
   if (max < 2) return false;
   uint32_t sz;
-  char* b = readFile(io, perf, "sequencer.json", sz);
+  char* b = readFile(io, perf, PSTR("sequencer.json"), sz);
   if (!b) return false;
   const char* e = b + sz;
-  const char* p = jfind(b, e, "seq_name");
+  const char* p = jfind(b, e, PSTR("seq_name"));
   uint8_t n = 0;
   if (p && *p == '[') {                              // saved as an array of character codes
     p++;
@@ -1063,50 +1063,50 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
   memset(L->song, 99, sizeof(L->song));
   memset(L->fxi, 0xFF, sizeof(L->fxi));
   for (auto& c : L->chance) c = 100;
-  readBytes(io, perf, "patterns.json", "seq_data", L->note, sizeof(L->note));
-  readBytes(io, perf, "velocity.json", "seq_velocity", L->vel, sizeof(L->vel));
-  readBytes(io, perf, "chain.json", "c", L->chain, sizeof(L->chain));
-  readBytes(io, perf, "transp.json", "t", L->transp, sizeof(L->transp));
-  const bool hasSong = readBytes(io, perf, "song.json", "s", L->song, sizeof(L->song));
-  readHex(io, perf, "fx_inst.json", L->fxi, sizeof(L->fxi));
-  readHex(io, perf, "fx_cmd.json", L->fxc, sizeof(L->fxc));
-  readHex(io, perf, "fx_val.json", L->fxv, sizeof(L->fxv));
+  readBytes(io, perf, PSTR("patterns.json"), PSTR("seq_data"), L->note, sizeof(L->note));
+  readBytes(io, perf, PSTR("velocity.json"), PSTR("seq_velocity"), L->vel, sizeof(L->vel));
+  readBytes(io, perf, PSTR("chain.json"), "c", L->chain, sizeof(L->chain));
+  readBytes(io, perf, PSTR("transp.json"), "t", L->transp, sizeof(L->transp));
+  const bool hasSong = readBytes(io, perf, PSTR("song.json"), "s", L->song, sizeof(L->song));
+  readHex(io, perf, PSTR("fx_inst.json"), L->fxi, sizeof(L->fxi));
+  readHex(io, perf, PSTR("fx_cmd.json"), L->fxc, sizeof(L->fxc));
+  readHex(io, perf, PSTR("fx_val.json"), L->fxv, sizeof(L->fxv));
   L->bpm = 0;
   {
     uint32_t sz;
-    char* b = readFile(io, perf, "sequencer.json", sz);
+    char* b = readFile(io, perf, PSTR("sequencer.json"), sz);
     if (b) {
       const char* e = b + sz;
-      jbytes(b, e, "track_type", L->trackType, OLD_TRACKS);
-      jbytes(b, e, "seq_inst_dexed", L->instrument, OLD_TRACKS);
-      jbytes(b, e, "content_type", L->contentType, OLD_PATTERNS);
-      if (jbytes(b, e, "chance", L->chance, OLD_PATTERNS) > 0)
+      jbytes(b, e, PSTR("track_type"), L->trackType, OLD_TRACKS);
+      jbytes(b, e, PSTR("seq_inst_dexed"), L->instrument, OLD_TRACKS);
+      jbytes(b, e, PSTR("content_type"), L->contentType, OLD_PATTERNS);
+      if (jbytes(b, e, PSTR("chance"), L->chance, OLD_PATTERNS) > 0)
         for (auto& c : L->chance) if (c == 0) c = 100;   // 0 means "not set" in old files
-      jbytes(b, e, "vel_variation", L->velVar, OLD_PATTERNS);
-      L->lenDec = jintKey(b, e, "pattern_len_dec", 0);
-      L->bpm = jintKey(b, e, "seq_bpm", 0);
+      jbytes(b, e, PSTR("vel_variation"), L->velVar, OLD_PATTERNS);
+      L->lenDec = jintKey(b, e, PSTR("pattern_len_dec"), 0);
+      L->bpm = jintKey(b, e, PSTR("seq_bpm"), 0);
       if (L->bpm <= 0) {                              // older files: the step time
-        const int32_t tms = jintKey(b, e, "seq_tempo_ms", 0);
+        const int32_t tms = jintKey(b, e, PSTR("seq_tempo_ms"), 0);
         if (tms > 0) L->bpm = (int32_t)(15000000L / tms);   // tempo_ms = 60000000 / bpm / 4 (a 1/16 in us)
       }
-      L->clock = jintKey(b, e, "clock", 0);
-      L->gridSongMode = jintKey(b, e, "grid_song_mode", -1);   // -1: not in the file
-      L->liveSongMode = jintKey(b, e, "isSongMode", -1);
-      L->chordKeys = jintKey(b, e, "chord_key_ammount", 4);
-      L->chordVel = jintKey(b, e, "seq_chord_vel", 60);
-      L->octShift = jintKey(b, e, "seq_oct_shift", 0);
-      L->elementShift = jintKey(b, e, "seq_element_shift", 0);
-      L->arpStyle = jintKey(b, e, "arp_style", 0);
-      L->arpSpeed = jintKey(b, e, "arp_speed", 0);
-      L->arpLength = jintKey(b, e, "arp_length", 0);
-      L->arpMaxNotes = jintKey(b, e, "arp_num_notes_max", 0);
-      L->euclid = jintKey(b, e, "euclidean_active", 0);
-      L->euclidOffs = jintKey(b, e, "euclidean_offset", 0);
-      jbytes(b, e, "arr_type", L->arrType, OLD_TRACKS);
-      L->chordZoneLo = jintKey(b, e, "chord_zone_start", 0);
-      L->chordZoneHi = jintKey(b, e, "chord_zone_end", jintKey(b, e, "arr_split_note", 0));
-      L->songZoneLo = jintKey(b, e, "song_zone_start", 48);
-      L->songZoneOn = jintKey(b, e, "song_zone_active", 0);
+      L->clock = jintKey(b, e, PSTR("clock"), 0);
+      L->gridSongMode = jintKey(b, e, PSTR("grid_song_mode"), -1);   // -1: not in the file
+      L->liveSongMode = jintKey(b, e, PSTR("isSongMode"), -1);
+      L->chordKeys = jintKey(b, e, PSTR("chord_key_ammount"), 4);
+      L->chordVel = jintKey(b, e, PSTR("seq_chord_vel"), 60);
+      L->octShift = jintKey(b, e, PSTR("seq_oct_shift"), 0);
+      L->elementShift = jintKey(b, e, PSTR("seq_element_shift"), 0);
+      L->arpStyle = jintKey(b, e, PSTR("arp_style"), 0);
+      L->arpSpeed = jintKey(b, e, PSTR("arp_speed"), 0);
+      L->arpLength = jintKey(b, e, PSTR("arp_length"), 0);
+      L->arpMaxNotes = jintKey(b, e, PSTR("arp_num_notes_max"), 0);
+      L->euclid = jintKey(b, e, PSTR("euclidean_active"), 0);
+      L->euclidOffs = jintKey(b, e, PSTR("euclidean_offset"), 0);
+      jbytes(b, e, PSTR("arr_type"), L->arrType, OLD_TRACKS);
+      L->chordZoneLo = jintKey(b, e, PSTR("chord_zone_start"), 0);
+      L->chordZoneHi = jintKey(b, e, PSTR("chord_zone_end"), jintKey(b, e, PSTR("arr_split_note"), 0));
+      L->songZoneLo = jintKey(b, e, PSTR("song_zone_start"), 48);
+      L->songZoneOn = jintKey(b, e, PSTR("song_zone_active"), 0);
       useq_free(b);
     }
   }
@@ -1123,15 +1123,15 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
   // ------------------------------------------------------- Live Sequencer ---
   {
     uint32_t sz;
-    char* b = readFile(io, perf, "liveseq.json", sz);
+    char* b = readFile(io, perf, PSTR("liveseq.json"), sz);
     if (b) {
       const char* e = b + sz;
-      V->bars = jintKey(b, e, "num_bars", 4);
-      if (L->liveSongMode < 0) L->liveSongMode = jintKey(b, e, "isSongMode", -1);   // also here in some versions
+      V->bars = jintKey(b, e, PSTR("num_bars"), 4);
+      if (L->liveSongMode < 0) L->liveSongMode = jintKey(b, e, PSTR("isSongMode"), -1);   // also here in some versions
       if (V->bars < 1 || V->bars > 8) V->bars = 4;
-      if (jintKey(b, e, "hasTrackInstruments", 0)) {
-        jbytes(b, e, "device", V->device, LIVE_TRACKS);
-        jbytes(b, e, "instrument", V->instrument, LIVE_TRACKS);
+      if (jintKey(b, e, PSTR("hasTrackInstruments"), 0)) {
+        jbytes(b, e, PSTR("device"), V->device, LIVE_TRACKS);
+        jbytes(b, e, PSTR("instrument"), V->instrument, LIVE_TRACKS);
       }
       else {
         // older performances: the Live Sequencer takes its instruments from the
@@ -1143,30 +1143,30 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
           if (t < OLD_TRACKS && L->trackType[t] == 1 && L->instrument[t] < 6) V->instrument[t] = oldIns[L->instrument[t]];
         }
       }
-      jbytes(b, e, "quant_denom", V->quant, LIVE_TRACKS);
-      jbytes(b, e, "velocity", V->velocity, LIVE_TRACKS);
-      jbytes(b, e, "layer_mutes", V->mutes, LIVE_TRACKS);
+      jbytes(b, e, PSTR("quant_denom"), V->quant, LIVE_TRACKS);
+      jbytes(b, e, PSTR("velocity"), V->velocity, LIVE_TRACKS);
+      jbytes(b, e, PSTR("layer_mutes"), V->mutes, LIVE_TRACKS);
       memset(V->layerCount, LIVE_LAYERS, sizeof(V->layerCount));
-      jbytes(b, e, "layer_count", V->layerCount, LIVE_TRACKS);
-      V->arpEnabled = jintKey(b, e, "arpEnabled", 0);
-      V->arpAmount = jintKey(b, e, "arpAmount", 16);
-      V->arpOctaves = jintKey(b, e, "arpOctaves", 1);
-      V->arpSource = jintKey(b, e, "arpSource", 0);
-      V->arpMode = jintKey(b, e, "arpMode", 0);
-      V->arpLength = jintKey(b, e, "arpLength", 50);
-      V->arpSwing = jintKey(b, e, "arpSwing", 0);
-      V->arpLatch = jintKey(b, e, "arpLatch", 0);
-      V->arpRepeat = jintKey(b, e, "arpNoteRepeat", 0);
-      V->arpFreerun = jintKey(b, e, "arpFreerun", 0);
-      V->arpVel = jintKey(b, e, "arpVelocity", 0);
-      const int32_t numPattern = jintKey(b, e, "num_pattern_events", 0);
-      const int32_t lastSong = jintKey(b, e, "last_song_pattern", -1);
-      int32_t chunk = jintKey(b, e, "chunk_size", 50);
+      jbytes(b, e, PSTR("layer_count"), V->layerCount, LIVE_TRACKS);
+      V->arpEnabled = jintKey(b, e, PSTR("arpEnabled"), 0);
+      V->arpAmount = jintKey(b, e, PSTR("arpAmount"), 16);
+      V->arpOctaves = jintKey(b, e, PSTR("arpOctaves"), 1);
+      V->arpSource = jintKey(b, e, PSTR("arpSource"), 0);
+      V->arpMode = jintKey(b, e, PSTR("arpMode"), 0);
+      V->arpLength = jintKey(b, e, PSTR("arpLength"), 50);
+      V->arpSwing = jintKey(b, e, PSTR("arpSwing"), 0);
+      V->arpLatch = jintKey(b, e, PSTR("arpLatch"), 0);
+      V->arpRepeat = jintKey(b, e, PSTR("arpNoteRepeat"), 0);
+      V->arpFreerun = jintKey(b, e, PSTR("arpFreerun"), 0);
+      V->arpVel = jintKey(b, e, PSTR("arpVelocity"), 0);
+      const int32_t numPattern = jintKey(b, e, PSTR("num_pattern_events"), 0);
+      const int32_t lastSong = jintKey(b, e, PSTR("last_song_pattern"), -1);
+      int32_t chunk = jintKey(b, e, PSTR("chunk_size"), 50);
       if (chunk < 1) chunk = 50;
       uint8_t songEvents[256] = { 0 };
       int32_t songCounts[256] = { 0 };
       {
-        const char* p = jfind(b, e, "song_pattern_events");
+        const char* p = jfind(b, e, PSTR("song_pattern_events"));
         if (p && *p == '[') {
           p++;
           for (int i = 0; i < 256; i++) {
@@ -1181,13 +1181,13 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
       useq_free(b);
       char name[40];
       for (int32_t c = 0; c * chunk < numPattern; c++) {
-        snprintf(name, sizeof(name), "liveseq_pattern%03ld.json", (long)c);
+        snprintf(name, sizeof(name), PSTR("liveseq_pattern%03ld.json"), (long)c);
         readChunk(io, perf, name, V->pattern, 0);
       }
       for (int32_t sp = 0; sp <= lastSong && sp < 256; sp++) {
         if (!songEvents[sp]) continue;
         for (int32_t c = 0; c * chunk < songCounts[sp]; c++) {
-          snprintf(name, sizeof(name), "liveseq_song%03ld_%03ld.json", (long)sp, (long)c);
+          snprintf(name, sizeof(name), PSTR("liveseq_song%03ld_%03ld.json"), (long)sp, (long)c);
           readChunk(io, perf, name, V->song, (uint8_t)sp, true);
         }
       }
@@ -1198,12 +1198,12 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
     memset(V->grid, 0, sizeof(V->grid));
     for (uint8_t t = 0; t < LIVE_TRACKS; t++) {
       char name[24];
-      snprintf(name, sizeof(name), "gridsng%02u.json", t + 1);
+      snprintf(name, sizeof(name), PSTR("gridsng%02u.json"), t + 1);
       uint32_t sz2;
       char* g = readFile(io, perf, name, sz2);
       if (!g) continue;
       const char* e = g + sz2;
-      const char* p = jfind(g, e, "steps");
+      const char* p = jfind(g, e, PSTR("steps"));
       if (p && *p == '[') {
         p++;
         uint8_t row = 0;
@@ -1569,32 +1569,32 @@ USEQ_FLASHMEM bool useq_import_old(UseqFileIO& io, UseqStore& st, uint8_t perf, 
   // ------------------------------------------ Song Arranger (LSDJ song) ---
   if (rep.lsdjTracks) {
     uint32_t sz;
-    char* b = readFile(io, perf, "song_arranger.json", sz);
+    char* b = readFile(io, perf, PSTR("song_arranger.json"), sz);
     if (b) {
       const char* e = b + sz;
       UseqSong& sg = st.song();
-      sg.arranger = (uint8_t)(jintKey(b, e, "active", 0) != 0);
+      sg.arranger = (uint8_t)(jintKey(b, e, PSTR("active"), 0) != 0);
       {                                                  // the keys of the parts (song_zone_start + 0..9)
-        const int32_t z = jintKey(b, e, "song_zone_start", -1);
+        const int32_t z = jintKey(b, e, PSTR("song_zone_start"), -1);
         if (z >= 0 && z <= 127 - USEQ_SONG_PARTS) sg.songZoneLo = (uint8_t)z;
       }
-      sg.partSwitch = jintKey(b, e, "switch_mode", 0) ? USEQ_PARTSW_NEXT_ROW : USEQ_PARTSW_PART_END;
-      const char* p = jfind(b, e, "parts");
+      sg.partSwitch = jintKey(b, e, PSTR("switch_mode"), 0) ? USEQ_PARTSW_NEXT_ROW : USEQ_PARTSW_PART_END;
+      const char* p = jfind(b, e, PSTR("parts"));
       if (p && *p == '[') {
         p++;
         for (uint8_t i = 0; i < USEQ_SONG_PARTS && p < e; i++) {
           while (p < e && *p != '{' && *p != ']') p++;
           if (p >= e || *p == ']') break;
           const char* oe = jend(p, e);
-          const int32_t st1 = jintKey(p, oe, "start_step", 99), en1 = jintKey(p, oe, "end_step", 99);
-          const int32_t co1 = jintKey(p, oe, "continue_step", 99);   // 1-based in the file, 99 = loop
+          const int32_t st1 = jintKey(p, oe, PSTR("start_step"), 99), en1 = jintKey(p, oe, PSTR("end_step"), 99);
+          const int32_t co1 = jintKey(p, oe, PSTR("continue_step"), 99);   // 1-based in the file, 99 = loop
           UseqSongPart& pt = sg.parts[i];
           if (st1 >= 1 && st1 <= OLD_ROWS && en1 >= st1 && en1 <= OLD_ROWS) {
             pt.startRow = (uint8_t)(st1 - 1);
             pt.endRow = (uint8_t)(en1 - 1);
             pt.contRow = (co1 >= 1 && co1 <= OLD_ROWS) ? (uint8_t)(co1 - 1) : USEQ_NONE;
             pt.color = i;                                // our palette (the file has RGB565)
-            const char* nm = jfind(p, oe, "name");
+            const char* nm = jfind(p, oe, PSTR("name"));
             if (nm && *nm == '"') {
               nm++;
               uint8_t k = 0;

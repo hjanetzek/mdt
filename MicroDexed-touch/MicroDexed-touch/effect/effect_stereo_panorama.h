@@ -44,8 +44,9 @@ public:
 private:
   audio_block_t *inputQueueArray[2];
   audio_block_t *out[2];
-  float in_f[2][AUDIO_BLOCK_SAMPLES];
-  float out_f[2][AUDIO_BLOCK_SAMPLES];
+  // in_f / out_f: scratch of one update() call only, shared by all instances
+  // (static, see effect_stereo_panorama.cpp): the audio updates run one after
+  // another, never at the same time. Saves 2 KB of RAM1 per instance.
   float pan;
   uint16_t silent_blocks = 0xFFFF;  // blocks in a row without input
 };
