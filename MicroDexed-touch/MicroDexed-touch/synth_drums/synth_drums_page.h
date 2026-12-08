@@ -36,6 +36,7 @@ typedef AudioSynthDrums D;
 static uint8_t key = 0;                         // the key being edited
 static uint8_t knobs = 0;                       // knob rows shown: what the key's model uses
 static int8_t built_sk = -2;                     // which knob row was built as the sample row (-1: none)
+static uint32_t built_steps = 0;                 // the choices of each knob row as built (see steps_sig)
 static uint8_t preset = 0;                      // the slot the KIT row browses (0 = the performance's kit)
 static uint8_t save_slot = 0;                   // the slot the SAVE row browses (0 = cancel)
 static uint8_t cand = 0;                        // the missed note the ASSIGN button shows (index into the list)
@@ -69,10 +70,20 @@ FLASHMEM void do_action(uint8_t what);          // below
 FLASHMEM void build(bool full = false);         // (re)creates the editors; below
 FLASHMEM void draw_key_buttons();               // below
 
+// The choices of each knob row (3 bits a row: a list's or a toggle's count, 0 = a plain knob). A list row's editor
+// range is built into the page, so a model with other choices in a row (sophie's MODEL 7, clang's 4) needs a rebuild.
+FLASHMEM static uint32_t steps_sig(uint8_t model) {
+  uint32_t sig = 0;
+  for (uint8_t k = 0; k < D::kKnobs; k++) sig |= (uint32_t)(D::knobSteps(model, k) & 7u) << (3 * k);
+  return sig;
+}
+
 // After the key or model changed: the number of knob rows may differ, so rebuild the page; otherwise just redraw.
 FLASHMEM void refresh_layout() {
-  // another number of knobs, or the first knob row changing between a plain knob and the sample row: rebuild
-  if (D::knobCount(synth_drums().model(key)) != knobs || D::sampleKnob(synth_drums().model(key)) != built_sk)
+  // another number of knobs, or the first knob row changing between a plain knob and the sample row, or other
+  // choices in a list row: rebuild
+  if (D::knobCount(synth_drums().model(key)) != knobs || D::sampleKnob(synth_drums().model(key)) != built_sk ||
+      steps_sig(synth_drums().model(key)) != built_steps)
     build();
   else
     ui.draw_editors(false);
@@ -313,8 +324,18 @@ FLASHMEM void sample_render(Editor* e, bool refresh) {
 
 // ---- the model's knobs: K1..K8, labelled with the model's own knob names ----
 
-FLASHMEM int16_t knob_get(Editor* e) { return synth_drums().knob(key, e->select_id - kFirstKnob); }
-FLASHMEM void knob_set(Editor* e, int16_t v) { synth_drums().setKnob(key, e->select_id - kFirstKnob, (uint8_t)v); }
+// A list or toggle knob (sophie's MODEL, the 909 shapes, the sample's reverse) is edited as the choice 0..steps-1 and
+// stored as the engine reads it (D::knobIndex / knobValue); every other knob is the stored 0..127.
+FLASHMEM static inline bool knob_is_choice(D::KnobKind kk) { return kk == D::KK_LIST || kk == D::KK_TOGGLE; }
+FLASHMEM int16_t knob_get(Editor* e) {
+  const uint8_t k = e->select_id - kFirstKnob, m = synth_drums().model(key);
+  const uint8_t v = synth_drums().knob(key, k);
+  return knob_is_choice(D::knobKind(m, k)) ? D::knobIndex(m, k, v) : v;
+}
+FLASHMEM void knob_set(Editor* e, int16_t v) {
+  const uint8_t k = e->select_id - kFirstKnob, m = synth_drums().model(key);
+  synth_drums().setKnob(key, k, knob_is_choice(D::knobKind(m, k)) ? D::knobValue(m, k, (uint8_t)v) : (uint8_t)v);
+}
 FLASHMEM void knob_render(Editor* e, bool) {
   const uint8_t k = e->select_id - kFirstKnob;
   char buf[24];
@@ -329,7 +350,33 @@ FLASHMEM void knob_render(Editor* e, bool) {
   display.print(PSTR(" "));
   setCursor_textGrid_small(e->x + 10, e->y);
   print_up(buf);
-  print_small_scaled_bar(e->x, e->y, e->get(), 0, 127, e->select_id, 1, NULL);
+  const uint8_t m = synth_drums().model(key);
+  const D::KnobKind kk = D::knobKind(m, k);
+  const uint8_t raw = synth_drums().knob(key, k);
+  switch (kk) {
+    case D::KK_LIST: {                           // the choice's name, as the PLAY MODE row shows its own
+      char t[16];
+      snprintf(t, sizeof t, PSTR("[%-8.8s]"), D::knobChoice(m, k, (uint8_t)e->get()));
+      setModeColor(e->select_id);
+      setCursor_textGrid_small(e->x, e->y);
+      print_up(t);
+      break;
+    }
+    case D::KK_TOGGLE:                           // 0..1 is printed as OFF / ON
+      print_small_scaled_bar(e->x, e->y, e->get(), 0, 1, e->select_id, 1, NULL);
+      break;
+    case D::KK_SIGNED:
+      print_small_scaled_bar(e->x, e->y, D::knobShown(m, k, raw), -64, 63, e->select_id, 1, NULL);
+      break;
+    case D::KK_SEMI:
+      print_small_scaled_bar(e->x, e->y, D::knobShown(m, k, raw), -24, 24, e->select_id, 1, NULL);
+      break;
+    case D::KK_PERCENT:
+      print_small_scaled_bar(e->x, e->y, D::knobShown(m, k, raw), 0, 99, e->select_id, 1, NULL);
+      break;
+    default:
+      print_small_scaled_bar(e->x, e->y, e->get(), 0, 127, e->select_id, 1, NULL);
+  }
 }
 
 // ---- the key's own settings ----
@@ -601,6 +648,7 @@ FLASHMEM void build(bool full) {
   const uint8_t old_knobs = knobs;
   knobs = D::knobCount(synth_drums().model(key));
   built_sk = D::sampleKnob(synth_drums().model(key));
+  built_steps = steps_sig(synth_drums().model(key));
   if (full) {
     ui.clear();
   } else {
@@ -633,8 +681,11 @@ FLASHMEM void build(bool full) {
   for (uint8_t k = 0; k < knobs; k++) {
     if ((int8_t)k == built_sk)
       ui.addCustomEditor(PSTR("SAMPLE"), 0, NUM_DRUMSET_CONFIG - 1, NULL, sample_get, sample_set, sample_render);
-    else
-      ui.addCustomEditor(PSTR("K"), 0, 127, NULL, knob_get, knob_set, knob_render);
+    else {
+      const uint8_t mo = synth_drums().model(key);
+      const uint8_t steps = D::knobSteps(mo, k);   // a list or a toggle: its choices; 0: the plain 0..127
+      ui.addCustomEditor(PSTR("K"), 0, steps ? steps - 1 : 127, NULL, knob_get, knob_set, knob_render);
+    }
   }
 
   // right column: the key's own settings (rows 4..11)
@@ -883,7 +934,11 @@ FLASHMEM static bool oled_text(uint8_t index, Editor* e, char* l1, char* l2) {
     const uint8_t k = index - kFirstKnob;
     if ((int8_t)k == built_sk) strcpy(l1, PSTR("SAMPLE"));
     else strlcpy(l1, D::knobName(model, k), 11);
-    snprintf(l2, 11, PSTR("%d"), v);
+    const D::KnobKind kk = D::knobKind(model, k);
+    if (kk == D::KK_LIST || kk == D::KK_TOGGLE) strlcpy(l2, D::knobChoice(model, k, D::knobIndex(model, k, (uint8_t)v)), 11);
+    else if (kk == D::KK_SIGNED || kk == D::KK_SEMI) snprintf(l2, 11, PSTR("%+d"), (int)D::knobShown(model, k, (uint8_t)v));
+    else if (kk == D::KK_PERCENT) snprintf(l2, 11, PSTR("%d%%"), (int)D::knobShown(model, k, (uint8_t)v));
+    else snprintf(l2, 11, PSTR("%d"), v);
     return true;
   }
   if (index >= firstParam() && index < firstParam() + sizeof(kParams) / sizeof(kParams[0])) {

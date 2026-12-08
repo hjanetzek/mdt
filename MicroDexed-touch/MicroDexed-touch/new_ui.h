@@ -1367,6 +1367,18 @@ FLASHMEM static bool ni_scc_unused(uint8_t i, uint8_t sub)
   return p.arg >= AudioSynthDrums::knobCount(model) || AudioSynthDrums::sampleKnob(model) == (int8_t)p.arg;
 }
 
+// A Synth Drums knob shown as a list or a toggle, a signed number, semitones or a percentage (see
+// AudioSynthDrums::knobKind): the kind (KK_BAR for any other parameter), and the key's model and the knob.
+// A list or toggle is edited as its choice 0..steps-1 and stored as the engine reads it; MIDI CC (scc_set) writes raw.
+FLASHMEM static AudioSynthDrums::KnobKind ni_sd_kind(const NiParam& p, uint8_t& model, uint8_t& knob)
+{
+  model = knob = 0;
+  if (p.kind != NP_SCC || SCC_PARAMS[p.a].vt != SCC_VT_SDKNOB) return AudioSynthDrums::KK_BAR;
+  model = synth_drums().model(p.b);
+  knob = SCC_PARAMS[p.a].arg;
+  return AudioSynthDrums::knobKind(model, knob);
+}
+
 FLASHMEM static int16_t np_lo(const NiParam& p)
 {
   switch (p.kind) {
@@ -1381,7 +1393,12 @@ FLASHMEM static int16_t np_lo(const NiParam& p)
 FLASHMEM static int16_t np_hi(const NiParam& p)
 {
   switch (p.kind) {
-  case NP_SCC: return scc_hi(p.a);
+  case NP_SCC: {
+    uint8_t m, k;
+    const AudioSynthDrums::KnobKind kk = ni_sd_kind(p, m, k);
+    if (kk == AudioSynthDrums::KK_LIST || kk == AudioSynthDrums::KK_TOGGLE) return AudioSynthDrums::knobSteps(m, k) - 1;
+    return scc_hi(p.a);
+  }
   case NP_TRK: return NI_TF[p.a].hi;
   case NP_INS: return NI_IF[p.a].hi;
   case NP_PRESET:
@@ -1399,7 +1416,13 @@ FLASHMEM static int16_t np_hi(const NiParam& p)
 FLASHMEM static int16_t np_get(const NiParam& p, uint8_t t)
 {
   switch (p.kind) {
-  case NP_SCC: return scc_get(p.a, p.b);
+  case NP_SCC: {
+    uint8_t m, k;
+    const AudioSynthDrums::KnobKind kk = ni_sd_kind(p, m, k);
+    if (kk == AudioSynthDrums::KK_LIST || kk == AudioSynthDrums::KK_TOGGLE)
+      return AudioSynthDrums::knobIndex(m, k, (uint8_t)scc_get(p.a, p.b));
+    return scc_get(p.a, p.b);
+  }
   case NP_TRK: return ni_tf_get(t, p.a);
   case NP_PRESET: return ni_pr_get(p);
   case NP_INS: return ni_if_get(p);
@@ -1413,7 +1436,13 @@ FLASHMEM static bool np_set(const NiParam& p, uint8_t t, int16_t v)
   v = constrain(v, np_lo(p), np_hi(p));
   if (np_get(p, t) == v) return false;
   switch (p.kind) {
-  case NP_SCC: return scc_set(p.a, p.b, v);
+  case NP_SCC: {
+    uint8_t m, k;
+    const AudioSynthDrums::KnobKind kk = ni_sd_kind(p, m, k);
+    if (kk == AudioSynthDrums::KK_LIST || kk == AudioSynthDrums::KK_TOGGLE)
+      return scc_set(p.a, p.b, AudioSynthDrums::knobValue(m, k, (uint8_t)v));
+    return scc_set(p.a, p.b, v);
+  }
   case NP_TRK: ni_tf_set(t, p.a, v); return true;
   case NP_PRESET: return ni_pr_set(p, v);
   case NP_INS: return ni_if_set(p, v);
@@ -1467,6 +1496,11 @@ FLASHMEM static uint8_t np_center(const NiParam& p, int16_t& c)
   c = 0;
   if (p.kind == NP_TRK) return NI_TF[p.a].lo < 0 ? NI_CM_OFFSET : NI_CM_NONE;
   if (p.kind != NP_SCC) return NI_CM_NONE;
+  {
+    uint8_t m, k;
+    const AudioSynthDrums::KnobKind kk = ni_sd_kind(p, m, k);
+    if (kk == AudioSynthDrums::KK_SIGNED || kk == AudioSynthDrums::KK_SEMI) { c = 64; return NI_CM_OFFSET; }   // 64 = none
+  }
   const scc_param_t& s = SCC_PARAMS[p.a];
   for (uint8_t i = 0; i < sizeof(NI_CENTERS) / sizeof(NI_CENTERS[0]); i++)
     if (NI_CENTERS[i].id == s.id) { c = NI_CENTERS[i].center; return NI_CENTERS[i].mode; }
@@ -1512,6 +1546,17 @@ FLASHMEM static void np_fmt(const NiParam& p, int16_t v, char* b)
   }
   const scc_param_t& s = SCC_PARAMS[p.a];
   if (s.vt == SCC_VT_PRESET_AN || s.vt == SCC_VT_PRESET_TRIO) { sprintf(b, PSTR("%d"), v + 1); return; }
+  {
+    uint8_t m, k;
+    const AudioSynthDrums::KnobKind kk = ni_sd_kind(p, m, k);
+    if (kk == AudioSynthDrums::KK_LIST || kk == AudioSynthDrums::KK_TOGGLE) {   // v is the choice
+      strlcpy(b, AudioSynthDrums::knobChoice(m, k, (uint8_t)v), 10);
+      for (char* ch = b; *ch; ch++) if (*ch >= 'a' && *ch <= 'z') *ch = (char)(*ch - 32);
+      return;
+    }
+    if (kk == AudioSynthDrums::KK_SEMI) { sprintf(b, PSTR("%+d ST"), (int)AudioSynthDrums::knobShown(m, k, (uint8_t)v)); return; }
+    if (kk == AudioSynthDrums::KK_PERCENT) { sprintf(b, PSTR("%d%%"), (int)AudioSynthDrums::knobShown(m, k, (uint8_t)v)); return; }
+  }
   int16_t c;
   switch (np_center(p, c)) {
   case NI_CM_PAN:

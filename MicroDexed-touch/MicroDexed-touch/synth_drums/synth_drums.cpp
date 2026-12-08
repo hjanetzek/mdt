@@ -402,6 +402,91 @@ SD_CODE const char* AudioSynthDrums::knobName(uint8_t model, uint8_t knob) {
   return knob < 4 ? DM_KNOB[id][knob] : DM_KNOB2[id][knob - 4];   // ("" for an unused knob)
 }
 
+// ---- how a knob is shown (see synth_drums.h) ----
+
+namespace {
+// The choices are char arrays in flash (a literal would sit in RAM1).
+SD_DATA const char kOffOn[2][4] = {"off", "on"};
+
+struct KnobInfo {
+  AudioSynthDrums::KnobKind kind;
+  uint8_t steps;
+  const char* names;     // steps names of `stride` bytes each (flash), or null
+  uint8_t stride;
+};
+
+SD_CODE KnobInfo knobInfo(uint8_t model, uint8_t knob) {
+  using D = AudioSynthDrums;
+  const KnobInfo bar = {D::KK_BAR, 0, nullptr, 0};
+  const KnobInfo shape = {D::KK_LIST, 7, &DM9_SHAPE_N[0][0], sizeof DM9_SHAPE_N[0]};
+  if (model >= D::kModels) return bar;
+  switch (kModelId[model]) {
+    case DM_SAMPLE:
+      if (knob == 1) return {D::KK_SEMI, 0, nullptr, 0};
+      if (knob == 2) return {D::KK_PERCENT, 0, nullptr, 0};
+      if (knob == 3) return {D::KK_TOGGLE, 2, &kOffOn[0][0], sizeof kOffOn[0]};
+      return bar;
+    case DM_SOPHIE:
+      if (knob == 4) return {D::KK_LIST, 7, &SPH_MODEL_N[0][0], sizeof SPH_MODEL_N[0]};
+      if (knob == 6) return {D::KK_SIGNED, 0, nullptr, 0};
+      return bar;
+    case DM_CLANG:
+      if (knob == 4) return {D::KK_LIST, 4, &CLANG_MODEL_N[0][0], sizeof CLANG_MODEL_N[0]};
+      if (knob == 5) return {D::KK_SIGNED, 0, nullptr, 0};
+      return bar;
+    // the 909 models (loom_drumline.c, the LIST bit mask in render: which knob is a list)
+    case DM_909KICK: return knob == 6 ? shape : bar;
+    case DM_909SNARE: return knob == 5 ? shape : bar;
+    case DM_909TOM:
+      if (knob == 3) return {D::KK_LIST, 3, &DM9_SIZE_N[0][0], sizeof DM9_SIZE_N[0]};
+      return knob == 5 ? shape : bar;
+    case DM_909RIM: return knob == 2 ? shape : bar;
+    case DM_909CLAP:
+    case DM_909CH:
+    case DM_909OH:
+    case DM_909RIDE:
+    case DM_909CRASH: return knob == 3 ? shape : bar;
+    default: return bar;
+  }
+}
+}  // namespace
+
+SD_CODE AudioSynthDrums::KnobKind AudioSynthDrums::knobKind(uint8_t model, uint8_t knob) { return knobInfo(model, knob).kind; }
+
+SD_CODE uint8_t AudioSynthDrums::knobSteps(uint8_t model, uint8_t knob) { return knobInfo(model, knob).steps; }
+
+SD_CODE uint8_t AudioSynthDrums::knobIndex(uint8_t model, uint8_t knob, uint8_t value) {
+  const KnobInfo ki = knobInfo(model, knob);
+  if (ki.kind == KK_TOGGLE) return value & 1u;                   // the engine: an odd number is on
+  if (ki.kind != KK_LIST) return 0;
+  const uint8_t id = model < kModels ? kModelId[model] : 0;
+  if (id == DM_SOPHIE) return value % ki.steps;                  // sophie: value % 7
+  if (id == DM_CLANG) return value & 3u;                         // clang: value & 3
+  return value < ki.steps ? value : ki.steps - 1;                // the 909 lists: capped at the last choice
+}
+
+SD_CODE uint8_t AudioSynthDrums::knobValue(uint8_t model, uint8_t knob, uint8_t index) {
+  const KnobInfo ki = knobInfo(model, knob);
+  if (ki.kind == KK_TOGGLE) return index ? 127 : 0;
+  if (ki.kind != KK_LIST) return index;
+  return index < ki.steps ? index : ki.steps - 1;
+}
+
+SD_CODE const char* AudioSynthDrums::knobChoice(uint8_t model, uint8_t knob, uint8_t index) {
+  const KnobInfo ki = knobInfo(model, knob);
+  if ((ki.kind != KK_LIST && ki.kind != KK_TOGGLE) || index >= ki.steps) return "";
+  return ki.names + (uint16_t)index * ki.stride;
+}
+
+SD_CODE int16_t AudioSynthDrums::knobShown(uint8_t model, uint8_t knob, uint8_t value) {
+  switch (knobInfo(model, knob).kind) {
+    case KK_SIGNED: return (int16_t)value - 64;
+    case KK_SEMI: { const int16_t st = (int16_t)value - 64; return st < -24 ? -24 : st > 24 ? 24 : st; }   // the engine clamps to +-24
+    case KK_PERCENT: { const int16_t p = (int16_t)(value * 100 / 127); return p > 99 ? 99 : p; }          // the engine: at most 0.99 of the sample
+    default: return value;
+  }
+}
+
 SD_CODE const char* AudioSynthDrums::keyName(uint8_t key) { return key < kKeys ? DL_SOUND_NAME[key] : ""; }
 
 SD_CODE void AudioSynthDrums::requestPreview(uint8_t key) {

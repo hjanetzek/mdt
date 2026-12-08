@@ -97,6 +97,26 @@ public:
   static const char* modelName(uint8_t model);                // "kick", "x snare", "sophie", ...
   static uint8_t knobCount(uint8_t model);
   static const char* knobName(uint8_t model, uint8_t knob);   // "" for an unused knob
+  // How a knob is best shown (display and editing only: the stored value, and what the engine reads, do not change).
+  //   KK_BAR      a plain 0..127 bar
+  //   KK_LIST     a choice of names: sophie's and clang's MODEL, the 909 shapes and the 909 tom's size
+  //   KK_TOGGLE   off / on: the sample's reverse
+  //   KK_SIGNED   0..127 around 64 = none: sophie's and clang's sweep (shown -64..+63)
+  //   KK_SEMI     semitones around 64 = the original pitch (shown -24..+24): the sample's pitch
+  //   KK_PERCENT  0..99 %: the sample's start
+  enum KnobKind : uint8_t { KK_BAR, KK_LIST, KK_TOGGLE, KK_SIGNED, KK_SEMI, KK_PERCENT };
+  static KnobKind knobKind(uint8_t model, uint8_t knob);
+  // KK_LIST / KK_TOGGLE: the number of choices (the editor runs 0..steps-1); 0 for any other kind
+  static uint8_t knobSteps(uint8_t model, uint8_t knob);
+  // KK_LIST / KK_TOGGLE: the choice the engine hears for a stored value (an old kit may hold a number past the list: sophie
+  // wraps it, clang masks it, the 909 lists stop at the last choice, the toggle is on for an odd number), and the value to
+  // store for a choice (the index, or 0 / 127 for the toggle).
+  static uint8_t knobIndex(uint8_t model, uint8_t knob, uint8_t value);
+  static uint8_t knobValue(uint8_t model, uint8_t knob, uint8_t index);
+  // KK_LIST / KK_TOGGLE: the choice's name ("fuse", "on", ...), up to 6 letters; "" for any other kind
+  static const char* knobChoice(uint8_t model, uint8_t knob, uint8_t index);
+  // KK_SIGNED / KK_SEMI / KK_PERCENT: the number to show for a stored value (-64..63, -24..24 or 0..99)
+  static int16_t knobShown(uint8_t model, uint8_t knob, uint8_t value);
   static const char* keyName(uint8_t key);                    // the default kit's names: "kick", "snare", ...
   static float keySeconds(uint8_t value);                     // P_ATTACK / P_HOLD / P_DECAY in seconds, as the engine hears it
   static float cutoffHz(uint8_t value);                       // P_CUTOFF in Hz
