@@ -306,8 +306,11 @@ bool CHostDRM::OpenTouch (const char *pTouch)
 	return false;
 }
 
-// the buffer (as the SDL window's: the canvas, the controls beside it) on the
-// panel as seen through the rotation, the largest integer scale, centred
+// the canvas at the largest integer scale at which it fits on the panel as
+// seen through the rotation (with the controls: and their minimal margins
+// beside it); the buffer is the whole panel at that scale (the canvas centred
+// in it, the controls in the margins, as wide as they get), so at most
+// scale - 1 pixels of the panel stay unused at its edges
 void CHostDRM::Layout (void)
 {
 	m_nLogicalWidth = m_nPanelWidth;
@@ -317,24 +320,17 @@ void CHostDRM::Layout (void)
 		std::swap (m_nLogicalWidth, m_nLogicalHeight);
 	}
 
-	if (m_bControls)
-	{
-		CHostControls::GetBufferSize (m_nLogicalWidth, m_nLogicalHeight, CanvasWidth, CanvasHeight,
-					      &m_nBufferWidth, &m_nBufferHeight);
-	}
-	else
-	{
-		m_nBufferWidth = CanvasWidth;
-		m_nBufferHeight = CanvasHeight;
-	}
+	const int nMinWidth = CanvasWidth + (m_bControls ? 2 * CHostControls::MinMargin : 0);
+	m_nScale = std::max (1, std::min (m_nLogicalWidth / nMinWidth, m_nLogicalHeight / CanvasHeight));
+	m_nBufferWidth = std::max (nMinWidth, m_nLogicalWidth / m_nScale);
+	m_nBufferHeight = std::max (CanvasHeight, m_nLogicalHeight / m_nScale);
 	m_Buffer.assign ((size_t) m_nBufferWidth * m_nBufferHeight, 0);
 	m_nOffsetX = (m_nBufferWidth - CanvasWidth) / 2;
 	m_nOffsetY = (m_nBufferHeight - CanvasHeight) / 2;
 	m_Controls.Layout (m_nBufferWidth, m_nBufferHeight, m_bControls ? m_nOffsetX : 0, CanvasWidth);
 
-	m_nScale = std::max (1, std::min (m_nLogicalWidth / m_nBufferWidth, m_nLogicalHeight / m_nBufferHeight));
-	m_nOriginX = (m_nLogicalWidth - m_nBufferWidth * m_nScale) / 2;
-	m_nOriginY = (m_nLogicalHeight - m_nBufferHeight * m_nScale) / 2;
+	m_nOriginX = std::max (0, (m_nLogicalWidth - m_nBufferWidth * m_nScale) / 2);
+	m_nOriginY = std::max (0, (m_nLogicalHeight - m_nBufferHeight * m_nScale) / 2);
 	m_bRedraw = true;
 
 	LOGNOTE ("Panel %dx%d, rotation %u, buffer %dx%d at scale %d, origin %d,%d, controls %s",
