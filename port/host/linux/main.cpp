@@ -18,6 +18,9 @@
 #include "jackaudio.h"
 #endif
 #include "hostwindow.h"
+#ifdef MDT_DRM
+#include "drmdisplay.h"
+#endif
 #include "memlock.h"
 #include <circle/logger.h>
 #include <SDL.h>
@@ -68,6 +71,11 @@ static void Usage (const char *pProgram)
 		 "  --headless      no window (and no audio output unless --audio)\n"
 		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
 		 "                  (default: on with a touch screen, also when first touched)\n"
+		 "  --display sdl|drm[:CARD]|drm-sim:WxH  the display: an SDL window (default), or a\n"
+		 "                  DRM dumb buffer without SDL video (devices without a GPU driver:\n"
+		 "                  the first connected display of CARD, default /dev/dri/card0;\n"
+		 "                  drm-sim: a W x H panel in memory, for tests)\n"
+		 "  --touch auto|none|DEVICE  with --display drm: the evdev touch device (default auto)\n"
 		 "  --max-fps N     at most N presents per second while the screen keeps\n"
 		 "                  changing (default 30; 0: every change)\n"
 		 "  --cursor, --no-cursor  the mouse cursor (default: off with a touch screen\n"
@@ -140,6 +148,8 @@ int main (int argc, char **argv)
 	int nControls = -1;		// -1: with a touch screen
 	int nCursor = -1;		// -1: off with a touch screen or kmsdrm
 	int nMaxFPS = -1;		// -1: the window's default
+	const char *pDisplay = "sdl";	// --display
+	const char *pTouch = "auto";
 	const char *pReplay = nullptr;
 	unsigned nReplayDelayMs = 5000;
 	unsigned nPort = 5000;
@@ -190,6 +200,14 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--controls") == 0 || strcmp (argv[i], "--no-controls") == 0)
 		{
 			nControls = strcmp (argv[i], "--controls") == 0;
+		}
+		else if (strcmp (argv[i], "--display") == 0 && i + 1 < argc)
+		{
+			pDisplay = argv[++i];
+		}
+		else if (strcmp (argv[i], "--touch") == 0 && i + 1 < argc)
+		{
+			pTouch = argv[++i];
 		}
 		else if (strcmp (argv[i], "--max-fps") == 0 && i + 1 < argc)
 		{
@@ -414,11 +432,33 @@ int main (int argc, char **argv)
 	}
 
 	CHostWindow Window (host_app_input ());
-	if (!bHeadless && nMaxFPS >= 0)
+	const bool bDRM = !bHeadless && strncmp (pDisplay, "drm", 3) == 0;
+#ifdef MDT_DRM
+	CHostDRM DRM (host_app_input ());
+	if (bDRM)
+	{
+		if (nMaxFPS >= 0)
+		{
+			DRM.SetMaxFPS (nMaxFPS);
+		}
+		if (!DRM.Initialize (pDisplay, nRotate, pTouch, nControls))
+		{
+			return 1;
+		}
+	}
+#else
+	if (bDRM)
+	{
+		LOGERR ("Built without libdrm: no --display drm");
+
+		return 1;
+	}
+#endif
+	if (!bHeadless && !bDRM && nMaxFPS >= 0)
 	{
 		Window.SetMaxFPS (nMaxFPS);
 	}
-	if (!bHeadless && !Window.Initialize (nScale ? nScale : 1, nControls, nRotate, nCursor))
+	if (!bHeadless && !bDRM && !Window.Initialize (nScale ? nScale : 1, nControls, nRotate, nCursor))
 	{
 		return 1;
 	}
@@ -478,6 +518,16 @@ int main (int argc, char **argv)
 		}
 	}
 
+#ifdef MDT_DRM
+	if (bDRM)
+	{
+		Control.SetCommandHandler ([] (const char *pCommand, std::string *pReply, void *pParam)
+					   { return static_cast<CHostDRM *> (pParam)->HandleCommand (pCommand, pReply); },
+					   &DRM);
+		DRM.SetPollHandler ([] (void *pParam) { static_cast<CHostControl *> (pParam)->Poll (); }, &Control);
+		DRM.Run ();
+	}
+#endif
 	Control.SetCommandHandler ([] (const char *pCommand, std::string *pReply, void *pParam)
 				   { return static_cast<CHostWindow *> (pParam)->HandleCommand (pCommand, pReply); },
 				   &Window);

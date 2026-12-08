@@ -1,0 +1,727 @@
+//
+// drmdisplay.cpp
+//
+#include "drmdisplay.h"
+#include "hostdisplay.h"
+#include "hostapp.h"
+#include "ili9341emu.h"
+#include <Arduino.h>
+#include <circle/logger.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <xf86drm.h>
+#include <xf86drmMode.h>
+#include <algorithm>
+
+LOGMODULE ("drm");
+
+static const int CanvasWidth = CILI9341Emulator::NativeWidth;
+static const int CanvasHeight = CILI9341Emulator::NativeHeight;
+
+static inline uint32_t ToXRGB (uint16_t v)
+{
+	uint32_t r = (v >> 11) & 0x1F, g = (v >> 5) & 0x3F, b = v & 0x1F;
+	return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+}
+
+CHostDRM::CHostDRM (CMDTInput *pInput)
+:	m_pInput (pInput),
+	m_nRotate (0)
+{
+}
+
+CHostDRM::~CHostDRM (void)
+{
+	if (m_pPanel && m_nFD >= 0)
+	{
+		munmap (m_pPanel, m_nPanelSize);
+	}
+	if (m_nTouchFD >= 0)
+	{
+		close (m_nTouchFD);
+	}
+	if (m_nFD >= 0)
+	{
+		close (m_nFD);
+	}
+}
+
+bool CHostDRM::Initialize (const char *pDisplay, unsigned nRotate, const char *pTouch, int nControls)
+{
+	m_nRotate = nRotate;
+
+	int w, h;
+	if (sscanf (pDisplay, "drm-sim:%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+	{
+		m_nPanelWidth = w;
+		m_nPanelHeight = h;
+		m_nPitch = w * 4;
+		m_SimPanel.assign ((size_t) w * h, 0);
+		m_pPanel = m_SimPanel.data ();
+		LOGNOTE ("Simulated panel %dx%d", w, h);
+	}
+	else if (!OpenDRM (strncmp (pDisplay, "drm:", 4) == 0 ? pDisplay + 4 : "/dev/dri/card0"))
+	{
+		return false;
+	}
+
+	if (pTouch && strcmp (pTouch, "none") != 0)
+	{
+		OpenTouch (pTouch);
+	}
+	m_bControls = nControls > 0 || (nControls < 0 && m_nTouchFD >= 0);
+
+	Layout ();
+
+	return true;
+}
+
+// the first connected connector with modes, its preferred mode, a CRTC for it,
+// a dumb buffer in that mode, set once
+bool CHostDRM::OpenDRM (const char *pCard)
+{
+	m_nFD = open (pCard, O_RDWR | O_CLOEXEC);
+	if (m_nFD < 0)
+	{
+		LOGERR ("%s: %s", pCard, strerror (errno));
+
+		return false;
+	}
+
+	drmModeRes *pRes = drmModeGetResources (m_nFD);
+	if (!pRes)
+	{
+		LOGERR ("%s: no KMS resources", pCard);
+
+		return false;
+	}
+
+	drmModeConnector *pConn = nullptr;
+	for (int i = 0; i < pRes->count_connectors && !pConn; i++)
+	{
+		drmModeConnector *p = drmModeGetConnector (m_nFD, pRes->connectors[i]);
+		if (p && p->connection == DRM_MODE_CONNECTED && p->count_modes > 0)
+		{
+			pConn = p;
+		}
+		else if (p)
+		{
+			drmModeFreeConnector (p);
+		}
+	}
+	if (!pConn)
+	{
+		LOGERR ("%s: no connected display", pCard);
+		drmModeFreeResources (pRes);
+
+		return false;
+	}
+
+	drmModeModeInfo Mode = pConn->modes[0];
+	for (int i = 0; i < pConn->count_modes; i++)
+	{
+		if (pConn->modes[i].type & DRM_MODE_TYPE_PREFERRED)
+		{
+			Mode = pConn->modes[i];
+			break;
+		}
+	}
+
+	// the encoder's CRTC, else the first one an encoder of the connector can drive
+	uint32_t nCRTC = 0;
+	if (pConn->encoder_id)
+	{
+		drmModeEncoder *pEnc = drmModeGetEncoder (m_nFD, pConn->encoder_id);
+		if (pEnc)
+		{
+			nCRTC = pEnc->crtc_id;
+			drmModeFreeEncoder (pEnc);
+		}
+	}
+	for (int e = 0; e < pConn->count_encoders && !nCRTC; e++)
+	{
+		drmModeEncoder *pEnc = drmModeGetEncoder (m_nFD, pConn->encoders[e]);
+		if (!pEnc)
+		{
+			continue;
+		}
+		for (int c = 0; c < pRes->count_crtcs && !nCRTC; c++)
+		{
+			if (pEnc->possible_crtcs & (1U << c))
+			{
+				nCRTC = pRes->crtcs[c];
+			}
+		}
+		drmModeFreeEncoder (pEnc);
+	}
+	m_nConnector = pConn->connector_id;
+	drmModeFreeConnector (pConn);
+	drmModeFreeResources (pRes);
+	if (!nCRTC)
+	{
+		LOGERR ("%s: no CRTC for the display", pCard);
+
+		return false;
+	}
+	m_nCRTC = nCRTC;
+
+	m_nPanelWidth = Mode.hdisplay;
+	m_nPanelHeight = Mode.vdisplay;
+
+	drm_mode_create_dumb Create = {};
+	Create.width = m_nPanelWidth;
+	Create.height = m_nPanelHeight;
+	Create.bpp = 32;
+	if (drmIoctl (m_nFD, DRM_IOCTL_MODE_CREATE_DUMB, &Create) != 0)
+	{
+		LOGERR ("dumb buffer: %s", strerror (errno));
+
+		return false;
+	}
+	m_nHandle = Create.handle;
+	m_nPitch = Create.pitch;
+	m_nPanelSize = Create.size;
+	if (drmModeAddFB (m_nFD, m_nPanelWidth, m_nPanelHeight, 24, 32, m_nPitch, m_nHandle, &m_nFB) != 0)
+	{
+		LOGERR ("framebuffer: %s", strerror (errno));
+
+		return false;
+	}
+	drm_mode_map_dumb Map = {};
+	Map.handle = m_nHandle;
+	if (drmIoctl (m_nFD, DRM_IOCTL_MODE_MAP_DUMB, &Map) != 0)
+	{
+		LOGERR ("map: %s", strerror (errno));
+
+		return false;
+	}
+	void *p = mmap (nullptr, m_nPanelSize, PROT_READ | PROT_WRITE, MAP_SHARED, m_nFD, Map.offset);
+	if (p == MAP_FAILED)
+	{
+		LOGERR ("mmap: %s", strerror (errno));
+
+		return false;
+	}
+	m_pPanel = static_cast<uint32_t *> (p);
+	memset (m_pPanel, 0, m_nPanelSize);
+
+	if (drmModeSetCrtc (m_nFD, m_nCRTC, m_nFB, 0, 0, &m_nConnector, 1, &Mode) != 0)
+	{
+		LOGERR ("set mode %dx%d: %s (another program owns the display?)", m_nPanelWidth,
+			m_nPanelHeight, strerror (errno));
+
+		return false;
+	}
+	LOGNOTE ("%s: %dx%d@%u, dumb buffer (pitch %u)", pCard, m_nPanelWidth, m_nPanelHeight,
+		 Mode.vrefresh, m_nPitch);
+
+	return true;
+}
+
+// a multitouch device (ABS_MT_POSITION_X), else a single-touch one (ABS_X
+// with BTN_TOUCH); "auto": the first such /dev/input/event*
+bool CHostDRM::OpenTouch (const char *pTouch)
+{
+	auto Probe = [this] (const char *pPath) -> bool
+	{
+		int fd = open (pPath, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0)
+		{
+			return false;
+		}
+		unsigned long Abs[(ABS_MAX + 1) / (8 * sizeof (long)) + 1] = {};
+		unsigned long Keys[(KEY_MAX + 1) / (8 * sizeof (long)) + 1] = {};
+		ioctl (fd, EVIOCGBIT (EV_ABS, sizeof Abs), Abs);
+		ioctl (fd, EVIOCGBIT (EV_KEY, sizeof Keys), Keys);
+		auto Bit = [] (const unsigned long *p, int n) { return (p[n / (8 * sizeof (long))] >> (n % (8 * sizeof (long)))) & 1; };
+		bool bMT = Bit (Abs, ABS_MT_POSITION_X) && Bit (Abs, ABS_MT_POSITION_Y);
+		bool bST = Bit (Abs, ABS_X) && Bit (Abs, ABS_Y) && Bit (Keys, BTN_TOUCH);
+		if (!bMT && !bST)
+		{
+			close (fd);
+
+			return false;
+		}
+		input_absinfo X = {}, Y = {};
+		ioctl (fd, EVIOCGABS (bMT ? ABS_MT_POSITION_X : ABS_X), &X);
+		ioctl (fd, EVIOCGABS (bMT ? ABS_MT_POSITION_Y : ABS_Y), &Y);
+		char Name[128] = "";
+		ioctl (fd, EVIOCGNAME (sizeof Name), Name);
+		m_nTouchFD = fd;
+		m_bMultiTouch = bMT;
+		m_nTouchMinX = X.minimum;
+		m_nTouchMaxX = X.maximum;
+		m_nTouchMinY = Y.minimum;
+		m_nTouchMaxY = Y.maximum;
+		LOGNOTE ("Touch %s (%s, %s): x %d..%d, y %d..%d", pPath, Name, bMT ? "multitouch" : "single",
+			 X.minimum, X.maximum, Y.minimum, Y.maximum);
+
+		return true;
+	};
+
+	if (strcmp (pTouch, "auto") != 0)
+	{
+		if (!Probe (pTouch))
+		{
+			LOGWARN ("%s: not a touch device", pTouch);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	std::vector<std::string> Devices;
+	if (DIR *pDir = opendir ("/dev/input"))
+	{
+		while (dirent *pEntry = readdir (pDir))
+		{
+			if (strncmp (pEntry->d_name, "event", 5) == 0)
+			{
+				Devices.push_back (std::string ("/dev/input/") + pEntry->d_name);
+			}
+		}
+		closedir (pDir);
+	}
+	std::sort (Devices.begin (), Devices.end (), [] (const std::string &a, const std::string &b)
+		   { return atoi (a.c_str () + 16) < atoi (b.c_str () + 16); });
+	for (const std::string &Device : Devices)
+	{
+		if (Probe (Device.c_str ()))
+		{
+			return true;
+		}
+	}
+	LOGNOTE ("No touch device");
+
+	return false;
+}
+
+// the buffer (as the SDL window's: the canvas, the controls beside it) on the
+// panel as seen through the rotation, the largest integer scale, centred
+void CHostDRM::Layout (void)
+{
+	m_nLogicalWidth = m_nPanelWidth;
+	m_nLogicalHeight = m_nPanelHeight;
+	if (m_nRotate == 90 || m_nRotate == 270)
+	{
+		std::swap (m_nLogicalWidth, m_nLogicalHeight);
+	}
+
+	if (m_bControls)
+	{
+		CHostControls::GetBufferSize (m_nLogicalWidth, m_nLogicalHeight, CanvasWidth, CanvasHeight,
+					      &m_nBufferWidth, &m_nBufferHeight);
+	}
+	else
+	{
+		m_nBufferWidth = CanvasWidth;
+		m_nBufferHeight = CanvasHeight;
+	}
+	m_Buffer.assign ((size_t) m_nBufferWidth * m_nBufferHeight, 0);
+	m_nOffsetX = (m_nBufferWidth - CanvasWidth) / 2;
+	m_nOffsetY = (m_nBufferHeight - CanvasHeight) / 2;
+	m_Controls.Layout (m_nBufferWidth, m_nBufferHeight, m_bControls ? m_nOffsetX : 0, CanvasWidth);
+
+	m_nScale = std::max (1, std::min (m_nLogicalWidth / m_nBufferWidth, m_nLogicalHeight / m_nBufferHeight));
+	m_nOriginX = (m_nLogicalWidth - m_nBufferWidth * m_nScale) / 2;
+	m_nOriginY = (m_nLogicalHeight - m_nBufferHeight * m_nScale) / 2;
+	m_bRedraw = true;
+
+	LOGNOTE ("Panel %dx%d, rotation %u, buffer %dx%d at scale %d, origin %d,%d, controls %s",
+		 m_nPanelWidth, m_nPanelHeight, m_nRotate, m_nBufferWidth, m_nBufferHeight, m_nScale,
+		 m_nOriginX, m_nOriginY, m_bControls ? "on" : "off");
+}
+
+// buffer pixels -> scale x scale blocks on the logical panel -> the panel
+// (rotated clockwise by m_nRotate): logical (lx, ly) is panel
+//   0: (lx, ly)  90: (LH-1-ly, lx)  180: (LW-1-lx, LH-1-ly)  270: (ly, LW-1-lx)
+void CHostDRM::Blit (int x, int y, int w, int h)
+{
+	if (w <= 0 || h <= 0)
+	{
+		return;
+	}
+	m_nUploadPixels += w * h;
+
+	const int s = m_nScale, LW = m_nLogicalWidth, LH = m_nLogicalHeight;
+	const unsigned nStride = m_nPitch / 4;
+	for (int by = y; by < y + h; by++)
+	{
+		const uint16_t *pRow = m_Buffer.data () + (size_t) by * m_nBufferWidth;
+		const int ly0 = m_nOriginY + by * s;
+		for (int bx = x; bx < x + w; bx++)
+		{
+			const uint32_t c = ToXRGB (pRow[bx]);
+			const int lx0 = m_nOriginX + bx * s;
+			for (int j = 0; j < s; j++)
+			{
+				const int ly = ly0 + j;
+				switch (m_nRotate)
+				{
+				case 0:
+				{
+					uint32_t *p = m_pPanel + (size_t) ly * nStride + lx0;
+					for (int i = 0; i < s; i++) p[i] = c;
+					break;
+				}
+				case 180:
+				{
+					uint32_t *p = m_pPanel + (size_t) (LH - 1 - ly) * nStride + (LW - lx0 - s);
+					for (int i = 0; i < s; i++) p[i] = c;
+					break;
+				}
+				case 90:	// column LH-1-ly, rows lx0 .. lx0+s-1
+					for (int i = 0; i < s; i++)
+						m_pPanel[(size_t) (lx0 + i) * nStride + (LH - 1 - ly)] = c;
+					break;
+				case 270:	// column ly, rows LW-1-lx
+					for (int i = 0; i < s; i++)
+						m_pPanel[(size_t) (LW - 1 - lx0 - i) * nStride + ly] = c;
+					break;
+				}
+			}
+		}
+	}
+
+	// the area on the panel, for drmModeDirtyFB
+	int lx1 = m_nOriginX + x * s, ly1 = m_nOriginY + y * s;
+	int lx2 = lx1 + w * s, ly2 = ly1 + h * s;		// exclusive
+	TClip Clip;
+	switch (m_nRotate)
+	{
+	case 0:   Clip = {(uint16_t) lx1, (uint16_t) ly1, (uint16_t) lx2, (uint16_t) ly2}; break;
+	case 180: Clip = {(uint16_t) (LW - lx2), (uint16_t) (LH - ly2), (uint16_t) (LW - lx1), (uint16_t) (LH - ly1)}; break;
+	case 90:  Clip = {(uint16_t) (LH - ly2), (uint16_t) lx1, (uint16_t) (LH - ly1), (uint16_t) lx2}; break;
+	default:  Clip = {(uint16_t) ly1, (uint16_t) (LW - lx2), (uint16_t) ly2, (uint16_t) (LW - lx1)}; break;
+	}
+	m_Clips.push_back (Clip);
+}
+
+void CHostDRM::Flush (void)
+{
+	if (m_nFD >= 0 && !m_Clips.empty ())
+	{
+		// needed by displays that only refresh on request (DSI command mode,
+		// SPI panels); video-mode displays scan out continuously and ignore it
+		static_assert (sizeof (TClip) == sizeof (drmModeClip), "drm_clip_rect");
+		drmModeDirtyFB (m_nFD, m_nFB, reinterpret_cast<drmModeClipPtr> (m_Clips.data ()), m_Clips.size ());
+	}
+	m_Clips.clear ();
+	m_nPresents++;
+}
+
+// as CHostWindow::Render(): the canvas' dirty rectangle, the controls' margins
+// when they change, at most m_nMinFrameMs apart while the canvas keeps changing
+void CHostDRM::Render (bool bForce)
+{
+	CILI9341Emulator *pEmulator = CILI9341Emulator::Get ();
+	unsigned nGeneration = pEmulator->GetGeneration ();
+	bool bDisplayOn = pEmulator->IsDisplayOn ();
+	bool bControlsDirty = m_bControls && m_Controls.IsDirty ();
+	if (!m_bRedraw && nGeneration == m_nGeneration && bDisplayOn == m_bDisplayOn && !bControlsDirty)
+	{
+		return;
+	}
+	unsigned nNow = millis ();
+	if (!bForce && !m_bRedraw && m_nMinFrameMs && nNow - m_nLastPresentMs < m_nMinFrameMs)
+	{
+		return;
+	}
+
+	bool bFull = m_bRedraw || bDisplayOn != m_bDisplayOn;
+	m_bRedraw = false;
+	m_bDisplayOn = bDisplayOn;
+
+	int dx0 = 0, dy0 = 0, dx1 = 0, dy1 = 0;
+	bool bCanvas = false;
+	unsigned sx0, sy0, sx1, sy1;
+	if (nGeneration != m_nGeneration)
+	{
+		m_nGeneration = nGeneration;
+		if (pEmulator->GetDirtyRect (&sx0, &sy0, &sx1, &sy1))
+		{
+			dx0 = std::max (0, pEmulator->NativeX (sx0));
+			dy0 = std::max (0, pEmulator->NativeY (sy0));
+			dx1 = std::min (CanvasWidth, pEmulator->NativeX (sx1 + 1));
+			dy1 = std::min (CanvasHeight, pEmulator->NativeY (sy1 + 1));
+			bCanvas = dx1 > dx0 && dy1 > dy0;
+		}
+		else
+		{
+			bFull = true;
+		}
+	}
+	else if (bFull)
+	{
+		pEmulator->GetDirtyRect (&sx0, &sy0, &sx1, &sy1);
+	}
+
+	uint16_t *pPixels = m_Buffer.data ();
+	if (bFull)
+	{
+		std::fill (m_Buffer.begin (), m_Buffer.end (), 0);
+		if (bDisplayOn)
+		{
+			for (int y = 0; y < CanvasHeight; y++)
+			{
+				memcpy (pPixels + (size_t) (y + m_nOffsetY) * m_nBufferWidth + m_nOffsetX,
+					pEmulator->GetNativeRow (y), CanvasWidth * sizeof (uint16_t));
+			}
+		}
+		if (m_bControls)
+		{
+			m_Controls.Draw (pPixels, m_nBufferWidth, m_nBufferHeight);
+		}
+		Blit (0, 0, m_nBufferWidth, m_nBufferHeight);
+	}
+	else
+	{
+		if (bCanvas && bDisplayOn)
+		{
+			for (int y = dy0; y < dy1; y++)
+			{
+				memcpy (pPixels + (size_t) (y + m_nOffsetY) * m_nBufferWidth + m_nOffsetX + dx0,
+					pEmulator->GetNativeRow (y) + dx0, (dx1 - dx0) * sizeof (uint16_t));
+			}
+			Blit (dx0 + m_nOffsetX, dy0 + m_nOffsetY, dx1 - dx0, dy1 - dy0);
+		}
+		if (bControlsDirty)
+		{
+			m_Controls.Draw (pPixels, m_nBufferWidth, m_nBufferHeight);
+			int nRight = m_nOffsetX + CanvasWidth;
+			Blit (0, 0, m_nOffsetX, m_nBufferHeight);
+			Blit (nRight, 0, m_nBufferWidth - nRight, m_nBufferHeight);
+		}
+	}
+
+	Flush ();
+	m_nLastPresentMs = nNow;
+}
+
+bool CHostDRM::PanelToBuffer (int px, int py, int *pX, int *pY) const
+{
+	const int LW = m_nLogicalWidth, LH = m_nLogicalHeight;
+	int lx, ly;
+	switch (m_nRotate)
+	{
+	case 0:   lx = px;          ly = py;          break;
+	case 90:  lx = py;          ly = LH - 1 - px; break;
+	case 180: lx = LW - 1 - px; ly = LH - 1 - py; break;
+	default:  lx = LW - 1 - py; ly = px;          break;
+	}
+	int bx = (lx - m_nOriginX) / m_nScale, by = (ly - m_nOriginY) / m_nScale;
+	*pX = std::min (std::max (bx, 0), m_nBufferWidth - 1);
+	*pY = std::min (std::max (by, 0), m_nBufferHeight - 1);
+
+	return lx >= m_nOriginX && ly >= m_nOriginY && bx < m_nBufferWidth && by < m_nBufferHeight;
+}
+
+// as CHostWindow::HandlePointer(): the controls, else the canvas (one pointer)
+void CHostDRM::HandlePointer (int nPointer, TAction Action, int x, int y)
+{
+	switch (Action)
+	{
+	case ActionDown:
+		if ((!m_bControls || !m_Controls.Down (nPointer, x, y)) && m_nCanvasPointer < 0)
+		{
+			m_nCanvasPointer = nPointer;
+			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+		}
+		break;
+
+	case ActionMove:
+		if (nPointer == m_nCanvasPointer)
+		{
+			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+		}
+		else if (m_bControls)
+		{
+			m_Controls.Move (nPointer, x, y);
+		}
+		break;
+
+	case ActionUp:
+		if (nPointer == m_nCanvasPointer)
+		{
+			m_nCanvasPointer = -1;
+			host_touch_set (false, 0, 0);
+		}
+		else if (m_bControls)
+		{
+			m_Controls.Up (nPointer);
+		}
+		break;
+	}
+}
+
+// evdev: multitouch protocol B (slots, tracking ids) or single touch, to
+// panel pixels (the axes' ranges), to buffer pixels
+void CHostDRM::ReadTouch (void)
+{
+	input_event Events[64];
+	ssize_t n;
+	while ((n = read (m_nTouchFD, Events, sizeof Events)) > 0)
+	{
+		for (size_t i = 0; i < n / sizeof Events[0]; i++)
+		{
+			const input_event &e = Events[i];
+			TSlot &s = m_Slot[m_nSlot];
+			if (e.type == EV_ABS)
+			{
+				switch (e.code)
+				{
+				case ABS_MT_SLOT:
+					m_nSlot = std::min (std::max (e.value, 0), MaxSlots - 1);
+					break;
+				case ABS_MT_TRACKING_ID:
+					s.nID = e.value;
+					s.bChanged = true;
+					break;
+				case ABS_MT_POSITION_X:
+					s.x = e.value; s.bChanged = true;
+					break;
+				case ABS_MT_POSITION_Y:
+					s.y = e.value; s.bChanged = true;
+					break;
+				case ABS_X:
+					if (!m_bMultiTouch) { m_Slot[0].x = e.value; m_Slot[0].bChanged = true; }
+					break;
+				case ABS_Y:
+					if (!m_bMultiTouch) { m_Slot[0].y = e.value; m_Slot[0].bChanged = true; }
+					break;
+				}
+			}
+			else if (e.type == EV_KEY && e.code == BTN_TOUCH && !m_bMultiTouch)
+			{
+				m_Slot[0].nID = e.value ? 0 : -1;
+				m_Slot[0].bChanged = true;
+			}
+			else if (e.type == EV_SYN && e.code == SYN_REPORT)
+			{
+				for (int k = 0; k < MaxSlots; k++)
+				{
+					TSlot &t = m_Slot[k];
+					if (!t.bChanged)
+					{
+						continue;
+					}
+					t.bChanged = false;
+					int px = (int) ((long long) (t.x - m_nTouchMinX) * m_nPanelWidth
+							/ std::max (1, m_nTouchMaxX - m_nTouchMinX + 1));
+					int py = (int) ((long long) (t.y - m_nTouchMinY) * m_nPanelHeight
+							/ std::max (1, m_nTouchMaxY - m_nTouchMinY + 1));
+					int bx, by;
+					PanelToBuffer (px, py, &bx, &by);
+					if (t.nID >= 0 && !t.bDown)
+					{
+						t.bDown = true;
+						HandlePointer (k, ActionDown, bx, by);
+					}
+					else if (t.nID >= 0)
+					{
+						HandlePointer (k, ActionMove, bx, by);
+					}
+					else if (t.bDown)
+					{
+						t.bDown = false;
+						HandlePointer (k, ActionUp, bx, by);
+					}
+				}
+				host_app_wake ();
+			}
+		}
+	}
+}
+
+void CHostDRM::Run (void)
+{
+	while (true)
+	{
+		pollfd Poll = {m_nTouchFD, POLLIN, 0};
+		if (poll (&Poll, m_nTouchFD >= 0 ? 1 : 0, 15) > 0 && (Poll.revents & POLLIN))
+		{
+			ReadTouch ();
+		}
+
+		if (m_pPollHandler)
+		{
+			(*m_pPollHandler) (m_pPollParam);
+		}
+		if (m_bControls)
+		{
+			m_Controls.Tick ();
+		}
+		Render (false);
+	}
+}
+
+bool CHostDRM::HandleCommand (const char *pCommand, std::string *pReply)
+{
+	char Text[256];
+	if (strcmp (pCommand, "window") == 0)
+	{
+		snprintf (Text, sizeof Text, "panel %dx%d%s rotate %u buffer %dx%d scale %d origin %d,%d canvas %d,%d "
+			  "controls %s presents %u uploads %u", m_nPanelWidth, m_nPanelHeight, m_nFD < 0 ? " (sim)" : "",
+			  m_nRotate, m_nBufferWidth, m_nBufferHeight, m_nScale, m_nOriginX, m_nOriginY,
+			  m_nOffsetX, m_nOffsetY, m_bControls ? "on" : "off", m_nPresents, m_nUploadPixels);
+		*pReply = Text;
+
+		return true;
+	}
+	if (strncmp (pCommand, "winshot ", 8) == 0)
+	{
+		Render (true);
+		*pReply = host_png_write_rgb565 (pCommand + 8, m_Buffer.data (), m_nBufferWidth, m_nBufferWidth,
+						 m_nBufferHeight) ? "ok" : "error";
+
+		return true;
+	}
+	if (strncmp (pCommand, "screen ", 7) == 0)
+	{
+		Render (true);
+		std::vector<uint16_t> Pixels ((size_t) m_nPanelWidth * m_nPanelHeight);
+		for (int y = 0; y < m_nPanelHeight; y++)
+		{
+			const uint32_t *pRow = m_pPanel + (size_t) y * (m_nPitch / 4);
+			for (int x = 0; x < m_nPanelWidth; x++)
+			{
+				uint32_t c = pRow[x];
+				Pixels[(size_t) y * m_nPanelWidth + x] =
+					(c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x001F);
+			}
+		}
+		*pReply = host_png_write_rgb565 (pCommand + 7, Pixels.data (), m_nPanelWidth, m_nPanelWidth,
+						 m_nPanelHeight) ? "ok" : "error";
+
+		return true;
+	}
+	char Action[8];
+	int nPointer, x, y;
+	bool bPanel = sscanf (pCommand, "touch %7s %d %d %d", Action, &nPointer, &x, &y) == 4;
+	if (bPanel || sscanf (pCommand, "pointer %7s %d %d %d", Action, &nPointer, &x, &y) == 4)
+	{
+		if (bPanel)
+		{
+			PanelToBuffer (x, y, &x, &y);
+		}
+		TAction a = strcmp (Action, "down") == 0 ? ActionDown : strcmp (Action, "up") == 0 ? ActionUp : ActionMove;
+		HandlePointer (nPointer, a, x, y);
+		host_app_wake ();
+		snprintf (Text, sizeof Text, "ok %d,%d", x, y);
+		*pReply = Text;
+
+		return true;
+	}
+
+	return false;
+}

@@ -1,0 +1,111 @@
+//
+// drmdisplay.h
+//
+// The display without SDL video, for devices without a usable GPU (Mesa's
+// llvmpipe drawing SDL's window costs cores there): a DRM dumb buffer in the
+// panel's mode, set once; every change of the canvas (its dirty rectangle) or
+// of the on-screen controls' margins is written into it in place, rotated
+// (0/90/180/270, clockwise as --rotate) and scaled by an integer factor,
+// RGB565 -> XRGB8888, then drmModeDirtyFB for the changed area (panels that
+// only refresh on request). Touch from evdev (multitouch slots, or
+// single-touch), mapped back through the rotation and the scale to the canvas
+// and the controls (as linux/hostwindow.cpp does with SDL's events).
+//   --display drm[:/dev/dri/cardN]     the first connected connector, its preferred mode
+//   --display drm-sim:WxH              a W x H panel in memory (tests: "screen")
+//   --touch auto|none|/dev/input/eventN
+//
+#ifndef _drmdisplay_h
+#define _drmdisplay_h
+
+#include "hostcontrols.h"
+#include <stdint.h>
+#include <string>
+#include <vector>
+
+class CMDTInput;
+
+class CHostDRM
+{
+public:
+	CHostDRM (CMDTInput *pInput);
+	~CHostDRM (void);
+
+	// pDisplay: "drm", "drm:/dev/dri/card1" or "drm-sim:1080x1920"; pTouch:
+	// "auto", "none" or an evdev device; nControls: 1 on, 0 off, -1 with a touch device
+	bool Initialize (const char *pDisplay, unsigned nRotate, const char *pTouch, int nControls);
+
+	void SetMaxFPS (unsigned nFPS)		{ m_nMinFrameMs = nFPS ? 1000 / nFPS : 0; }
+	void SetPollHandler (void (*pHandler) (void *pParam), void *pParam)
+						{ m_pPollHandler = pHandler; m_pPollParam = pParam; }
+
+	// events and display updates, does not return
+	void Run (void);
+
+	// control port (test aids):
+	//   window                       panel, rotation, buffer, scale, offset, controls, presents, uploads
+	//   winshot FILE                 the buffer (canvas and controls, unrotated) as PNG
+	//   screen FILE                  the panel's buffer (rotated, scaled) as PNG
+	//   pointer down|move|up N X Y   pointer N at buffer pixels
+	//   touch down|move|up N X Y     a touch at panel pixels (through the rotation and scale)
+	bool HandleCommand (const char *pCommand, std::string *pReply);
+
+private:
+	bool OpenDRM (const char *pCard);
+	bool OpenTouch (const char *pTouch);
+	void Layout (void);
+	void Render (bool bForce);
+	// buffer pixels x, y, w, h to the panel (rotated, scaled) and their dirty area
+	void Blit (int x, int y, int w, int h);
+	void Flush (void);				// drmModeDirtyFB of the blitted areas
+	void ReadTouch (void);
+	// panel pixels -> buffer pixels (false: outside the buffer's area)
+	bool PanelToBuffer (int px, int py, int *pX, int *pY) const;
+	enum TAction { ActionDown, ActionMove, ActionUp };
+	void HandlePointer (int nPointer, TAction Action, int x, int y);
+
+private:
+	CMDTInput *m_pInput;
+	unsigned m_nRotate;
+
+	// the panel
+	int m_nFD = -1;					// DRM device, -1: simulated
+	uint32_t m_nConnector = 0, m_nCRTC = 0, m_nFB = 0, m_nHandle = 0;
+	uint32_t *m_pPanel = nullptr;			// XRGB8888, m_nPitch bytes per line
+	size_t m_nPanelSize = 0;
+	int m_nPanelWidth = 0, m_nPanelHeight = 0;
+	unsigned m_nPitch = 0;
+	std::vector<uint32_t> m_SimPanel;
+	struct TClip { uint16_t x1, y1, x2, y2; };	// drm_clip_rect
+	std::vector<TClip> m_Clips;
+
+	// the buffer (canvas and controls, RGB565) and where it is on the panel
+	bool m_bControls = false;
+	CHostControls m_Controls;
+	std::vector<uint16_t> m_Buffer;
+	int m_nBufferWidth = 0, m_nBufferHeight = 0;
+	int m_nOffsetX = 0, m_nOffsetY = 0;		// the canvas in the buffer
+	int m_nLogicalWidth = 0, m_nLogicalHeight = 0;	// the panel as seen (rotated)
+	int m_nScale = 1;
+	int m_nOriginX = 0, m_nOriginY = 0;		// the buffer on the logical panel
+	unsigned m_nGeneration = ~0U;
+	bool m_bDisplayOn = true;
+	bool m_bRedraw = true;
+	unsigned m_nMinFrameMs = 33;
+	unsigned m_nLastPresentMs = 0;
+	unsigned m_nPresents = 0, m_nUploadPixels = 0;
+
+	// touch
+	int m_nTouchFD = -1;
+	bool m_bMultiTouch = false;
+	int m_nTouchMinX = 0, m_nTouchMaxX = 0, m_nTouchMinY = 0, m_nTouchMaxY = 0;
+	static const int MaxSlots = 10;
+	struct TSlot { int nID = -1, x = 0, y = 0; bool bDown = false, bChanged = false; };
+	TSlot m_Slot[MaxSlots];
+	int m_nSlot = 0;
+	int m_nCanvasPointer = -1;
+
+	void (*m_pPollHandler) (void *pParam) = nullptr;
+	void *m_pPollParam = nullptr;
+};
+
+#endif

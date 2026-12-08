@@ -29,6 +29,14 @@ target_compile_definitions(mdt PRIVATE _FORTIFY_SOURCE=2)
 target_include_directories(mdt PRIVATE linux)
 target_link_libraries(mdt PRIVATE mdtcore_link PkgConfig::SDL2 PkgConfig::ALSA)
 
+# the DRM display without SDL video (linux/drmdisplay.h, --display drm), optional
+pkg_check_modules(LIBDRM IMPORTED_TARGET libdrm)
+if(LIBDRM_FOUND)
+	target_sources(mdt PRIVATE linux/drmdisplay.cpp)
+	target_compile_definitions(mdt PRIVATE MDT_DRM)
+	target_link_libraries(mdt PRIVATE PkgConfig::LIBDRM)
+endif()
+
 # the JACK output (linux/jackaudio.h), optional
 option(JACK "JACK audio output, if libjack is found" ON)
 if(JACK)

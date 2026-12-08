@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy cmake ninja-build g++ libsdl2-dev libasound2-dev \
-            libjack-jackd2-dev zlib1g-dev universal-ctags python3 dosfstools mtools sox
+            libjack-jackd2-dev libdrm-dev zlib1g-dev universal-ctags python3 dosfstools mtools sox
       - name: Build, test, package
         run: port/ci/linux.sh out
       - uses: actions/upload-artifact@v7
