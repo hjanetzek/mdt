@@ -22,6 +22,8 @@
 
 LOGMODULE ("mdt");
 
+bool seq_any_running (void);	// MDT's sequencer.h: the sequencer or the Ambient Garden plays
+
 static CHostAudio s_Audio;
 
 // the virtual Zynthian V4 board (hostboard.h)
@@ -45,6 +47,7 @@ static std::vector<TInputEvent> s_InputEvents;
 
 static void PostInput (const TInputEvent &Event)
 {
+	CHostAudio::Wake ();	// before the sketch can see the event (the idle gate)
 	{
 		std::lock_guard<std::mutex> Guard (s_InputLock);
 		s_InputEvents.push_back (Event);
@@ -55,10 +58,13 @@ static void PostInput (const TInputEvent &Event)
 // the sketch's pace: MDT polls in loop() (and handles one MIDI message per
 // device and loop()), on the Teensy as fast as it can; here every 200 us
 // after input, else once per ms (lcdml_menu_control() alone costs ~10 us
-// per loop() on a desktop CPU, several times that on a phone)
+// per loop() on a desktop CPU, several times that on a phone); while the
+// audio graph is idle (CHostAudio::IsIdle()) every 10 ms: nothing plays,
+// input wakes the loop at once (host_app_wake())
 static const unsigned ActiveMs = 100;		// full rate after input
 static const unsigned ActiveSleepUs = 200;
 static const unsigned IdleSleepUs = 1000;
+static const unsigned DSPIdleSleepUs = 10000;
 
 static std::mutex s_WakeLock;
 static std::condition_variable s_WakeCondition;
@@ -66,6 +72,12 @@ static bool s_bWake = false;
 static std::atomic<uint32_t> s_nActiveUntil {0};	// millis()
 
 void host_app_wake (void)
+{
+	CHostAudio::Wake ();
+	host_app_wake_sketch ();
+}
+
+void host_app_wake_sketch (void)
 {
 	s_nActiveUntil.store (millis () + ActiveMs, std::memory_order_relaxed);
 
@@ -84,10 +96,12 @@ static void SketchSleep (void)
 {
 	bool bActive = (int32_t) (s_nActiveUntil.load (std::memory_order_relaxed) - millis ()) > 0;
 
+	unsigned nSleepUs = bActive ? ActiveSleepUs : s_Audio.IsIdle () ? DSPIdleSleepUs : IdleSleepUs;
+
 	std::unique_lock<std::mutex> Guard (s_WakeLock);
 	if (!s_bWake)
 	{
-		s_WakeCondition.wait_for (Guard, std::chrono::microseconds (bActive ? ActiveSleepUs : IdleSleepUs),
+		s_WakeCondition.wait_for (Guard, std::chrono::microseconds (nSleepUs),
 					  [] { return s_bWake; });
 	}
 	s_bWake = false;
@@ -181,6 +195,10 @@ void host_app_start (void)
 			DeliverInput ();
 			s_pUSBMIDI->Process ();
 			host_hid_process ();
+			if (seq_any_running ())
+			{
+				CHostAudio::Wake ();	// it plays without input: no idle gate
+			}
 			yield ();
 			SketchSleep ();	// the sketch polls, spare the CPU
 		}

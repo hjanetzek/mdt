@@ -117,6 +117,9 @@ static void Usage (const char *pProgram)
 		 "  --audio-ftz 0|1 test aid: flush denormals to zero on the render thread (1)\n"
 		 "                  or not (0); the helpers follow it (default: as the output's\n"
 		 "                  thread has it, or $MDT_AUDIO_FTZ)\n"
+		 "  --idle-dsp SECONDS|off  after SECONDS of silence without input or a playing\n"
+		 "                  sequencer, stop rendering until the next input (power\n"
+		 "                  saving; default 30, or $MDT_IDLE_DSP; port/LINUX_BUILD_PLAN.md)\n"
 		 "  --null-period N[:RATE]  test aid: without an audio output, render periods of\n"
 		 "                  N frames at RATE Hz (default 48000) as a device would,\n"
 		 "                  bursts of blocks (default: block by block, or $MDT_NULL_PERIOD)\n"
@@ -179,6 +182,7 @@ int main (int argc, char **argv)
 	const char *pSplit = getenv ("MDT_AUDIO_SPLIT");	// the option wins
 	const char *pItem = getenv ("MDT_AUDIO_ITEM");		// the option wins
 	bool bNullManual = false;
+	const char *pIdleDSP = nullptr;		// $MDT_IDLE_DSP: CHostAudio
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -308,6 +312,10 @@ int main (int argc, char **argv)
 		{
 			pNullPeriod = argv[++i];
 		}
+		else if (strcmp (argv[i], "--idle-dsp") == 0 && i + 1 < argc)
+		{
+			pIdleDSP = argv[++i];
+		}
 		else if (strcmp (argv[i], "--null-manual") == 0)
 		{
 			bNullManual = true;
@@ -424,6 +432,10 @@ int main (int argc, char **argv)
 		pAudio->SetNullPeriod (nPeriod, nRate);
 	}
 	pAudio->SetNullManual (bNullManual);
+	if (pIdleDSP)
+	{
+		pAudio->SetIdle (strcmp (pIdleDSP, "off") == 0 ? 0 : atoi (pIdleDSP));
+	}
 
 	CHostControl Control (host_app_input (), pAudio);
 	if (nPort)

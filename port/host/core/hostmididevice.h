@@ -16,7 +16,8 @@
 #include <vector>
 #include <string.h>
 
-void host_app_wake (void);	// hostapp.h
+void host_app_wake_sketch (void);	// hostapp.h
+void host_audio_wake (void);		// hostaudio.h
 
 // ---- devices ---------------------------------------------------------------------
 
@@ -45,8 +46,16 @@ public:
 		{
 			u8 Packet[4];
 			memcpy (Packet, pPacket, 4);
+			// the idle audio graph renders again before the sketch can
+			// see the message; timing clock and active sensing play
+			// nothing (a clock master sends them all the time)
+			const u8 ucCIN = Packet[0] & 0x0F;	// single byte: 0xF, or 0x5 (some devices)
+			if (!((ucCIN == 0xF || ucCIN == 0x5) && (Packet[1] == 0xF8 || Packet[1] == 0xFE)))
+			{
+				host_audio_wake ();
+			}
 			(*pHandler) (Packet[0] >> 4, Packet + 1, 3, 0, m_pPacketParam);
-			host_app_wake ();
+			host_app_wake_sketch ();
 		}
 	}
 

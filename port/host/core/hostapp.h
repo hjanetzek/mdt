@@ -28,8 +28,14 @@ void host_app_set_setup_handler (void (*pHandler) (void));
 CMDTInput *host_app_input (void);
 
 // input for the sketch arrived (any thread): its loop runs at full rate for a
-// while; idle, it runs once per millisecond
+// while; idle, it runs once per millisecond (every 10 ms while the audio
+// graph is idle, CHostAudio::SetIdle()). Also wakes the audio graph
+// (CHostAudio::Wake()): call it before the sketch can see the input, or call
+// CHostAudio::Wake() first.
 void host_app_wake (void);
+// the same for input that plays nothing (control port queries): the audio
+// graph stays idle
+void host_app_wake_sketch (void);
 
 CHostAudio *host_app_audio (void);
 

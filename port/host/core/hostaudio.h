@@ -23,6 +23,9 @@
 // flag test per block). Optionally the null output emulates a device period
 // (e.g. 480 frames at 48 kHz, as JACK): RenderResampled() once per period.
 //
+// The idle gate (SetIdle()): after a while of silence without input the
+// graph is not updated, RenderBlock() outputs zeros (power saving on phones).
+//
 #ifndef _hostaudio_h
 #define _hostaudio_h
 
@@ -129,6 +132,49 @@ public:
 	void NullStep (unsigned nCount)		{ __atomic_fetch_add (&m_nNullSteps, nCount, __ATOMIC_SEQ_CST); }
 	unsigned GetNullSteps (void) const	{ return __atomic_load_n (&m_nNullSteps, __ATOMIC_SEQ_CST); }
 
+	// The idle gate (power saving, LINUX_BUILD_PLAN.md "Idle DSP"): after
+	// nSeconds without activity RenderBlock() stops updating the graph and
+	// outputs silence, until the next activity. Activity: a block whose
+	// peak is above the threshold, or Wake() (input, MIDI, a playing
+	// sequencer). The gate engages only between periods (nothing
+	// pre-rendered by the overlap), and the first block after a wake
+	// renders. While gated the graph's time stands still (LFOs, delay lines,
+	// tails below the threshold stay as they were). 0: off. Any thread.
+	void SetIdle (unsigned nSeconds);
+	unsigned GetIdle (void) const;		// seconds, 0: off
+	// peak in 16 bit LSB a block may have and still count as silence
+	// (default 1: -90 dBFS; J6's hiss is about -100 dBFS)
+	void SetIdleThreshold (unsigned nPeak)	{ __atomic_store_n (&m_nIdleThreshold, nPeak, __ATOMIC_RELAXED); }
+	unsigned GetIdleThreshold (void) const	{ return __atomic_load_n (&m_nIdleThreshold, __ATOMIC_RELAXED); }
+	bool IsIdle (void) const		{ return __atomic_load_n (&m_bIdleGated, __ATOMIC_RELAXED); }
+	// "idle=0|1 limit=S quiet=S gated=N wakes=N gates=N rendered=N peak=N
+	// wake_us=N wake_us_max=N threshold=N": quiet: seconds without activity,
+	// gated: silent blocks, rendered: blocks the graph rendered, peak: the
+	// largest sample since the last status, wake_us: from a wake's Wake()
+	// to its first rendered block
+	std::string IdleStatus (void);
+	// activity (any thread): from the next block on the graph renders, and
+	// the idle time starts again; set before the event reaches the sketch
+	static void Wake (void);
+
+private:
+	bool IdleGate (int16_t *pOutput);	// true: this block is silent (gated)
+	void IdleCheck (const int16_t *pOutput);	// after a rendered block
+
+	static bool s_bIdleWake;		// atomic: Wake()
+	static uint64_t s_nIdleWakeNs;		// atomic: when s_bIdleWake was set (test aid)
+	unsigned m_nIdleWakeUs = 0;		// atomic: the last wake's delay ...
+	unsigned m_nIdleWakeUsMax = 0;		// ... and the longest
+	unsigned m_nIdlePeak = 0;		// atomic: since the last IdleStatus()
+	unsigned m_nIdleLimit = 0;		// atomic: blocks of silence before the gate (0: off)
+	unsigned m_nIdleThreshold = 1;		// atomic
+	bool m_bIdleGated = false;		// atomic: written by the render thread only
+	unsigned m_nIdleQuiet = 0;		// atomic: blocks without activity so far
+	unsigned m_nIdleGatedBlocks = 0;	// atomic: counts
+	unsigned m_nIdleWakes = 0;
+	unsigned m_nIdleGates = 0;
+	unsigned m_nIdleRendered = 0;
+
 private:
 	static void EnterThread (void);		// "core" 1, the thread handler once
 	void RenderBlock (int16_t *pOutput, bool bMoreFollow);	// interleaved stereo; another block
@@ -176,5 +222,8 @@ private:
 	volatile bool m_bNullManual = false;	// SetNullManual()
 	unsigned m_nNullSteps = 0;		// atomic: periods (blocks) to render
 };
+
+// CHostAudio::Wake() for code that can't include this header (hostmididevice.h)
+void host_audio_wake (void);
 
 #endif

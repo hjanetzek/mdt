@@ -9,6 +9,8 @@ void host_audio_cpus_apply (void);
 #include "Audio.h"
 #include <circle/logger.h>
 #include <circle/multicore.h>
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
 #include <time.h>
@@ -104,6 +106,16 @@ CHostAudio::CHostAudio (void)
 	m_nNullRate (0)
 {
 	SetThreads (DefaultThreads ());	// main() / the control port may change it
+
+	// the idle gate: on by default, 30 s; $MDT_IDLE_DSP (seconds, or off),
+	// main() (--idle-dsp) and the control port (idle_dsp) may change it
+	unsigned nIdle = 30;
+	const char *pIdle = getenv ("MDT_IDLE_DSP");
+	if (pIdle && *pIdle)
+	{
+		nIdle = strcmp (pIdle, "off") == 0 ? 0 : (unsigned) atoi (pIdle);
+	}
+	SetIdle (nIdle);
 
 	for (unsigned i = 0; i < SrcHistory; i++)
 	{
@@ -341,6 +353,12 @@ float CHostAudio::TakeLoad (void)
 
 void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 {
+	if (IdleGate (pOutput))
+	{
+		return;
+	}
+	__atomic_store_n (&m_nIdleRendered, m_nIdleRendered + 1, __ATOMIC_RELAXED);
+
 	// MDT's loop thread in a long AudioNoInterrupts() section: a silent block
 	if (!audio_lock_wait_free (m_bNullManual ? 1000000000U : LockWaitUs))
 	{
@@ -384,6 +402,8 @@ void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 		pOutput[2*i+1] = pRight ? pRight->data[i] : 0;
 	}
 
+	IdleCheck (pOutput);
+
 	if (pLeft || pRight)
 	{
 		audio_lock_set (AUDIO_LOCK_UPDATE);
@@ -402,4 +422,170 @@ void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 	{
 		ProfileBlock (nProfileStart);
 	}
+}
+
+// ---- the idle gate ---------------------------------------------------------------
+
+bool CHostAudio::s_bIdleWake = false;
+uint64_t CHostAudio::s_nIdleWakeNs = 0;
+
+static uint64_t NowNs (void)
+{
+	timespec Now;
+	clock_gettime (CLOCK_MONOTONIC, &Now);
+
+	return (uint64_t) Now.tv_sec * 1000000000u + Now.tv_nsec;
+}
+
+void CHostAudio::Wake (void)
+{
+	// one store per block at most (the render thread clears it), the clock
+	// only then
+	if (!__atomic_load_n (&s_bIdleWake, __ATOMIC_SEQ_CST))
+	{
+		__atomic_store_n (&s_nIdleWakeNs, NowNs (), __ATOMIC_RELAXED);
+		__atomic_store_n (&s_bIdleWake, true, __ATOMIC_SEQ_CST);
+	}
+}
+
+void host_audio_wake (void)
+{
+	CHostAudio::Wake ();
+}
+
+void CHostAudio::SetIdle (unsigned nSeconds)
+{
+	uint64_t nBlocks = (uint64_t) nSeconds * SampleRate / AUDIO_BLOCK_SAMPLES;
+	if (nSeconds && nBlocks == 0)
+	{
+		nBlocks = 1;
+	}
+	if (nBlocks > 0xFFFFFFFFu)
+	{
+		nBlocks = 0xFFFFFFFFu;
+	}
+	__atomic_store_n (&m_nIdleLimit, (unsigned) nBlocks, __ATOMIC_RELAXED);
+	Wake ();			// from now: the full time again (and off: ungated)
+}
+
+unsigned CHostAudio::GetIdle (void) const
+{
+	return (unsigned) ((uint64_t) __atomic_load_n (&m_nIdleLimit, __ATOMIC_RELAXED)
+			   * AUDIO_BLOCK_SAMPLES / SampleRate);
+}
+
+// at the start of a block: activity since the last one (Wake()) restarts the
+// idle time and ends the gate, this block renders; gated, the block is silent
+// and the graph is not touched (no audio lock, no update_all(): the helpers
+// sleep, futex). The gate was engaged after a period's last block (nothing
+// pre-rendered, IdleCheck()), so a block after the gate starts a period
+// afresh: an event before it is in it, as after any period boundary.
+bool CHostAudio::IdleGate (int16_t *pOutput)
+{
+	bool bWake = false;
+	if (__atomic_load_n (&s_bIdleWake, __ATOMIC_SEQ_CST))
+	{
+		bWake = __atomic_exchange_n (&s_bIdleWake, false, __ATOMIC_SEQ_CST);
+	}
+	if (bWake)
+	{
+		__atomic_store_n (&m_nIdleQuiet, 0, __ATOMIC_RELAXED);
+	}
+
+	if (!m_bIdleGated)
+	{
+		return false;
+	}
+
+	if (!bWake && __atomic_load_n (&m_nIdleLimit, __ATOMIC_RELAXED) != 0)
+	{
+		memset (pOutput, 0, AUDIO_BLOCK_SAMPLES * 2 * sizeof *pOutput);
+		__atomic_store_n (&m_nIdleGatedBlocks, m_nIdleGatedBlocks + 1, __ATOMIC_RELAXED);
+		if (m_nIdleQuiet != 0xFFFFFFFFu)
+		{
+			__atomic_store_n (&m_nIdleQuiet, m_nIdleQuiet + 1, __ATOMIC_RELAXED);
+		}
+
+		return true;
+	}
+
+	__atomic_store_n (&m_bIdleGated, false, __ATOMIC_RELAXED);
+	if (bWake)
+	{
+		__atomic_store_n (&m_nIdleWakes, m_nIdleWakes + 1, __ATOMIC_RELAXED);
+		const uint64_t nUs = (NowNs () - __atomic_load_n (&s_nIdleWakeNs, __ATOMIC_RELAXED)) / 1000;
+		const unsigned nWakeUs = nUs < 0xFFFFFFFFu ? (unsigned) nUs : 0xFFFFFFFFu;
+		__atomic_store_n (&m_nIdleWakeUs, nWakeUs, __ATOMIC_RELAXED);
+		if (nWakeUs > m_nIdleWakeUsMax)
+		{
+			__atomic_store_n (&m_nIdleWakeUsMax, nWakeUs, __ATOMIC_RELAXED);
+		}
+	}
+
+	return false;
+}
+
+// after a rendered block: its peak above the threshold is activity; after the
+// idle time without activity the gate engages, but only between periods:
+// with a block pre-rendered by the overlap (AudioStream::update_all() with
+// more_follow) the next update_all() must run to finish it
+void CHostAudio::IdleCheck (const int16_t *pOutput)
+{
+	const unsigned nLimit = __atomic_load_n (&m_nIdleLimit, __ATOMIC_RELAXED);
+	if (nLimit == 0)
+	{
+		return;
+	}
+
+	int nPeak = 0;
+	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES * 2; i++)
+	{
+		const int nValue = pOutput[i] < 0 ? -pOutput[i] : pOutput[i];
+		nPeak = nValue > nPeak ? nValue : nPeak;
+	}
+	if ((unsigned) nPeak > __atomic_load_n (&m_nIdlePeak, __ATOMIC_RELAXED))
+	{
+		__atomic_store_n (&m_nIdlePeak, (unsigned) nPeak, __ATOMIC_RELAXED);	// test aid, racy
+	}
+	const bool bLoud = (unsigned) nPeak > __atomic_load_n (&m_nIdleThreshold, __ATOMIC_RELAXED);
+
+	unsigned nQuiet = 0;
+	if (!bLoud)
+	{
+		nQuiet = m_nIdleQuiet;
+		if (nQuiet < nLimit)
+		{
+			nQuiet++;
+		}
+	}
+	__atomic_store_n (&m_nIdleQuiet, nQuiet, __ATOMIC_RELAXED);
+
+	if (nQuiet >= nLimit && !AudioStream::parallel_prerendered ())
+	{
+		__atomic_store_n (&m_bIdleGated, true, __ATOMIC_RELAXED);
+		__atomic_store_n (&m_nIdleGates, m_nIdleGates + 1, __ATOMIC_RELAXED);
+	}
+}
+
+std::string CHostAudio::IdleStatus (void)
+{
+	char Text[300];
+	const unsigned nLimit = __atomic_load_n (&m_nIdleLimit, __ATOMIC_RELAXED);
+	const unsigned nThreshold = GetIdleThreshold ();
+	snprintf (Text, sizeof Text,
+		  "idle=%d limit=%.1f quiet=%.1f gated=%u wakes=%u gates=%u rendered=%u peak=%u"
+		  " wake_us=%u wake_us_max=%u threshold=%u (%.1f dBFS)",
+		  IsIdle () ? 1 : 0,
+		  (double) nLimit * AUDIO_BLOCK_SAMPLES / SampleRate,
+		  (double) __atomic_load_n (&m_nIdleQuiet, __ATOMIC_RELAXED) * AUDIO_BLOCK_SAMPLES / SampleRate,
+		  __atomic_load_n (&m_nIdleGatedBlocks, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nIdleWakes, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nIdleGates, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nIdleRendered, __ATOMIC_RELAXED),
+		  __atomic_exchange_n (&m_nIdlePeak, 0, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nIdleWakeUs, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nIdleWakeUsMax, __ATOMIC_RELAXED),
+		  nThreshold, nThreshold ? 20.0 * log10 (nThreshold / 32768.0) : -999.0);
+
+	return Text;
 }

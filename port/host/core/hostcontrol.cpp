@@ -97,6 +97,37 @@ bool CHostControl::Initialize (unsigned nPort)
 	return true;
 }
 
+// control commands that only read (status, test aids): they leave the idle
+// audio graph idle (CHostAudio::SetIdle()); all others may play or change
+// sound and wake it. vmidi wakes it by its messages (hostmididevice.h).
+static bool IsQuery (const char *pCommand)
+{
+	static const char *const Exact[] = { "seq", "idle_dsp", "idle_dsp status" };
+	for (const char *pQuery : Exact)
+	{
+		if (strcmp (pCommand, pQuery) == 0)
+		{
+			return true;
+		}
+	}
+
+	static const char *const Words[] =	// with or without arguments
+	{
+		"ping", "status", "uptime", "mdtstats", "inputs", "page", "locktrace",
+		"audiostep", "audioprof", "audiothreads", "screenshot", "vmidi", "window", "quit"
+	};
+	for (const char *pQuery : Words)
+	{
+		const size_t nLength = strlen (pQuery);
+		if (strncmp (pCommand, pQuery, nLength) == 0 && (pCommand[nLength] == '\0' || pCommand[nLength] == ' '))
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 void CHostControl::Poll (void)
 {
 	if (m_hSocket < 0)
@@ -116,12 +147,20 @@ void CHostControl::Poll (void)
 			return;
 		}
 
-		host_app_wake ();	// most commands are input for the sketch
-
 		Buffer[nLength] = '\0';
 		while (nLength > 0 && (Buffer[nLength-1] == '\n' || Buffer[nLength-1] == '\r'))
 		{
 			Buffer[--nLength] = '\0';
+		}
+
+		// most commands are input for the sketch
+		if (IsQuery (Buffer))
+		{
+			host_app_wake_sketch ();
+		}
+		else
+		{
+			host_app_wake ();
 		}
 
 		std::string Reply;
@@ -581,6 +620,36 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 			audio_lock_clear (AUDIO_LOCK_NOINT);
 		}
 		*pReply = Text;
+	}
+	else if (strncmp (pCommand, "idle_dsp", 8) == 0 && (pCommand[8] == '\0' || pCommand[8] == ' '))
+	{
+		// the idle gate (CHostAudio::SetIdle()): idle_dsp [on|off|SECONDS|
+		// threshold LSB|status]; on: the default time (30 s)
+		const char *pArg = pCommand[8] ? pCommand + 9 : "status";
+		unsigned nValue;
+		if (strcmp (pArg, "on") == 0)
+		{
+			m_pAudio->SetIdle (30);
+		}
+		else if (strcmp (pArg, "off") == 0)
+		{
+			m_pAudio->SetIdle (0);
+		}
+		else if (sscanf (pArg, "threshold %u", &nValue) == 1)
+		{
+			m_pAudio->SetIdleThreshold (nValue);
+		}
+		else if (sscanf (pArg, "%u", &nValue) == 1)
+		{
+			m_pAudio->SetIdle (nValue);
+		}
+		else if (strcmp (pArg, "status") != 0)
+		{
+			*pReply = "usage: idle_dsp on|off|SECONDS|threshold LSB|status";
+
+			return;
+		}
+		*pReply = m_pAudio->IdleStatus ();
 	}
 	else if (strncmp (pCommand, "audiostep", 9) == 0 && (pCommand[9] == '\0' || pCommand[9] == ' '))
 	{
