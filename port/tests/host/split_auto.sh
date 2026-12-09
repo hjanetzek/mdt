@@ -33,7 +33,7 @@ if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/ad
 fi
 cp --sparse=always "$IMAGES/pristine.img" "$OUT/sd.img"
 "${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
-	--null-period 480:48000 --audio-threads 3 --audio-overlap 1 > "$OUT/mdt.log" 2>&1 &
+	--null-period 480:48000 --idle-dsp off --audio-threads 3 --audio-overlap 1 > "$OUT/mdt.log" 2>&1 &
 sleep 6
 failed=0
 python3 - $CONTROL "$OUT" <<'EOF' || failed=1

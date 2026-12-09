@@ -38,7 +38,7 @@ run()
 {
 	cp --sparse=always "$PRISTINE" "$OUT/sd.img"
 	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
-		--null-period 480:48000 --null-manual --audio-threads $3 --audio-overlap $4 \
+		--null-period 480:48000 --idle-dsp off --null-manual --audio-threads $3 --audio-overlap $4 \
 		--audio-split $SPLIT --audio-item $ITEM --audio-gate $GATE \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &
 	sleep 6
