@@ -51,6 +51,7 @@ bool CAAudioOutput::Start (void)
 	}
 
 	m_bError = false;
+	m_pAudio->SetSuspendHandler (Suspend, this);
 	LOGNOTE ("AAudio: %d Hz, %d frames per burst, buffer %d frames, %s",
 		 AAudioStream_getSampleRate (m_pStream), AAudioStream_getFramesPerBurst (m_pStream),
 		 AAudioStream_getBufferSizeInFrames (m_pStream),
@@ -67,9 +68,10 @@ void CAAudioOutput::Stop (void)
 		return;
 	}
 
-	AAudioStream_requestStop (m_pStream);
-	AAudioStream_close (m_pStream);
-	m_pStream = nullptr;
+	// first: the idle suspend (Suspend()) leaves it alone
+	AAudioStream *pStream = __atomic_exchange_n (&m_pStream, nullptr, __ATOMIC_ACQ_REL);
+	AAudioStream_requestStop (pStream);
+	AAudioStream_close (pStream);
 }
 
 void CAAudioOutput::Check (void)
@@ -94,4 +96,26 @@ aaudio_data_callback_result_t CAAudioOutput::DataCallback (AAudioStream *pStream
 void CAAudioOutput::ErrorCallback (AAudioStream *pStream, void *pParam, aaudio_result_t nError)
 {
 	static_cast<CAAudioOutput *> (pParam)->m_bError = true;
+}
+
+// the idle suspend (CHostAudio::SetSuspend()), on the power thread: the
+// stream paused (AAudio may put the device to sleep), started again
+bool CAAudioOutput::Suspend (bool bSuspend, void *pParam)
+{
+	CAAudioOutput *pThis = static_cast<CAAudioOutput *> (pParam);
+	AAudioStream *pStream = __atomic_load_n (&pThis->m_pStream, __ATOMIC_ACQUIRE);
+	if (!pStream)
+	{
+		return false;
+	}
+
+	aaudio_result_t nResult = bSuspend ? AAudioStream_requestPause (pStream) : AAudioStream_requestStart (pStream);
+	if (nResult != AAUDIO_OK)
+	{
+		LOGWARN ("AAudio %s: %s", bSuspend ? "pause" : "start", AAudio_convertResultToText (nResult));
+
+		return false;
+	}
+
+	return true;
 }

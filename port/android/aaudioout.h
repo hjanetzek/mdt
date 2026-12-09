@@ -28,10 +28,11 @@ private:
 	static aaudio_data_callback_result_t DataCallback (AAudioStream *pStream, void *pParam,
 							   void *pData, int32_t nFrames);
 	static void ErrorCallback (AAudioStream *pStream, void *pParam, aaudio_result_t nError);
+	static bool Suspend (bool bSuspend, void *pParam);	// CHostAudio::SetSuspend()
 
 private:
 	CHostAudio *m_pAudio;
-	AAudioStream *m_pStream = nullptr;
+	AAudioStream *m_pStream = nullptr;	// atomic where Suspend() may run
 	volatile bool m_bError = false;
 };
 
