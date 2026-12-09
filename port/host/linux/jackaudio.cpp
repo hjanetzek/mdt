@@ -7,6 +7,7 @@
 #include <atomic>
 #include <string>
 #include <thread>
+#include <vector>
 #include <errno.h>
 #include <pthread.h>
 #include <string.h>
@@ -116,6 +117,55 @@ static void ConnectPorts (const char *pConnect)
 	jack_free (ppPorts);
 }
 
+// the idle suspend (CHostAudio::SetSuspend()): the client is deactivated, so
+// the server (PipeWire) may suspend the device, and activated again. A
+// server drops an inactive client's connections: they are kept and made again.
+static std::vector<std::string> s_Connections[2];
+
+static bool Suspend (bool bSuspend, void *pParam)
+{
+	if (s_bShutdown)
+	{
+		return false;
+	}
+
+	if (bSuspend)
+	{
+		for (unsigned i = 0; i < 2; i++)
+		{
+			s_Connections[i].clear ();
+			const char **ppPorts = jack_port_get_all_connections (s_pClient, s_pPort[i]);
+			for (unsigned j = 0; ppPorts && ppPorts[j]; j++)
+			{
+				s_Connections[i].push_back (ppPorts[j]);
+			}
+			jack_free (ppPorts);
+		}
+
+		return jack_deactivate (s_pClient) == 0;
+	}
+
+	if (jack_activate (s_pClient) != 0)
+	{
+		LOGWARN ("Cannot activate the client again");
+
+		return false;
+	}
+	for (unsigned i = 0; i < 2; i++)
+	{
+		for (const std::string &rPort : s_Connections[i])
+		{
+			int nResult = jack_connect (s_pClient, jack_port_name (s_pPort[i]), rPort.c_str ());
+			if (nResult != 0 && nResult != EEXIST)
+			{
+				LOGWARN ("Cannot connect %s to %s again", jack_port_name (s_pPort[i]), rPort.c_str ());
+			}
+		}
+	}
+
+	return true;
+}
+
 static void Silent (const char *pMessage)
 {
 }
@@ -171,6 +221,8 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 		 s_nRate.load (), (unsigned) jack_get_buffer_size (s_pClient));
 
 	ConnectPorts (pConnect);
+
+	pAudio->SetSuspendHandler (Suspend, nullptr);
 
 	// xruns and blocks rendered silent (the audio lock held too long by MDT's
 	// loop thread, e.g. while loading), logged at most every 10 s
