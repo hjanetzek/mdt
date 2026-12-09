@@ -1,0 +1,94 @@
+# Maintainer: Hannes Janetzek
+# MicroDexed-touch (a Teensy 4.1 synthesizer) as a Linux program for Arch Linux / Arch Linux ARM:
+# the desktop build (port/host). One SDL2 window or the DRM display (--display drm, for devices
+# without a GPU driver), audio through JACK (its own client "microdexed-touch") or SDL2, MIDI and
+# HID controllers through the ALSA sequencer and hidraw. The SD card content is resampled to the
+# build's rate (48 kHz) and copied into an SD image in the user's data directory on the first start
+# (/usr/bin/microdexed-touch: port/packaging/alpine/microdexed-touch.sh, distro-neutral).
+#
+# Built and published by github.com/hjanetzek/arch-builds (its pkgs/engines/microdexed-touch, from
+# which this was made): on pushes to main its mdt-release workflow takes depends/makedepends,
+# build(), package() and pkgver/pkgrel from this file at that commit, and builds and publishes when
+# pkgver/pkgrel is newer than its recipe's (bump pkgrel here, as in ../alpine/APKBUILD, for a new
+# package); pushes to testing-* go to its mdt-testing repositories. arch-builds sets _mdt, the
+# submodule commits, source= and the checksums itself (tools/mdt-recipe.sh): the values below are
+# those of the last release, for a local makepkg.
+pkgname=microdexed-touch
+pkgver=2.0.13_git20261127
+pkgrel=121
+_mdt=75ca142c3fb1427824890c5ca0813f67611e429a
+_teensy=91a56c232cdf56f5b16163d31de7dd69655d95e5
+_amidi=2d64cc3c2ff85bbee654a7054e36c59694d8d8e4
+_circle=f08797061c4b094a164218a5875a0539b06a0983
+pkgdesc="MicroDexed-touch: FM, sample, drum and analog synthesizer with sequencer (Linux build)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/hjanetzek/mdt"
+# MicroDexed-touch and Circle: GPL-3.0-or-later; msfa (Dexed's engine): Apache-2.0; the Teensy
+# Audio library and arduino_midi_library: MIT; Circle's FatFs (compiled in): ChaN's 1-clause
+# BSD-style licence (docs/licences.md)
+license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT' 'LicenseRef-FatFs')
+depends=('glibc' 'libgcc' 'libstdc++' 'sdl2' 'alsa-lib' 'jack' 'libdrm' 'zlib' 'dosfstools' 'mtools')
+# ctags: Universal Ctags (port/tools/ino2cpp.py reads its JSON output); sox: the SD content's
+# resampler; libebur128: Arch's sox 14.8.0.1-2 links it without depending on it (sox fails to start
+# without it, 2026-12-09)
+makedepends=('cmake' 'ninja' 'python' 'ctags' 'sox' 'libebur128')
+install=$pkgname.install
+# no check(): the tests (port/tests/host) drive a headless MDT over UDP (as nura-builds).
+# !lto: the link wraps malloc (--wrap=malloc: zeroed allocations, as on the Teensy), which GCC's
+# LTO doesn't reliably honour for calls inside LTO objects; mdt is built without LTO everywhere else
+options=('!lto')
+source=("mdt-$_mdt.tar.gz::https://github.com/hjanetzek/mdt/archive/$_mdt.tar.gz"
+        "teensy-audio-$_teensy.tar.gz::https://github.com/hjanetzek/teensy-audio/archive/$_teensy.tar.gz"
+        "arduino_midi_library-$_amidi.tar.gz::https://github.com/FortySevenEffects/arduino_midi_library/archive/$_amidi.tar.gz"
+        "circle-$_circle.tar.gz::https://github.com/hjanetzek/circle/archive/$_circle.tar.gz")
+sha512sums=('f5d54ac6a715d1d5bcec7b5b40d8d8dfd1ab661829f402e2b3e98a86a36e8d5474a5b00c9ea1db534d78436eafc205dfaf1aa95efbb07938d4e348adfe3691d1'
+            '4e2d196fdd9b821866347966b58d87331a98506e45b8a67a8ef8b294afb27049f12ac4112c16e831df1522105f957fbdcf600d9a9fa3a60b033bce041d053306'
+            'b5efcbd98d2684478336989764d192c1adb27b2e4f156f228bfd9ecc06afed7045323999396fb4a813193f0020bbaaddf6f44915d208459e07bf50585970af1b'
+            'a0a1e808e8373e3aff6abd476505b255d7d9b2e5c8726545e154cd2afb28559359d79f4581dc0f01f22e88341988a4fe1e4c21afea4535f30dba53209ed27a17')
+
+# the tree mdt's port/packaging/alpine/mktarball.sh makes, in $srcdir/mdt (build() and package()
+# expect it there): the submodules where mdt has them (its archive has them as empty directories)
+prepare() {
+	rm -rf mdt
+	mv "mdt-$_mdt" mdt
+	rm -rf mdt/teensy-audio mdt/arduino_midi_library mdt/circle-stdlib
+	mv "teensy-audio-$_teensy" mdt/teensy-audio
+	mv "arduino_midi_library-$_amidi" mdt/arduino_midi_library
+	mkdir -p mdt/circle-stdlib/libs
+	mv "circle-$_circle" mdt/circle-stdlib/libs/circle
+}
+
+build() {
+	cd "$srcdir/mdt"
+	# -O3 as mdt's recipe: -O2/-Os is too slow for the audio engine on the phones (xruns)
+	export CFLAGS="$CFLAGS -O3" CXXFLAGS="$CXXFLAGS -O3"
+	# the sample rate: the port's (port/sample-rate.mk, 48 kHz)
+	cmake -S port/host -B build -G Ninja \
+		-DCMAKE_BUILD_TYPE=None
+	cmake --build build
+	# the SD card content at the build's rate (MDT plays any WAV file at its rate): resampled
+	# with sox (port/tools/sdcontent.py)
+	local rate
+	rate=$(sed -n 's/^MDT_SAMPLE_RATE:STRING=//p' build/CMakeCache.txt)
+	python3 port/tools/sdcontent.py --rate "$rate" --resampler sox build/SD
+	echo "$rate" > build/sample-rate
+}
+
+package() {
+	cd "$srcdir/mdt"
+	local pk=port/packaging/alpine
+	install -Dm755 build/mdt "$pkgdir/usr/lib/$pkgname/mdt"
+	# the launcher (POSIX sh, distro-neutral; finds the binary in /usr/lib/$pkgname)
+	install -Dm755 $pk/$pkgname.sh "$pkgdir/usr/bin/$pkgname"
+	install -Dm644 $pk/90-$pkgname.rules "$pkgdir/usr/lib/udev/rules.d/90-$pkgname.rules"
+	mkdir -p "$pkgdir/usr/share/$pkgname"
+	cp -r build/SD "$pkgdir/usr/share/$pkgname/SD"
+	install -m644 build/sample-rate "$pkgdir/usr/share/$pkgname/sample-rate"
+	find "$pkgdir/usr/share/$pkgname/SD" -type d -exec chmod 755 {} +
+	find "$pkgdir/usr/share/$pkgname/SD" -type f -exec chmod 644 {} +
+	# the licences not in Arch's common list (MIT twice: both texts carry their own notices)
+	install -Dm644 arduino_midi_library/LICENSE "$pkgdir/usr/share/licenses/$pkgname/MIT-arduino_midi_library"
+	sed -n '1,/^\*\//p' teensy-audio/Audio.h > "$pkgdir/usr/share/licenses/$pkgname/MIT-teensy-audio"
+	install -m644 circle-stdlib/libs/circle/addon/fatfs/LICENSE.txt "$pkgdir/usr/share/licenses/$pkgname/LicenseRef-FatFs"
+	chmod 644 "$pkgdir/usr/share/licenses/$pkgname"/*
+}

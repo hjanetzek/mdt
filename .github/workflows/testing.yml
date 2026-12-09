@@ -7,6 +7,8 @@
 # starts that run and waits for it, so its result shows here. Needs the
 # secret NURA_DISPATCH_TOKEN: a fine-grained token for hjanetzek/nura-builds
 # with Contents: read and write (the dispatch) and Actions: read (the run).
+# arch-builds does the same for Arch Linux (x86_64, aarch64; its releases
+# mdt-testing-<arch>, port/packaging/arch/PKGBUILD's build; ARCH_DISPATCH_TOKEN).
 name: testing
 
 on:
@@ -28,3 +30,13 @@ jobs:
         env:
           TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
         run: port/ci/dispatch.sh hjanetzek/nura-builds mdt-testing "aarch64 armv7"
+
+  arch-builds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Signed packages in arch-builds (mdt-testing-<arch>), and their result
+        env:
+          TOKEN: ${{ secrets.ARCH_DISPATCH_TOKEN }}
+        run: port/ci/dispatch.sh hjanetzek/arch-builds mdt-testing "x86_64 aarch64"

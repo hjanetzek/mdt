@@ -154,6 +154,20 @@ jobs:
           TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
         run: port/ci/dispatch.sh hjanetzek/nura-builds mdt-release
 
+  # the same for Arch Linux: arch-builds' mdt-release (port/packaging/arch/PKGBUILD's
+  # pkgver/pkgrel newer than its recipe's: a package into its main repository)
+  arch-builds:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - name: arch-builds mdt-release, and its result
+        env:
+          TOKEN: ${{ secrets.ARCH_DISPATCH_TOKEN }}
+        run: port/ci/dispatch.sh hjanetzek/arch-builds mdt-release
+
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [linux, circle, android, teensy]
