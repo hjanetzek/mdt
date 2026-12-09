@@ -27,4 +27,4 @@ jobs:
       - name: Signed packages in nura-builds (mdt-testing), and their result
         env:
           TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
-        run: port/ci/nura-dispatch.sh mdt-testing "aarch64 armv7"
+        run: port/ci/dispatch.sh hjanetzek/nura-builds mdt-testing "aarch64 armv7"

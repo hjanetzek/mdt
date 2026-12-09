@@ -11,7 +11,12 @@
 # mdt --help).
 # MDT_SHARE, MDT_BIN: another installation (the CI's tarball: its run.sh)
 share="${MDT_SHARE:-/usr/share/microdexed-touch}"
-bin="${MDT_BIN:-/usr/libexec/microdexed-touch/mdt}"
+# the binary: /usr/libexec (Alpine) or /usr/lib (Arch's layout)
+bin="${MDT_BIN:-}"
+for b in /usr/libexec/microdexed-touch/mdt /usr/lib/microdexed-touch/mdt; do
+	[ -n "$bin" ] || { [ -x "$b" ] && bin="$b"; }
+done
+bin="${bin:-/usr/libexec/microdexed-touch/mdt}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}/microdexed-touch"
 image="$data/sd.img"
 rate="$(cat "$share/sample-rate" 2>/dev/null)"

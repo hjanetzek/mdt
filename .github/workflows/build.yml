@@ -152,7 +152,7 @@ jobs:
       - name: nura-builds mdt-release, and its result
         env:
           TOKEN: ${{ secrets.NURA_DISPATCH_TOKEN }}
-        run: port/ci/nura-dispatch.sh mdt-release
+        run: port/ci/dispatch.sh hjanetzek/nura-builds mdt-release
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
