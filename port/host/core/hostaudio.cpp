@@ -13,6 +13,10 @@ void host_audio_cpus_apply (void);
 #include <stdlib.h>
 #include <string.h>
 #include <pthread.h>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <time.h>
 #include <unistd.h>
 
@@ -61,6 +65,11 @@ void CHostAudio::SetItem (unsigned nUs)
 }
 
 LOGMODULE ("audio");
+
+// level 2 (CHostAudio::SetSuspend()): the power thread's and the null
+// output's waits
+static std::mutex s_PowerLock;
+static std::condition_variable s_PowerCondition;
 
 void (*CHostAudio::s_pThreadHandler) (void) = nullptr;
 int CHostAudio::s_nFlushToZero = -1;
@@ -116,6 +125,16 @@ CHostAudio::CHostAudio (void)
 		nIdle = strcmp (pIdle, "off") == 0 ? 0 : (unsigned) atoi (pIdle);
 	}
 	SetIdle (nIdle);
+
+	// level 2: 5 min; $MDT_IDLE_SUSPEND (seconds, or off), --idle-suspend,
+	// idle_dsp suspend
+	unsigned nSuspend = 300;
+	const char *pSuspend = getenv ("MDT_IDLE_SUSPEND");
+	if (pSuspend && *pSuspend)
+	{
+		nSuspend = strcmp (pSuspend, "off") == 0 ? 0 : (unsigned) atoi (pSuspend);
+	}
+	SetSuspend (nSuspend);
 
 	for (unsigned i = 0; i < SrcHistory; i++)
 	{
@@ -278,8 +297,25 @@ void CHostAudio::RunNull (void)
 	timespec Next;
 	clock_gettime (CLOCK_MONOTONIC, &Next);
 
+	if (!m_bNullManual)
+	{
+		SetSuspendHandler (NullSuspend, this);	// e.g. after JACK's server went
+	}
+
 	while (true)
 	{
+		{
+			// level 2 (SetSuspend()): stands still while suspended
+			if (__atomic_load_n (&m_bNullSuspended, __ATOMIC_ACQUIRE))
+			{
+				std::unique_lock<std::mutex> Guard (s_PowerLock);
+				s_PowerCondition.wait (Guard, [this]
+					{ return !__atomic_load_n (&m_bNullSuspended, __ATOMIC_ACQUIRE); });
+				Guard.unlock ();
+				clock_gettime (CLOCK_MONOTONIC, &Next);
+			}
+		}
+
 		const bool bManual = m_bNullManual;
 		if (bManual)
 		{
@@ -427,6 +463,7 @@ void CHostAudio::RenderBlock (int16_t *pOutput, bool bMoreFollow)
 // ---- the idle gate ---------------------------------------------------------------
 
 bool CHostAudio::s_bIdleWake = false;
+unsigned CHostAudio::s_nPower = CHostAudio::PowerActive;
 uint64_t CHostAudio::s_nIdleWakeNs = 0;
 
 static uint64_t NowNs (void)
@@ -445,6 +482,14 @@ void CHostAudio::Wake (void)
 	{
 		__atomic_store_n (&s_nIdleWakeNs, NowNs (), __ATOMIC_RELAXED);
 		__atomic_store_n (&s_bIdleWake, true, __ATOMIC_SEQ_CST);
+	}
+
+	// suspended (or suspending: the power thread checks the flag after it
+	// announced that, both seq_cst): it restarts the output
+	if (__atomic_load_n (&s_nPower, __ATOMIC_SEQ_CST) != PowerActive)
+	{
+		std::lock_guard<std::mutex> Guard (s_PowerLock);
+		s_PowerCondition.notify_all ();
 	}
 }
 
@@ -520,6 +565,14 @@ bool CHostAudio::IdleGate (int16_t *pOutput)
 		{
 			__atomic_store_n (&m_nIdleWakeUsMax, nWakeUs, __ATOMIC_RELAXED);
 		}
+		if (__atomic_exchange_n (&m_bResumePending, false, __ATOMIC_RELAXED))
+		{
+			__atomic_store_n (&m_nRestartUs, nWakeUs, __ATOMIC_RELAXED);
+			if (nWakeUs > m_nRestartUsMax)
+			{
+				__atomic_store_n (&m_nRestartUsMax, nWakeUs, __ATOMIC_RELAXED);
+			}
+		}
 	}
 
 	return false;
@@ -569,12 +622,14 @@ void CHostAudio::IdleCheck (const int16_t *pOutput)
 
 std::string CHostAudio::IdleStatus (void)
 {
-	char Text[300];
+	char Text[500];
 	const unsigned nLimit = __atomic_load_n (&m_nIdleLimit, __ATOMIC_RELAXED);
 	const unsigned nThreshold = GetIdleThreshold ();
 	snprintf (Text, sizeof Text,
-		  "idle=%d limit=%.1f quiet=%.1f gated=%u wakes=%u gates=%u rendered=%u peak=%u"
-		  " wake_us=%u wake_us_max=%u threshold=%u (%.1f dBFS)",
+		  "level=%s idle=%d limit=%.1f quiet=%.1f gated=%u wakes=%u gates=%u rendered=%u peak=%u"
+		  " wake_us=%u wake_us_max=%u threshold=%u (%.1f dBFS)"
+		  " suspend=%.1f suspends=%u suspend_fails=%u restart_us=%u restart_us_max=%u resume_call_us=%u",
+		  IsSuspended () ? "suspended" : IsIdle () ? "gated" : "active",
 		  IsIdle () ? 1 : 0,
 		  (double) nLimit * AUDIO_BLOCK_SAMPLES / SampleRate,
 		  (double) __atomic_load_n (&m_nIdleQuiet, __ATOMIC_RELAXED) * AUDIO_BLOCK_SAMPLES / SampleRate,
@@ -585,7 +640,176 @@ std::string CHostAudio::IdleStatus (void)
 		  __atomic_exchange_n (&m_nIdlePeak, 0, __ATOMIC_RELAXED),
 		  __atomic_load_n (&m_nIdleWakeUs, __ATOMIC_RELAXED),
 		  __atomic_load_n (&m_nIdleWakeUsMax, __ATOMIC_RELAXED),
-		  nThreshold, nThreshold ? 20.0 * log10 (nThreshold / 32768.0) : -999.0);
+		  nThreshold, nThreshold ? 20.0 * log10 (nThreshold / 32768.0) : -999.0,
+		  (double) __atomic_load_n (&m_nSuspendLimit, __ATOMIC_RELAXED) * AUDIO_BLOCK_SAMPLES / SampleRate,
+		  __atomic_load_n (&m_nSuspends, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nSuspendFails, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nRestartUs, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nRestartUsMax, __ATOMIC_RELAXED),
+		  __atomic_load_n (&m_nResumeCallUs, __ATOMIC_RELAXED));
 
 	return Text;
+}
+
+// ---- level 2: suspend --------------------------------------------------------------
+
+void CHostAudio::SetSuspend (unsigned nSeconds)
+{
+	uint64_t nBlocks = (uint64_t) nSeconds * SampleRate / AUDIO_BLOCK_SAMPLES;
+	if (nSeconds && nBlocks == 0)
+	{
+		nBlocks = 1;
+	}
+	if (nBlocks > 0xFFFFFFFFu)
+	{
+		nBlocks = 0xFFFFFFFFu;
+	}
+	__atomic_store_n (&m_nSuspendLimit, (unsigned) nBlocks, __ATOMIC_RELAXED);
+}
+
+unsigned CHostAudio::GetSuspend (void) const
+{
+	return (unsigned) ((uint64_t) __atomic_load_n (&m_nSuspendLimit, __ATOMIC_RELAXED)
+			   * AUDIO_BLOCK_SAMPLES / SampleRate);
+}
+
+bool CHostAudio::IsSuspended (void) const
+{
+	return __atomic_load_n (&s_nPower, __ATOMIC_RELAXED) == PowerSuspended;
+}
+
+void CHostAudio::SetSuspendHandler (TSuspendHandler *pHandler, void *pParam)
+{
+	std::lock_guard<std::mutex> Guard (s_PowerLock);
+	m_pSuspendHandler = pHandler;
+	m_pSuspendParam = pParam;
+	if (!m_bPowerThread && pHandler)
+	{
+		m_bPowerThread = true;
+		std::thread ([this] { PowerThread (); }).detach ();
+	}
+	s_PowerCondition.notify_all ();
+}
+
+void CHostAudio::SetPowerNotify (void (*pNotify) (bool bSuspended))
+{
+	std::lock_guard<std::mutex> Guard (s_PowerLock);
+	m_pPowerNotify = pNotify;
+}
+
+// "mdt-audio-pm": once per second (or when woken while suspended) it decides;
+// the output's pause and restart run here, never on the render thread (JACK
+// and SDL forbid them in their callbacks)
+void CHostAudio::PowerThread (void)
+{
+	pthread_setname_np (pthread_self (), "mdt-audio-pm");
+
+	std::unique_lock<std::mutex> Guard (s_PowerLock);
+	while (true)
+	{
+		// suspended and woken: restart at once; else look again in 1 s
+		auto Restart = [this]
+			{ return    __atomic_load_n (&s_nPower, __ATOMIC_SEQ_CST) == PowerSuspended
+				 && (__atomic_load_n (&s_bIdleWake, __ATOMIC_SEQ_CST) || !IsIdle ()); };
+		const bool bRestart = s_PowerCondition.wait_for (Guard, std::chrono::seconds (1), Restart);
+
+		TSuspendHandler *pHandler = m_pSuspendHandler;
+		void *pParam = m_pSuspendParam;
+		if (!pHandler)
+		{
+			continue;
+		}
+
+		if (__atomic_load_n (&s_nPower, __ATOMIC_SEQ_CST) == PowerActive)
+		{
+			const unsigned nLimit = __atomic_load_n (&m_nSuspendLimit, __ATOMIC_RELAXED);
+			if (   nLimit == 0 || !IsIdle ()
+			    || __atomic_load_n (&m_nIdleQuiet, __ATOMIC_RELAXED) < nLimit)
+			{
+				continue;
+			}
+
+			// announce, then look for a wake (Wake() does the reverse)
+			__atomic_store_n (&s_nPower, PowerSuspending, __ATOMIC_SEQ_CST);
+			if (__atomic_load_n (&s_bIdleWake, __ATOMIC_SEQ_CST))
+			{
+				__atomic_store_n (&s_nPower, PowerActive, __ATOMIC_SEQ_CST);
+				continue;
+			}
+
+			Guard.unlock ();
+			const bool bOK = (*pHandler) (true, pParam);
+			Guard.lock ();
+			if (!bOK)
+			{
+				__atomic_fetch_add (&m_nSuspendFails, 1, __ATOMIC_RELAXED);
+				__atomic_store_n (&s_nPower, PowerActive, __ATOMIC_SEQ_CST);
+				SetSuspend (0);		// not again (idle_dsp suspend N tries again)
+				LOGWARN ("Cannot pause the audio output, no suspend");
+				continue;
+			}
+			__atomic_store_n (&s_nPower, PowerSuspended, __ATOMIC_SEQ_CST);
+			__atomic_fetch_add (&m_nSuspends, 1, __ATOMIC_RELAXED);
+			if (m_pPowerNotify)
+			{
+				(*m_pPowerNotify) (true);
+			}
+			// a wake meanwhile, or a last callback rendered: the predicate
+			// restarts it at once
+			continue;
+		}
+
+		if (!bRestart)
+		{
+			continue;		// suspended, no wake
+		}
+
+		// suspended, and a wake (or a last block of the callback before the
+		// pause took the wake): restart; the first block after it measures
+		// the restart delay (IdleGate())
+		if (m_pPowerNotify)
+		{
+			(*m_pPowerNotify) (false);
+		}
+		__atomic_store_n (&m_bResumePending, true, __ATOMIC_RELAXED);
+		const uint64_t nStart = NowNs ();
+		Guard.unlock ();
+		const bool bOK = (*pHandler) (false, pParam);
+		Guard.lock ();
+		__atomic_store_n (&m_nResumeCallUs, (unsigned) ((NowNs () - nStart) / 1000), __ATOMIC_RELAXED);
+		if (!bOK)
+		{
+			LOGWARN ("Cannot restart the audio output");	// the output's own problem now
+		}
+		__atomic_store_n (&s_nPower, PowerActive, __ATOMIC_SEQ_CST);
+	}
+}
+
+void CHostAudio::WaitResume (void)
+{
+	if (   __atomic_load_n (&s_nPower, __ATOMIC_SEQ_CST) == PowerActive
+	    || !__atomic_load_n (&s_bIdleWake, __ATOMIC_SEQ_CST))
+	{
+		return;
+	}
+
+	// until the first block after the restart took the wake (IdleGate())
+	const uint64_t nEnd = NowNs () + 1000000000u;
+	while (   (   __atomic_load_n (&s_nPower, __ATOMIC_SEQ_CST) != PowerActive
+		   || __atomic_load_n (&s_bIdleWake, __ATOMIC_SEQ_CST))
+	       && NowNs () < nEnd)
+	{
+		usleep (500);
+	}
+}
+
+// the null output: RunNull() waits while suspended
+bool CHostAudio::NullSuspend (bool bSuspend, void *pParam)
+{
+	CHostAudio *pThis = static_cast<CHostAudio *> (pParam);
+	std::lock_guard<std::mutex> Guard (s_PowerLock);
+	__atomic_store_n (&pThis->m_bNullSuspended, bSuspend, __ATOMIC_RELEASE);
+	s_PowerCondition.notify_all ();
+
+	return true;
 }

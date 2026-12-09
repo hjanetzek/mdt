@@ -157,6 +157,48 @@ public:
 	// the idle time starts again; set before the event reaches the sketch
 	static void Wake (void);
 
+	// Level 2, suspend: after nSeconds without activity (gated all the
+	// while) the output's stream is paused (SetSuspendHandler()), so the
+	// sound server can suspend the device and the CPUs idle; the next
+	// Wake() restarts it (tens to hundreds of ms: the restart delay). The
+	// graph is in its gated state meanwhile (no update_all() running,
+	// nothing pre-rendered, the helpers asleep, no block held). 0: off.
+	void SetSuspend (unsigned nSeconds);
+	unsigned GetSuspend (void) const;	// seconds, 0: off
+	// the output's pause (bSuspend) or restart, called on the power thread
+	// (mdt-audio-pm); false: failed (the output stays as it is). The null
+	// output sets its own (RunNull()). Before or after the output starts.
+	typedef bool TSuspendHandler (bool bSuspend, void *pParam);
+	void SetSuspendHandler (TSuspendHandler *pHandler, void *pParam);
+	// called on the power thread after a suspend (true) and before a
+	// restart (false), e.g. to let go of the CPU latency request
+	void SetPowerNotify (void (*pNotify) (bool bSuspended));
+	bool IsSuspended (void) const;
+	// the sketch, before loop(): while a wake restarts a suspended output,
+	// wait for its first block (at most 1 s), so the waking input reaches
+	// the synths when the graph renders again (a short note is not over
+	// before its first block)
+	void WaitResume (void);
+
+private:
+	void PowerThread (void);
+	static bool NullSuspend (bool bSuspend, void *pParam);
+
+	enum { PowerActive, PowerSuspending, PowerSuspended };
+	static unsigned s_nPower;		// atomic
+	unsigned m_nSuspendLimit = 0;		// atomic: blocks without activity before (0: off)
+	TSuspendHandler *m_pSuspendHandler = nullptr;	// the power lock (hostaudio.cpp)
+	void *m_pSuspendParam = nullptr;
+	void (*m_pPowerNotify) (bool) = nullptr;	// the power lock
+	bool m_bPowerThread = false;		// the power lock: started
+	bool m_bResumePending = false;		// atomic: the next wake's block is a restart's
+	unsigned m_nSuspends = 0;		// atomic
+	unsigned m_nSuspendFails = 0;		// atomic
+	unsigned m_nRestartUs = 0;		// atomic: wake to the first block after a restart
+	unsigned m_nRestartUsMax = 0;		// atomic
+	unsigned m_nResumeCallUs = 0;		// atomic: the handler's restart call
+	bool m_bNullSuspended = false;		// atomic, changed under the power lock (RunNull())
+
 private:
 	bool IdleGate (int16_t *pOutput);	// true: this block is silent (gated)
 	void IdleCheck (const int16_t *pOutput);	// after a rendered block

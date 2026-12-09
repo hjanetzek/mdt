@@ -624,7 +624,8 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strncmp (pCommand, "idle_dsp", 8) == 0 && (pCommand[8] == '\0' || pCommand[8] == ' '))
 	{
 		// the idle gate (CHostAudio::SetIdle()): idle_dsp [on|off|SECONDS|
-		// threshold LSB|status]; on: the default time (30 s)
+		// threshold LSB|suspend SECONDS|suspend off|status]; on: the default
+		// time (30 s); suspend: the output paused (CHostAudio::SetSuspend())
 		const char *pArg = pCommand[8] ? pCommand + 9 : "status";
 		unsigned nValue;
 		if (strcmp (pArg, "on") == 0)
@@ -634,6 +635,14 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		else if (strcmp (pArg, "off") == 0)
 		{
 			m_pAudio->SetIdle (0);
+		}
+		else if (strcmp (pArg, "suspend off") == 0)
+		{
+			m_pAudio->SetSuspend (0);
+		}
+		else if (sscanf (pArg, "suspend %u", &nValue) == 1)
+		{
+			m_pAudio->SetSuspend (nValue);
 		}
 		else if (sscanf (pArg, "threshold %u", &nValue) == 1)
 		{
@@ -645,7 +654,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		}
 		else if (strcmp (pArg, "status") != 0)
 		{
-			*pReply = "usage: idle_dsp on|off|SECONDS|threshold LSB|status";
+			*pReply = "usage: idle_dsp on|off|SECONDS|threshold LSB|suspend SECONDS|suspend off|status";
 
 			return;
 		}

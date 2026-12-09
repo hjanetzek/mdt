@@ -58,7 +58,18 @@ static void HoldCPULatency (void)
 		return;
 	}
 	LOGNOTE ("CPU wake-up latency held at 0 us (/dev/cpu_dma_latency)");
-	// nFD stays open: the request ends with the process
+	// nFD stays open: the request ends with the process; while the output
+	// is suspended (CHostAudio::SetSuspend()) the request is relaxed
+	static int s_nFD;
+	s_nFD = nFD;
+	host_app_audio ()->SetPowerNotify ([] (bool bSuspended)
+	{
+		const int32_t nUs = bSuspended ? 2000000000 : 0;
+		if (write (s_nFD, &nUs, sizeof nUs) != (ssize_t) sizeof nUs)
+		{
+			LOGNOTE ("CPU latency request: %s", strerror (errno));
+		}
+	});
 }
 
 static void Usage (const char *pProgram)
@@ -120,6 +131,9 @@ static void Usage (const char *pProgram)
 		 "  --idle-dsp SECONDS|off  after SECONDS of silence without input or a playing\n"
 		 "                  sequencer, stop rendering until the next input (power\n"
 		 "                  saving; default 30, or $MDT_IDLE_DSP; port/LINUX_BUILD_PLAN.md)\n"
+		 "  --idle-suspend SECONDS|off  after SECONDS without activity, pause the audio\n"
+		 "                  output (the device may suspend; the next input restarts it,\n"
+		 "                  tens to hundreds of ms late; default 300, or $MDT_IDLE_SUSPEND)\n"
 		 "  --null-period N[:RATE]  test aid: without an audio output, render periods of\n"
 		 "                  N frames at RATE Hz (default 48000) as a device would,\n"
 		 "                  bursts of blocks (default: block by block, or $MDT_NULL_PERIOD)\n"
@@ -183,6 +197,7 @@ int main (int argc, char **argv)
 	const char *pItem = getenv ("MDT_AUDIO_ITEM");		// the option wins
 	bool bNullManual = false;
 	const char *pIdleDSP = nullptr;		// $MDT_IDLE_DSP: CHostAudio
+	const char *pIdleSuspend = nullptr;	// $MDT_IDLE_SUSPEND: CHostAudio
 	for (int i = 1; i < argc; i++)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
@@ -316,6 +331,10 @@ int main (int argc, char **argv)
 		{
 			pIdleDSP = argv[++i];
 		}
+		else if (strcmp (argv[i], "--idle-suspend") == 0 && i + 1 < argc)
+		{
+			pIdleSuspend = argv[++i];
+		}
 		else if (strcmp (argv[i], "--null-manual") == 0)
 		{
 			bNullManual = true;
@@ -435,6 +454,10 @@ int main (int argc, char **argv)
 	if (pIdleDSP)
 	{
 		pAudio->SetIdle (strcmp (pIdleDSP, "off") == 0 ? 0 : atoi (pIdleDSP));
+	}
+	if (pIdleSuspend)
+	{
+		pAudio->SetSuspend (strcmp (pIdleSuspend, "off") == 0 ? 0 : atoi (pIdleSuspend));
 	}
 
 	CHostControl Control (host_app_input (), pAudio);

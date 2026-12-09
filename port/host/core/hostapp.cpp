@@ -190,6 +190,7 @@ void host_app_start (void)
 
 		while (true)
 		{
+			s_Audio.WaitResume ();	// a waking input after the output's suspend
 			loop ();
 			CMDTInput::DeliverShortcut ();
 			DeliverInput ();
