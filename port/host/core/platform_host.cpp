@@ -68,14 +68,33 @@ static inline void Release (void)
 static volatile bool s_bParallel = false;
 static volatile unsigned s_nPhaseLock = 0;
 static thread_local bool t_bRenderThread = false;
+static thread_local bool t_bHelper = false;
 static thread_local unsigned t_nPhaseFlags = 0;
 
 static inline bool PhaseLockSet (unsigned nFlag)
 {
-	if (   !t_bRenderThread
-	    || !__atomic_load_n (&s_bParallel, __ATOMIC_ACQUIRE))
+	if (!t_bRenderThread)
 	{
 		return false;
+	}
+	if (!__atomic_load_n (&s_bParallel, __ATOMIC_ACQUIRE))
+	{
+		if (!t_bHelper)
+		{
+			return false;
+		}
+		// a helper renders only inside the audio thread's update_all(),
+		// which holds the audio lock: waiting for that lock here would
+		// deadlock (the audio thread waits for this helper's item in
+		// parallel_wait()). An item claimed outside the phase is a
+		// scheduler bug (AudioStream.cpp publishes inside the phase): the
+		// render threads' lock then, and a warning
+		static bool s_bWarnedOutside = false;
+		if (!s_bWarnedOutside)
+		{
+			s_bWarnedOutside = true;
+			LOGWARN ("A helper's lock call outside the parallel phase");
+		}
 	}
 
 	if (nFlag != AUDIO_LOCK_IRQOFF)
@@ -445,6 +464,7 @@ static void *WorkerMain (void *pParam)
 	const unsigned nIndex = (unsigned) (uintptr_t) pParam;
 	CMultiCoreSupport::SetThisCore (FirstWorkerCore + nIndex);
 	t_bRenderThread = true;
+	t_bHelper = true;
 	host_audio_cpus_apply ();
 
 	unsigned nSeen = __atomic_load_n (&s_nWake, __ATOMIC_ACQUIRE);
