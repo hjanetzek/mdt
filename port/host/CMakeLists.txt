@@ -11,6 +11,11 @@ if(NOT CMAKE_BUILD_TYPE)
 	set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
+# 64-bit file offsets on 32-bit glibc (armv7, e.g. Arch Linux ARM on a Pi 2):
+# else a 2 GB SD image (core/diskio_host.cpp) doesn't open (EOVERFLOW); musl
+# and 64-bit systems have them anyway
+add_compile_definitions(_FILE_OFFSET_BITS=64)
+
 get_filename_component(PORT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 include(core/HostCore.cmake)
 
