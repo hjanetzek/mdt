@@ -1553,7 +1553,7 @@ FLASHMEM void gol_loop() {
 
 //Connection Machine CM5
 // Use bit-packed storage for exact same dimensions: 18 rows x 34 columns
-uint32_t ar_bits[6] = { 0 }; // 6x32 bits = 192 bits, enough for 18x34 (612 bits needed)
+uint32_t ar_bits[(18 * 34 + 31) / 32] = { 0 }; // 18x34 bits (612): 20 words (6 overflowed into the next globals)
 uint8_t pixel;
 uint8_t w = 16;
 uint8_t spacer = 4;
@@ -1617,7 +1617,7 @@ FLASHMEM void paintCM5_I(int x, int y) {
 FLASHMEM void CM5_init() {
   display.fillScreen(COLOR_BACKGROUND);
   // Clear the bit array
-  for (int i = 0; i < 6; i++) {
+  for (unsigned i = 0; i < sizeof ar_bits / sizeof ar_bits[0]; i++) {
     ar_bits[i] = 0;
   }
 }
