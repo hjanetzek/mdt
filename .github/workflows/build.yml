@@ -185,11 +185,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           ls -l dist
-          gh release delete continuous --cleanup-tag -y || true
-          gh release create continuous dist/* --prerelease --target "$GITHUB_SHA" \
+          # GitHub's API fails now and then (HTTP 500): retry, and only create
+          # once the old release is really gone
+          for i in 1 2 3 4 5; do
+            gh release view continuous > /dev/null 2>&1 || break
+            gh release delete continuous --cleanup-tag -y || sleep 15
+          done
+          for i in 1 2 3; do
+            gh release create continuous dist/* --prerelease --target "$GITHUB_SHA" \
             --title "Continuous build $(echo $GITHUB_SHA | cut -c1-8)" \
             --notes "Automatic pre-release of main at $GITHUB_SHA (experimental, untested on hardware).
           - microdexed-touch-linux-x86_64.tar.gz: Linux desktop (Ubuntu 24.04 build); unpack, ./run.sh
           - microdexed-touch-rpi4-zynthian-v4.zip: Raspberry Pi 4 + Zynthian V4 (Circle); unzip to a FAT32 SD card
           - microdexed-touch-android.apk: Android 10+ (arm64 phones, x86_64 emulator)
-          - mdt_*.hex: Teensy 4.1 firmware per hardware variant (Teensy Loader)"
+          - mdt_*.hex: Teensy 4.1 firmware per hardware variant (Teensy Loader)" && break
+            sleep 15
+          done
+          gh release view continuous > /dev/null
