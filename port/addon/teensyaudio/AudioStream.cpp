@@ -2226,7 +2226,13 @@ void AudioStream::parallel_run_tasks(unsigned helper)
 }
 
 // the audio core: a block's tasks up for claiming (no task runs now); the
-// parts items held until parallel_begin_splits()
+// parts items held until parallel_begin_splits(). Only inside the parallel
+// phase (after audio_parallel_begin()): a helper still in
+// parallel_run_tasks() from the last phase claims at once, and its lock
+// calls must take the render threads' lock; before the phase they took the
+// audio lock, which the audio core holds through update_all(), and the
+// audio core waited in parallel_wait() for that item: a deadlock (the Pi 2
+// under JACK, SCHED_FIFO, after minutes; LINUX_BUILD_PLAN.md)
 void AudioStream::parallel_publish(unsigned items)
 {
 	par_fp_mode = audio_fp_mode();
@@ -2372,8 +2378,8 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		    || ((par_split_us == PARALLEL_AUTO ? par_entries : par_nsplit) && (++wall_blocks & 3) == 0);
 	if (!prerendered) {
 		par_claim_stamp = 0;
+		audio_parallel_begin();		// before the publish (parallel_publish())
 		parallel_publish(par_nitems);
-		audio_parallel_begin();
 		audio_workers_wake(parallel_run_tasks, helpers);
 		parallel_begin_splits(per_object, 0);
 		parallel_wait();
@@ -2389,8 +2395,8 @@ void AudioStream::parallel_update(bool per_object, bool more_follow)
 		// the next block's tasks during this tail
 		par_claim_stamp = ++par_pre_serial;
 		__atomic_store_n(&parallel_pre_active, true, __ATOMIC_RELAXED);
-		parallel_publish(par_nitems);
 		audio_parallel_begin();
+		parallel_publish(par_nitems);
 		audio_workers_wake(parallel_run_tasks, helpers);
 		parallel_begin_splits(per_object, par_claim_stamp);
 		for (unsigned i = 0; i < par_ntail; i++) {
