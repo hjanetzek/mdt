@@ -142,7 +142,12 @@ static inline bool PhaseLockClear (unsigned nFlag)
 // nMaxUs; false: another thread holds it longer (MDT's AudioNoInterrupts()
 // around SD reads while loading), then the block is skipped instead of
 // blocking the audio server (the Teensy's audio interrupt doesn't run then
-// either)
+// either). After a short spin it sleeps between the checks: the holder is a
+// thread of normal priority (sketch, timer, control) and may be preempted on
+// this very CPU; a real-time render thread spinning (sched_yield() doesn't
+// yield to a lower priority) kept it from releasing the lock, so every
+// block of the period went silent (the Pi 2 under JACK: the sketch's short
+// holds stretched to 2-5 ms, "4/8/12 blocks silent" every few seconds)
 bool audio_lock_wait_free (unsigned nMaxUs)
 {
 	const unsigned nCore = CMultiCoreSupport::ThisCore ();
@@ -155,17 +160,20 @@ bool audio_lock_wait_free (unsigned nMaxUs)
 		{
 			return true;
 		}
-		if ((i & 31) == 31)
+		if (i < 32)
 		{
-			timespec Now;
-			clock_gettime (CLOCK_MONOTONIC, &Now);
-			const long nUs = (Now.tv_sec - Start.tv_sec) * 1000000L + (Now.tv_nsec - Start.tv_nsec) / 1000;
-			if (nUs >= (long) nMaxUs)
-			{
-				return false;
-			}
-			sched_yield ();
+			audio_cpu_relax ();
+			continue;
 		}
+		timespec Now;
+		clock_gettime (CLOCK_MONOTONIC, &Now);
+		const long nUs = (Now.tv_sec - Start.tv_sec) * 1000000L + (Now.tv_nsec - Start.tv_nsec) / 1000;
+		if (nUs >= (long) nMaxUs)
+		{
+			return false;
+		}
+		static const timespec Pause = {0, 20000};	// 20 us
+		nanosleep (&Pause, nullptr);
 	}
 }
 
