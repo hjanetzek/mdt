@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 //  Platform globals
 // ---------------------------------------------------------------------------
-#if defined(__IMXRT1062__)
+#if defined(__IMXRT1062__) || defined(MDT_BLACKBOX)
 #elif defined(ESP32)
 portMUX_TYPE useq_mux = portMUX_INITIALIZER_UNLOCKED;
 #elif __has_include("useq_platform.h")

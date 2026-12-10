@@ -9,6 +9,9 @@
 #include "sequencer/unified_seq_io.h"
 #include "sequencer/unified_seq_transport.h"
 #include "sequencer/unified_seq_ui.h"       // useqSel
+
+#include <Audio.h>           // AudioNoInterrupts / AudioInterrupts
+
 #include <SD.h>
 #include "synth_dexed.h"     // AudioNoInterrupts / AudioInterrupts, as in dexed_sd.cpp
 

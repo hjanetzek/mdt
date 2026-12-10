@@ -1507,6 +1507,8 @@ FLASHMEM void handle_touchscreen_cv_screen()
   }
 }
 
+void draw_fx_test_buttons();
+
 FLASHMEM void draw_menu_ui_icons()
 {
 #ifdef TOUCH_UI
@@ -1546,6 +1548,7 @@ FLASHMEM void draw_menu_ui_icons()
   }
 
   TouchButton::drawButton(GRID.X[5], GRID.Y[5], "MAIN", "MIXER", TouchButton::BUTTON_NORMAL);
+  draw_fx_test_buttons();
 
   TouchButton::drawVirtualKeyboardButton(GRID.X[5], GRID.Y[2]);
 #endif
@@ -1611,8 +1614,38 @@ static const int MENU_DRAG_THRESHOLD = 5;             // pixels of movement to b
 #endif
 
 
+extern bool fx_delays_off, fx_reverb_off;
+extern void fx_toggle_delays(void);
+extern void fx_toggle_reverb(void);
+
+// above MULTI BAND / MAIN MIXER: the delays and the reverb on / off (e.g. to see their CPU load)
+FLASHMEM void draw_fx_test_buttons()
+{
+  if (ts.keyb_in_menu_activated)
+    return;
+  TouchButton::drawButton(GRID.X[4], GRID.Y[4], "DELAYS", fx_delays_off ? "OFF" : "ON",
+                          fx_delays_off ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[5], GRID.Y[4], "REVERB", fx_reverb_off ? "OFF" : "ON",
+                          fx_reverb_off ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
+}
+
 FLASHMEM void handle_touchscreen_menu()
 {
+#ifndef TOUCH_UI
+  if (ts.keyb_in_menu_activated == false && LCDML.FUNC_getID() > _LCDML_DISP_cnt)
+  {
+    if (TouchButton::isPressed(GRID.X[4], GRID.Y[4]))
+    {
+      fx_toggle_delays();
+      draw_fx_test_buttons();
+    }
+    else if (TouchButton::isPressed(GRID.X[5], GRID.Y[4]))
+    {
+      fx_toggle_reverb();
+      draw_fx_test_buttons();
+    }
+  }
+#endif
   if ((ts.keyb_in_menu_activated == false) && TouchButton::isPressed(GRID.X[4], GRID.Y[5]))
   {
     _multiband_button(4, 5, 0);

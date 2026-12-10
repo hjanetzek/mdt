@@ -93,7 +93,7 @@
 //  The lock is only held for a few instructions (publishing a pointer and
 //  a count). It is safe to use from the timer callback and the main loop.
 // ---------------------------------------------------------------------------
-#if defined(__IMXRT1062__)                       // Teensy 4.x
+#if defined(__IMXRT1062__) || defined(MDT_BLACKBOX)  // Teensy 4.x, Blackbox (one Cortex-M7 core)
 struct UseqLock {
   uint32_t primask;
   UseqLock() { __asm__ volatile("mrs %0, primask\n cpsid i" : "=r"(primask) :: "memory"); }

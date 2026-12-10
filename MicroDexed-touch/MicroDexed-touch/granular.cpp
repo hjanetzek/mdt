@@ -3,6 +3,14 @@
 
 #include <math.h>
 #include <string.h>
+
+#if defined(AUDIO_SILENCE_SKIP)
+// silence skipping (the ports' AudioStream.cpp, the Teensy's audio_silence.cpp):
+// a silent block without rendering one, and the updates since the last
+// non-silent output of an object
+void audio_transmit_silence(AudioStream &stream, unsigned char index);
+uint16_t audio_silent_updates(const AudioStream &stream);
+#endif
 extern granular_params_t granular_params;
 
 FLASHMEM ChromaticGranularVoice::ChromaticGranularVoice() {
@@ -444,6 +452,14 @@ FLASHMEM int AudioChromaticGranularPoly::getActiveGrainCount() const {
 }
 
 void AudioChromaticGranularPoly::update(void) {
+#if defined(AUDIO_SILENCE_SKIP)
+    // no grain voice playing and the tail over: silent blocks, not rendered
+    if (getActiveVoiceCount() == 0 && audio_silent_updates(*this) >= 32) {
+        audio_transmit_silence(*this, 0);
+        audio_transmit_silence(*this, 1);
+        return;
+    }
+#endif
     audio_block_t* leftBlock = allocate();
     if (!leftBlock) return;
     audio_block_t* rightBlock = allocate();

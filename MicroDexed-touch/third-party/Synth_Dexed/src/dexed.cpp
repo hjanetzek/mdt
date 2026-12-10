@@ -202,6 +202,32 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
 
   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
 
+  // A released voice stays live until it is stolen and was computed on every
+  // block, also long after it faded out: retire it once its carriers are
+  // silent (the test of getNumNotesPlaying()). keydown() makes it live again.
+  if (!monoMode)
+  {
+    uint8_t op_carrier = controllers.core->get_carrier_operators(data[134]);
+    for (uint8_t note = 0; note < used_notes; note++)
+    {
+      if (voices[note].live && !voices[note].keydown)
+      {
+        VoiceStatus status;
+        voices[note].dx7_note->peekVoiceStatus(status);
+        bool silent = true;
+        for (uint8_t op = 0; op < 6; op++)
+        {
+          if ((op_carrier & (1 << op)) && !(status.amp[op] <= VOICE_SILENCE_LEVEL && status.ampStep[op] == 4))
+          {
+            silent = false;
+            break;
+          }
+        }
+        if (silent)
+          voices[note].live = false;
+      }
+    }
+  }
 }
 
 bool Dexed::hasLiveVoice(void)

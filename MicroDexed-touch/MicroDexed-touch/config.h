@@ -302,10 +302,6 @@ extern bool esp_draw;
 
 // BRAIDS
 #define NUM_BRAIDS 8
-// a Braids voice renders nothing while its envelope is idle (the oscillator
-// keeps its state until the next note: the resonating shapes start from what
-// they had when their release ended)
-#define BRAIDS_SKIP_SILENCE
 #define DEFAULT_BRAIDS_MIDI_CHANNEL 8
 
 // SAMPLER
@@ -400,7 +396,7 @@ typedef uint8_t mdt_byte;
 #define MIDDLEGREEN 0x0C00
 #define DARKGREEN 0x0AE0
 
-#if defined(MDT_CIRCLE)
+#if defined(MDT_CIRCLE) && !defined(MDT_BLACKBOX) // Blackbox: the Teensy's ILI9341 greys
   // Host build (RG353V panel has steeper gamma): brightened greys so the
   // dividers, box outlines and shadow text stay distinguishable from black.
   #define GREY1 0xCE79

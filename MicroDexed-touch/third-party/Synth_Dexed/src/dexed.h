@@ -28,10 +28,12 @@
 
 #include <stdint.h>
 #include <cstdlib>
-#include <arm_math.h>
+
 #if defined(TEENSYDUINO) || defined(TEENSY_AUDIO_CIRCLE)
 #include <Audio.h>
 #endif
+
+
 #include "fm_op_kernel.h"
 #include "synth.h"
 #include "env.h"

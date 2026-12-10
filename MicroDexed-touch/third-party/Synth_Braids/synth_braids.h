@@ -17,14 +17,18 @@
 #endif
 #endif
 
-class AudioEffectEnvelope;
-
 
 using namespace braids;
+
+class AudioEffectEnvelope;
 
 class AudioSynthBraids: public AudioStream
 {
 public:
+        // the envelope behind this voice: while it is idle the voice is silent
+        // anyway, so update() outputs silence without rendering the oscillator
+        void set_gate(AudioEffectEnvelope *envelope) { gate = envelope; }
+
         AudioSynthBraids(): AudioStream(0, NULL), kAudioBlockSize(AUDIO_BLOCK_SAMPLES), magnitude(65536.0) { }
         ~AudioSynthBraids() { }
 
@@ -78,9 +82,6 @@ public:
 
             pitch = 32 << 7;
         }
-        // the envelope this voice plays through (NULL: none): while it is
-        // idle, the voice is not heard, update() renders nothing then
-        void set_envelope(AudioEffectEnvelope *e) { envelope = e; }
 
         virtual void update(void);
 
@@ -97,8 +98,7 @@ private:
       	int16_t buffer[AUDIO_BLOCK_SAMPLES] = { 0 };
 
         volatile int32_t magnitude;
-
-        AudioEffectEnvelope *envelope = NULL;
+        AudioEffectEnvelope *gate = nullptr;
 };
 
 #endif

@@ -373,6 +373,34 @@ AudioEffectDelay* delay_fx[2];
 #endif
 
 AudioMixer<2>* delay_mixer[NUM_DEXED];
+
+// main menu buttons DELAYS and REVERB: switch the two delays / the master reverb
+// off and on, e.g. to see their CPU load (an inactive Teensy Audio object is not
+// computed: update_all() skips it). AudioStream's "active" is protected and the
+// Teensy core has no setter: a pointer to the member, taken in a derived class
+// (legal C++), reaches it on every AudioStream.
+struct FxActiveAccess : public AudioStream
+{
+  static void set(AudioStream &stream, bool bActive)
+  {
+    bool AudioStream::*pActive = &FxActiveAccess::active;
+    stream.*pActive = bActive;
+  }
+};
+bool fx_delays_off = false;
+bool fx_reverb_off = false;
+FLASHMEM void fx_toggle_delays(void)
+{
+  fx_delays_off = !fx_delays_off;
+  for (uint8_t i = 0; i < 2; i++)
+    if (delay_fx[i]) FxActiveAccess::set(*delay_fx[i], !fx_delays_off);
+}
+extern AudioEffectPlateReverb reverb;
+FLASHMEM void fx_toggle_reverb(void)
+{
+  fx_reverb_off = !fx_reverb_off;
+  FxActiveAccess::set(reverb, !fx_reverb_off);
+}
 AudioEffectMonoStereo* dexed_mono2stereo[NUM_DEXED];
 AudioEffectMonoStereo* delay_mono2stereo[NUM_DEXED];
 
@@ -585,7 +613,9 @@ const AudioConnection patchCord[] = {
 
        // Outputs
 
-       #if defined(I2S_AUDIO_ONLY)
+       // the DC offset only for the Teensy's PCM5102, which powers down (and clicks) on
+       // digital silence; the ports' DACs do not need it
+       #if defined(I2S_AUDIO_ONLY) && !defined(MDT_CIRCLE)
            {dc1, 0, finalized_mixer_l, 2},
            {dc1, 0, finalized_mixer_r, 2},
           #endif
@@ -912,11 +942,9 @@ FLASHMEM void create_audio_braids_chain(uint8_t instance_id)
 {
   synthBraids[instance_id] = new AudioSynthBraids();
   braids_envelope[instance_id] = new AudioEffectEnvelope();
+  synthBraids[instance_id]->set_gate(braids_envelope[instance_id]);  // no rendering while the envelope is idle
   braids_filter[instance_id] = new AudioFilterBiquad();
   braids_mixer_filter[instance_id] = new AudioMixer<4>();
-#ifdef BRAIDS_SKIP_SILENCE
-  synthBraids[instance_id]->set_envelope(braids_envelope[instance_id]);  // no rendering while it is idle
-#endif
 
   dynamicConnections.emplace_back(new AudioConnection(*synthBraids[instance_id], 0, *braids_envelope[instance_id], 0));
   dynamicConnections.emplace_back(new AudioConnection(*braids_envelope[instance_id], 0, *braids_filter[instance_id], 0));
@@ -1795,7 +1823,9 @@ FLASHMEM void setup()
   dsp_basics_init();
 
   // add a 1 bit DC offset to prevent a pop / tick sound whenever the envelope becomes silent, probably due to the DAC switching to power-saving mode
+#if !defined(MDT_CIRCLE)  // Teensy (PCM5102) only, see the connections above
   dc1.amplitude(-1.0f / 32768.0f);
+#endif
 
 #if defined(TEENSY_AUDIO_BOARD)
   sgtl5000.enable();

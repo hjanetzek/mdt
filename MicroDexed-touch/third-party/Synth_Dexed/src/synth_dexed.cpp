@@ -25,6 +25,14 @@
 
 #include "synth_dexed.h"
 
+#if defined(AUDIO_SILENCE_SKIP)
+// silence skipping (the ports' AudioStream.cpp, the Teensy's audio_silence.cpp):
+// a silent block without rendering one, and the updates since the last
+// non-silent output of an object
+void audio_transmit_silence(AudioStream &stream, unsigned char index);
+uint16_t audio_silent_updates(const AudioStream &stream);
+#endif
+
 #if defined(TEENSYDUINO) || defined(TEENSY_AUDIO_CIRCLE)
 #include <string.h>
 

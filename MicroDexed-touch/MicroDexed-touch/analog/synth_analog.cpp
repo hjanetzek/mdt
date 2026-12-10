@@ -6,6 +6,14 @@
 #include "dsp_basics.h"
 #include "analog_engine.h"
 
+#if defined(AUDIO_SILENCE_SKIP)
+// silence skipping (the ports' AudioStream.cpp, the Teensy's audio_silence.cpp):
+// a silent block without rendering one, and the updates since the last
+// non-silent output of an object
+void audio_transmit_silence(AudioStream &stream, unsigned char index);
+uint16_t audio_silent_updates(const AudioStream &stream);
+#endif
+
 FLASHMEM AudioSynthAnalog::AudioSynthAnalog()
   : AudioStream(0, NULL),
     env_stage(ENV_OFF),
