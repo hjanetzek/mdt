@@ -844,9 +844,14 @@ void process_mix(void *mem, amyx_dsp_io_t *io, float *const *const *scratch, con
         }
         // Apply limiter to string output.
         P.limiter_.Process(out, aux, size, rings::Part::model_gains_[P.model_]);
-        if (c.mono)
+        if (c.mono) {
+            // MDT: String+Reverb's aux is inverted above (the module's even output), so its mono
+            // sum is out - aux: out + aux cancelled the string (position 0.5 makes both sides
+            // equal) and left only the reverb's left / right difference, near silence
+            const float sa = P.model_ == rings::RESONATOR_MODEL_STRING_AND_REVERB ? -1.0f : 1.0f;
             for (size_t k = 0; k < kChunk; k++)
-                out[k] = aux[k] = out[k] + aux[k];
+                out[k] = aux[k] = out[k] + sa * aux[k];
+        }
         if (c.fade) {
             for (size_t k = 0; k < kChunk; k++) {
                 float gi = c.g0 + (c.g1 - c.g0) * (float)k / (float)kChunk;
