@@ -364,3 +364,43 @@ Rings' code and tables: about 23 KB of flash code, 30 KB of flash data; in RAM1 
 - Pitch: A4 (note 69, Coarse 0, Modal) at 440.0 Hz. Level: a single Modal note at vel 110 measured about -50 dBFS from the sink monitor, but sounded right to the user next to the other engines: no change.
 - The silence skip: every block after the release (silent= ~390 per second at 960).
 - Listening (the user, over speakers; recorded from the headphone out): "sounds pretty good". Model changes while ringing (all six, every 3 s, 4 notes re-struck): no click (the largest step within +-150 ms of a change 0.0-0.5x the ringing's own 99.9th percentile step). Drums and samples at 48 kHz sounded right.
+
+## Re-sync with the public amyx repo, API v8 (2026-12-11)
+
+amyx left tulipcc: https://github.com/hjanetzek/amyx (`dsp/`: `amyx_dsp.h`, `mi/`). Synth_AMYX now
+comes from there.
+
+- **Import:** `tools/amyx-import.sh [--amyx <clone or URL>] [--rev REV] --src <amyx>/dsp/mi/src
+  modal_res` (default: the amyx submodule of `~/bastel/github/amyx-bazzline`, only read, at
+  `origin/main`; a URL is cloned into a scratch directory). Imported amyx **ec593022** (main,
+  2026-12-11, "modal_res 1.2.1: mono String+Reverb, NO_REVERB model-5 re-writes; variant tests"),
+  eurorack f4cfa76 / stmlib e3bd7c9 (amyx's `fetch.sh` pins, unchanged). amyx's `LICENSE` (MIT: the
+  API header and the glue) is vendored too; `VERSION` and the vendored README record the commit.
+- **modal_res 1.2.1** fixes the String+Reverb mono sum upstream (`out - aux`), the same fix as MDT's
+  own fccb58b5, which the import drops. The NO_REVERB build (the Teensy without PSRAM) maps model 5
+  before the compare, so repeated model / polyphony writes no longer re-request a swap.
+- **MDT's change still needed:** `init()` writes the process-wide `rings::kSampleRate` only when it
+  changes (a second slot's `init()` in the UI thread would otherwise write what another slot's render
+  reads; amyx still writes it unconditionally). The stmlib namespace (`amyx_build.h`, MDT's file) and
+  the Teensy progmem build options stay as they were.
+- **API v8 in the adapter** (`plugin_amyx.cpp`): MDT's parameter table is built at startup from the
+  configuration and amyx's descriptor: names from `param_info`'s short labels (else labels; all
+  amyx short labels are <= 10 characters, MDT's limit), value names of stepped parameters from
+  `param_str()` (cut to 6 characters where the configuration gives none), defaults amyx's (scaled)
+  where the configuration sets none. The Resonator keeps its saved names Poly and Notes (amyx:
+  Polyphony, Note Mode; `plugins.json` has them), its own Model and Stereo value names (amyx's are
+  longer than 6) and its defaults Poly 4, Stereo Mono, Notes Poly; Structure, Brightness, Damping,
+  Position, Model, Chord, Coarse, Level, Stereo come from amyx, and the Poly / Chord / Notes value
+  names. Scale points: none in modal_res, and no place in MDT (continuous parameters are bars).
+  `bus_in_now` isn't needed (MDT's inputs are always zero); `swap_frames` changes nothing for MDT
+  (events are applied at once, the warm-up runs `background()` to the end); `is_silent` as before.
+  Also new in the adapter, for Bazz (`PLUGIN_PLAN_BAZZ.md`): log / squared knob mappings, a preset
+  parameter, CCs to the plugin's own `midi()`, the tempo at note-on.
+- **Tests:** `plugins_resonator.sim` passes; `MDT_SPLIT_PLUGIN=Resonator plugin_split.sh` 21 / 21,
+  verb4 (String+Reverb, the mono default) now sounds through amyx's fix: peak 28806 (0 before
+  MDT's own fix fccb58b5, which amyx's now replaces); `plugin_twins.sh`,
+  `idle_synths.sh` pass.
+- **Cost** (desktop, `audioprof` of the slot over 3 s, 4-note chords every 0.25 s, poly 4, Mono,
+  1 thread, 480-frame null periods; mean / max us per 128-frame block): Modal 25.2 / 65.9 before,
+  25.1 / 69.7 after; String 30.6 / 84.7 before, 31.1 / 96.7 after; String+Reverb 38.1 / 174.9 before,
+  37.0 / 95.6 after: the same within the noise (the 1.2.1 changes are outside the render loop).
