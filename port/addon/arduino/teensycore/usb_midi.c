@@ -70,7 +70,7 @@ void (*usb_midi_handleRealTimeSystem)(uint8_t rtb) = NULL;
 // and drains the transmit ring with usb_midi_tx_packet(). Single producer,
 // single consumer each, except for transmitting: the sketch sends from
 // loop() and from timer callbacks on another core.
-#define USB_MIDI_RING	256	// packets, power of 2
+#define USB_MIDI_RING	4096	// packets, power of 2 (the web remote's SysEx bursts)
 
 static volatile uint32_t rx_ring[USB_MIDI_RING];
 static volatile uint32_t rx_head, rx_tail;
