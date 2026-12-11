@@ -1,0 +1,92 @@
+# simulator: jam_sim.py
+# Synth plugin Bazz (amyx-bazzline's bazz_voice through plugin_amyx.cpp),
+# only in private builds with it (host CMake -DMDT_BAZZ_DIR=..., run by
+# tests/host/bazz.sh): registered, its parameters (amyx's labels), the
+# presets, a note sounds, legato, silence after the release (is_silent), a
+# parameter, its own CC map, two slots, plugins.json
+expect control "plugin list" count 6
+expect control "plugin list" 4 Bazz
+expect control "plugin select 0 Bazz" plugin Bazz
+expect control "plugin params 0" count 39
+expect control "plugin 0" parts 0/0
+# names and value names from amyx (param_info, param_str), defaults as BAZZLINE's knobs
+expect control "plugin get 0 0" text init
+expect control "plugin get 0 1" text VCO
+expect control "plugin get 0 4" text 1
+expect control "plugin get 0 38" text 1/4
+expect control "plugin params 0" Cutoff 35
+expect control "plugin params 0" Reso 55
+expect control "plugin params 0" Level -2
+# a note sounds
+mdt plugin peak 0
+mdt plugin note 0 36 100
+wait 0.3
+expect control "plugin peak 0" peak 10..100
+mdt plugin note 0 36 0
+wait 1.5
+# legato with the VCA in Gate (VCA Dec 0: it follows the key): a second key
+# over the held one slides; releasing the first keeps the gate open
+expect control "plugin set 0 25 0" value 0
+mdt plugin note 0 36 100
+wait 0.2
+mdt plugin note 0 43 100
+wait 0.2
+mdt plugin note 0 36 0
+mdt plugin peak 0
+wait 0.3
+expect control "plugin peak 0" peak 20..100
+mdt plugin note 0 43 0
+# released: silent (is_silent, render() skips the voice)
+wait 2
+mdt plugin peak 0
+wait 0.5
+expect control "plugin peak 0" peak 0
+expect control "plugin 0" silent 100..100000000
+expect control "plugin set 0 25 45" value 45
+# a preset writes the parameters (acid: BAZZLINE's knobs)
+expect control "plugin param 0 Preset 1" Preset 1
+expect control "plugin get 0 0" text acid
+expect control "plugin params 0" Cutoff 28
+expect control "plugin params 0" Reso 80
+expect control "plugin get 0 12" text Diode
+mdt plugin note 0 36 120
+wait 0.3
+expect control "plugin peak 0" peak 5..100
+mdt plugin note 0 36 0
+# a parameter
+expect control "plugin param 0 Cutoff 80" Cutoff 80
+expect control "plugin param 0 Reso 20" Reso 20
+# its own CCs (bazz_voice's map): 74 cutoff, 71 resonance, 7 level (BAZZLINE's knob: 0 = off)
+mdt plugin cc 15 74 0
+mdt plugin cc 15 71 127
+mdt plugin cc 15 7 0
+expect control "plugin params 0" Cutoff 0
+expect control "plugin params 0" Reso 100
+expect control "plugin params 0" Level -60
+mdt plugin cc 15 7 102
+expect control "plugin params 0" Level -2
+# two slots: independent
+wait 2
+expect control "plugin select 1 Bazz" plugin Bazz
+mdt plugin peak 1
+mdt plugin note 0 36 100
+wait 0.3
+expect control "plugin peak 1" peak 0
+mdt plugin note 1 40 100
+wait 0.3
+expect control "plugin peak 1" peak 10..100
+mdt plugin note 0 36 0
+mdt plugin note 1 40 0
+expect control "plugin select 1 none" plugin none
+# plugins.json keeps Bazz, its preset and its values
+expect control "plugin param 0 Preset 3" Preset 3
+expect control "plugin param 0 Cutoff 60" Cutoff 60
+expect control "plugin save 8" saved 1
+mdt plugin select 0 none
+expect control "plugin load 8" loaded 1
+expect control "plugin 0" plugin Bazz
+expect control "plugin get 0 0" text reese
+expect control "plugin params 0" Cutoff 60
+expect control "plugin params 0" Model 0
+expect control "plugin params 0" Swarm 1
+expect control "plugin 0" guard 0

@@ -25,6 +25,11 @@
 #        rings and a second chord (4 parts: split; the swap's fade), Modal at
 #        polyphony 1 (1 part: not split) and String+Reverb at polyphony 4 (the
 #        reverb's tail). The slot must report silence (is_silent) at the end.
+#   MDT_SPLIT_PLUGIN=Bazz MDT=host/build-bazz/mdt tests/host/plugin_split.sh: Bazz
+#        (private builds only, tests/host/bazz.sh): no voice parts, so the
+#        identity of render() whatever the slot's split mode and the threads:
+#        the acid preset, a note and a second one over it (a slide), released
+#        to silence.
 #   MDT_SPLIT_PLUGIN=OB tests/host/plugin_split.sh: OB (the OB-Xf engine,
 #        third-party/Synth_OB): poly16: Voices 16, the init patch with the LFO
 #        on pitch and cutoff, resonance, velocity and unison detune, 16 notes,
@@ -47,6 +52,7 @@ case "$PLUGIN" in
 J6) VARIANTS="arp0 arp1" ;;	# the arpeggiator off (6 parts), on (1 part)
 Resonator) VARIANTS="poly4 poly1 verb4" ;;
 OB) VARIANTS="poly16 uni8" ;;
+Bazz) VARIANTS="acid" ;;	# no parts: render() in every mode
 *) echo "plugin_split: no cases for $PLUGIN" >&2; exit 1 ;;
 esac
 
@@ -80,6 +86,9 @@ if plugin == 'J6':
     notes = (48, 55, 60, 64, 67, 70)
     print(ctl('plugin param 0 Arp %d' % (variant == 'arp1')))
     print(ctl('plugin param 0 Chorus 2'))	# the chorus on (both lines)
+elif plugin == 'Bazz':
+    notes = (36, 43)		# 43 slides over the held 36
+    print(ctl('plugin param 0 Preset 1'))
 elif plugin == 'OB':
     print(ctl('plugin param 0 Voices 16'))
     if variant == 'poly16':
