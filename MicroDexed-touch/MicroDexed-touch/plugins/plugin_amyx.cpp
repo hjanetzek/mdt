@@ -1,9 +1,19 @@
 /*
-   MicroDexed-touch synth plugins from AMYboard's amyx_dsp plugins
-   (third-party/Synth_AMYX, MIT; port/PLUGIN_PLAN_RINGS.md): one generic
-   adapter turns an amyx_dsp_plugin_t (amyx API 6 / 7) into an
-   mdt_plugin_desc, with a small MDT-side configuration per plugin (name,
-   parameters with their scaling and labels, fixed settings, a CC map).
+   MicroDexed-touch synth plugins from amyx's DSP slot plugins
+   (github.com/hjanetzek/amyx, third-party/Synth_AMYX, MIT;
+   port/PLUGIN_PLAN_RINGS.md): one generic adapter turns an
+   amyx_dsp_plugin_t (amyx API 6..8) into an mdt_plugin_desc, with a small
+   MDT-side configuration per plugin (name, the parameters MDT shows with
+   their scaling, fixed settings, a CC map).
+
+   The parameters (amyx API 8, param_info): an MDT parameter's name is
+   amyx's short label (else its label) unless the configuration names it
+   (a name plugins.json saved before stays); a stepped parameter's value
+   names are amyx's param_str() texts (up to 6 characters, else cut) unless
+   the configuration lists them; the default is amyx's, scaled, unless the
+   configuration sets one. The table is built once at startup (static
+   initialization, from the amyx descriptor's const tables); amyx's scale
+   points have no place in MDT (its continuous parameters are bars).
 
    Resonator: AMYboard's modal_res (Mutable Instruments' Rings modal /
    string resonator, 6 models, polyphony 1 / 2 / 4, the internal exciter),
@@ -26,8 +36,8 @@
      with a block still to mix (its FIFO, a fade): begin then returns 1
      part that renders nothing, and mix passes amyx's k;
    - silence (amyx API 7): when is_silent(mem, 128) says so (MDT applies
-     events at once, the inputs are zero), render() / begin() skip the block
-     and the slot transmits nothing;
+     events at once, the inputs are zero: bus_in_now() needn't be asked),
+     render() / begin() skip the block and the slot transmits nothing;
    - background (amyx API 4): MDT's background() (API 4, from loop()).
    The amyx descriptor is used only through its pointers: no MI header here.
 */
@@ -36,6 +46,7 @@
 #if defined(SYNTH_PLUGINS) && defined(PLUGIN_AMYX_RESONATOR)
 #include <new>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "plugin_api.h"
 #include "plugin_dsp.h"
@@ -45,9 +56,14 @@ namespace {
 
 // an MDT parameter: amyx's parameter index, amyx value = offset + MDT value * scale
 struct AmyxParam {
+  const char* name;  // NULL: amyx's short label (API 8), else its label
+  int16_t min, max, def;  // MDT's values; def AMYX_DEF: amyx's default, scaled
+  const char* unit;
+  const char* const* values;  // NULL: amyx's param_str() texts for a stepped parameter
   uint8_t index;
   float offset, scale;
 };
+const int16_t AMYX_DEF = INT16_MIN;
 
 // an amyx parameter MDT sets once and doesn't show
 struct AmyxFixed {
@@ -63,13 +79,22 @@ struct AmyxCC {
 struct AmyxPlugin {
   const amyx_dsp_plugin_t* dsp;
   uint8_t num_params;
-  const mdt_param* params;
-  const AmyxParam* map;
+  const AmyxParam* params;
   const AmyxFixed* fixed;
   uint8_t num_fixed;
   const AmyxCC* ccs;
   uint8_t num_ccs;
   uint8_t max_parts, part_channels, part_extra_frames;  // amyx's, checked at create()
+};
+
+// MDT's parameter table of a plugin (mdt_param), built at startup
+// (amyx_table()): names and value names point into amyx's const tables or
+// into text[] (param_str()'s, cut to 6 characters)
+struct AmyxTable {
+  mdt_param* params;
+  const char** values;  // the value names of the stepped parameters, one run each
+  char (*text)[7];
+  uint16_t num_values;  // values[] and text[]
 };
 
 struct Amyx {
@@ -132,17 +157,57 @@ PLUGIN_CODE bool silent(Amyx* a, uint16_t frames)
 
 PLUGIN_CODE void set_amyx(Amyx* a, uint8_t param, int16_t value)
 {
-  const AmyxParam& m = a->cfg->map[param];
+  const AmyxParam& m = a->cfg->params[param];
   a->cfg->dsp->set_param(a->mem, m.index, m.offset + value * m.scale);
+}
+
+// an amyx value as MDT's (rounded, clamped)
+PLUGIN_CODE int16_t to_mdt(const AmyxParam& m, float v)
+{
+  long i = lroundf((v - m.offset) / m.scale);
+  return (int16_t)(i < m.min ? m.min : (i > m.max ? m.max : i));
 }
 
 PLUGIN_CODE int16_t get_amyx(Amyx* a, uint8_t param)
 {
-  const AmyxParam& m = a->cfg->map[param];
+  const AmyxParam& m = a->cfg->params[param];
   const float v = a->cfg->dsp->get_param ? a->cfg->dsp->get_param(a->mem, m.index) : 0.0f;
-  const mdt_param& p = a->cfg->params[param];
-  long i = lroundf((v - m.offset) / m.scale);
-  return (int16_t)(i < p.min ? p.min : (i > p.max ? p.max : i));
+  return to_mdt(m, v);
+}
+
+// MDT's parameter table from the configuration and amyx's descriptor
+// (static initialization: before anything asks for it)
+PLUGIN_CODE void amyx_table(const AmyxPlugin* cfg, const AmyxTable* t, uint16_t max_values)
+{
+  const amyx_dsp_plugin_t* d = cfg->dsp;
+  uint16_t nv = 0;
+  for (uint8_t i = 0; i < cfg->num_params; i++) {
+    const AmyxParam& m = cfg->params[i];
+    const amyx_dsp_param_t& q = d->params[m.index];
+    const amyx_dsp_param_info_t* info = amyx_dsp_param_info(d, m.index);
+    mdt_param& p = t->params[i];
+    p.name = m.name;
+    if (!p.name && info)
+      p.name = info->short_label ? info->short_label : info->label;
+    if (!p.name)
+      p.name = q.name;
+    p.min = m.min;
+    p.max = m.max;
+    p.def = m.def == AMYX_DEF ? to_mdt(m, q.def) : m.def;
+    p.unit = m.unit;
+    p.values = m.values;
+    const uint16_t n = (uint16_t)(m.max - m.min + 1);
+    if (!p.values && (q.flags & AMYX_DSP_PARAM_STEPPED) && d->param_str && nv + n <= max_values) {
+      for (uint16_t k = 0; k < n; k++) {
+        char text[AMYX_DSP_LABEL_MAX + 1];
+        d->param_str(NULL, m.index, m.offset + (m.min + k) * m.scale, text, sizeof text);
+        snprintf(t->text[nv + k], sizeof t->text[0], "%s", text);  // cut to 6
+        t->values[nv + k] = t->text[nv + k];
+      }
+      p.values = &t->values[nv];
+      nv += n;
+    }
+  }
 }
 
 PLUGIN_CODE int amyx_background(void* inst)
@@ -152,7 +217,7 @@ PLUGIN_CODE int amyx_background(void* inst)
   return d->api_version >= 4 && d->background ? d->background(a->mem) : 0;
 }
 
-PLUGIN_CODE void* amyx_create_fast(const AmyxPlugin* cfg, const mdt_host* host, void* mem, void* fast)
+PLUGIN_CODE void* amyx_create_fast(const AmyxPlugin* cfg, const AmyxTable* table, const mdt_host* host, void* mem, void* fast)
 {
   const amyx_dsp_plugin_t* d = cfg->dsp;
   // the MDT descriptor's literal voice parts must be amyx's
@@ -173,7 +238,7 @@ PLUGIN_CODE void* amyx_create_fast(const AmyxPlugin* cfg, const mdt_host* host, 
   for (uint8_t i = 0; i < cfg->num_fixed; i++)
     d->set_param(a->mem, cfg->fixed[i].index, cfg->fixed[i].value);
   for (uint8_t i = 0; i < cfg->num_params; i++)
-    set_amyx(a, i, cfg->params[i].def);
+    set_amyx(a, i, table->params[i].def);
   // warm-up: the defaults' swap (a model / polyphony other than amyx's
   // default) prepared and played through, then silence until it is quiet
   for (unsigned b = 0; b < WARMUP_BLOCKS; b++) {
@@ -218,7 +283,7 @@ PLUGIN_CODE void amyx_control(void* inst, uint8_t cc, uint8_t value)
   }
   for (uint8_t i = 0; i < cfg->num_ccs; i++)
     if (cfg->ccs[i].cc == cc) {
-      const mdt_param& p = cfg->params[cfg->ccs[i].param];
+      const AmyxParam& p = cfg->params[cfg->ccs[i].param];
       set_amyx(a, cfg->ccs[i].param, (int16_t)(p.min + (value * (p.max - p.min) + 63) / 127));
     }
 }
@@ -277,19 +342,28 @@ PLUGIN_CODE int16_t amyx_get_param(void* inst, uint8_t index)
 }  // namespace
 
 // one MDT descriptor per amyx plugin: its configuration CFG (an AmyxPlugin),
-// MDT's name, the literal voice parts (checked against amyx's at create())
-#define AMYX_PLUGIN(VAR, CFG, NAME, PARTS, CHANNELS, EXTRA) \
+// MDT's name, the literal voice parts (checked against amyx's at create()),
+// VALUES: room for the value names taken from amyx (amyx_table())
+#define AMYX_PLUGIN(VAR, CFG, NAME, PARTS, CHANNELS, EXTRA, VALUES) \
   namespace { \
   const char VAR##_name[] PLUGIN_TABLE = NAME; \
+  const uint8_t VAR##_num_params = sizeof(CFG##_params) / sizeof(CFG##_params[0]); \
+  mdt_param VAR##_params[VAR##_num_params]; \
+  const char* VAR##_values[VALUES]; \
+  char VAR##_text[VALUES][7]; \
+  const AmyxTable VAR##_table = { VAR##_params, VAR##_values, VAR##_text, VALUES }; \
+  struct VAR##_init_t { \
+    VAR##_init_t() { amyx_table(&CFG, &VAR##_table, VALUES); } \
+  } VAR##_init; \
   PLUGIN_CODE size_t VAR##_size(void) { return amyx_instance_size(&CFG); } \
   PLUGIN_CODE size_t VAR##_fast_size(void) { return amyx_fast_size(&CFG); } \
-  PLUGIN_CODE void* VAR##_create(const mdt_host* host, void* mem) { return amyx_create_fast(&CFG, host, mem, NULL); } \
-  PLUGIN_CODE void* VAR##_create_fast(const mdt_host* host, void* mem, void* fast) { return amyx_create_fast(&CFG, host, mem, fast); } \
-  PLUGIN_CODE const mdt_param* VAR##_param(uint8_t index) { return index < CFG.num_params ? &CFG.params[index] : NULL; } \
+  PLUGIN_CODE void* VAR##_create(const mdt_host* host, void* mem) { return amyx_create_fast(&CFG, &VAR##_table, host, mem, NULL); } \
+  PLUGIN_CODE void* VAR##_create_fast(const mdt_host* host, void* mem, void* fast) { return amyx_create_fast(&CFG, &VAR##_table, host, mem, fast); } \
+  PLUGIN_CODE const mdt_param* VAR##_param(uint8_t index) { return index < VAR##_num_params ? &VAR##_params[index] : NULL; } \
   } \
   extern const mdt_plugin_desc VAR; \
   const mdt_plugin_desc VAR PLUGIN_TABLE = { \
-    MDT_PLUGIN_API, VAR##_name, (uint8_t)(sizeof(CFG##_params) / sizeof(CFG##_params[0])), \
+    MDT_PLUGIN_API, VAR##_name, VAR##_num_params, \
     VAR##_size, VAR##_create, amyx_destroy, amyx_note_on, amyx_note_off, amyx_control, amyx_render, \
     VAR##_param, amyx_set_param, amyx_get_param, \
     PARTS, CHANNELS, amyx_begin, amyx_part, amyx_mix, \
@@ -303,46 +377,39 @@ namespace {
 enum { R_STRUCTURE, R_BRIGHTNESS, R_DAMPING, R_POSITION, R_MODEL, R_POLY, R_CHORD, R_COARSE, R_EXCITER, R_STRUM,
        R_IN_GAIN, R_LEVEL, R_ROUTE, R_STEREO, R_MODEL_ACTIVE, R_NOTE_MODE };
 
+// MDT's value names where amyx's are longer than 6 characters (the others:
+// amyx's: Poly 1 / 2 / 4, the chords of polyphony 1 and 2, Notes Mono /
+// Poly; with 4 voices modal_res plays two-note intervals instead: -Oct, M2,
+// m3, M3, 4th, 5th, M6, m7, M7, Oct, +-Oct)
 const char* const kRingsModels[] = { "Modal", "Sympat", "String", "FM", "SympQ", "StrVrb" };
-const char* const kRingsPoly[] = { "1", "2", "4" };
-// the chords of polyphony 1 and 2 (with 4 voices modal_res plays two-note
-// intervals instead: -Oct, M2, m3, M3, 4th, 5th, M6, m7, M7, Oct, +-Oct)
-const char* const kRingsChords[] = { "Oct", "5th", "sus4", "m", "m7", "m9", "m11", "6/9", "M9", "M7", "M" };
 const char* const kRingsStereo[] = { "OddEvn", "Mono", "Auto" };
-const char* const kRingsNotes[] = { "Mono", "Poly" };
 
-const mdt_param rings_cfg_params[] = {
-  { "Structure", 0, 100, 40, "", NULL },
-  { "Brightness", 0, 100, 50, "", NULL },
-  { "Damping", 0, 100, 50, "", NULL },
-  { "Position", 0, 100, 50, "", NULL },
-  { "Model", 0, 5, 0, NULL, kRingsModels },
-  { "Poly", 0, 2, 2, NULL, kRingsPoly },        // 4 voices: chords play polyphonically
-  { "Chord", 0, 10, 0, NULL, kRingsChords },
-  { "Coarse", -48, 48, 0, "st", NULL },
-  { "Level", 0, 100, 100, "", NULL },
-  { "Stereo", 0, 2, 1, NULL, kRingsStereo },   // Mono: the odd / even outputs summed (until a slot feeds two mono strips)
-  { "Notes", 0, 1, 1, NULL, kRingsNotes },      // Poly: each note-on strums a voice of its own, with velocity
+// the names: amyx's labels, but Poly and Notes (plugins.json has them)
+const AmyxParam rings_cfg_params[] = {
+  { NULL, 0, 100, AMYX_DEF, "", NULL, R_STRUCTURE, 0, 0.01f },
+  { NULL, 0, 100, AMYX_DEF, "", NULL, R_BRIGHTNESS, 0, 0.01f },
+  { NULL, 0, 100, AMYX_DEF, "", NULL, R_DAMPING, 0, 0.01f },
+  { NULL, 0, 100, AMYX_DEF, "", NULL, R_POSITION, 0, 0.01f },
+  { NULL, 0, 5, AMYX_DEF, NULL, kRingsModels, R_MODEL, 0, 1 },
+  { "Poly", 0, 2, 2, NULL, NULL, R_POLY, 0, 1 },          // 4 voices: chords play polyphonically
+  { NULL, 0, 10, AMYX_DEF, NULL, NULL, R_CHORD, 0, 1 },
+  { NULL, -48, 48, AMYX_DEF, "st", NULL, R_COARSE, 0, 1 },
+  { NULL, 0, 100, AMYX_DEF, "", NULL, R_LEVEL, 0, 0.01f },
+  { NULL, 0, 2, 1, NULL, kRingsStereo, R_STEREO, 0, 1 },  // Mono: the odd / even outputs summed (until a slot feeds two mono strips)
+  { "Notes", 0, 1, 1, NULL, NULL, R_NOTE_MODE, 0, 1 },    // Poly: each note-on strums a voice of its own, with velocity
 };
-const AmyxParam rings_cfg_map[] = {
-  { R_STRUCTURE, 0, 0.01f }, { R_BRIGHTNESS, 0, 0.01f }, { R_DAMPING, 0, 0.01f }, { R_POSITION, 0, 0.01f },
-  { R_MODEL, 0, 1 }, { R_POLY, 0, 1 }, { R_CHORD, 0, 1 }, { R_COARSE, 0, 1 },
-  { R_LEVEL, 0, 0.01f }, { R_STEREO, 0, 1 }, { R_NOTE_MODE, 0, 1 },
-};
-static_assert(sizeof(rings_cfg_map) / sizeof(rings_cfg_map[0]) == sizeof(rings_cfg_params) / sizeof(rings_cfg_params[0]),
-              "a mapping per parameter");
 // a synth slot: the internal exciter, strummed by notes, added to the (zeroed) DAC busses
 const AmyxFixed rings_cfg_fixed[] = { { R_EXCITER, 2 }, { R_STRUM, 0 }, { R_ROUTE, 0 } };
 const AmyxCC rings_cfg_ccs[] = { { 1, 1 }, { 7, 8 }, { 71, 2 }, { 74, 1 }, { 75, 0 }, { 76, 3 } };
 
 const AmyxPlugin rings_cfg = {
   &amyx_dsp_plugin_modal_res,
-  sizeof(rings_cfg_params) / sizeof(rings_cfg_params[0]), rings_cfg_params, rings_cfg_map,
+  sizeof(rings_cfg_params) / sizeof(rings_cfg_params[0]), rings_cfg_params,
   rings_cfg_fixed, sizeof(rings_cfg_fixed) / sizeof(rings_cfg_fixed[0]),
   rings_cfg_ccs, sizeof(rings_cfg_ccs) / sizeof(rings_cfg_ccs[0]),
   4, 2, 15
 };
 }
 
-AMYX_PLUGIN(plugin_amyx_resonator, rings_cfg, "Resonator", 4, 2, 15);
+AMYX_PLUGIN(plugin_amyx_resonator, rings_cfg, "Resonator", 4, 2, 15, 16);
 #endif
