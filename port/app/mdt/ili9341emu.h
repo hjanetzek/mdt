@@ -61,6 +61,12 @@ public:
 	void DrawCircle (int x0, int y0, int r, uint16_t usColor, bool bFill,
 			 int nClipX1, int nClipY1, int nClipX2, int nClipY2);
 
+	// nCount native pixels (RGB565) from the native pixel (nx, ny) on, clipped
+	// like DrawChar() (logical clip rectangle); for gauges the sketch renders
+	// at native resolution itself (new_ui.h, NI_NATIVE)
+	void WriteNative (int nx, int ny, const uint16_t *pPixels, unsigned nCount,
+			  int nClipX1, int nClipY1, int nClipX2, int nClipY2);
+
 	// the sketch's logical size (current rotation)
 	unsigned GetWidth (void) const		{ return m_bMV ? 320 : 240; }
 	unsigned GetHeight (void) const		{ return m_bMV ? 240 : 320; }

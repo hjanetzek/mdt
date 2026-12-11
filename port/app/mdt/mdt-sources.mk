@@ -24,7 +24,8 @@ MDT_OBJS += amb.o
 MDT_OBJS += analog.o analog_engine.o synth_analog.o synth_trio.o trio.o trio_engine.o
 MDT_OBJS += Adafruit_FT6206.o ft5xx6_touch.o GSL1680.o ILI9341_t3n.o SparkFun_FT5xx6.o XPT2046_Touchscreen.o
 MDT_OBJS += effect_auto_pan.o effect_dynamics.o effect_gate.o effect_modulated_delay.o effect_mono_stereo.o \
-	   effect_platervbstereo.o effect_stereo_mono.o effect_stereo_panorama.o MultiBandCompressor.o offline_reverb.o
+	   effect_platervbstereo.o effect_stereo_mono.o effect_stereo_panorama.o MultiBandCompressor.o offline_reverb.o \
+	   effect_galactic.o effect_galactic2.o effect_galactic3.o
 MDT_OBJS += i2cEncoderMiniLib.o i2c_encoders.o oled_and_led_rings.o
 MDT_OBJS += MD_MIDIFile.o MD_MIDIHelper.o MD_MIDITrack.o
 # the unified sequencer

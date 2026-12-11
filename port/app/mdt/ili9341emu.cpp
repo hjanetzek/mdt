@@ -276,6 +276,38 @@ void CILI9341Emulator::DrawLine (int x0, int y0, int x1, int y1, uint16_t usColo
 	m_nGeneration++;
 }
 
+void CILI9341Emulator::WriteNative (int nx, int ny, const uint16_t *pPixels, unsigned nCount,
+				    int nClipX1, int nClipY1, int nClipX2, int nClipY2)
+{
+	int cx0, cy0, cx1, cy1;
+	NativeClip (nClipX1, nClipY1, nClipX2, nClipY2, &cx0, &cy0, &cx1, &cy1);
+	if (ny < cy0 || ny >= cy1)
+	{
+		return;
+	}
+
+	int x0 = nx, x1 = nx + (int) nCount;		// exclusive
+	if (x0 < cx0) x0 = cx0;
+	if (x1 > cx1) x1 = cx1;
+	if (x0 >= x1)
+	{
+		return;
+	}
+
+	uint16_t *p = m_Canvas + ny * NativeWidth + x0;
+	for (int x = x0; x < x1; x++)
+	{
+		*p++ = pPixels[x - nx];
+	}
+
+	// the logical pixels touched
+	MarkDirty (FloorDiv (x0 * (int) GetWidth (), (int) NativeWidth),
+		   FloorDiv (ny * (int) GetHeight (), (int) NativeHeight),
+		   FloorDiv ((x1 - 1) * (int) GetWidth (), (int) NativeWidth),
+		   FloorDiv (ny * (int) GetHeight (), (int) NativeHeight));
+	m_nGeneration++;
+}
+
 void CILI9341Emulator::DrawCircle (int x0, int y0, int r, uint16_t usColor, bool bFill,
 				   int nClipX1, int nClipY1, int nClipX2, int nClipY2)
 {
