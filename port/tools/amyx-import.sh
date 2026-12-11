@@ -1,25 +1,29 @@
 #!/bin/sh
 #
-# amyx-import.sh - imports AMYboard's amyx_dsp plugins (tulipcc) with the
-# Mutable Instruments sources they use into MicroDexed-touch's
-# third-party/Synth_AMYX, as vendored copies (port/PLUGIN_PLAN_RINGS.md):
+# amyx-import.sh - imports amyx's DSP slot plugins (github.com/hjanetzek/amyx,
+# the amyx_dsp API; formerly tulipcc's tulip/amyboard/dsp) with the Mutable
+# Instruments sources they use into MicroDexed-touch's third-party/Synth_AMYX,
+# as vendored copies (port/PLUGIN_PLAN_RINGS.md):
 #
-#   include/amyx_dsp.h      the plugin API (tulip/amyboard/dsp/amyx_dsp.h)
+#   include/amyx_dsp.h      the plugin API (dsp/amyx_dsp.h)
 #   amyx/                   the glue of the MI plugins (mi_glue.h, modal_res.cc, ...)
-#   mi/                     the eurorack / stmlib sources as tulipcc's
+#   mi/                     the eurorack / stmlib sources as amyx's
 #                           mi_prepare.py stages them (patched copies in place
 #                           of the originals), only the files the plugins use
 #   src/amyx_*.cpp          one translation unit per source (generated here:
 #                           unique object names for the ports' builds)
-#   NOTICE, VERSION         the licences, the commits
+#   LICENSE, NOTICE, VERSION  amyx's licence, the MI notice, the commits
 #
-#   tools/amyx-import.sh [--tulipcc DIR] [--rev REV] [--src DIR] [--pristine] [PLUGIN ...]
+#   tools/amyx-import.sh [--amyx DIR|URL] [--rev REV] [--src DIR] [--pristine] [PLUGIN ...]
 #
-#   --tulipcc  tulipcc's checkout (default ~/bastel/github/tulipcc)
-#   --rev      its revision (default usb-expander; committed files only)
-#   --src      a fetch directory of tulipcc's mi/fetch.sh (eurorack, stmlib at
-#              the pinned commits, checked); default: fetch.sh fetches them
-#              (network) into a temporary directory
+#   --amyx     amyx: a local clone (default: the amyx submodule of
+#              ~/bastel/github/amyx-bazzline, read only: its checkout stays)
+#              or a URL (cloned into a scratch directory, e.g.
+#              https://github.com/hjanetzek/amyx)
+#   --rev      its revision (default origin/main, else main; committed files only)
+#   --src      a fetch directory of amyx's dsp/mi/fetch.sh (eurorack, stmlib at
+#              the pinned commits, checked; e.g. <amyx>/dsp/mi/src); default:
+#              fetch.sh fetches them (network) into a temporary directory
 #   --pristine without MDT's changes (marked "MDT:", applied below)
 #   PLUGIN     mi.list names (default modal_res)
 #
@@ -29,17 +33,17 @@ set -eu
 PORT="$(cd "$(dirname "$0")/.." && pwd)"
 MDT="$PORT/../MicroDexed-touch"
 DEST="$MDT/third-party/Synth_AMYX"
-TULIPCC="$HOME/bastel/github/tulipcc"
-REV=usb-expander
+AMYX="$HOME/bastel/github/amyx-bazzline/amyx"
+REV=
 SRC=
 PRISTINE=
 while [ $# -gt 0 ]; do
 	case "$1" in
-	--tulipcc) TULIPCC="$2"; shift 2 ;;
+	--amyx) AMYX="$2"; shift 2 ;;
 	--rev) REV="$2"; shift 2 ;;
 	--src) SRC="$(cd "$2" && pwd)"; shift 2 ;;
 	--pristine) PRISTINE=1; shift ;;
-	-*) echo "usage: $0 [--tulipcc DIR] [--rev REV] [--src DIR] [--pristine] [PLUGIN ...]" >&2; exit 1 ;;
+	-*) echo "usage: $0 [--amyx DIR|URL] [--rev REV] [--src DIR] [--pristine] [PLUGIN ...]" >&2; exit 1 ;;
 	*) break ;;
 	esac
 done
@@ -48,10 +52,19 @@ done
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-# tulipcc's DSP directory at REV (committed files only)
-COMMIT="$(git -C "$TULIPCC" rev-parse "$REV^{commit}")"
-git -C "$TULIPCC" archive "$COMMIT" tulip/amyboard/dsp | tar -x -C "$TMP"
-DSP="$TMP/tulip/amyboard/dsp"
+# amyx: a URL is cloned (no checkout), a local clone only read
+if [ ! -d "$AMYX" ]; then
+	git clone -q --no-checkout "$AMYX" "$TMP/amyx.git"
+	AMYX="$TMP/amyx.git"
+fi
+if [ -z "$REV" ]; then
+	REV=main
+	git -C "$AMYX" rev-parse -q --verify origin/main^{commit} > /dev/null && REV=origin/main
+fi
+# amyx's DSP directory at REV (committed files only)
+COMMIT="$(git -C "$AMYX" rev-parse "$REV^{commit}")"
+git -C "$AMYX" archive "$COMMIT" dsp LICENSE | tar -x -C "$TMP"
+DSP="$TMP/dsp"
 
 # the MI sources at fetch.sh's pinned commits
 pinned()	# dir: the commit fetch.sh pins
@@ -72,11 +85,12 @@ fi
 OUT="$TMP/out"
 mkdir -p "$OUT/include" "$OUT/amyx" "$OUT/mi" "$OUT/src"
 cp "$DSP/amyx_dsp.h" "$OUT/include/"
+cp "$TMP/LICENSE" "$OUT/LICENSE"
 cp "$DSP/mi/NOTICE" "$OUT/NOTICE"
 cp "$SRC/stmlib/LICENSE" "$OUT/mi/LICENSE-stmlib"
 
 {
-	echo "tulipcc $COMMIT ($REV)"
+	echo "amyx $COMMIT ($REV, $(git -C "$AMYX" log -1 --format=%cs "$COMMIT"))"
 	echo "eurorack $(pinned eurorack)"
 	echo "stmlib $(pinned stmlib)"
 } > "$OUT/VERSION"
