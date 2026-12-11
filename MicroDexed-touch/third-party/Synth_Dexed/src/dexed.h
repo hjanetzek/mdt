@@ -373,6 +373,9 @@ protected:
   // instead of getSamples() while !hasLiveVoice() and the output is silent:
   // what keeps running without voices (the LFO, a pending voice refresh)
   void skipSamples(uint16_t n_samples);
+  // the end of getSamples() and mixParts(): released voices whose carriers
+  // have faded out are no longer live (keydown() makes them live again)
+  void retireReleasedVoices(void);
   // MDT: getSamples(float*) in three steps (voice parts), so one instance's
   // voices can render on several cores (the ports' render threads; serially,
   // in voice order, on the Teensy). The same output as getSamples(), bit for
@@ -387,9 +390,11 @@ protected:
   //     any order, concurrently: reads what beginParts() wrote and the
   //     instance's parameters, writes only voice v's state and out.
   //   mixParts(): serial, last: buffer = the live voices' parts summed in
-  //     voice order from 0.0, then the effects (fx).
+  //     voice order from 0.0, then the effects (fx), then the released
+  //     voices retired (retireReleasedVoices(), as getSamples()).
   // Voices go live / silent only between blocks (keydown(), keyup(),
-  // getNumNotesPlaying()), never between beginParts() and mixParts().
+  // getNumNotesPlaying(), the end of mixParts()), never between beginParts()
+  // and mixParts().
   uint8_t beginParts(uint16_t n_samples);
   void computePart(uint8_t v, float* out, uint16_t n_samples);
   void mixParts(float* buffer, const float* const* parts, uint8_t k, uint16_t n_samples);

@@ -202,6 +202,11 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
 
   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
 
+  retireReleasedVoices();
+}
+
+void Dexed::retireReleasedVoices(void)
+{
   // A released voice stays live until it is stolen and was computed on every
   // block, also long after it faded out: retire it once its carriers are
   // silent (the test of getNumNotesPlaying()). keydown() makes it live again.
@@ -328,6 +333,8 @@ void Dexed::mixParts(float* buffer, const float* const* parts, uint8_t k, uint16
   }
 
   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+
+  retireReleasedVoices();  // as getSamples(), so both render alike
 }
 
 void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
