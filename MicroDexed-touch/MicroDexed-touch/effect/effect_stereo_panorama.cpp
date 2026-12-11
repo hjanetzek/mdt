@@ -191,16 +191,15 @@ void AudioEffectStereoPanorama::panorama(float p)
   pan = constrain(p, -1.0, 1.0);
 }
 
-// scratch buffers of update(), one set for all instances (they were members:
-// 2 KB of RAM1 per instance). Safe because the Teensy audio library runs all
-// update() calls one after another in its software interrupt.
-static float in_f[2][AUDIO_BLOCK_SAMPLES];
-static float out_f[2][AUDIO_BLOCK_SAMPLES];
-
 void AudioEffectStereoPanorama::update(void)
 {
   audio_block_t *in[2];
   audio_block_t *out[2];
+  // scratch buffers of this call (they were members: 2 KB of RAM1 per
+  // instance). On the stack, not static: the ports render independent
+  // parts of the audio graph on several cores at the same time
+  float in_f[2][AUDIO_BLOCK_SAMPLES];
+  float out_f[2][AUDIO_BLOCK_SAMPLES];
 
   in[0] = receiveReadOnly(0);
   in[1] = receiveReadOnly(1);
