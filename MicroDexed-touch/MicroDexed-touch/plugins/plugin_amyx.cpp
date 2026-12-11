@@ -43,7 +43,7 @@
 */
 #include "config.h"
 
-#if defined(SYNTH_PLUGINS) && defined(PLUGIN_AMYX_RESONATOR)
+#if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ))
 #include <new>
 #include <math.h>
 #include <stdio.h>
@@ -54,7 +54,15 @@
 
 namespace {
 
-// an MDT parameter: amyx's parameter index, amyx value = offset + MDT value * scale
+// how an MDT parameter's integer becomes amyx's value (x = MDT value / max)
+enum : uint8_t {
+  AX_LIN,     // offset + MDT value * scale
+  AX_EXP,     // offset * scale^x (a log parameter: MDT's value is the knob's position)
+  AX_SQ,      // offset * x^2
+  AX_PRESET,  // amyx's preset (load_preset()), MDT value = its index; get: the last one loaded
+};
+
+// an MDT parameter: amyx's parameter index, its value from MDT's (kind)
 struct AmyxParam {
   const char* name;  // NULL: amyx's short label (API 8), else its label
   int16_t min, max, def;  // MDT's values; def AMYX_DEF: amyx's default, scaled
@@ -62,6 +70,7 @@ struct AmyxParam {
   const char* const* values;  // NULL: amyx's param_str() texts for a stepped parameter
   uint8_t index;
   float offset, scale;
+  uint8_t kind;  // AX_*
 };
 const int16_t AMYX_DEF = INT16_MIN;
 
@@ -85,6 +94,7 @@ struct AmyxPlugin {
   const AmyxCC* ccs;
   uint8_t num_ccs;
   uint8_t max_parts, part_channels, part_extra_frames;  // amyx's, checked at create()
+  bool midi_ccs;  // CCs (but 120, 123) to amyx's midi(): the plugin's own CC map (ccs: none)
 };
 
 // MDT's parameter table of a plugin (mdt_param), built at startup
@@ -103,6 +113,8 @@ struct Amyx {
   void* mem;  // amyx's state
   amyx_dsp_io_t io;
   uint32_t k;  // amyx's parts this block
+  int16_t preset;  // the last preset loaded (AX_PRESET)
+  float bpm;  // the tempo amyx got last
   float zero[MDT_PLUGIN_BLOCK];  // every input bus
   float out[AMYX_DSP_NUM_OUT][MDT_PLUGIN_BLOCK];
 };
@@ -155,22 +167,48 @@ PLUGIN_CODE bool silent(Amyx* a, uint16_t frames)
   return false;
 }
 
-PLUGIN_CODE void set_amyx(Amyx* a, uint8_t param, int16_t value)
+PLUGIN_CODE float to_amyx(const AmyxParam& m, int16_t value)
 {
-  const AmyxParam& m = a->cfg->params[param];
-  a->cfg->dsp->set_param(a->mem, m.index, m.offset + value * m.scale);
+  const float x = (float)value / (float)m.max;
+  switch (m.kind) {
+    case AX_EXP: return m.offset * powf(m.scale, x);
+    case AX_SQ: return m.offset * x * x;
+    default: return m.offset + value * m.scale;
+  }
 }
 
 // an amyx value as MDT's (rounded, clamped)
 PLUGIN_CODE int16_t to_mdt(const AmyxParam& m, float v)
 {
-  long i = lroundf((v - m.offset) / m.scale);
+  float f;
+  switch (m.kind) {
+    case AX_EXP: f = v > m.offset ? m.max * logf(v / m.offset) / logf(m.scale) : 0; break;
+    case AX_SQ: f = v > 0 ? m.max * sqrtf(v / m.offset) : 0; break;
+    default: f = (v - m.offset) / m.scale; break;
+  }
+  long i = lroundf(f);
   return (int16_t)(i < m.min ? m.min : (i > m.max ? m.max : i));
+}
+
+PLUGIN_CODE void set_amyx(Amyx* a, uint8_t param, int16_t value)
+{
+  const AmyxParam& m = a->cfg->params[param];
+  const amyx_dsp_plugin_t* d = a->cfg->dsp;
+  if (m.kind == AX_PRESET) {  // a preset writes the parameters; the same one again changes nothing
+    if (value != a->preset && d->load_preset && value >= 0 && (uint32_t)value < d->num_presets) {
+      a->preset = value;
+      d->load_preset(a->mem, (uint32_t)value);
+    }
+    return;
+  }
+  d->set_param(a->mem, m.index, to_amyx(m, value));
 }
 
 PLUGIN_CODE int16_t get_amyx(Amyx* a, uint8_t param)
 {
   const AmyxParam& m = a->cfg->params[param];
+  if (m.kind == AX_PRESET)
+    return a->preset;
   const float v = a->cfg->dsp->get_param ? a->cfg->dsp->get_param(a->mem, m.index) : 0.0f;
   return to_mdt(m, v);
 }
@@ -183,9 +221,22 @@ PLUGIN_CODE void amyx_table(const AmyxPlugin* cfg, const AmyxTable* t, uint16_t 
   uint16_t nv = 0;
   for (uint8_t i = 0; i < cfg->num_params; i++) {
     const AmyxParam& m = cfg->params[i];
+    mdt_param& p = t->params[i];
+    if (m.kind == AX_PRESET) {  // named by the configuration, or amyx's preset names (cut to 6)
+      p = { m.name, m.min, m.max, m.def == AMYX_DEF ? (int16_t)0 : m.def, NULL, m.values };
+      const uint16_t n = (uint16_t)(m.max - m.min + 1);
+      if (!p.values && d->preset_name && nv + n <= max_values) {
+        for (uint16_t k = 0; k < n; k++) {
+          snprintf(t->text[nv + k], sizeof t->text[0], "%s", d->preset_name(m.min + k));
+          t->values[nv + k] = t->text[nv + k];
+        }
+        p.values = &t->values[nv];
+        nv += n;
+      }
+      continue;
+    }
     const amyx_dsp_param_t& q = d->params[m.index];
     const amyx_dsp_param_info_t* info = amyx_dsp_param_info(d, m.index);
-    mdt_param& p = t->params[i];
     p.name = m.name;
     if (!p.name && info)
       p.name = info->short_label ? info->short_label : info->label;
@@ -200,7 +251,7 @@ PLUGIN_CODE void amyx_table(const AmyxPlugin* cfg, const AmyxTable* t, uint16_t 
     if (!p.values && (q.flags & AMYX_DSP_PARAM_STEPPED) && d->param_str && nv + n <= max_values) {
       for (uint16_t k = 0; k < n; k++) {
         char text[AMYX_DSP_LABEL_MAX + 1];
-        d->param_str(NULL, m.index, m.offset + (m.min + k) * m.scale, text, sizeof text);
+        d->param_str(NULL, m.index, to_amyx(m, (int16_t)(m.min + k)), text, sizeof text);
         snprintf(t->text[nv + k], sizeof t->text[0], "%s", text);  // cut to 6
         t->values[nv + k] = t->text[nv + k];
       }
@@ -258,9 +309,24 @@ PLUGIN_CODE void amyx_destroy(void* inst)
   ((Amyx*)inst)->~Amyx();
 }
 
+// the sequencer's tempo to amyx (tempo-synced modulation), when it changed:
+// with a note (a control call, never during process())
+PLUGIN_CODE void amyx_tempo(Amyx* a)
+{
+  const amyx_dsp_plugin_t* d = a->cfg->dsp;
+  if (!d->tempo || !a->host->tempo)
+    return;
+  const float bpm = a->host->tempo();
+  if (bpm > 0 && bpm != a->bpm) {
+    a->bpm = bpm;
+    d->tempo(a->mem, bpm);
+  }
+}
+
 PLUGIN_CODE void amyx_note_on(void* inst, uint8_t note, uint8_t velocity)
 {
   Amyx* a = (Amyx*)inst;
+  amyx_tempo(a);
   if (a->cfg->dsp->note_on)
     a->cfg->dsp->note_on(a->mem, note, velocity * (1.0f / 127.0f));
 }
@@ -279,6 +345,11 @@ PLUGIN_CODE void amyx_control(void* inst, uint8_t cc, uint8_t value)
   if (cc == 120 || cc == 123) {
     if (cfg->dsp->all_notes_off)
       cfg->dsp->all_notes_off(a->mem);
+    return;
+  }
+  if (cfg->midi_ccs && cfg->dsp->midi) {  // the plugin's own CC map (set_param: get_param follows)
+    const uint8_t msg[3] = { 0xB0, cc, value };
+    cfg->dsp->midi(a->mem, msg, 3);
     return;
   }
   for (uint8_t i = 0; i < cfg->num_ccs; i++)
@@ -370,6 +441,7 @@ PLUGIN_CODE int16_t amyx_get_param(void* inst, uint8_t index)
     EXTRA, amyx_background, VAR##_fast_size, VAR##_create_fast \
   }
 
+#ifdef PLUGIN_AMYX_RESONATOR
 // Resonator: modal_res (amyx parameter indices: modal_res.cc's enum, stable)
 extern "C" const amyx_dsp_plugin_t amyx_dsp_plugin_modal_res;
 
@@ -412,4 +484,96 @@ const AmyxPlugin rings_cfg = {
 }
 
 AMYX_PLUGIN(plugin_amyx_resonator, rings_cfg, "Resonator", 4, 2, 15, 16);
+#endif
+
+#ifdef PLUGIN_AMYX_BAZZ
+// Bazz: amyx-bazzline's bazz_voice, one bass voice of LXRXXL BAZZLINE (DB-01
+// style). PRIVATE BUILDS ONLY: its voice is LXR02 Open-Source code
+// (non-commercial), which GPL-3 MDT binaries can't carry when distributed;
+// nothing of it is in this repository: the host build compiles it from an
+// amyx-bazzline checkout (CMake -DMDT_BAZZ_DIR=..., port/PLUGIN_PLAN_BAZZ.md).
+// One voice (legato: a note over a held key slides), no parts; its own CC
+// map through midi() (bazz_voice.c); the presets: init and BAZZLINE's eight
+// factory sounds; silent (is_silent) once the voice sleeps; tempo at
+// note-on. Log parameters as BAZZLINE's knobs (0..100: value = a * b^x, its
+// curves), Pitch Env on its squared knob, Level in dB. (amyx parameter
+// indices: bazz_map.h's enum, stable: append only)
+extern "C" const amyx_dsp_plugin_t amyx_dsp_plugin_bazz_voice;
+
+namespace {
+enum { B_OSC_MODE, B_WAVE, B_WAVE_POS, B_FM_RATIO, B_FM_LVL, B_SUB_LVL, B_NOISE_LVL, B_SW_MODE, B_DETUNE, B_SW_RATE,
+       B_SW_MIX, B_FMODEL, B_FMODE, B_CUTOFF, B_RESO, B_VCF_ENV, B_VCF_ATK, B_VCF_DEC, B_KEYTRACK, B_DRIVE,
+       B_DRIVE_POS, B_CURVE, B_TONE, B_VCA_ATK, B_VCA_ENV, B_LEVEL, B_PAN, B_ACC_AMT, B_ACC_SWEEP, B_SLIDE,
+       B_ENV_CV, B_PITCH_DEC, B_MOD_WAVE, B_MOD_DEST, B_LFO_LVL, B_MOD_SYNC, B_LFO_RATE, B_LFO_DIV, B_ROUTE };
+
+// MDT's value names where amyx's are longer than 6 characters
+const char* const kBazzPresets[] = { "init", "acid", "db01", "reese", "sub", "fmgrwl", "808", "pluck", "wave" };
+const char* const kBazzWave[] = { "Square", "Saw", "Tri" };
+const char* const kBazzFModel[] = { "Polivk", "Diode" };
+const char* const kBazzModWave[] = { "Tri", "Saw", "Square", "S&H", "Noise" };
+const char* const kBazzModDest[] = { "Pitch", "Cutoff", "Drive", "WavFM" };
+
+#define BZ_PCT(I) { NULL, 0, 100, AMYX_DEF, "%", NULL, I, 0, 1, AX_LIN }
+#define BZ_KNOB(I, A, B) { NULL, 0, 100, AMYX_DEF, "", NULL, I, A, B, AX_EXP }
+#define BZ_STEP(I, MAX, VALUES) { NULL, 0, MAX, AMYX_DEF, NULL, VALUES, I, 0, 1, AX_LIN }
+// the names: amyx's short labels (param_info); the knobs' curves: BAZZLINE's (bazz_map.h)
+const AmyxParam bazz_cfg_params[] = {
+  { "Preset", 0, 8, 0, NULL, kBazzPresets, 0, 0, 1, AX_PRESET },  // first: plugins.json's values follow it
+  BZ_STEP(B_OSC_MODE, 2, NULL),
+  BZ_STEP(B_WAVE, 2, kBazzWave),
+  BZ_PCT(B_WAVE_POS),
+  BZ_STEP(B_FM_RATIO, 13, NULL),
+  BZ_PCT(B_FM_LVL),
+  BZ_PCT(B_SUB_LVL),
+  BZ_PCT(B_NOISE_LVL),
+  BZ_STEP(B_SW_MODE, 1, NULL),
+  BZ_PCT(B_DETUNE),
+  BZ_KNOB(B_SW_RATE, 0.05f, 120.f),
+  BZ_PCT(B_SW_MIX),
+  BZ_STEP(B_FMODEL, 1, kBazzFModel),
+  BZ_STEP(B_FMODE, 1, NULL),
+  BZ_KNOB(B_CUTOFF, 30.f, 588.133557f),
+  BZ_PCT(B_RESO),
+  { NULL, 0, 100, AMYX_DEF, "", NULL, B_VCF_ENV, 0, 0.06f, AX_LIN },  // 0..6 octaves
+  BZ_KNOB(B_VCF_ATK, 0.0005f, 2000.f),
+  BZ_KNOB(B_VCF_DEC, 0.01f, 300.f),
+  BZ_PCT(B_KEYTRACK),
+  BZ_PCT(B_DRIVE),
+  BZ_STEP(B_DRIVE_POS, 1, NULL),
+  BZ_STEP(B_CURVE, 2, NULL),
+  BZ_KNOB(B_TONE, 500.f, 40.f),
+  BZ_KNOB(B_VCA_ATK, 0.0005f, 2000.f),
+  BZ_KNOB(B_VCA_ENV, 0.015f, 330.f),  // 0..2: Gate (the VCA follows the key)
+  { NULL, -60, 2, AMYX_DEF, "dB", NULL, B_LEVEL, 0, 1, AX_LIN },  // -60: off
+  { NULL, -100, 100, AMYX_DEF, "", NULL, B_PAN, 0, 1, AX_LIN },
+  BZ_PCT(B_ACC_AMT),
+  BZ_PCT(B_ACC_SWEEP),
+  BZ_KNOB(B_SLIDE, 0.005f, 120.f),
+  { NULL, 0, 100, AMYX_DEF, "", NULL, B_ENV_CV, 48.f, 0, AX_SQ },  // 48 x^2 semitones
+  BZ_KNOB(B_PITCH_DEC, 0.005f, 200.f),
+  BZ_STEP(B_MOD_WAVE, 4, kBazzModWave),
+  BZ_STEP(B_MOD_DEST, 3, kBazzModDest),
+  BZ_PCT(B_LFO_LVL),
+  BZ_STEP(B_MOD_SYNC, 1, NULL),
+  BZ_KNOB(B_LFO_RATE, 0.05f, 776.046882f),  // Sync Free
+  BZ_STEP(B_LFO_DIV, 9, NULL),               // Sync Tempo
+};
+#undef BZ_PCT
+#undef BZ_KNOB
+#undef BZ_STEP
+// the output: added to the (zeroed) DAC busses
+const AmyxFixed bazz_cfg_fixed[] = { { B_ROUTE, 0 } };
+
+const AmyxPlugin bazz_cfg = {
+  &amyx_dsp_plugin_bazz_voice,
+  sizeof(bazz_cfg_params) / sizeof(bazz_cfg_params[0]), bazz_cfg_params,
+  bazz_cfg_fixed, sizeof(bazz_cfg_fixed) / sizeof(bazz_cfg_fixed[0]),
+  NULL, 0,
+  0, 0, 0,
+  true
+};
+}
+
+AMYX_PLUGIN(plugin_amyx_bazz, bazz_cfg, "Bazz", 0, 0, 0, 40);
+#endif
 #endif

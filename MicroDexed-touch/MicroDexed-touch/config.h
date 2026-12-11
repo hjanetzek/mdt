@@ -273,6 +273,11 @@ extern bool esp_draw;
 #define PLUGIN_J6        // the Roland Juno-60 of PicoVintageSynthCollection (third-party/Synth_J6, about 5 KB per instance)
 #define PLUGIN_OB        // OB: the OB-Xf engine (Oberheim OB-X emulation) of PicoVintageSynthCollection, 32 voices (third-party/Synth_OB, about 180 KB per instance)
 #define PLUGIN_AMYX_RESONATOR  // Resonator: AMYboard's modal_res (Mutable Instruments' Rings) (third-party/Synth_AMYX), about 360 KB per instance (118 KB without PSRAM)
+// PLUGIN_AMYX_BAZZ: Bazz, amyx-bazzline's bazz_voice (one LXRXXL BAZZLINE bass
+// voice), never defined here: only the ports' private builds set it, with its
+// sources from an amyx-bazzline checkout (host CMake -DMDT_BAZZ_DIR=DIR). Its
+// LXR02 Open-Source licence is non-commercial, which GPL-3 distribution
+// forbids: a binary with it is for private use, never distributed
 #else
 #define NUM_PLUGIN_SLOTS 0
 #define PLUGIN_OWN_STRIPS 0
