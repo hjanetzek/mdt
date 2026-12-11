@@ -64,8 +64,13 @@ build() {
 	export CFLAGS="$CFLAGS -O3" CXXFLAGS="$CXXFLAGS -O3"
 	# the sample rate: the port's (port/sample-rate.mk, 48 kHz)
 	cmake -S port/host -B build -G Ninja \
-		-DCMAKE_BUILD_TYPE=None
+		-DCMAKE_BUILD_TYPE=None -DMDT_BAZZ_DIR=
 	cmake --build build
+	# never with Bazz (non-commercial code, private builds only: port/PLUGIN_PLAN_BAZZ.md)
+	if grep -q -a 'LicenseRef-LXR02''-Open' build/mdt; then
+		echo "build/mdt contains Bazz: not for packaging" >&2
+		return 1
+	fi
 	# the SD card content at the build's rate (MDT plays any WAV file at its rate): resampled
 	# with sox (port/tools/sdcontent.py)
 	local rate

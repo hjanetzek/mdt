@@ -26,7 +26,8 @@ make -C "$CIRCLE/boot" firmware armstub64
 for a in arduino teensyaudio synthdexed; do
 	make -C "$PORT/addon/$a" $J
 done
-make -C "$PORT/app/mdt" $J
+make -C "$PORT/app/mdt" $J MDT_BAZZ_DIR=	# never with Bazz (private builds only)
+"$PORT/ci/no-bazz.sh" "$PORT/app/mdt/kernel8-rpi4.img"
 
 NAME=microdexed-touch-rpi4-zynthian-v4
 STAGE="$PORT/ci/build/$NAME"

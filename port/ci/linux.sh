@@ -11,8 +11,10 @@ set -e
 PORT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 OUT="$(mkdir -p "${1:-$PORT/ci/out}" && cd "${1:-$PORT/ci/out}" && pwd)"
 BUILD="$PORT/host/build-ci"
-cmake -S "$PORT/host" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release
+# never with Bazz (MDT_BAZZ_DIR: private builds only)
+cmake -S "$PORT/host" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DMDT_BAZZ_DIR=
 cmake --build "$BUILD"
+"$PORT/ci/no-bazz.sh" "$BUILD/mdt"
 
 # the regression tests (a headless MDT on a UDP control port)
 MDT="$BUILD/mdt" "$PORT/tests/host/run.sh"

@@ -16,6 +16,8 @@ if [ -z "$MDT_KEYSTORE" ] && [ ! -f "$HOME/.android/debug.keystore" ]; then
 		-keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
 		-keyalg RSA -keysize 2048 -validity 10000 >/dev/null
 fi
-"$PORT/tools/android-build.sh" arm64-v8a x86_64
+# never with Bazz (MDT_BAZZ_DIR: private builds only)
+MDT_BAZZ_DIR= "$PORT/tools/android-build.sh" arm64-v8a x86_64
+"$PORT/ci/no-bazz.sh" "$PORT/android/build/arm64-v8a/libmdt.so" "$PORT/android/build/x86_64/libmdt.so"
 cp "$PORT/android/build/mdt.apk" "$OUT/microdexed-touch-android.apk"
 echo "$OUT/microdexed-touch-android.apk"
