@@ -11,7 +11,8 @@
 #
 # It also sets the sample rate of every component (sample-rate.mk), the same
 # in the libraries and the kernel: make MDT_SAMPLE_RATE=N for another (a
-# clean build of all components; 44100 or 48000, the DAC's clocks).
+# clean build of all components; 44100 or 48000, the DAC's clocks), and
+# AUDIO_SILENCE_SKIP.
 #
 CIRCLE_BUILD_PORT := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
 BUILD ?= $(CIRCLE_BUILD_PORT)/build/circle/$(notdir $(CURDIR))
@@ -19,6 +20,10 @@ BUILD ?= $(CIRCLE_BUILD_PORT)/build/circle/$(notdir $(CURDIR))
 include $(CIRCLE_BUILD_PORT)/sample-rate.mk
 MDT_SAMPLE_RATE ?= $(PORT_SAMPLE_RATE)
 DEFINE += -DMDT_SAMPLE_RATE=$(MDT_SAMPLE_RATE) -DAUDIO_SAMPLE_RATE_EXACT=$(MDT_SAMPLE_RATE).0f
+# MDT's synths skip rendering while silent: the port's AudioStream.cpp has
+# audio_transmit_silence() / audio_silent_updates() (the Teensy builds get
+# them from pio_scripts/audio_silence.py)
+DEFINE += -DAUDIO_SILENCE_SKIP
 
 OBJS_SOURCES := $(OBJS)
 VPATH += $(filter-out ./,$(sort $(dir $(OBJS_SOURCES))))

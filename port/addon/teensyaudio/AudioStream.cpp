@@ -46,6 +46,7 @@ uint32_t AudioStream::cpu_cycles_total_max = 0;
 uint16_t AudioStream::memory_used = 0;
 uint16_t AudioStream::memory_used_max = 0;
 AudioConnection* AudioStream::unused = NULL; // linked list of unused but not destructed connections
+uint32_t AudioStream::silence_updates = 0;
 // Circle port: the next block's tasks render during this block's tail
 // (multi-core rendering, the overlap): task-to-tail transmits wait in the
 // connection. Written by the audio core while no task runs.
@@ -150,6 +151,14 @@ void AudioStream::release(audio_block_t *block)
 // and then release it once after all transmit calls.
 void AudioStream::transmit(audio_block_t *block, unsigned char index)
 {
+	// Circle port: silence skipping (audio_silent_updates()), only for the
+	// objects that asked
+	if (silence_tracked) {
+		const uint32_t *w = (const uint32_t *) block->data;
+		uint32_t acc = 0;
+		for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES / 2; i++) acc |= w[i];
+		if (acc) silence_since = __atomic_load_n(&silence_updates, __ATOMIC_RELAXED);
+	}
 	for (AudioConnection *c = destination_list; c != NULL; c = c->next_dest) {
 		if (c->src_index == index) {
 			// Circle port: the next block's task renders during this
@@ -170,6 +179,29 @@ void AudioStream::transmit(audio_block_t *block, unsigned char index)
 	}
 }
 
+
+// Circle port: silence skipping for MDT's synths (AudioStream.h). Both run
+// in the object's update() (or its voice parts' begin / join), which one
+// render thread runs at a time: the object's fields need no lock, and
+// silence_updates only changes at the start of update_all(), before any
+// render thread runs (the relaxed atomic: the helpers read it in parallel).
+void audio_transmit_silence(AudioStream &stream, unsigned char index)
+{
+	(void) stream;
+	(void) index;		// no block: silence
+}
+
+uint16_t audio_silent_updates(const AudioStream &stream)
+{
+	const uint32_t now = __atomic_load_n(&AudioStream::silence_updates, __ATOMIC_RELAXED);
+	if (!stream.silence_tracked) {
+		stream.silence_tracked = true;
+		stream.silence_since = now;
+		return 0;
+	}
+	const uint32_t n = now - stream.silence_since;
+	return n > 0xFFFF ? 0xFFFF : (uint16_t) n;
+}
 
 // Receive block from an input.  The block's data
 // may be shared with other streams, so it must not be written
@@ -2565,6 +2597,9 @@ void AudioStream::update_all(bool more_follow)
 
 	// Circle port: after connections changed, first the order
 	update_order();
+
+	// silence skipping: one more update (audio_silent_updates())
+	__atomic_store_n(&silence_updates, silence_updates + 1, __ATOMIC_RELAXED);
 
 	uint64_t totalcycles = audio_cycle_counter();
 	// Circle port: the objects in update order, or tasks on several

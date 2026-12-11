@@ -34,6 +34,10 @@ mk_sources(HOST_PORT_SOURCES "${HOST_PORT_OBJS};${TEENSYAUDIO_OBJS};${SYNTHDEXED
 
 mk_flag_values(MDT_INCLUDE_DIRS "-I" "${MDT_INCLUDE}")
 set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
+# MDT's synths skip rendering while silent: the port's AudioStream.cpp has
+# audio_transmit_silence() / audio_silent_updates() (as circle-build.mk; the
+# Teensy builds get them from pio_scripts/audio_silence.py)
+list(APPEND HOST_DEFINES -DAUDIO_SILENCE_SKIP)
 # the audio block (frames per update of the audio graph, AudioStream.h);
 # empty: 128. Smaller blocks: less latency where the block is the period
 # (Circle), finer timing; more per-block cost

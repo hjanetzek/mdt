@@ -150,6 +150,8 @@ public:
 			cpu_cycles = 0;
 			cpu_cycles_max = 0;
 			numConnections = 0;
+			silence_since = 0;
+			silence_tracked = false;
 		}
 	static void initialize_memory(audio_block_t *data, unsigned int num);
 	float processorUsage(void) { return CYCLE_COUNTER_APPROX_PERCENT(cpu_cycles); }
@@ -316,6 +318,11 @@ public:
 	static void parallel_split_describe(char *text, unsigned size);	// each split task's costs
 	int16_t update_task;				// the object's task, -1: the serial tail
 	bool update_head;				// the first object of its task
+	// Circle port: silence skipping for MDT's synths (AUDIO_SILENCE_SKIP,
+	// the Teensy's pio_scripts/audio_silence_core.cpp): below
+	friend void audio_transmit_silence(AudioStream &stream, unsigned char index);
+	friend uint16_t audio_silent_updates(const AudioStream &stream);
+	static uint32_t silence_updates;		// update_all() calls so far
 protected:
 	friend class AudioConnection;
 	friend class CTeensyAudioDevice;	// Circle port
@@ -361,7 +368,26 @@ private:
 	static audio_block_t *memory_pool;
 	static uint32_t memory_pool_available_mask[];
 	static uint16_t memory_pool_first_mask;
+	// silence skipping: silence_updates at the object's last non-silent
+	// transmit(), kept once audio_silent_updates() asked for it (the
+	// object's own update() writes and reads both: one render thread at a time)
+	mutable uint32_t silence_since;
+	mutable bool silence_tracked;
 };
+
+// Circle port: silence skipping for MDT's synths (AUDIO_SILENCE_SKIP, set by
+// the port builds; on the Teensy pio_scripts/audio_silence.py patches the
+// core). A synth that knows it is silent calls, from its update():
+//   audio_transmit_silence(*this, index): output index is silent this
+//     update. Here it transmits nothing: a missing block is silence (the
+//     Teensy Audio convention, which MDT's engines and the port's effects
+//     follow), no block, no ref_count, safe on any render thread.
+//   audio_silent_updates(*this): the updates since the object's last
+//     non-silent output (a block with a non-zero sample; updates without a
+//     transmit count as silent), at most 0xFFFF. The first call starts the
+//     count at 0 (the object's transmits are checked from then on).
+void audio_transmit_silence(AudioStream &stream, unsigned char index);
+uint16_t audio_silent_updates(const AudioStream &stream);
 
 // Circle port: a port-side check that a class's voice part methods override
 // AudioStream's (MDT declares them without "override", so a signature drift
