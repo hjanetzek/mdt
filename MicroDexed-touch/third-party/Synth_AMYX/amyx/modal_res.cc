@@ -115,6 +115,26 @@ const amyx_dsp_param_t kParams[P_N] = {
     {"note_mode", "", 0.0f, 1.0f, 0.0f, AMYX_DSP_PARAM_STEPPED, "Notes"},
 };
 
+// API v8 display labels (params order; NULL = derived from the name)
+const amyx_dsp_param_info_t kParamInfo[P_N] = {
+    {"Structure", nullptr, nullptr, 0},
+    {"Brightness", nullptr, nullptr, 0},
+    {"Damping", nullptr, nullptr, 0},
+    {"Position", nullptr, nullptr, 0},
+    {"Model", nullptr, nullptr, 0},
+    {"Polyphony", nullptr, nullptr, 0},
+    {"Chord", nullptr, nullptr, 0},
+    {"Coarse Tune", "Coarse", nullptr, 0},
+    {"Exciter", nullptr, nullptr, 0},
+    {"Strum", nullptr, nullptr, 0},
+    {"Input Gain", nullptr, nullptr, 0},
+    {"Level", nullptr, nullptr, 0},
+    {"Route", nullptr, nullptr, 0},
+    {"Stereo", nullptr, nullptr, 0},
+    {"Active Model", "Act. Model", nullptr, 0},
+    {"Note Mode", nullptr, nullptr, 0},
+};
+
 // enumeration labels (<= 10 characters; the values are stable forever)
 const char *const kModels[6] = {"Modal", "Sympathet.", "String", "FM Voice", "Symp. Q", "Str+Verb"};
 const char *const kExc[3] = {"ADC L", "USB 3+4", "Internal"};
@@ -845,12 +865,15 @@ void process_mix(void *mem, amyx_dsp_io_t *io, float *const *const *scratch, con
         // Apply limiter to string output.
         P.limiter_.Process(out, aux, size, rings::Part::model_gains_[P.model_]);
         if (c.mono) {
-            // MDT: String+Reverb's aux is inverted above (the module's even output), so its mono
-            // sum is out - aux: out + aux cancelled the string (position 0.5 makes both sides
-            // equal) and left only the reverb's left / right difference, near silence
-            const float sa = P.model_ == rings::RESONATOR_MODEL_STRING_AND_REVERB ? -1.0f : 1.0f;
-            for (size_t k = 0; k < kChunk; k++)
-                out[k] = aux[k] = out[k] + sa * aux[k];
+            // the sum of the module's two outputs; String+Reverb's aux was inverted above (its EVEN
+            // output), so there the sum is out - aux: at position 0.5 the dry string is the same on
+            // both sides and out + aux cancelled it, leaving only the reverb's L/R difference (1.2.1)
+            if (P.model_ == rings::RESONATOR_MODEL_STRING_AND_REVERB)
+                for (size_t k = 0; k < kChunk; k++)
+                    out[k] = aux[k] = out[k] - aux[k];
+            else
+                for (size_t k = 0; k < kChunk; k++)
+                    out[k] = aux[k] = out[k] + aux[k];
         }
         if (c.fade) {
             for (size_t k = 0; k < kChunk; k++) {
@@ -942,14 +965,17 @@ void set_param(void *mem, uint32_t i, float v)
     if (i != P_MODEL && i != P_POLY)
         return;
     int m = (int)s->p[P_MODEL], po = (int)s->p[P_POLY];
+#ifdef AMYX_MODAL_RES_NO_REVERB
+    // no reverb RAM: String+Reverb plays as String. Mapped before the compare (target_model holds
+    // the mapped model): else every further model/polyphony write while 5 is selected requested a
+    // new configuration (single Part: a fade-out each time) (1.2.1)
+    if (m == rings::RESONATOR_MODEL_STRING_AND_REVERB)
+        m = rings::RESONATOR_MODEL_STRING;
+#endif
     if (m == s->target_model && po == s->target_poly)
         return;
     s->target_model = m;
     s->target_poly = po;
-#ifdef AMYX_MODAL_RES_NO_REVERB
-    if (m == rings::RESONATOR_MODEL_STRING_AND_REVERB)
-        m = s->target_model = rings::RESONATOR_MODEL_STRING;   // no reverb RAM: String+Reverb plays as String
-#endif
     if (kNumParts == 1) {   // single Part: fade out and reconfigure in place (request handles the states)
         if (m != s->active_model || po != s->active_poly || s->pending)
             request(s);
@@ -1085,7 +1111,8 @@ extern "C" const amyx_dsp_plugin_t amyx_dsp_plugin_modal_res = {
     "modal/string resonator, 6 models, polyphony 1/2/4 (code by Emilie Gillet, MIT); runs at the host's "
     "rate (48 or 44.1 kHz); latency 16 frames",
     "MIT",
-    0x010200u,   // 1.2: note filter / string LFOs at the chunk rate (were 1.5x fast), the host's
+    0x010201u,   // 1.2.1: stereo=mono no longer cancels String+Reverb (out - aux); NO_REVERB: model 5
+                 // writes compare the mapped model (no repeated swaps/fades). 1.2: note filter / string LFOs at the chunk rate (were 1.5x fast), the host's
                  // sample rate (44.1 kHz no longer retuned), swaps by frames; 1.1: API v6 parts,
                  // per-voice RNG streams
     AMYX_DSP_CAT_MODFX,
@@ -1127,4 +1154,5 @@ extern "C" const amyx_dsp_plugin_t amyx_dsp_plugin_modal_res = {
     (uint32_t)kSwapFrames,   // API v7: swaps by frames (any host block size)
     is_silent,
     bus_in_now,
+    kParamInfo,   // API v8
 };
