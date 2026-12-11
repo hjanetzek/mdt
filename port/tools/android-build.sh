@@ -14,6 +14,9 @@
 #   tools/android-build.sh --symbols     libraries with their symbols
 #   MDT_SAMPLE_RATE=44100 tools/android-build.sh   another sample rate than
 #                                        the ports' (sample-rate.mk: 48000)
+#   MDT_BAZZ_DIR=<amyx-bazzline> tools/android-build.sh   with Bazz: PRIVATE
+#                                        use only, never distribute the APK
+#                                        (port/PLUGIN_PLAN_BAZZ.md)
 #
 # Signed with the debug key, or a release key from the environment:
 #   MDT_KEYSTORE (file), MDT_KEY_ALIAS, MDT_KEYSTORE_PASS (and MDT_KEY_PASS,
@@ -52,7 +55,7 @@ for ABI in $ABIS; do
 	cmake -S "$PORT/android" -B "$OUT/$ABI" -G Ninja \
 		-DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
 		-DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$MIN_SDK" \
-		-DMDT_SAMPLE_RATE="$RATE" >/dev/null
+		-DMDT_SAMPLE_RATE="$RATE" -DMDT_BAZZ_DIR="${MDT_BAZZ_DIR:-}" >/dev/null
 	cmake --build "$OUT/$ABI"
 	mkdir -p "$OUT/apk/lib/$ABI"
 	if [ -n "$SYMBOLS" ]; then

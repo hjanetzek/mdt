@@ -22,10 +22,24 @@ GC_SECTIONS = 1
 # allocations are zeroed, as MicroDexed-touch expects (arduino/zeromalloc.cpp)
 LDFLAGS += --wrap=malloc
 
+# Bazz (PLUGIN_AMYX_BAZZ), compiled from an amyx-bazzline checkout:
+# make MDT_BAZZ_DIR=<amyx-bazzline>. PRIVATE BUILDS ONLY: non-commercial
+# code (LXR02 Open-Source licence) that GPL-3 distribution forbids
+# (port/PLUGIN_PLAN_BAZZ.md); port/ci refuses a kernel with it
+ifneq ($(MDT_BAZZ_DIR),)
+BAZZ_OBJS = bazz_voice.o bazz_dsp.o bazz_tables.o
+OBJS	+= $(BAZZ_OBJS)
+VPATH	+= $(MDT_BAZZ_DIR)/plugins/bazz_voice
+endif
+
 include $(PORT)/circle-build.mk
 include $(CIRCLEHOME)/Rules.mk
 
 DEFINE	+= $(MDT_DEFINES) -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP
+ifneq ($(MDT_BAZZ_DIR),)
+DEFINE	+= -DPLUGIN_AMYX_BAZZ
+$(info MDT_BAZZ_DIR: with Bazz (LXR02 Open-Source licence, non-commercial): private use only, don't distribute)
+endif
 
 INCLUDE := $(MDT_INCLUDE) $(CIRCLE_STDLIB_INCLUDES) -I . -I $(PORT)/devkit -I $(PORT)/hal/zynthian_v4 $(INCLUDE)
 
@@ -42,6 +56,7 @@ $(BUILD)/sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py | $
 $(BUILD)/lxr_engine.o: INCLUDE += $(LXR_INCLUDE)
 $(addprefix $(BUILD)/,$(AMYX_OBJS)): INCLUDE += $(AMYX_INCLUDE)
 $(addprefix $(BUILD)/,$(AMYX_OBJS)): CPPFLAGS += $(AMYX_FLAGS)
+$(addprefix $(BUILD)/,$(BAZZ_OBJS)): CFLAGS += -ffp-contract=fast -w
 
 $(BUILD)/sketch.o: $(BUILD)/sketch.cpp
 	@echo "  CPP   sketch.o"

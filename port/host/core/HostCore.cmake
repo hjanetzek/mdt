@@ -61,6 +61,26 @@ endif()
 message(STATUS "MDT_SAMPLE_RATE: ${MDT_SAMPLE_RATE} Hz")
 list(APPEND HOST_DEFINES -DMDT_SAMPLE_RATE=${MDT_SAMPLE_RATE}
 	-DAUDIO_SAMPLE_RATE_EXACT=${MDT_SAMPLE_RATE}.0f)
+# Bazz (PLUGIN_AMYX_BAZZ): amyx-bazzline's bazz_voice, compiled from a local
+# checkout of it (https://github.com/hjanetzek/amyx-bazzline); empty: not
+# built. PRIVATE BUILDS ONLY: its voice is LXR02 Open-Source code
+# (non-commercial), which GPL-3 distribution forbids, so a binary built with
+# it must not be distributed, released or packaged (port/PLUGIN_PLAN_BAZZ.md;
+# port/ci and port/packaging refuse it)
+set(MDT_BAZZ_DIR "" CACHE PATH
+	"an amyx-bazzline checkout: adds the Bazz plugin (non-commercial licence: private builds only)")
+if(MDT_BAZZ_DIR)
+	set(BAZZ_SOURCES "${MDT_BAZZ_DIR}/plugins/bazz_voice/bazz_voice.c"
+		"${MDT_BAZZ_DIR}/plugins/bazz_voice/bazz_dsp.c" "${MDT_BAZZ_DIR}/plugins/bazz_voice/bazz_tables.c")
+	foreach(SOURCE IN LISTS BAZZ_SOURCES)
+		if(NOT EXISTS "${SOURCE}")
+			message(FATAL_ERROR "MDT_BAZZ_DIR: no ${SOURCE}")
+		endif()
+	endforeach()
+	message(WARNING "MDT_BAZZ_DIR: with Bazz (LXR02 Open-Source licence, non-commercial): "
+		"for private use only, don't distribute this build")
+	list(APPEND HOST_DEFINES -DPLUGIN_AMYX_BAZZ)
+endif()
 set(HOST_INCLUDES "${PORT}/host/shim" "${PORT}/host/core" ${MDT_INCLUDE_DIRS} "${PORT}/app/mdt"
 	"${PORT}/hal/zynthian_v4")
 
@@ -122,6 +142,12 @@ mk_flag_values(AMYX_INCLUDE_DIRS "-I" "${AMYX_INCLUDE}")
 mk_sources(AMYX_SOURCES "${AMYX_OBJS}" "${HOST_CORE_DIRS}")
 set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES ${AMYX_INCLUDE_DIRS})
 set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${AMYX_FLAGS})
+
+# Bazz's sources (MDT_BAZZ_DIR): C, amyx's FP mode "contract" (its default)
+if(MDT_BAZZ_DIR)
+	target_sources(mdtcore PRIVATE ${BAZZ_SOURCES})
+	set_property(SOURCE ${BAZZ_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=fast -w)
+endif()
 
 # link options of a front end, like the Circle build: unused code is dropped
 # (and may call undefined functions); allocations are zeroed
