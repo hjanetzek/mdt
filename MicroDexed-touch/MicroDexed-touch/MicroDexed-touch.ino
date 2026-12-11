@@ -389,17 +389,24 @@ struct FxActiveAccess : public AudioStream
 };
 bool fx_delays_off = false;
 bool fx_reverb_off = false;
+// both between two updates of the graph (AudioNoInterrupts()): the update
+// reads "active" for every object, and where the graph renders on several
+// threads (the ports) it must not change during an update
 FLASHMEM void fx_toggle_delays(void)
 {
   fx_delays_off = !fx_delays_off;
+  AudioNoInterrupts();
   for (uint8_t i = 0; i < 2; i++)
     if (delay_fx[i]) FxActiveAccess::set(*delay_fx[i], !fx_delays_off);
+  AudioInterrupts();
 }
 extern AudioEffectPlateReverb reverb;
 FLASHMEM void fx_toggle_reverb(void)
 {
   fx_reverb_off = !fx_reverb_off;
+  AudioNoInterrupts();
   FxActiveAccess::set(reverb, !fx_reverb_off);
+  AudioInterrupts();
 }
 AudioEffectMonoStereo* dexed_mono2stereo[NUM_DEXED];
 AudioEffectMonoStereo* delay_mono2stereo[NUM_DEXED];
