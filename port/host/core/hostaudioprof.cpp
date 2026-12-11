@@ -116,6 +116,8 @@ void CHostAudio::UpdateAllProfiled (void)
 	audio_lock_set (AUDIO_LOCK_UPDATE);
 
 	AudioStream::update_order ();		// as update_all(), outside the times
+	// one more update for the synths' silence skipping, as update_all()
+	__atomic_store_n (&AudioStream::silence_updates, AudioStream::silence_updates + 1, __ATOMIC_RELAXED);
 
 	uint64_t nTotal = Now ();
 	uint64_t nObjects = 0;
