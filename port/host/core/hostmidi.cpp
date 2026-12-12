@@ -201,6 +201,7 @@ void host_midi_status (std::string *pStatus)
 		*pStatus += " ";
 		*pStatus += pDevice->GetName ();
 		*pStatus += pDevice->IsConnected () ? "" : " (gone)";
+		*pStatus += pDevice->GetInfo ();
 	}
 
 	if (pStatus->empty ())

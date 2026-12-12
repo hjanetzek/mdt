@@ -27,6 +27,7 @@ public:
 	CHostMIDIDevice (const char *pName) : m_Name (pName) {}
 
 	virtual const char *GetKind (void) const = 0;	// "alsa", "virtual", ...
+	virtual std::string GetInfo (void) const	{ return ""; }	// for the status (" key=value ...")
 
 	const char *GetProperty (TProperty Property) const override
 	{

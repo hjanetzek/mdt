@@ -16,6 +16,7 @@
 #include "sdlaudio.h"
 #ifdef MDT_JACK
 #include "jackaudio.h"
+#include "jackmidi.h"
 #endif
 #include "hostwindow.h"
 #ifdef MDT_DRM
@@ -99,6 +100,14 @@ static void Usage (const char *pProgram)
 		 "                  server is running, else SDL; none: as --no-audio)%s\n"
 		 "  --jack-connect auto|none|L[,R]  JACK: connect out_l/out_r to the physical\n"
 		 "                  playback ports (auto, default), to these ports, or not at all\n"
+		 "  --jack-midi on|in|off  JACK: the ports midi_in and midi_out (on, default),\n"
+		 "                  only midi_in, or none (or $MDT_JACK_MIDI); a device \"JACK MIDI\"\n"
+		 "                  to MDT while one is connected\n"
+		 "  --jack-midi-connect auto|none|PORTS  JACK: connect the physical MIDI capture\n"
+		 "                  ports (e.g. a NetJACK2 slave's system:midi_capture_N) to\n"
+		 "                  midi_in (auto), nothing (none, default: ALSA has the\n"
+		 "                  hardware), or these ports: sources to midi_in, destinations\n"
+		 "                  from midi_out (or $MDT_JACK_MIDI_CONNECT)\n"
 		 "  --audio-buffer N     frames per SDL audio buffer (default 256)\n"
 		 "  --record FILE   test aid: write the audio output to a WAV file\n"
 		 "  --port N        UDP control port on 127.0.0.1 (default 5000, 0: none)\n"
@@ -174,6 +183,8 @@ int main (int argc, char **argv)
 	unsigned nAudioBuffer = 256;
 	const char *pAudioDriver = "auto";
 	const char *pJACKConnect = "auto";
+	const char *pJACKMIDI = getenv ("MDT_JACK_MIDI");	// the option wins
+	const char *pJACKMIDIConnect = getenv ("MDT_JACK_MIDI_CONNECT");	// the option wins
 	const char *pRecord = nullptr;
 	const char *pMIDIConnect = nullptr;
 	bool bALSA = true;
@@ -262,6 +273,20 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--jack-connect") == 0 && i + 1 < argc)
 		{
 			pJACKConnect = argv[++i];
+		}
+		else if (strcmp (argv[i], "--jack-midi") == 0 && i + 1 < argc)
+		{
+			pJACKMIDI = argv[++i];
+			if (strcmp (pJACKMIDI, "on") != 0 && strcmp (pJACKMIDI, "in") != 0 && strcmp (pJACKMIDI, "off") != 0)
+			{
+				Usage (argv[0]);
+
+				return 1;
+			}
+		}
+		else if (strcmp (argv[i], "--jack-midi-connect") == 0 && i + 1 < argc)
+		{
+			pJACKMIDIConnect = argv[++i];
 		}
 		else if (strcmp (argv[i], "--audio-buffer") == 0 && i + 1 < argc)
 		{
@@ -517,6 +542,7 @@ int main (int argc, char **argv)
 #ifdef MDT_JACK
 		if (bAuto || strcmp (pAudioDriver, "jack") == 0)
 		{
+			jack_midi_configure (pJACKMIDI, pJACKMIDIConnect);
 			bAudio = jack_audio_start (pAudio, pJACKConnect);
 		}
 #else
@@ -525,6 +551,8 @@ int main (int argc, char **argv)
 			LOGWARN ("Built without JACK");
 		}
 		(void) pJACKConnect;
+		(void) pJACKMIDI;
+		(void) pJACKMIDIConnect;
 #endif
 		if (!bAudio && (bAuto || strcmp (pAudioDriver, "sdl") == 0))
 		{

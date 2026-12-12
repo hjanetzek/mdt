@@ -2,6 +2,7 @@
 // jackaudio.cpp
 //
 #include "jackaudio.h"
+#include "jackmidi.h"
 #include <circle/logger.h>
 #include <jack/jack.h>
 #include <atomic>
@@ -21,6 +22,10 @@ static jack_port_t *s_pPort[2];
 static std::atomic<unsigned> s_nRate;
 static std::atomic<bool> s_bShutdown;
 static std::atomic<unsigned> s_nXRuns;
+// the suspend with JACK MIDI input connected: the client stays active (to
+// receive), the process callback outputs silence without rendering
+static std::atomic<bool> s_bPaused {false};
+static std::atomic<bool> s_bRendering {false};
 
 static int Process (jack_nframes_t nFrames, void *pParam)
 {
@@ -29,9 +34,24 @@ static int Process (jack_nframes_t nFrames, void *pParam)
 		return 0;
 	}
 
+	jack_midi_process (nFrames);
+
 	float *pLeft = static_cast<float *> (jack_port_get_buffer (s_pPort[0], nFrames));
 	float *pRight = static_cast<float *> (jack_port_get_buffer (s_pPort[1], nFrames));
+
+	s_bRendering.store (true);	// seq_cst: Suspend() sets s_bPaused, then waits for this
+	if (s_bPaused.load ())
+	{
+		s_bRendering.store (false, std::memory_order_release);
+		memset (pLeft, 0, nFrames * sizeof *pLeft);
+		memset (pRight, 0, nFrames * sizeof *pRight);
+		jack_midi_process_end ();
+
+		return 0;
+	}
 	s_pAudio->RenderResampled (pLeft, pRight, 1, nFrames, s_nRate.load (std::memory_order_relaxed));
+	s_bRendering.store (false, std::memory_order_release);
+	jack_midi_process_end ();	// the period's MIDI to MDT now: applied before the next one
 
 	return 0;
 }
@@ -58,6 +78,8 @@ static void Shutdown (jack_status_t Status, const char *pReason, void *pParam)
 	{
 		return;
 	}
+
+	jack_midi_shutdown ();
 
 	std::string Reason (pReason ? pReason : "");
 	std::thread ([Reason]
@@ -120,7 +142,12 @@ static void ConnectPorts (const char *pConnect)
 // the idle suspend (CHostAudio::SetSuspend()): the client is deactivated, so
 // the server (PipeWire) may suspend the device, and activated again. A
 // server drops an inactive client's connections: they are kept and made again.
-static std::vector<std::string> s_Connections[2];
+// With JACK MIDI input connected (or --jack-midi-connect auto) the client
+// stays active instead (a deactivated client receives no MIDI, a note could
+// not wake MDT; its ports can't be connected): the process callback outputs
+// silence without rendering (s_bPaused).
+static std::vector<jack_port_t *> s_Ports;		// audio and MIDI
+static std::vector<std::vector<std::string>> s_Connections;	// per port
 
 static bool Suspend (bool bSuspend, void *pParam)
 {
@@ -131,10 +158,21 @@ static bool Suspend (bool bSuspend, void *pParam)
 
 	if (bSuspend)
 	{
-		for (unsigned i = 0; i < 2; i++)
+		if (jack_midi_keep_active ())
 		{
-			s_Connections[i].clear ();
-			const char **ppPorts = jack_port_get_all_connections (s_pClient, s_pPort[i]);
+			s_bPaused.store (true);		// seq_cst, Process() the reverse
+			while (s_bRendering.load ())	// a period being rendered
+			{
+				usleep (100);
+			}
+
+			return true;
+		}
+
+		s_Connections.assign (s_Ports.size (), {});
+		for (unsigned i = 0; i < s_Ports.size (); i++)
+		{
+			const char **ppPorts = jack_port_get_all_connections (s_pClient, s_Ports[i]);
 			for (unsigned j = 0; ppPorts && ppPorts[j]; j++)
 			{
 				s_Connections[i].push_back (ppPorts[j]);
@@ -142,7 +180,22 @@ static bool Suspend (bool bSuspend, void *pParam)
 			jack_free (ppPorts);
 		}
 
-		return jack_deactivate (s_pClient) == 0;
+		jack_midi_set_inactive (true);
+		if (jack_deactivate (s_pClient) != 0)
+		{
+			jack_midi_set_inactive (false);
+
+			return false;
+		}
+
+		return true;
+	}
+
+	if (s_bPaused)
+	{
+		s_bPaused = false;
+
+		return true;
 	}
 
 	if (jack_activate (s_pClient) != 0)
@@ -151,17 +204,21 @@ static bool Suspend (bool bSuspend, void *pParam)
 
 		return false;
 	}
-	for (unsigned i = 0; i < 2; i++)
+	for (unsigned i = 0; i < s_Ports.size () && i < s_Connections.size (); i++)
 	{
+		const bool bOutput = jack_port_flags (s_Ports[i]) & JackPortIsOutput;
 		for (const std::string &rPort : s_Connections[i])
 		{
-			int nResult = jack_connect (s_pClient, jack_port_name (s_pPort[i]), rPort.c_str ());
+			const char *pMine = jack_port_name (s_Ports[i]);
+			int nResult = bOutput ? jack_connect (s_pClient, pMine, rPort.c_str ())
+					      : jack_connect (s_pClient, rPort.c_str (), pMine);
 			if (nResult != 0 && nResult != EEXIST)
 			{
-				LOGWARN ("Cannot connect %s to %s again", jack_port_name (s_pPort[i]), rPort.c_str ());
+				LOGWARN ("Cannot connect %s and %s again", pMine, rPort.c_str ());
 			}
 		}
 	}
+	jack_midi_set_inactive (false);
 
 	return true;
 }
@@ -202,6 +259,9 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 		return false;
 	}
 
+	s_Ports = {s_pPort[0], s_pPort[1]};
+	jack_midi_register (s_pClient, &s_Ports);
+
 	s_nRate = jack_get_sample_rate (s_pClient);
 	jack_set_process_callback (s_pClient, Process, nullptr);
 	jack_set_sample_rate_callback (s_pClient, SampleRate, nullptr);
@@ -221,6 +281,7 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 		 s_nRate.load (), (unsigned) jack_get_buffer_size (s_pClient));
 
 	ConnectPorts (pConnect);
+	jack_midi_start ();
 
 	pAudio->SetSuspendHandler (Suspend, nullptr);
 
