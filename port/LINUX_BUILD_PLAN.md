@@ -480,6 +480,8 @@ Asked for MDT on a Pixel 3 as the client of a jack2 1.9.22 NetJACK2 slave (`jack
 
 - **On the hardware (2026-12-12, odroid-n2 session):** Pixel 3 (jack2 1.9.22 NetJACK2 slave, `--midi-in-ports=1`, 64 frames, network latency 1), the N2's keyboard through `a2jmidid -e` on the N2 into the master. MDT with `--jack-midi-connect auto` connected `system:midi_capture_1 -> microdexed-touch:midi_in` (the slave marks it physical); "JACK MIDI" in midi_usb_1, `in=23 in_dropped=0` after playing. a2jmidid on the phone is no longer needed. Built natively on the N2 (README: the aarch64 dev loop).
 
+- **Late playback ports (2026-12-12):** `--jack-connect auto` also connects physical playback ports that appear after MDT started (a NetJACK2 slave registers `system:playback_N` once its master is found; before, a boot service logged "No physical playback ports, not connected" and stayed silent). jackaudio.cpp owns the client's one port registration callback and forwards it to JACK MIDI (`jack_midi_port_registration()`); while auto still waits, a thread `mdt-jack-connect` connects after the registrations have settled for 300 ms (a stereo pair arrives as two registrations: the first alone would be connected as mono), and checks again after the idle suspend's re-activation (an inactive client gets no callbacks). `tests/host/jack_late_playback.sh` (private PipeWire, a fake physical pair 50 ms apart: out_l / out_r one each, a note sounds); jack_midi.sh unchanged (18/18).
+
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.
 - **Hardware-only features** (I2C encoders, the MCP23017, the ADC) become stubs.
