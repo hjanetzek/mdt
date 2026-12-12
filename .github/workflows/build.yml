@@ -23,13 +23,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - name: Circle (for its FatFs)
-        run: git -C circle-stdlib submodule update --init libs/circle
       - name: Packages
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy cmake ninja-build g++ libsdl2-dev libasound2-dev \
-            libjack-jackd2-dev libdrm-dev zlib1g-dev universal-ctags python3 dosfstools mtools sox
+            libjack-jackd2-dev libdrm-dev zlib1g-dev universal-ctags python3 sox
       - name: Build, test, package
         run: port/ci/linux.sh out
       - uses: actions/upload-artifact@v7
@@ -82,8 +80,6 @@ jobs:
         with:
           submodules: true
           fetch-depth: 0        # the commit count is the app's versionCode
-      - name: Circle (for its FatFs)
-        run: git -C circle-stdlib submodule update --init libs/circle
       - name: Packages
         run: |
           sudo apt-get update -q

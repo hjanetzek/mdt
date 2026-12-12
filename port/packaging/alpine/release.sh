@@ -54,7 +54,7 @@ if [ -n "$TEST" ]; then
 	echo "test build: $APK"
 	docker run --rm -v "$(dirname "$APK"):/apk:ro" alpine:3.22 sh -c \
 		"apk add -q --allow-untrusted /apk/$(basename "$APK") >/dev/null && adduser -D u &&
-		 su u -c 'timeout 20 $PKG --headless --audio-driver none --no-alsa --port 0 > /tmp/mdt.log 2>&1; test -f ~/.local/share/$PKG/sd.img' &&
+		 su u -c 'timeout 20 $PKG --headless --audio-driver none --no-alsa --port 0 > /tmp/mdt.log 2>&1; test -d ~/.local/share/$PKG/SD/PERFORMANCE' &&
 		 grep -q 'loop()' /tmp/mdt.log" \
 		&& echo "test install and start: ok" || { echo "test install or start failed" >&2; exit 1; }
 fi
