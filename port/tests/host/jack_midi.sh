@@ -35,7 +35,7 @@ fi
 OUT="$IMAGES/jack_midi"
 mkdir -p "$OUT"
 cc -O2 -Wall -o "$OUT/jack_midi_client" "$HERE/jack_midi_client.c" -ljack -lm
-cp --sparse=always "$PRISTINE" "$OUT/sd.img"
+fresh_sd "$OUT/sd"
 
 # the private server: a short runtime directory (a socket path has at most
 # 107 bytes), a configuration of its own (no user drop-ins, no D-Bus)
@@ -194,8 +194,8 @@ EOF
 
 # MDT, the JACK client, with --jack-midi-connect CONNECT, then the checks of PHASE
 check_mdt () {
-	cp --sparse=always "$PRISTINE" "$OUT/sd.img"
-	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" --audio-driver jack \
+	fresh_sd "$OUT/sd"
+	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd" --audio-driver jack \
 		--jack-midi-connect $1 --idle-dsp 2 --idle-suspend off > "$OUT/mdt-$1.log" 2>&1 &
 	MDTPID=$!
 	sleep 6

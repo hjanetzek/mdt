@@ -25,14 +25,11 @@ set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
 CONTROL=${MDT_TEST_PORT:-5100}
-IMAGES="$HERE/build"
+. "$HERE/pristine.sh"	# MDT, PRISTINE, IMAGES, fresh_sd
 OUT="$IMAGES/split_auto"
 mkdir -p "$OUT"
-if [ ! -f "$IMAGES/pristine.img" ] || [ -n "$(find "$PORT/../MicroDexed-touch/addon/SD" -newer "$IMAGES/pristine.img" | head -1)" ]; then
-	"$PORT/tools/mksdimage.sh" "$IMAGES/pristine.img" >/dev/null
-fi
-cp --sparse=always "$IMAGES/pristine.img" "$OUT/sd.img"
-"${MDT:-$PORT/host/build/mdt}" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
+fresh_sd "$OUT/sd"
+"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd" \
 	--null-period 480:48000 --idle-dsp off --audio-threads 3 --audio-overlap 1 > "$OUT/mdt.log" 2>&1 &
 sleep 6
 failed=0

@@ -19,8 +19,8 @@ THREADS=${MDT_AUDIO_THREADS:-3}
 . "$HERE/pristine.sh"	# MDT, PRISTINE, IMAGES
 OUT="$IMAGES/twins"
 mkdir -p "$OUT"
-cp --sparse=always "$PRISTINE" "$OUT/sd.img"
-"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
+fresh_sd "$OUT/sd"
+"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd" \
 	--null-period 480:48000 --idle-dsp off --null-manual --audio-threads $THREADS \
 	--audio-split 0 --audio-item 0 --audio-gate 0 > "$OUT/twins.log" 2>&1 &
 sleep 6

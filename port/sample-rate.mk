@@ -13,7 +13,8 @@
 #
 # Read by circle-build.mk, host/core/HostCore.cmake (cmake/MakeVars.cmake)
 # and tools/sdcontent.py. Another rate for one build: make MDT_SAMPLE_RATE=N
-# (Circle), cmake -DMDT_SAMPLE_RATE=N (host builds), mksdimage.sh --rate N.
+# (Circle), cmake -DMDT_SAMPLE_RATE=N (host builds), sdcontent.py --rate N
+# (the Linux build's SD directory), mksdimage.sh --rate N (images).
 # 44100 and 48000 are the rates the Pi's DAC clocks support.
 #
 PORT_SAMPLE_RATE = 48000

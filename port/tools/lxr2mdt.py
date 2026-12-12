@@ -3,8 +3,8 @@
 MDT 2.0.13's unified sequencer.
 
   lxr2mdt.py PROJDIR [--pattern N ...|--song N] [--kit N] [--name NAME] --perf NUM
-             [--template DIR] [--out DIR] [--image IMG] [--pi] [-v]
-  lxr2mdt.py PROJDIR ... --fill FIRST LAST [--only A B] [--image IMG] [--pi]
+             [--template DIR] [--out DIR] [--sd DIR] [--image IMG] [--pi] [-v]
+  lxr2mdt.py PROJDIR ... --fill FIRST LAST [--only A B] [--sd DIR] [--image IMG] [--pi]
 
 PROJDIR is an LXR (OpenElixir-02) project folder (PROJxx: NN-*.PAT, NN-*.SND,
 NN-*.SNG, GLO.CFG). The performance is a copy of the template performance
@@ -20,6 +20,8 @@ sequencers' files, with these written:
   --name NAME      the performance's name (default: "LXR " and the pattern's,
                    song's or project's name)
   --out DIR        write the performance to DIR (default: a temp dir)
+  --sd DIR         copy it into an SD card directory (the desktop build's,
+                   mdt --sd DIR) as /PERFORMANCE/NUM
   --image IMG      copy it into an SD image as /PERFORMANCE/NUM (mtools)
   --pi             copy it to the Pi's card (TFTP, sdupdate=1)
   --fill F L       performances F..L from the projects' patterns: each
@@ -327,13 +329,21 @@ def performance_files(out):
     return sorted(f for f in os.listdir(out) if f.endswith(".json") or f == "useq.txt")
 
 
-def install(out, perf, image=None, pi=False):
-    """the performance in out as /PERFORMANCE/perf on an SD image and/or the
-    Pi's card; the old sequencers' files and backups of a performance there
-    before are removed (they would stay importable)"""
+def install(out, perf, image=None, pi=False, sd=None):
+    """the performance in out as /PERFORMANCE/perf on an SD card directory, an
+    SD image and/or the Pi's card; the old sequencers' files and backups of a
+    performance there before are removed (they would stay importable)"""
     files = performance_files(out)
     dest = "PERFORMANCE/%d" % perf
     stale = sorted(OLD_FILES | {"useq%d.bak" % i for i in range(1, 6)})
+    if sd:
+        target = os.path.join(sd, dest)
+        os.makedirs(target, exist_ok=True)
+        for f in stale:
+            if os.path.exists(os.path.join(target, f)):
+                os.remove(os.path.join(target, f))
+        for f in files:
+            shutil.copyfile(os.path.join(out, f), os.path.join(target, f))
     if image:
         subprocess.run(["mmd", "-D", "s", "-i", image, "::/" + dest], stderr=subprocess.DEVNULL)
         subprocess.run(["mdel", "-i", image] + ["::/%s/%s" % (dest, f) for f in stale],
@@ -354,7 +364,7 @@ def install(out, perf, image=None, pi=False):
             control("sdmv %s/%s.new %s/%s" % (dest, f, dest, f))
 
 
-def fill(projects, first, last, template, workdir, image, pi, only=None):
+def fill(projects, first, last, template, workdir, image, pi, only=None, sd=None):
     """performances first..last from the projects' patterns: each pattern on
     its own (with its kit), then each project's patterns in order, as many
     per performance as fit (identical patterns of several projects once);
@@ -394,7 +404,7 @@ def fill(projects, first, last, template, workdir, image, pi, only=None):
         if only is None or only[0] <= perf <= only[1]:
             out = os.path.join(workdir, str(perf))
             summary, missing = convert(proj, order, out, template, title=title, prefix="")
-            install(out, perf, image, pi)
+            install(out, perf, image, pi, sd)
             print("%2d %s" % (perf, summary))
         perf += 1
 
@@ -412,6 +422,7 @@ def main():
     ap.add_argument("--perf", type=int)
     ap.add_argument("--template", default=os.path.join(MDT_DIR, "addon", "SD", "PERFORMANCE", "0"))
     ap.add_argument("--out")
+    ap.add_argument("--sd")
     ap.add_argument("--image")
     ap.add_argument("--pi", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -423,7 +434,7 @@ def main():
         if not 0 <= first <= last <= 99:
             sys.exit("--fill: 0 <= FIRST <= LAST <= 99")
         fill(args.project, first, last, template, args.out or tempfile.mkdtemp(prefix="lxr2mdt-"),
-             args.image, args.pi, args.only)
+             args.image, args.pi, args.only, args.sd)
         return
 
     if len(args.project) != 1:
@@ -456,7 +467,9 @@ def main():
     print("%s -> performance %d" % (summary, args.perf))
     for what, count in sorted(missing.items()):
         print("  not converted: %s (%d)" % (what, count))
-    install(out, args.perf, args.image, args.pi)
+    install(out, args.perf, args.image, args.pi, args.sd)
+    if args.sd:
+        print("copied to %s/PERFORMANCE/%d" % (args.sd, args.perf))
     if args.image:
         print("copied to %s:/PERFORMANCE/%d" % (args.image, args.perf))
     if args.pi:

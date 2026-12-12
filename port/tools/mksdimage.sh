@@ -1,8 +1,11 @@
 #!/bin/sh
 # Make a FAT32 disk image with the MicroDexed-touch SD card content
-# (MicroDexed-touch/addon/SD), for the Linux host build (host/build/mdt --sd).
+# (MicroDexed-touch/addon/SD): a card for the Pi (dd it to an SD card, or
+# copy its files) or another FAT device. The Linux build's card is a
+# directory instead (mdt --sd DIR: tools/sdcontent.py DIR), Android's image
+# comes from tools/android-sdimage.sh.
 #   mksdimage.sh [--rate N] [--resampler R] [--as-is] [IMAGE [SIZE_MB]]
-#   default: host/sd.img, 2048 MB (sparse; MicroDexed-touch rejects cards
+#   default: sd.img, 2048 MB (sparse; MicroDexed-touch rejects cards
 #   below 1 GB)
 #   Every WAV file is at the build's rate: MDT plays any WAV at its rate,
 #   off pitch at another; resampled in high quality where it isn't
@@ -13,7 +16,7 @@
 #   --resampler R  soxr (ffmpeg), sox or scipy (default: the first installed)
 #   --as-is        the content as it is, not resampled
 #   (--resample: the default, accepted as before)
-# Edit it with mtools, e.g. "mdir -i host/sd.img ::/", "mcopy -i host/sd.img FILE ::/DIR/".
+# Edit it with mtools, e.g. "mdir -i sd.img ::/", "mcopy -i sd.img FILE ::/DIR/".
 set -e
 PORT="$(dirname "$(readlink -f "$0")")/.."
 CONTENT="$PORT/../MicroDexed-touch/addon/SD"
@@ -27,7 +30,7 @@ while [ $# -gt 0 ]; do
 	*)		break ;;
 	esac
 done
-IMAGE="${1:-$PORT/host/sd.img}"
+IMAGE="${1:-sd.img}"
 SIZE="${2:-2048}"
 
 if [ -n "$RESAMPLE" ]; then

@@ -11,12 +11,13 @@ Each BANK is made from LXR project folders (PROJxx: the .SND files; the
 patterns and songs are left out): the first folder's kits keep their slots,
 the further folders' kits go to the free slots (kits the bank has already
 are left out). Placeholder kits ("Initkit", EMPTY) are left out.
-  --out DIR     write the banks to DIR/LXRKITS/BANK (default: a temp dir)
-  --image IMG   copy them into an SD image (mtools), e.g. host/sd.img
+  --out DIR     write the banks to DIR/LXRKITS/BANK (default: a temp dir);
+                the desktop build's SD card directory: --out host/sd
+  --image IMG   copy them into an SD image (mtools), e.g. an Android one
   --pi          copy them to the Pi's card (TFTP: a kernel with sdupdate=1,
                 as tools/sd-install.sh)
 Example (the kits are not in git: their licences):
-  tools/lxrkits.py FACTORY="../tmp/lxr/.../PROJ00,../tmp/lxr/.../PROJ01" --image host/sd.img
+  tools/lxrkits.py FACTORY="../tmp/lxr/.../PROJ00,../tmp/lxr/.../PROJ01" --out host/sd
 """
 import argparse, os, re, subprocess, sys, tempfile
 import devkit

@@ -36,8 +36,8 @@ mkdir -p "$OUT"
 # run LABEL MODE THREADS OVERLAP: one recording
 run()
 {
-	cp --sparse=always "$PRISTINE" "$OUT/sd.img"
-	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" \
+	fresh_sd "$OUT/sd"
+	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd" \
 		--null-period 480:48000 --idle-dsp off --null-manual --audio-threads $3 --audio-overlap $4 \
 		--audio-split $SPLIT --audio-item $ITEM --audio-gate $GATE \
 		--record "$OUT/$1.wav" > "$OUT/$1.log" 2>&1 &

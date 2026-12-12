@@ -19,7 +19,8 @@ kHz: at 48 kHz the 44.1 kHz ones would play 1.5 semitones sharp.)
 
 OUTDIR is made afresh. The other files are copied as they are. The WAV
 files are written plain (RIFF, fmt, data: what wavheaderparser.h reads),
-without other chunks. Used by mksdimage.sh --rate / --resampler.
+without other chunks. The Linux build's SD card (mdt --sd OUTDIR), and used
+by mksdimage.sh --rate / --resampler, the tests and the packages.
 """
 import argparse
 import os
