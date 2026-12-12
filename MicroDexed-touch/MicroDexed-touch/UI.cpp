@@ -58,6 +58,7 @@
 #include "sequencer/unified_seq_page.h"
 #include "sequencer/unified_seq_tools.h"
 #include "sequencer/unified_seq_input.h"
+#include "audio_benchmark.h"
 #include "sequencer/unified_seq_transport.h"
 
 #include "analog/synth_trio.h"
@@ -433,6 +434,7 @@ extern ts_t ts;
 //void UI_func_map_gamepad(uint8_t param);
 void UI_func_test_mute(uint8_t param);
 void UI_func_test_psram(uint8_t param);
+void UI_func_audio_benchmark(uint8_t param);
 void UI_func_favorites(uint8_t param);
 void UI_func_startup_page(uint8_t param);
 void UI_func_sysex_send_bank(uint8_t param);
@@ -702,29 +704,30 @@ LCDML_add(56, LCDML_0_22, 1, "Ambient Garden", UI_func_ambient_garden);
 LCDML_add(57, LCDML_0_22, 2, "Test Touchscreen", UI_func_test_touchscreen);
 LCDML_add(58, LCDML_0_22, 3, "Test Audio Mute", UI_func_test_mute);
 LCDML_add(59, LCDML_0_22, 4, "Test PSRAM", UI_func_test_psram);
+LCDML_add(60, LCDML_0_22, 5, "Audio Benchmark", UI_func_audio_benchmark);
 
 #if defined MUSIKANDMORE
-LCDML_add(60, LCDML_0, 23, "MAM Functions", NULL);
-LCDML_add(61, LCDML_0_23, 1, "MIDI/CV Translate", UI_func_cv_page);
-LCDML_add(62, LCDML_0_23, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
-LCDML_add(63, LCDML_0_23, 3, "I2C Scanner", UI_func_i2c_scanner);
-LCDML_add(64, LCDML_0_23, 4, "MAM Information", UI_func_mam_info);
-LCDML_add(65, LCDML_0, 24, "Info", UI_func_information);
-LCDML_addAdvanced(66, LCDML_0, 25, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(67, LCDML_0, 26, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(68, LCDML_0, 27, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(69, LCDML_0, 28, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
+LCDML_add(61, LCDML_0, 23, "MAM Functions", NULL);
+LCDML_add(62, LCDML_0_23, 1, "MIDI/CV Translate", UI_func_cv_page);
+LCDML_add(63, LCDML_0_23, 2, "I2C Encoder Setup", UI_func_encoder_address_setup);
+LCDML_add(64, LCDML_0_23, 3, "I2C Scanner", UI_func_i2c_scanner);
+LCDML_add(65, LCDML_0_23, 4, "MAM Information", UI_func_mam_info);
+LCDML_add(66, LCDML_0, 24, "Info", UI_func_information);
+LCDML_addAdvanced(67, LCDML_0, 25, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(68, LCDML_0, 26, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(69, LCDML_0, 27, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(70, LCDML_0, 28, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
 #if defined NEW_INTERFACE
-LCDML_addAdvanced(70, LCDML_0, 29, COND_hide, "NEW UI", UI_func_ni_main, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(71, LCDML_0, 29, COND_hide, "NEW UI", UI_func_ni_main, 0, _LCDML_TYPE_default);
 #endif
 #else
-LCDML_add(60, LCDML_0, 23, "Info", UI_func_information);
-LCDML_addAdvanced(61, LCDML_0, 24, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(62, LCDML_0, 25, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(63, LCDML_0, 26, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
-LCDML_addAdvanced(64, LCDML_0, 27, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
+LCDML_add(61, LCDML_0, 23, "Info", UI_func_information);
+LCDML_addAdvanced(62, LCDML_0, 24, COND_hide, "Volume", UI_func_volume, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(63, LCDML_0, 25, COND_hide, "Screensaver", mFunc_screensaver, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(64, LCDML_0, 26, COND_hide, "SD_NOT_FOUND", UI_func_sd_content_not_found, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(65, LCDML_0, 27, COND_hide, "Save LXR Kit", UI_func_save_lxr_kit, 0, _LCDML_TYPE_default);
 #if defined NEW_INTERFACE
-LCDML_addAdvanced(65, LCDML_0, 28, COND_hide, "NEW UI", UI_func_ni_main, 0, _LCDML_TYPE_default);
+LCDML_addAdvanced(66, LCDML_0, 28, COND_hide, "NEW UI", UI_func_ni_main, 0, _LCDML_TYPE_default);
 #endif
 #endif
 
@@ -24174,6 +24177,226 @@ FLASHMEM void UI_func_test_mute(uint8_t param)
 #if !defined PSRAM  //PSRAM TEST can only run when a non-psram firmware is loaded
 extern void psram_test();
 #endif
+
+// Extras/Test > Audio Benchmark (audio_benchmark.h): the same short audio
+// load on every device, its time per block, the Teensy 4.1 as 100 %, and
+// the devices measured so far (AUDIO_BENCH_FILE) as bars
+// the small lines under the title: one large line (CHAR_height) higher than
+// the text grid, the title is in the top line
+#define BENCH_TOP_Y(row) ((row) * 10 - CHAR_height)
+#define BENCH_LIST_Y (102 - CHAR_height)
+#define BENCH_LIST_ROW 11
+#define BENCH_LIST_ROWS 11
+#define BENCH_BAR_X 156
+#define BENCH_BAR_W 112
+#define BENCH_SCROLL_X (DISPLAY_WIDTH - 5)
+#define BENCH_STATUS_Y (DISPLAY_HEIGHT - CHAR_height_small - 10)   // above BACK / RUN
+
+static uint8_t bench_scroll = 0;   // the first line shown
+
+// the bars: linear, the best device fills the bar (200 % is twice as long as 100 %)
+FLASHMEM static uint16_t audio_benchmark_bar(float score, float best)
+{
+  if (score <= 0 || best <= 0) return 1;
+  const float w = BENCH_BAR_W * score / best;
+  return w < 1 ? 1 : (w > BENCH_BAR_W ? BENCH_BAR_W : (uint16_t)(w + 0.5f));
+}
+
+FLASHMEM static uint8_t audio_benchmark_scroll_max(void)
+{
+  const uint8_t n = audio_benchmark_count();
+  return n > BENCH_LIST_ROWS ? n - BENCH_LIST_ROWS : 0;
+}
+
+// scrolled so that this device's line is in view
+FLASHMEM static void audio_benchmark_scroll_to_own(void)
+{
+  for (uint8_t i = 0; i < audio_benchmark_count(); i++)
+    if (!audio_benchmark_entry(i).reference && strcmp(audio_benchmark_entry(i).device, MDT_DEVICE_NAME) == 0)
+    {
+      if (i < bench_scroll) bench_scroll = i;
+      else if (i >= bench_scroll + BENCH_LIST_ROWS) bench_scroll = i - BENCH_LIST_ROWS + 1;
+    }
+  if (bench_scroll > audio_benchmark_scroll_max()) bench_scroll = audio_benchmark_scroll_max();
+}
+
+FLASHMEM static void audio_benchmark_draw_list(void)
+{
+  const uint8_t n = audio_benchmark_count();
+  const uint16_t h = BENCH_LIST_ROW * BENCH_LIST_ROWS;
+  checkWebRemote();
+  display.fillRect(0, BENCH_LIST_Y, DISPLAY_WIDTH, h, COLOR_BACKGROUND);
+  if (n == 0) return;
+  if (bench_scroll > audio_benchmark_scroll_max()) bench_scroll = audio_benchmark_scroll_max();
+  const float best = audio_benchmark_score(audio_benchmark_entry(0));
+  for (uint8_t row = 0; row < BENCH_LIST_ROWS && bench_scroll + row < n; row++)
+  {
+    const uint8_t i = bench_scroll + row;
+    const audio_bench_entry_t& e = audio_benchmark_entry(i);
+    const bool mine = !e.reference && strcmp(e.device, MDT_DEVICE_NAME) == 0;
+    const bool ref = e.reference;
+    const float score = audio_benchmark_score(e);
+    const uint16_t y = BENCH_LIST_Y + row * BENCH_LIST_ROW;
+    char line[32];
+    display.setTextSize(1);
+    display.setTextColor(mine ? GREEN : (ref ? COLOR_SYSTEXT : GREY1), COLOR_BACKGROUND);
+    display.setCursor(0, y);
+    snprintf(line, sizeof line, "%02d %-22.22s", i + 1, e.device);
+    display.print(line);
+    const uint16_t w = audio_benchmark_bar(score, best);
+    checkWebRemote();
+    display.fillRect(BENCH_BAR_X, y, w, CHAR_height_small - 1, mine ? GREEN : (ref ? GREY1 : GREY2));
+    if (w < BENCH_BAR_W)
+    {
+      checkWebRemote();
+      display.fillRect(BENCH_BAR_X + w, y, BENCH_BAR_W - w, CHAR_height_small - 1, GREY4);
+    }
+    display.setCursor(BENCH_BAR_X + BENCH_BAR_W + 4, y);
+    snprintf(line, sizeof line, "%5d%%", (int)(score + 0.5f));
+    display.print(line);
+  }
+  // the scrollbar (ENC_R): always there, full while the whole list fits
+  {
+    uint16_t th = h, ty = BENCH_LIST_Y;
+    if (n > BENCH_LIST_ROWS)
+    {
+      th = h * BENCH_LIST_ROWS / n < 6 ? 6 : h * BENCH_LIST_ROWS / n;
+      ty = BENCH_LIST_Y + (uint32_t)(h - th) * bench_scroll / audio_benchmark_scroll_max();
+    }
+    checkWebRemote();
+    display.fillRect(BENCH_SCROLL_X, BENCH_LIST_Y, 5, h, GREY4);
+    checkWebRemote();
+    display.fillRect(BENCH_SCROLL_X, ty, 5, th, GREY1);
+  }
+}
+
+FLASHMEM static void audio_benchmark_draw(bool full)
+{
+  const audio_bench_result_t& r = audio_benchmark_result();
+  char line[60];
+  display.setTextSize(1);
+  if (full)
+  {
+    display.setTextColor(GREY1, COLOR_BACKGROUND);
+    display.setCursor(0, BENCH_TOP_Y(4));
+    snprintf(line, sizeof line, "%d DEXED VOICES, %d RUNS OF %d BLOCKS, FX SENDS 50%%", 16, AUDIO_BENCH_RUNS, AUDIO_BENCH_BLOCKS);
+    display.print(line);
+    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+    display.setCursor(0, BENCH_TOP_Y(5));
+    display.print(F("                  TIME     LOAD   TEENSY=100%"));
+    display.setCursor(0, BENCH_TOP_Y(6));
+    display.print(F("NO EFFECTS"));
+    display.setCursor(0, BENCH_TOP_Y(7));
+    display.print(F("REVERB + DELAYS"));
+    audio_benchmark_load();
+    audio_benchmark_scroll_to_own();
+    audio_benchmark_draw_list();
+  }
+  const float ref[2] = { AUDIO_BENCH_REF_DRY_US, AUDIO_BENCH_REF_FX_US };
+  for (uint8_t k = 0; k < 2; k++)
+  {
+    display.setCursor(18 * CHAR_width_small, BENCH_TOP_Y(6 + k));
+    if (!r.valid)
+      snprintf(line, sizeof line, "%-26s", audio_benchmark_running() ? "..." : "-");
+    else if (ref[k] > 0 && r.time_us[k] > 0)
+      snprintf(line, sizeof line, "%5d US %3d.%d %%  %5d %%", (int)(r.time_us[k] + 0.5f), (int)r.load_percent[k],
+               (int)(r.load_percent[k] * 10) % 10, (int)(ref[k] / r.time_us[k] * 100.0f + 0.5f));
+    else
+      snprintf(line, sizeof line, "%5d US %3d.%d %%      -  ", (int)(r.time_us[k] + 0.5f), (int)r.load_percent[k],
+               (int)(r.load_percent[k] * 10) % 10);
+    display.setTextColor(r.valid ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND);
+    display.print(line);
+  }
+  // the MAX line: while it runs its progress
+  display.setCursor(0, BENCH_TOP_Y(8));
+  display.setTextColor(GREY1, COLOR_BACKGROUND);
+  if (audio_benchmark_running())
+  {
+    display.setTextColor(RED, COLOR_BACKGROUND);
+    snprintf(line, sizeof line, "RUNNING %3d %%                                ", audio_benchmark_progress());
+  }
+  else if (r.valid)
+    snprintf(line, sizeof line, "MAX: %d US / %d US PER BLOCK OF %d US        ", (int)(r.time_max_us[0] + 0.5f),
+             (int)(r.time_max_us[1] + 0.5f), (int)(1000000.0f * AUDIO_BLOCK_SAMPLES / AUDIO_SAMPLE_RATE_EXACT + 0.5f));
+  else
+    snprintf(line, sizeof line, "%-50s", "");
+  display.print(line);
+  display.setCursor(0, BENCH_STATUS_Y);
+  if (audio_benchmark_running())
+    snprintf(line, sizeof line, "%-50s", "");
+  else if (r.valid)
+  {
+    display.setTextColor(audio_benchmark_list_saved() ? GREEN : RED, COLOR_BACKGROUND);
+    if (audio_benchmark_list_saved())
+    {
+      char done[52];
+      snprintf(done, sizeof done, "DONE: %d DEVICES IN " AUDIO_BENCH_FILE ". ENC_R: AGAIN", audio_benchmark_file_lines());
+      snprintf(line, sizeof line, "%-50s", done);
+    }
+    else
+      snprintf(line, sizeof line, "%-50s", "DONE, NOT SAVED: " AUDIO_BENCH_FILE " NOT READABLE");
+  }
+  else
+  {
+    display.setTextColor(RED, COLOR_BACKGROUND);
+    snprintf(line, sizeof line, "%-50s", seq_any_running() ? "STOP THE SEQUENCER, THEN PUSH ENC_R" : "PUSH ENC_R TO START");
+  }
+  display.print(line);
+  if (!full && r.valid && !audio_benchmark_running())
+  {
+    audio_benchmark_scroll_to_own();
+    audio_benchmark_draw_list();             // the new result is in the list now
+  }
+  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+}
+
+FLASHMEM void UI_func_audio_benchmark(uint8_t param)
+{
+  static uint8_t last_progress = 255;
+  if (LCDML.FUNC_setup()) // ****** SETUP *********
+  {
+    checkWebRemote();
+    display.fillScreen(COLOR_BACKGROUND);
+    encoderDir[ENC_R].reset();
+    helptext_l(back_text);
+    helptext_r(F("RUN"));
+    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+    display.setTextSize(2);
+    setCursor_textGrid(0, 0);
+    display.print(F("AUDIO BENCHMARK"));
+    LCDML.FUNC_setLoopInterval(20);
+    audio_benchmark_start();                 // at once (not while the sequencer plays)
+    last_progress = 255;
+    audio_benchmark_draw(true);
+  }
+  if (LCDML.FUNC_loop()) // ****** LOOP *********
+  {
+    const EncoderEvents e = getEncoderEvents(ENC_R);
+    if (e.pressed && !audio_benchmark_running())
+      audio_benchmark_start();
+    else if (e.turned && !audio_benchmark_running())   // the list (the scrollbar)
+    {
+      const uint8_t old = bench_scroll;
+      if (e.down && bench_scroll < audio_benchmark_scroll_max()) bench_scroll++;
+      else if (e.up && bench_scroll > 0) bench_scroll--;
+      if (bench_scroll != old) audio_benchmark_draw_list();
+    }
+    const bool running = audio_benchmark_poll();
+    const uint8_t progress = running ? audio_benchmark_progress() : (audio_benchmark_result().valid ? 101 : 102);
+    if (progress != last_progress)
+    {
+      last_progress = progress;
+      audio_benchmark_draw(false);
+    }
+  }
+  if (LCDML.FUNC_close()) // ****** STABLE END *********
+  {
+    audio_benchmark_abort();               // (left while it runs: everything back)
+    encoderDir[ENC_R].reset();
+    checkWebRemote();
+    display.fillScreen(COLOR_BACKGROUND);
+  }
+}
 
 FLASHMEM void UI_func_test_psram(uint8_t param)
 {

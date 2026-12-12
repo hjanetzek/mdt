@@ -14,3 +14,8 @@ with open(PATH_VERSION, 'r') as reader:
     version = '%s_%s_%s' % (versions[MAJOR], versions[MINOR], versions[PATCH])
 
     env.Replace(PROGNAME="mdt_%s_%s" % (env.GetProjectOption("custom_firmware_name"), version))
+
+# the build's name for MDT's audio benchmark (audio_benchmark.h): the
+# environment's custom_firmware_name, e.g. PSRAM-CAP_TOUCH
+benchmark_name = env.GetProjectOption("custom_firmware_name", "TEENSY 4.1").upper()
+env.Append(CPPDEFINES=[("MDT_DEVICE_NAME", env.StringifyMacro(benchmark_name))])

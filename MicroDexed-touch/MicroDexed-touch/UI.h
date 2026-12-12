@@ -31,15 +31,15 @@
 // highest menu id (UI.cpp, LCDML_add): every id 0.._LCDML_DISP_cnt is set up
 #if defined MUSIKANDMORE
   #if defined NEW_INTERFACE
-    #define _LCDML_DISP_cnt 70  // + the hidden page of the new interface (after Save LXR Kit)
+    #define _LCDML_DISP_cnt 71  // + the hidden page of the new interface (after Save LXR Kit)
   #else
-    #define _LCDML_DISP_cnt 69  // = the highest menu ID (Save LXR Kit, last in menu order); the library registers entries up to it
+    #define _LCDML_DISP_cnt 70  // = the highest menu ID (Save LXR Kit, last in menu order); the library registers entries up to it
   #endif
 #else
   #if defined NEW_INTERFACE
-    #define _LCDML_DISP_cnt 65
+    #define _LCDML_DISP_cnt 66
   #else
-    #define _LCDML_DISP_cnt 64
+    #define _LCDML_DISP_cnt 65
   #endif
 #endif
 

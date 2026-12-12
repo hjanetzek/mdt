@@ -283,3 +283,360 @@ FLASHMEM bool psram_check_lfsr_pattern(uint32_t seed)
     psram_test_dline = 7;
   return true;
 }
+
+// =====================================================================
+//  Audio benchmark (audio_benchmark.h)
+// =====================================================================
+#include "audio_benchmark.h"
+#include "config.h"
+#include "synth_dexed.h"
+#include <Audio.h>
+#include <SD.h>
+#include <ArduinoJson.h>
+#include "template_mixer.hpp"
+
+extern AudioSynthDexed* MicroDexed[NUM_DEXED];
+extern config_t configuration;
+extern AudioMixer<REVERB_MIX_CH_MAX> reverb_mixer_r;
+extern AudioMixer<REVERB_MIX_CH_MAX> reverb_mixer_l;
+extern AudioMixer<DELAY_MIX_CH_MAX>* global_delay_in_mixer[2];
+extern bool fx_delays_off;
+extern bool fx_reverb_off;
+extern void fx_toggle_delays(void);
+extern void fx_toggle_reverb(void);
+extern float volume_transform(float amp);
+extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
+extern bool seq_any_running(void);
+extern uint8_t sd_card_internal;
+
+// counts the blocks and takes the last block's times; it runs once per
+// audio block like every object (it has no inputs and no outputs)
+class AudioBenchProbe : public AudioStream
+{
+public:
+  AudioBenchProbe(void) : AudioStream(0, NULL) { active = true; }
+  virtual void update(void);
+
+  volatile bool armed = false;
+  volatile uint16_t blocks = 0;     // measured so far
+  volatile uint16_t warmup = 0;     // still to skip
+  float sum_time = 0, max_time = 0;
+};
+
+static AudioBenchProbe bench_probe;
+
+void AudioBenchProbe::update(void)
+{
+  if (!armed) return;
+  if (warmup > 0) { warmup--; return; }
+  if (blocks >= AUDIO_BENCH_BLOCKS) return;
+  // the last block's time of the audio graph (update_all (), or on a port
+  // the graph, on as many cores as it uses)
+  const float t = AudioProcessorUsage();
+  sum_time += t;
+  if (t > max_time) max_time = t;
+  blocks = blocks + 1;
+}
+
+static audio_bench_result_t bench_result = { false, { 0, 0 }, { 0, 0 }, { 0, 0 }, 0 };
+static uint8_t bench_phase = 0;          // 0 idle, else the run (1 ... AUDIO_BENCH_RUNS)
+static float bench_acc_sum[2], bench_acc_max[2];   // over the runs: [0] no effects, [1] reverb + delays
+static uint16_t bench_acc_blocks[2];
+static float bench_run_load[2][AUDIO_BENCH_RUNS / 2 + 1];   // each run's mean load, per way
+static uint8_t bench_run_count[2];
+static uint8_t bench_saved_voice[NUM_DEXED][156];
+static uint8_t bench_saved_reverb[NUM_DEXED], bench_saved_delay1[NUM_DEXED], bench_saved_delay2[NUM_DEXED];
+static bool bench_saved_delays_off, bench_saved_reverb_off;
+static const uint8_t bench_notes[4] = { 48, 55, 60, 64 };
+
+static const float bench_block_us = 1000000.0f * AUDIO_BLOCK_SAMPLES / AUDIO_SAMPLE_RATE_EXACT;
+
+FLASHMEM static void bench_sends(uint8_t i, float reverb, float delay1, float delay2)
+{
+  reverb_mixer_r.gain(i, volume_transform(mapfloat(reverb, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
+  reverb_mixer_l.gain(i, volume_transform(mapfloat(reverb, REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
+  if (global_delay_in_mixer[0]) global_delay_in_mixer[0]->gain(i, mapfloat(delay1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));
+  if (global_delay_in_mixer[1]) global_delay_in_mixer[1]->gain(i, mapfloat(delay2, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));
+}
+
+FLASHMEM static void bench_set_fx(bool on)
+{
+  if (fx_delays_off == on) fx_toggle_delays();      // on: not off
+  if (fx_reverb_off == on) fx_toggle_reverb();
+}
+
+FLASHMEM static void bench_arm(void)
+{
+  bench_probe.armed = false;
+  bench_probe.sum_time = bench_probe.max_time = 0;
+  bench_probe.blocks = 0;
+  bench_probe.warmup = AUDIO_BENCH_WARMUP_BLOCKS;
+  bench_probe.armed = true;
+}
+
+FLASHMEM static void bench_notes_on(bool on)
+{
+  for (uint8_t i = 0; i < NUM_DEXED && i < 4; i++)
+    for (uint8_t n = 0; n < 4; n++)
+    {
+      const uint8_t dev = MIDI_DEVICE_INSTRUMENT(MIDI_INST_DEXED + i);   // exactly this instance
+      if (on) handleNoteOn(1, bench_notes[n], 100, dev);
+      else handleNoteOff(1, bench_notes[n], 0, dev);
+    }
+}
+
+FLASHMEM static void bench_restore(void)
+{
+  bench_probe.armed = false;
+  bench_notes_on(false);
+  for (uint8_t i = 0; i < NUM_DEXED; i++)
+  {
+    MicroDexed[i]->notesOff();
+    MicroDexed[i]->loadVoiceParameters(bench_saved_voice[i]);
+    MicroDexed[i]->doRefreshVoice();
+    bench_sends(i, bench_saved_reverb[i], bench_saved_delay1[i], bench_saved_delay2[i]);
+  }
+  if (fx_delays_off != bench_saved_delays_off) fx_toggle_delays();
+  if (fx_reverb_off != bench_saved_reverb_off) fx_toggle_reverb();
+  bench_phase = 0;
+}
+
+// ---- the list of devices (AUDIO_BENCH_FILE) --------------------------------
+
+static audio_bench_entry_t bench_list[AUDIO_BENCH_MAX_DEVICES];
+static uint8_t bench_count = 0;
+static bool bench_list_readable = true;   // false: the file is there but not readable, it is not overwritten
+static uint8_t bench_file_lines = 0;     // the devices in the file (read, then written)
+
+FLASHMEM float audio_benchmark_score(const audio_bench_entry_t& e)
+{
+  if (e.dry_us <= 0 || e.fx_us <= 0) return 0;
+  return 50.0f * (AUDIO_BENCH_REF_DRY_US / e.dry_us + AUDIO_BENCH_REF_FX_US / e.fx_us);
+}
+
+// a measured line: a device's line is replaced by its new result, the
+// reference line is never matched
+FLASHMEM static void bench_list_put(const char* device, float dry, float fx, bool reference = false)
+{
+  uint8_t i = 0;
+  while (i < bench_count && (reference || bench_list[i].reference || strcmp(bench_list[i].device, device) != 0)) i++;
+  if (i == bench_count)
+  {
+    if (bench_count >= AUDIO_BENCH_MAX_DEVICES) return;
+    bench_count++;
+  }
+  snprintf(bench_list[i].device, sizeof bench_list[i].device, "%s", device);
+  for (char* c = bench_list[i].device; *c; c++)
+    if (*c == '"' || *c == '\\' || *c < ' ') *c = '_';
+  bench_list[i].dry_us = dry;
+  bench_list[i].fx_us = fx;
+  bench_list[i].reference = reference;
+}
+
+FLASHMEM static void bench_list_sort(void)
+{
+  for (uint8_t a = 0; a + 1 < bench_count; a++)
+    for (uint8_t b = a + 1; b < bench_count; b++)
+      if (audio_benchmark_score(bench_list[b]) > audio_benchmark_score(bench_list[a]))
+      {
+        audio_bench_entry_t t = bench_list[a];
+        bench_list[a] = bench_list[b];
+        bench_list[b] = t;
+      }
+}
+
+// the file is read line by line (one small JSON object at a time) and written
+// directly: no large buffer, nothing on the heap
+FLASHMEM static int bench_skip_blanks(File& f)
+{
+  int c;
+  while ((c = f.peek()) == ' ' || c == '\n' || c == '\r' || c == '\t' || c == ',') f.read();
+  return c;
+}
+
+FLASHMEM void audio_benchmark_load(void)
+{
+  bench_count = 0;
+  bench_file_lines = 0;
+  bench_list_readable = true;
+  if (sd_card_internal > 0 && SD.exists(AUDIO_BENCH_FILE))
+  {
+    bench_list_readable = false;
+    File f = SD.open(AUDIO_BENCH_FILE);
+    if (!f)
+      LOG.printf("AUDIO BENCHMARK: %s not opened, it is not overwritten\n", AUDIO_BENCH_FILE);
+    else
+    {
+      // to the list: the first '[' (in "results": [ ... ])
+      int c;
+      while ((c = f.read()) >= 0 && c != '[') ;
+      bool ok = (c == '[');
+      while (ok)
+      {
+        c = bench_skip_blanks(f);
+        if (c == ']') break;                   // the end of the list
+        if (c != '{') { ok = false; break; }
+        StaticJsonDocument<256> e;
+        const DeserializationError err = deserializeJson(e, f);
+        if (err) { ok = false; break; }
+        const char* device = e["device"] | "";
+        const float dry = e["dry_us"] | 0.0f, fx = e["fx_us"] | 0.0f;
+        // (older versions saved the reference line too: not a measurement)
+        const bool old_reference = strcmp(device, "TEENSY 4.1") == 0 && (int)dry == (int)AUDIO_BENCH_REF_DRY_US
+                                   && (int)fx == (int)AUDIO_BENCH_REF_FX_US;
+        if (device[0] && dry > 0 && fx > 0 && !old_reference)
+        {
+          bench_list_put(device, dry, fx);
+          bench_file_lines++;
+        }
+      }
+      f.close();
+      if (ok)
+        bench_list_readable = true;
+      else
+        LOG.printf("AUDIO BENCHMARK: %s not readable after %d lines, it is not overwritten\n", AUDIO_BENCH_FILE, bench_file_lines);
+    }
+  }
+  LOG.printf("AUDIO BENCHMARK: %d lines read from %s, this device: %s\n", bench_file_lines, AUDIO_BENCH_FILE, MDT_DEVICE_NAME);
+  bench_list_put("TEENSY 4.1 REFERENCE", AUDIO_BENCH_REF_DRY_US, AUDIO_BENCH_REF_FX_US, true);   // always
+  bench_list_sort();
+}
+
+FLASHMEM static void bench_list_save(void)
+{
+  if (sd_card_internal == 0 || !bench_list_readable) return;
+  SD.remove(AUDIO_BENCH_FILE);
+  File f = SD.open(AUDIO_BENCH_FILE, FILE_WRITE);
+  if (!f)
+  {
+    LOG.printf("AUDIO BENCHMARK: %s not written\n", AUDIO_BENCH_FILE);
+    return;
+  }
+  char line[96];
+  f.print("{\n  \"version\": 1,\n  \"results\": [\n");
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < bench_count; i++)
+    if (!bench_list[i].reference) n++;
+  bench_file_lines = 0;
+  for (uint8_t i = 0; i < bench_count; i++)
+  {
+    if (bench_list[i].reference) continue;           // from the firmware, not the file
+    bench_file_lines++;
+    snprintf(line, sizeof line, "    { \"device\": \"%s\", \"dry_us\": %d, \"fx_us\": %d }%s\n", bench_list[i].device,
+             (int)(bench_list[i].dry_us + 0.5f), (int)(bench_list[i].fx_us + 0.5f), bench_file_lines < n ? "," : "");
+    f.print(line);
+  }
+  f.print("  ]\n}\n");
+  f.close();
+  LOG.printf("AUDIO BENCHMARK: %d lines written to %s\n", bench_file_lines, AUDIO_BENCH_FILE);
+}
+
+FLASHMEM uint8_t audio_benchmark_file_lines(void) { return bench_file_lines; }
+FLASHMEM bool audio_benchmark_list_saved(void) { return sd_card_internal > 0 && bench_list_readable; }
+FLASHMEM uint8_t audio_benchmark_count(void) { return bench_count; }
+FLASHMEM const audio_bench_entry_t& audio_benchmark_entry(uint8_t i) { return bench_list[i < bench_count ? i : 0]; }
+
+FLASHMEM bool audio_benchmark_start(void)
+{
+  if (bench_phase != 0 || seq_any_running()) return false;
+  bench_saved_delays_off = fx_delays_off;
+  bench_saved_reverb_off = fx_reverb_off;
+  for (uint8_t i = 0; i < NUM_DEXED; i++)
+  {
+    MicroDexed[i]->getVoiceData(bench_saved_voice[i]);
+    bench_saved_reverb[i] = configuration.fx.reverb_send[i];
+    bench_saved_delay1[i] = configuration.fx.delay_level1[i];
+    bench_saved_delay2[i] = configuration.fx.delay_level2[i];
+    // the bench voice: the init voice with all 6 operators at level 80,
+    // algorithm 32 (all carriers); it holds (sustain 99)
+    MicroDexed[i]->notesOff();
+    MicroDexed[i]->loadInitVoice();
+    for (uint8_t op = 0; op < 6; op++)
+      MicroDexed[i]->setVoiceDataElement(op * 21 + DEXED_OP_OUTPUT_LEV, 80);
+    MicroDexed[i]->setVoiceDataElement(DEXED_VOICE_OFFSET + DEXED_ALGORITHM, 31);
+    MicroDexed[i]->doRefreshVoice();
+    bench_sends(i, (REVERB_SEND_MIN + REVERB_SEND_MAX) / 2, (DELAY_LEVEL_MIN + DELAY_LEVEL_MAX) / 2,
+                (DELAY_LEVEL_MIN + DELAY_LEVEL_MAX) / 2);
+  }
+  bench_result.valid = false;
+  bench_result.voices = (NUM_DEXED < 4 ? NUM_DEXED : 4) * 4;
+  for (uint8_t k = 0; k < 2; k++)
+  {
+    bench_acc_sum[k] = bench_acc_max[k] = 0;
+    bench_acc_blocks[k] = 0;
+    bench_run_count[k] = 0;
+  }
+  bench_set_fx(false);
+  bench_notes_on(true);
+  bench_phase = 1;
+  bench_arm();
+  return true;
+}
+
+FLASHMEM bool audio_benchmark_poll(void)
+{
+  if (bench_phase == 0) return false;
+  if (bench_probe.blocks < AUDIO_BENCH_BLOCKS) return true;
+  // the runs alternate: odd ones no effects, even ones reverb + delays
+  const uint8_t k = (bench_phase - 1) & 1;
+  bench_acc_sum[k] += bench_probe.sum_time;
+  bench_acc_blocks[k] += bench_probe.blocks;
+  if (bench_probe.max_time > bench_acc_max[k]) bench_acc_max[k] = bench_probe.max_time;
+  if (bench_run_count[k] < AUDIO_BENCH_RUNS / 2 + 1 && bench_probe.blocks > 0)
+    bench_run_load[k][bench_run_count[k]++] = bench_probe.sum_time / bench_probe.blocks;
+  if (bench_phase < AUDIO_BENCH_RUNS)
+  {
+    bench_phase++;
+    bench_set_fx(((bench_phase - 1) & 1) != 0);
+    bench_arm();
+    return true;
+  }
+  for (uint8_t r = 0; r < 2; r++)
+  {
+    // the median of the runs: a run disturbed by something else (the
+    // display, the SD card, on a port the system) does not count
+    float load;
+    const uint8_t c = bench_run_count[r];
+    if (c > 0)
+    {
+      float v[AUDIO_BENCH_RUNS / 2 + 1];
+      for (uint8_t i = 0; i < c; i++) v[i] = bench_run_load[r][i];
+      for (uint8_t a = 1; a < c; a++)
+        for (uint8_t b = a; b > 0 && v[b] < v[b - 1]; b--) { const float t = v[b]; v[b] = v[b - 1]; v[b - 1] = t; }
+      load = (c & 1) ? v[c / 2] : (v[c / 2 - 1] + v[c / 2]) / 2.0f;
+    }
+    else
+      load = bench_acc_sum[r] / (bench_acc_blocks[r] ? (float)bench_acc_blocks[r] : 1.0f);
+    bench_result.load_percent[r] = load;
+    bench_result.time_us[r] = load * bench_block_us / 100.0f;
+    bench_result.time_max_us[r] = bench_acc_max[r] * bench_block_us / 100.0f;
+  }
+  bench_restore();
+  bench_result.valid = true;
+  // this device into the list (the Teensy 4.1 measures its own reference)
+  audio_benchmark_load();
+  bench_list_put(MDT_DEVICE_NAME, bench_result.time_us[0], bench_result.time_us[1]);
+  bench_list_sort();
+  bench_list_save();
+  LOG.printf("AUDIO BENCHMARK (%d voices): no effects %d us (%d.%d %%), reverb+delays %d us (%d.%d %%)\n",
+             bench_result.voices,
+             (int)(bench_result.time_us[0] + 0.5f), (int)bench_result.load_percent[0], (int)(bench_result.load_percent[0] * 10) % 10,
+             (int)(bench_result.time_us[1] + 0.5f), (int)bench_result.load_percent[1], (int)(bench_result.load_percent[1] * 10) % 10);
+  return false;
+}
+
+FLASHMEM void audio_benchmark_abort(void)
+{
+  if (bench_phase != 0) bench_restore();
+}
+
+FLASHMEM bool audio_benchmark_running(void) { return bench_phase != 0; }
+FLASHMEM const audio_bench_result_t& audio_benchmark_result(void) { return bench_result; }
+
+FLASHMEM uint8_t audio_benchmark_progress(void)
+{
+  if (bench_phase == 0) return bench_result.valid ? 100 : 0;
+  const unsigned done = (bench_phase - 1) * AUDIO_BENCH_BLOCKS + bench_probe.blocks;
+  return (uint8_t)(done * 100 / (AUDIO_BENCH_RUNS * AUDIO_BENCH_BLOCKS));
+}

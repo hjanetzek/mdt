@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "results": [
+    { "device": "ANBERNIC RG353V", "dry_us": 335, "fx_us": 416 },
+    { "device": "AKAI MPC LIVE", "dry_us": 385, "fx_us": 464 },
+    { "device": "1010 BLACKBOX", "dry_us": 656, "fx_us": 656 },
+    { "device": "STEAM DECK", "dry_us": 707, "fx_us": 714 },
+    { "device": "PSRAM-CAP_TOUCH", "dry_us": 1033, "fx_us": 1269 },
+    { "device": "PSRAM-CAP_TOUCH-APC", "dry_us": 1034, "fx_us": 1269 },
+    { "device": "PSRAM-CAP_TOUCH-APCMK1", "dry_us": 1037, "fx_us": 1274 },
+    { "device": "PSRAM-CAP_TOUCH-BI", "dry_us": 1039, "fx_us": 1276 },
+    { "device": "PS VITA", "dry_us": 1675, "fx_us": 1953 },
+    { "device": "POLYEND TRACKER", "dry_us": 2524, "fx_us": 3967 }
+  ]
+}
