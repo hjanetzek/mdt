@@ -35,8 +35,8 @@ public:
 
 	const char *GetName (void) const	{ return m_Name.c_str (); }
 
-	bool IsConnected (void) const		{ return m_bConnected; }
-	void SetConnected (bool bConnected)	{ m_bConnected = bConnected; }
+	bool IsConnected (void) const		{ return __atomic_load_n (&m_bConnected, __ATOMIC_ACQUIRE); }
+	void SetConnected (bool bConnected)	{ __atomic_store_n (&m_bConnected, bConnected, __ATOMIC_RELEASE); }
 
 	// a received USB MIDI event packet to the registered handler
 	void Deliver (const u8 *pPacket)
@@ -71,7 +71,7 @@ public:
 
 private:
 	std::string m_Name;
-	volatile bool m_bConnected = true;
+	bool m_bConnected = true;		// atomic: the platform's thread sets it, the sketch reads it
 };
 
 // all devices ever seen; never deleted (CDevice pointers are kept elsewhere),
