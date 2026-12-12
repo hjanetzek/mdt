@@ -4,7 +4,7 @@
 
 ```sh
 P="../tmp/lxr/Hrtl_LXR-02_DLC/Hrtl LXR-02 DLC/ProjectFiles/DLCprjct (w demo patterns)"
-tools/lxr2mdt.py "$P" --pattern 0 --perf 50 --image host/sd.img      # one pattern
+tools/lxr2mdt.py "$P" --pattern 0 --perf 50 --sd host/sd            # one pattern
 tools/lxr2mdt.py "$P" --pattern 0 1 2 3 --perf 51 --pi               # four, one after the other (song rows)
 tools/lxr2mdt.py PROJDIR --song 5 --perf 52 --out DIR                # a song (its pattern list)
 tools/lxr2mdt.py "$P" --pattern 7 8 9 10 --name "DLCprj 07-10" --perf 95 --pi   # own name
@@ -15,7 +15,7 @@ tools/lxr2mdt.py PROJDIR... --fill 0 99 --only 60 69 --pi            # of these 
 
 `--fill FIRST LAST` makes performances FIRST..LAST from all non-empty patterns of the projects given (a pattern that is in several projects once): first each pattern alone, with its own kit ("DLCprj 07": the project name cut to 6 characters, as the load page shows about 11), then each project's patterns in order, as many per performance as fit ("DLCprj 00-15", the first pattern's kit). `--only A B` converts and installs only the performances A..B of that numbering.
 
-The performance is a copy of a template (`--template DIR`, default `MicroDexed-touch/addon/SD/PERFORMANCE/0`) without the old sequencers' files (below); the converter writes `useq.txt` (the sequencer), `sequencer.json` (name, MIDI channels) and `lxrdrums.json` (the kit). The template's instruments, effects and mixer stay. Installing (`--image`, `--pi`) removes the old sequencers' files, `synthdrums.json` and the project backups (`useq1..5.bak`) from the slot first: otherwise a performance there before would stay importable (IMPORT OLD SEQUENCERS, PREVIOUS SAVE). Load it with Load/Save > Load Perf.
+The performance is a copy of a template (`--template DIR`, default `MicroDexed-touch/addon/SD/PERFORMANCE/0`) without the old sequencers' files (below); the converter writes `useq.txt` (the sequencer), `sequencer.json` (name, MIDI channels) and `lxrdrums.json` (the kit). The template's instruments, effects and mixer stay. Installing (`--sd`, `--image`, `--pi`) removes the old sequencers' files, `synthdrums.json` and the project backups (`useq1..5.bak`) from the slot first: otherwise a performance there before would stay importable (IMPORT OLD SEQUENCERS, PREVIOUS SAVE). Load it with Load/Save > Load Perf.
 
 History: up to MDT 2.0.5 the converter wrote the classic sequencer's files (`patterns.json`, `velocity.json`, `fx_*.json`, `chain.json`, `transp.json`, `song.json`, `sequencer.json` with tempo and track types) and the kit as `synthdrums.json`. MDT 2.0.13 still plays such performances: without a `useq.txt` it imports the old sequencers' data when loading (`useq_performance_load()`, `useq_import_old()`), and since MDT `a2f17702` it loads `synthdrums.json` when there is no `lxrdrums.json` (before, all of them played the init kit). The converter writes the native format since 2026-11-25.
 

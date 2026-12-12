@@ -27,7 +27,7 @@ This repository is `github.com/hjanetzek/mdt` (branch `main`; the local director
 
 ## Build and test
 
-- **Desktop (fastest loop):** `cmake -S port/host -B port/host/build -G Ninja && cmake --build port/host/build` (CMake; the source lists are the Circle build's `*.mk`), then `port/host/build/mdt --help`. Needs SDL2, zlib and ALSA; `--sd port/host/sd.img` comes from `port/tools/mksdimage.sh`.
+- **Desktop (fastest loop):** `cmake -S port/host -B port/host/build -G Ninja && cmake --build port/host/build` (CMake; the source lists are the Circle build's `*.mk`), then `port/host/build/mdt --help`. Needs SDL2, zlib and ALSA, not Circle. The SD card is a directory: `--sd port/host/sd`, made by `port/tools/sdcontent.py port/host/sd` (it replaces the directory).
   - **Regression tests:** `port/tests/host/run.sh`. It runs `tests/host/*.sim` against a headless MDT on control port 5100.
   - **Controller simulators:** `port/tools/mykontrol_sim.py` acts as a virtual USB MIDI device over the control port (`vmidi`).
   - **Status and plan:** `port/LINUX_BUILD_PLAN.md`.

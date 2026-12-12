@@ -47,25 +47,25 @@ adb shell "echo mdtstats | timeout 2 nc -u 127.0.0.1 5000"   # control port in t
 ```
 
 ## Linux desktop build (`host/`, in progress)
-Plan and status: `LINUX_BUILD_PLAN.md`. CMake (`host/CMakeLists.txt`, shared part `host/core/HostCore.cmake`; the source lists are the Circle build's `*.mk`). Needs CMake, Ninja, SDL2, zlib, ALSA and (for the SD image) dosfstools and mtools.
+Plan and status: `LINUX_BUILD_PLAN.md`. CMake (`host/CMakeLists.txt`, shared part `host/core/HostCore.cmake`; the source lists are the Circle build's `*.mk`). Needs CMake, Ninja, SDL2, zlib, ALSA; not Circle (circle-stdlib may be missing). The SD card is a directory (`--sd DIR`, `host/core/sd_posix.cpp`: names case-insensitive as on FAT; without `--sd`: no card); `tools/sdcontent.py` makes it from `MicroDexed-touch/addon/SD` (it replaces DIR: not over a card in use).
 ```sh
 cmake -S host -B host/build -G Ninja && cmake --build host/build   # -> host/build/mdt
 cmake -S host -B host/build-clang -G Ninja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
-tools/mksdimage.sh                              # host/sd.img from MicroDexed-touch/addon/SD, every WAV at 48 kHz (tools/sdcontent.py)
+tools/sdcontent.py host/sd                      # the SD card: MicroDexed-touch/addon/SD, every WAV at 48 kHz
 cmake -S host -B host/build-44k -G Ninja -DMDT_SAMPLE_RATE=44100 && cmake --build host/build-44k   # the Teensy's rate
-tools/mksdimage.sh --rate 44100 host/sd-44k.img # ... and its SD content (--as-is: copied unchanged)
-host/build/mdt --sd host/sd.img [--scale 3]     # window; --headless: no window
-host/build/mdt --sd host/sd.img --controls      # on-screen encoders and S1-S4 beside the canvas
-host/build/mdt --sd host/sd.img --rotate 90     # drawn rotated (portrait panel, kmsdrm); also MDT_ROTATE=90
+tools/sdcontent.py --rate 44100 host/sd-44k     # ... and its SD content (cp -r MicroDexed-touch/addon/SD: unchanged)
+host/build/mdt --sd host/sd [--scale 3]         # window; --headless: no window
+host/build/mdt --sd host/sd --controls          # on-screen encoders and S1-S4 beside the canvas
+host/build/mdt --sd host/sd --rotate 90         # drawn rotated (portrait panel, kmsdrm); also MDT_ROTATE=90
 cmake -S host -B host/build-asan -G Ninja -DSANITIZE=ON && cmake --build host/build-asan   # ASan + UBSan
 tests/host/run.sh                               # controller tests (MDT=host/build-clang/mdt: another binary)
-host/build/mdt --headless --sd host/sd.img &    # no window; control port 127.0.0.1:5000
+host/build/mdt --headless --sd host/sd &        # no window; control port 127.0.0.1:5000
 .venv/bin/python tools/uiwalk.py OUTDIR --host 127.0.0.1   # every page, as on the Pi
 tools/mdtctl.py --host 127.0.0.1 quit
 ```
 Bazz (a private build only): `cmake -S host -B host/build-bazz -G Ninja -DMDT_BAZZ_DIR=<amyx-bazzline checkout>` adds the synth plugin Bazz, compiled from that checkout (Android: `MDT_BAZZ_DIR=<dir> tools/android-build.sh`, Circle: `make MDT_BAZZ_DIR=<dir>`; tests: `tests/host/bazz.sh`). Its voice is LXR02 Open-Source code, **non-commercial**, which conflicts with GPL-3 distribution: a binary built with `MDT_BAZZ_DIR` is for private use only and must not be distributed, released or packaged (`PLUGIN_PLAN_BAZZ.md`; `ci/` and `packaging/` refuse it).
 
-Sample rate: the ports (Circle, desktop, Android, the Alpine package) run at 48 kHz, the Teensy at 44.1 kHz (its I2S is fixed; `sample_rate.h` in MDT keeps 44100 for it). One place: `sample-rate.mk` (`PORT_SAMPLE_RATE`), read by `circle-build.mk` (all Circle components; `make MDT_SAMPLE_RATE=44100` for another, a clean build), `host/core/HostCore.cmake` (`-DMDT_SAMPLE_RATE=N`, the CMake cache keeps it), `tools/sdcontent.py`, `tools/android-build.sh` (`MDT_SAMPLE_RATE=N` in the environment) and the APKBUILD; every build passes `-DMDT_SAMPLE_RATE` and `-DAUDIO_SAMPLE_RATE_EXACT` (the third-party engines' TUs see only the define). The SD content has to match the build: MDT plays any WAV file at its rate, so 44.1 kHz samples play 1.5 semitones sharp at 48 kHz. `mksdimage.sh` resamples to the ports' rate by default (`--rate N` for another build; `mdt --help` names the binary's rate), the tests (`tests/host/pristine.sh`) make `tests/host/build/pristine-RATE.img` from the binary's rate, Android's `tools/android-sdimage.sh` and the APKBUILD (sox) resample at build time; the package's launcher brings the samples of an older SD image (44.1 kHz) to the package's rate once (`sd.img.rate`). On the Pi the DAC switches to its 24.576 MHz oscillator (`hal/zynthian_v4/zynadac.cpp`).
+Sample rate: the ports (Circle, desktop, Android, the Alpine package) run at 48 kHz, the Teensy at 44.1 kHz (its I2S is fixed; `sample_rate.h` in MDT keeps 44100 for it). One place: `sample-rate.mk` (`PORT_SAMPLE_RATE`), read by `circle-build.mk` (all Circle components; `make MDT_SAMPLE_RATE=44100` for another, a clean build), `host/core/HostCore.cmake` (`-DMDT_SAMPLE_RATE=N`, the CMake cache keeps it), `tools/sdcontent.py`, `tools/android-build.sh` (`MDT_SAMPLE_RATE=N` in the environment) and the APKBUILD; every build passes `-DMDT_SAMPLE_RATE` and `-DAUDIO_SAMPLE_RATE_EXACT` (the third-party engines' TUs see only the define). The SD content has to match the build: MDT plays any WAV file at its rate, so 44.1 kHz samples play 1.5 semitones sharp at 48 kHz. `sdcontent.py` (the desktop's directory) and `mksdimage.sh` (images) resample to the ports' rate by default (`--rate N` for another build; `mdt --help` names the binary's rate), the tests (`tests/host/pristine.sh`) make `tests/host/build/pristine-RATE/` from the binary's rate (each test runs on a copy), Android's `tools/android-sdimage.sh` and the APKBUILD (sox) resample at build time; the package's launcher brings the samples of a card at another rate to the package's rate once (`SD.rate`). On the Pi the DAC switches to its 24.576 MHz oscillator (`hal/zynthian_v4/zynadac.cpp`).
 
 Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (hold: long push); PageUp/PageDown = left encoder; Escape/Backspace = left push (back); F1–F4 = S1–S4; F12 = screenshot (Shift+F12: the window with the controls). On-screen controls (`--controls`, default with a touch screen, `--no-controls`): the Android build's encoder strips and S1–S4 in the margins (left: L, S1, S2; right: R, S3, S4; drag = turn, tap = push, hold = long push), for the mouse and fingers; the window keeps its aspect ratio, the canvas centred. The mouse cursor is hidden with a touch screen or on kmsdrm (`--cursor`, `--no-cursor`). Audio goes to JACK if a server runs (client `microdexed-touch`, `out_l`/`out_r` connected to the playback ports; `--jack-connect none|L,R`), else to the default SDL2 device (`--audio-driver auto|jack|sdl|none`, `--no-audio`, `--audio-buffer N`, `--record FILE.wav`); built with JACK when pkg-config finds `jack`. JACK MIDI: ports `midi_in` / `midi_out` on the same client (`--jack-midi on|in|off`, `--jack-midi-connect auto|none|PORTS`, default none; LINUX_BUILD_PLAN.md "JACK MIDI"): a NetJACK2 slave's `system:midi_capture_N` connects with `auto` (it is a physical port), so no a2jmidid is needed. After `setup()` MDT locks its memory, so the audio thread takes no page faults: `mlockall()` with an unlimited `RLIMIT_MEMLOCK`, else `mlock()` of its own memory (binary, PSRAM, audio stacks) as far as the limit allows; the log (`memlock`) says what; `--no-mlock` or `MDT_MLOCK=0` turn it off (`LINUX_BUILD_PLAN.md`, "Memory locking").
 
@@ -73,10 +73,10 @@ Keys: mouse = touch; wheel, arrows = right encoder; Return/Space = right push (h
 ```sh
 # sources to the N2, no push: the branch plus the submodules at the commits it records
 git -C ~/bastel/cynthian archive --prefix=mdt/ BRANCH | ssh jeff@odroid-n2 'tar xf - -C ~'
-for s in teensy-audio arduino_midi_library circle-stdlib; do       # circle-stdlib too: the host build uses Circle's FatFs (ff.o)
+for s in teensy-audio arduino_midi_library; do                     # no circle-stdlib: the host build doesn't use Circle
   c=$(git -C ~/bastel/cynthian ls-tree BRANCH $s | awk '{print $3}')
   git -C ~/bastel/cynthian/$s archive --prefix=mdt/$s/ $c | ssh jeff@odroid-n2 'tar xf - -C ~'
-done                                                               # and circle-stdlib's libs/circle the same way (git -C circle-stdlib ls-tree <c> libs/circle)
+done
 # on the N2, once: apk add cmake samurai build-base python3 ctags sdl2-dev alsa-lib-dev jack-dev libdrm-dev zlib-dev linux-headers
 cmake -S port/host -B port/host/build -G Ninja -DCMAKE_BUILD_TYPE=Release [-DMDT_AUDIO_BLOCK_SAMPLES=64] && cmake --build port/host/build   # about 5 min from scratch
 # run it beside the package: the wrapper /usr/bin/microdexed-touch honours MDT_BIN (the packaged binary stays the fallback)
@@ -116,14 +116,14 @@ F="../tmp/lxr/LXR_factory_SD_image_06.07/LXR factory SD image 06.07"
 B="FACTORY=$F/PROJ00,$F/PROJ01,$F/PROJ02,$F/PROJ03,$F/PROJ04,$F/PROJ05"
 U="HRTLUNTZ=../tmp/lxr/HRTL_LXR_UNTZ_KITS/PROJ00"
 D="HRTLDLC=../tmp/lxr/Hrtl_LXR-02_DLC/Hrtl LXR-02 DLC/ProjectFiles/DLCkits (kits only)"
-tools/lxrkits.py "$B" "$U" "$D" --image host/sd.img   # into the desktop card image (mtools)
+tools/lxrkits.py "$B" "$U" "$D" --out host/sd        # into the desktop card (a directory): DIR/LXRKITS/BANK
+tools/lxrkits.py "$B" "$U" "$D" --image IMG           # into a card image (mtools)
 tools/lxrkits.py "$B" "$U" "$D" --pi                  # onto the Pi's card (TFTP, sdupdate=1; ~10 s)
-tools/lxrkits.py "$B" "$U" "$D" --out DIR             # only write DIR/LXRKITS/BANK
 ```
 - The first folder of a bank keeps its slot numbers, the further folders' kits take the free slots. Bank names: up to 8 of `A-Z 0-9 _`.
-- The kit collections (`tmp/lxr`: the LXR factory SD image, HRTL's kits) are not in git, and not in `MicroDexed-touch/addon/SD`: their licences are unclear. So `tools/mksdimage.sh` (a fresh `host/sd.img`), the test images (`tests/host`) and the Android image (`tools/android-sdimage.sh`) have no banks; run `lxrkits.py --image` again after `mksdimage.sh`.
+- The kit collections (`tmp/lxr`: the LXR factory SD image, HRTL's kits) are not in git, and not in `MicroDexed-touch/addon/SD`: their licences are unclear. So `tools/sdcontent.py` (a fresh `host/sd`), `tools/mksdimage.sh`, the test cards (`tests/host`) and the Android image (`tools/android-sdimage.sh`) have no banks; run `lxrkits.py --out host/sd` (or `--image`) again after them.
 - Check: `tools/mdtctl.py lxr banks` (`USER FACTORY HRTLDLC HRTLUNTZ`), `lxr slotname 103` (bank 1, slot 3: `Metroid`).
-- LXR patterns and songs as performances: `tools/lxr2mdt.py PROJDIR --pattern N... | --song N --perf NUM --image IMG | --pi`, whole collections with `--fill FIRST LAST [--only A B]` (the unified sequencer's `useq.txt` and `lxrdrums.json`; formats, mapping, what isn't converted: `LXR_PATTERN_CONVERTER.md`).
+- LXR patterns and songs as performances: `tools/lxr2mdt.py PROJDIR --pattern N... | --song N --perf NUM --sd DIR | --image IMG | --pi`, whole collections with `--fill FIRST LAST [--only A B]` (the unified sequencer's `useq.txt` and `lxrdrums.json`; formats, mapping, what isn't converted: `LXR_PATTERN_CONVERTER.md`).
 
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.

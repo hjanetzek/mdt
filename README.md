@@ -74,14 +74,19 @@ submodules (newlib, mbedtls, ...) come with it.
 ### Linux desktop (the easiest way to try)
 
 Needs **Universal Ctags**, CMake, Ninja, a C++17 compiler (GCC or clang), SDL2,
-zlib, ALSA, dosfstools, mtools, Python 3.
+zlib, ALSA, Python 3 (and a resampler for the SD content: sox, ffmpeg with
+soxr, or scipy). Not Circle: the `circle-stdlib` submodule may be left out.
 
 ```sh
 cd port
 cmake -S host -B host/build -G Ninja && cmake --build host/build
-tools/mksdimage.sh                          # host/sd.img: MDT's SD card content as a FAT32 image
-host/build/mdt --sd host/sd.img             # --help for the options and keys
+tools/sdcontent.py host/sd                  # the SD card: a directory with MDT's SD content
+host/build/mdt --sd host/sd                 # --help for the options and keys
 ```
+
+The SD card is a plain directory: MDT saves its performances and settings
+there, and files can be copied in and out directly (names are matched
+case-insensitively, as on the FAT card).
 
 Mouse = touch; arrows/wheel and Return = right encoder and push; PageUp/PageDown
 and Escape = left encoder and push (back); F1–F4 = S1–S4. USB MIDI keyboards
