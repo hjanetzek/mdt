@@ -44,6 +44,10 @@ void jack_midi_register (jack_client_t *pClient, std::vector<jack_port_t *> *pPo
 // after jack_activate(): the connections, the input thread
 void jack_midi_start (void);
 
+// a port registered (jackaudio.cpp's registration callback, JACK's notification
+// thread): auto connects physical MIDI capture ports that come later
+void jack_midi_port_registration (jack_port_id_t nPort, int nRegister);
+
 // the process callback, before rendering (real-time safe): reads midi_in
 // into the ring, writes midi_out
 void jack_midi_process (jack_nframes_t nFrames);

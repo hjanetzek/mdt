@@ -6,6 +6,9 @@
 #include <circle/logger.h>
 #include <jack/jack.h>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -26,6 +29,13 @@ static std::atomic<unsigned> s_nXRuns;
 // receive), the process callback outputs silence without rendering
 static std::atomic<bool> s_bPaused {false};
 static std::atomic<bool> s_bRendering {false};
+
+// --jack-connect auto before the playback ports exist (a NetJACK2 slave registers
+// system:playback_N once its master is found): connected when they appear
+static std::mutex s_LateLock;
+static std::condition_variable s_LateCond;
+static bool s_bLatePending = false;		// waiting for physical playback ports
+static bool s_bLateCheck = false;		// a port was registered since
 
 static int Process (jack_nframes_t nFrames, void *pParam)
 {
@@ -80,6 +90,10 @@ static void Shutdown (jack_status_t Status, const char *pReason, void *pParam)
 	}
 
 	jack_midi_shutdown ();
+	{
+		std::lock_guard<std::mutex> Guard (s_LateLock);	// the late connect thread ends
+		s_LateCond.notify_all ();
+	}
 
 	std::string Reason (pReason ? pReason : "");
 	std::thread ([Reason]
@@ -126,17 +140,85 @@ static void ConnectPorts (const char *pConnect)
 
 	const char **ppPorts = jack_get_ports (s_pClient, nullptr, JACK_DEFAULT_AUDIO_TYPE,
 					       JackPortIsPhysical | JackPortIsInput);
-	if (!ppPorts || !ppPorts[0])
+	const bool bFound = ppPorts && ppPorts[0];
+	if (!bFound)
 	{
-		LOGWARN ("No physical playback ports, not connected");
+		LOGNOTE ("No physical playback ports (yet): connecting when they appear");
 	}
 	else
 	{
 		Connect (pOut[0], ppPorts[0]);
 		Connect (pOut[1], ppPorts[1] ? ppPorts[1] : ppPorts[0]);	// mono: both
 	}
-
 	jack_free (ppPorts);
+
+	std::lock_guard<std::mutex> Guard (s_LateLock);
+	s_bLatePending = !bFound;
+}
+
+// JACK's notification thread (no JACK calls here): JACK MIDI's auto connect,
+// and the playback ports --jack-connect auto still waits for
+static void PortRegistration (jack_port_id_t nPort, int nRegister, void *pParam)
+{
+	jack_midi_port_registration (nPort, nRegister);
+
+	if (nRegister)
+	{
+		std::lock_guard<std::mutex> Guard (s_LateLock);
+		if (s_bLatePending)
+		{
+			s_bLateCheck = true;
+			s_LateCond.notify_one ();
+		}
+	}
+}
+
+// connects the playback ports that came after the start (auto): after a port
+// registration, once the registrations have settled (a stereo pair arrives as
+// two, the first alone would be connected as mono)
+static void LateConnectThread (void)
+{
+	pthread_setname_np (pthread_self (), "mdt-jack-connect");
+
+	std::unique_lock<std::mutex> Lock (s_LateLock);
+	while (!s_bShutdown && s_bLatePending)
+	{
+		s_LateCond.wait (Lock, [] { return s_bLateCheck || s_bShutdown || !s_bLatePending; });
+		if (s_bShutdown || !s_bLatePending)
+		{
+			break;
+		}
+
+		// settle: more registrations restart the wait
+		do
+		{
+			s_bLateCheck = false;
+			s_LateCond.wait_for (Lock, std::chrono::milliseconds (300),
+					     [] { return s_bLateCheck || s_bShutdown.load (); });
+		}
+		while (s_bLateCheck && !s_bShutdown);
+		if (s_bShutdown)
+		{
+			break;
+		}
+
+		Lock.unlock ();
+		const char **ppPorts = jack_get_ports (s_pClient, nullptr, JACK_DEFAULT_AUDIO_TYPE,
+						       JackPortIsPhysical | JackPortIsInput);
+		const bool bFound = ppPorts && ppPorts[0];
+		if (bFound)
+		{
+			LOGNOTE ("Physical playback ports appeared");
+			Connect (jack_port_name (s_pPort[0]), ppPorts[0]);
+			Connect (jack_port_name (s_pPort[1]), ppPorts[1] ? ppPorts[1] : ppPorts[0]);
+		}
+		jack_free (ppPorts);
+		Lock.lock ();
+		if (bFound)
+		{
+			s_bLatePending = false;
+		}
+	}
 }
 
 // the idle suspend (CHostAudio::SetSuspend()): the client is deactivated, so
@@ -220,6 +302,16 @@ static bool Suspend (bool bSuspend, void *pParam)
 	}
 	jack_midi_set_inactive (false);
 
+	{
+		// playback ports may have come while the client was inactive
+		std::lock_guard<std::mutex> Guard (s_LateLock);
+		if (s_bLatePending)
+		{
+			s_bLateCheck = true;
+			s_LateCond.notify_one ();
+		}
+	}
+
 	return true;
 }
 
@@ -261,6 +353,7 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 
 	s_Ports = {s_pPort[0], s_pPort[1]};
 	jack_midi_register (s_pClient, &s_Ports);
+	jack_set_port_registration_callback (s_pClient, PortRegistration, nullptr);	// one per client
 
 	s_nRate = jack_get_sample_rate (s_pClient);
 	jack_set_process_callback (s_pClient, Process, nullptr);
@@ -282,6 +375,10 @@ bool jack_audio_start (CHostAudio *pAudio, const char *pConnect)
 
 	ConnectPorts (pConnect);
 	jack_midi_start ();
+	if (s_bLatePending)
+	{
+		std::thread (LateConnectThread).detach ();
+	}
 
 	pAudio->SetSuspendHandler (Suspend, nullptr);
 

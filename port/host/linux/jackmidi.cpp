@@ -322,9 +322,11 @@ static void PortConnect (jack_port_id_t a, jack_port_id_t b, int nConnect, void 
 	sem_post (&s_Sem);
 }
 
-static void PortRegistration (jack_port_id_t nPort, int nRegister, void *pParam)
+// from jackaudio.cpp's port registration callback (one per client): JACK's
+// notification thread, no JACK calls here
+void jack_midi_port_registration (jack_port_id_t nPort, int nRegister)
 {
-	if (!nRegister || s_Connect != "auto")
+	if (!s_pDevice || !nRegister || s_Connect != "auto")
 	{
 		return;
 	}
@@ -522,7 +524,6 @@ void jack_midi_register (jack_client_t *pClient, std::vector<jack_port_t *> *pPo
 	}
 
 	jack_set_port_connect_callback (pClient, PortConnect, nullptr);
-	jack_set_port_registration_callback (pClient, PortRegistration, nullptr);
 }
 
 void jack_midi_start (void)
