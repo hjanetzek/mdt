@@ -478,6 +478,8 @@ Asked for MDT on a Pixel 3 as the client of a jack2 1.9.22 NetJACK2 slave (`jack
 - **TSan** (`-fsanitize=thread` build, pw-jack, 128 frames, 90 s: 35 s of chords / CCs / bends via JACK, the gate and the suspend both ways (paused and deactivated), `midi_out` with the sequencer, latency notes across the suspend; 7000 events): no report in the JACK MIDI code. Two reports in the shared `MIDIDeviceBase` queues (`usbhost.cpp`: `rxPacket()` / `write_packed()` reading the index the other side writes atomically) are the same for every device (ALSA, `vmidi`), not new; the rest are the known sketch-vs-render ones. A first run found the device's `m_bConnected` (a `volatile bool`, also ALSA's; now `__atomic`) and `jack_ringbuffer`'s payload (replaced, above).
 - **The Pixel** (replacing a2jmidid; jackd as before, `--midi-in-ports=1`, and `--midi-out-ports=1` for `midi_out` to the N2): `microdexed-touch --display drm --rotate 90 --touch auto --audio-driver jack --jack-connect auto --jack-midi-connect auto`.
 
+- **On the hardware (2026-12-12, odroid-n2 session):** Pixel 3 (jack2 1.9.22 NetJACK2 slave, `--midi-in-ports=1`, 64 frames, network latency 1), the N2's keyboard through `a2jmidid -e` on the N2 into the master. MDT with `--jack-midi-connect auto` connected `system:midi_capture_1 -> microdexed-touch:midi_in` (the slave marks it physical); "JACK MIDI" in midi_usb_1, `in=23 in_dropped=0` after playing. a2jmidid on the phone is no longer needed. Built natively on the N2 (README: the aarch64 dev loop).
+
 ## Pitfalls
 - **PSRAM:** `extmem_malloc` uses the normal heap. A 16 MB cap could mimic the Teensy's limit.
 - **Hardware-only features** (I2C encoders, the MCP23017, the ADC) become stubs.
