@@ -362,9 +362,19 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	}
 	else if (strncmp (pCommand, "seq dest ", 9) == 0)
 	{
-		// the selected track's internal instrument (UseqInstrument, racy test aid)
+		// the selected track's internal instrument (UseqInstrument), or
+		// "usb CH": the USB host MIDI devices (all of them) on channel CH
+		// (racy test aids)
 		const int nDest = atoi (pCommand + 9);
-		if (useq_ins_valid (nDest))
+		int nChannel;
+		if (sscanf (pCommand + 9, "usb %d", &nChannel) == 1 && nChannel >= 1 && nChannel <= 16)
+		{
+			UseqTrack &rTrack = useqStore.track (useqSel.track);
+			rTrack.device = USEQ_DEV_MIDI_USB;
+			rTrack.channel = nChannel;
+			*pReply = "ok";
+		}
+		else if (useq_ins_valid (nDest))
 		{
 			UseqTrack &rTrack = useqStore.track (useqSel.track);
 			rTrack.device = USEQ_DEV_INTERNAL;
@@ -373,7 +383,7 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		}
 		else
 		{
-			*pReply = "usage: seq dest INSTRUMENT (an internal UseqInstrument code)";
+			*pReply = "usage: seq dest INSTRUMENT (an internal UseqInstrument code) | usb CH";
 		}
 	}
 	else if (strcmp (pCommand, "seq") == 0)
