@@ -14,6 +14,8 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 get_filename_component(PORT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+# the SD card: a FAT image from the APK (assets/sd.img, main.cpp), on FatFs
+set(HOST_SD fatfs)
 include("${PORT}/host/core/HostCore.cmake")
 
 add_library(native_app_glue STATIC "${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c")

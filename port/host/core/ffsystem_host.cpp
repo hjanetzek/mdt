@@ -1,7 +1,7 @@
 //
 // ffsystem_host.cpp
 //
-// FatFs OS dependent functions for the Linux host build (see Circle's
+// FatFs OS dependent functions for the Android build (see Circle's
 // addon/fatfs/ffsystem.cpp): volume mutexes, LFN buffers, timestamps.
 //
 #include <fatfs/ff.h>

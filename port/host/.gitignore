@@ -1,2 +1,4 @@
 build*/
-sd.img
+sd/
+sd-*/
+*.img

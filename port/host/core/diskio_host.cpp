@@ -1,9 +1,10 @@
 //
 // diskio_host.cpp
 //
-// FatFs disk access for the Linux host build: volume "SD:" is a disk image
-// file (a copy of the MDT SD card, partitioned or not), set with
-// host_sd_image() before the sketch mounts it.
+// FatFs disk access for the Android build (HOST_SD=fatfs, HostCore.cmake):
+// volume "SD:" is a disk image file (a copy of the MDT SD card, partitioned
+// or not), set with host_sd_image() before the sketch mounts it. The Linux
+// build's card is a directory (sd_posix.cpp).
 //
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>

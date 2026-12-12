@@ -6,6 +6,10 @@
 #
 #   set(PORT <port directory>) and include(); then link a front end with
 #   $<TARGET_OBJECTS:mdtcore> and the options of target mdtcore_link
+#   HOST_SD: the SD card's backend, set before include(): "posix" (default,
+#   Linux: a directory, core/sd_posix.cpp; host_sd_dir()) or "fatfs"
+#   (Android: a FAT image, addon/arduino/sd.cpp on FatFs from
+#   host/third-party/fatfs, core/diskio_host.cpp; host_sd_image())
 
 include("${PORT}/cmake/MakeVars.cmake")
 
@@ -14,19 +18,31 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS ON)
 
-set(CIRCLEHOME "${PORT}/../circle-stdlib/libs/circle")
+if(NOT HOST_SD)
+	set(HOST_SD posix)
+endif()
+if(NOT HOST_SD MATCHES "^(posix|fatfs)$")
+	message(FATAL_ERROR "HOST_SD: posix or fatfs")
+endif()
 
 mk_read("${PORT}/app/mdt/mdt-sources.mk")
 set(SYNTHDEXED "${MDT}/third-party/Synth_Dexed/src")
 mk_read("${PORT}/addon/teensyaudio/sources.mk")
 mk_read("${PORT}/addon/synthdexed/sources.mk")
 mk_read("${PORT}/host/core/sources.mk")
+if(HOST_SD STREQUAL "fatfs")
+	list(APPEND HOST_CORE_OBJS ${HOST_SD_FATFS_OBJS})
+	list(APPEND HOST_PORT_OBJS ${HOST_SD_FATFS_PORT_OBJS})
+else()
+	list(APPEND HOST_CORE_OBJS ${HOST_SD_POSIX_OBJS})
+endif()
 
 # like the Makefiles' VPATH: the port's own directories first (AudioStream.cpp,
 # usb_midi.cpp, ...)
 set(HOST_CORE_DIRS "${PORT}/host/core" "${PORT}/app/mdt" "${PORT}/hal/zynthian_v4"
 	"${PORT}/addon/arduino" "${PORT}/addon/arduino/teensycore" "${PORT}/addon/teensyaudio"
-	"${TEENSYAUDIO}" "${TEENSYAUDIO}/utility" "${SYNTHDEXED}" ${MDT_VPATH} "${CIRCLEHOME}/addon/fatfs")
+	"${TEENSYAUDIO}" "${TEENSYAUDIO}/utility" "${SYNTHDEXED}" ${MDT_VPATH}
+	"${PORT}/host/third-party/fatfs")
 
 list(REMOVE_ITEM MDT_OBJS sketch.o)
 mk_sources(HOST_CORE_SOURCES "${HOST_CORE_OBJS}" "${HOST_CORE_DIRS}")
@@ -48,7 +64,7 @@ endif()
 # the engine's sample rate (MicroDexed-touch's sample_rate.h; its third-party
 # engines follow it) and the audio library's (AudioStream.h), always set:
 # default the port's rate (sample-rate.mk, 48000), -DMDT_SAMPLE_RATE=44100 for
-# the Teensy's (the SD card content to match: tools/mksdimage.sh --rate N)
+# the Teensy's (the SD card content to match: tools/sdcontent.py --rate N DIR)
 mk_read("${PORT}/sample-rate.mk")
 set(MDT_SAMPLE_RATE "${PORT_SAMPLE_RATE}" CACHE STRING
 	"the engine's sample rate in Hz (default: port/sample-rate.mk)")
@@ -105,7 +121,10 @@ set(HOST_FLAGS -fsigned-char -ffunction-sections -fdata-sections
 foreach(DIR IN LISTS HOST_INCLUDES)
 	list(APPEND HOST_FLAGS "-I${DIR}")
 endforeach()
-list(APPEND HOST_FLAGS "-idirafter${CIRCLEHOME}/addon")
+# <fatfs/ff.h> (sd.cpp, diskio_host.cpp): FatFs, as Circle's addon/fatfs
+if(HOST_SD STREQUAL "fatfs")
+	list(APPEND HOST_FLAGS "-idirafter${PORT}/host/third-party")
+endif()
 # 32-bit ARM with GCC: the LXR effects use __fp16, which GCC knows there only
 # with a format (clang without it); and GCC vectorises float code with NEON
 # only with -funsafe-math-optimizations (NEON flushes denormals): on the S3

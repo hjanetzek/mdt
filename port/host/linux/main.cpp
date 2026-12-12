@@ -32,10 +32,11 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 
 LOGMODULE ("mdt");
 
-void host_sd_image (const char *pPath);		// diskio_host.cpp
+void host_sd_dir (const char *pPath);		// core/sd_posix.cpp
 
 // while audio runs: no CPU idles deeper than an exit latency of 0 us (a PM
 // QoS request, held as long as the file stays open). Waking a helper out of
@@ -77,8 +78,10 @@ static void Usage (const char *pProgram)
 {
 	fprintf (stderr, "usage: %s [options]\n"
 		 "  (sample rate %u Hz: the build's MDT_SAMPLE_RATE; its SD card content:\n"
-		 "  tools/mksdimage.sh --rate N)\n"
-		 "  --sd IMAGE      SD card image (tools/mksdimage.sh)\n"
+		 "  tools/sdcontent.py --rate N DIR)\n"
+		 "  --sd DIR        the SD card: a directory (e.g. a copy of MicroDexed-touch's\n"
+		 "                  addon/SD, tools/sdcontent.py); MDT reads and writes it;\n"
+		 "                  without --sd: no card\n"
 		 "  --scale N       window scale (default 2)\n"
 		 "  --headless      no window (and no audio output unless --audio)\n"
 		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
@@ -213,7 +216,15 @@ int main (int argc, char **argv)
 	{
 		if (strcmp (argv[i], "--sd") == 0 && i + 1 < argc)
 		{
-			host_sd_image (argv[++i]);
+			const char *pDir = argv[++i];
+			struct stat Stat;
+			if (stat (pDir, &Stat) != 0 || !S_ISDIR (Stat.st_mode))
+			{
+				fprintf (stderr, "--sd %s: not a directory (the SD card is a directory:"
+					 " tools/sdcontent.py DIR)\n", pDir);
+				return 1;
+			}
+			host_sd_dir (pDir);
 		}
 		else if (strcmp (argv[i], "--scale") == 0 && i + 1 < argc)
 		{
