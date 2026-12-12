@@ -57,6 +57,13 @@ $(BUILD)/lxr_engine.o: INCLUDE += $(LXR_INCLUDE)
 $(addprefix $(BUILD)/,$(AMYX_OBJS)): INCLUDE += $(AMYX_INCLUDE)
 $(addprefix $(BUILD)/,$(AMYX_OBJS)): CPPFLAGS += $(AMYX_FLAGS)
 $(addprefix $(BUILD)/,$(BAZZ_OBJS)): CFLAGS += -ffp-contract=fast -w
+# Bazz's own include directories (its bazz_voice.cmake; since amyx-bazzline 0d51d71
+# bazz_tables.c compiles Erica Synths' wavetable.c), for its objects only: they hold
+# headers with the same names as MDT's LXR engine
+ifneq ($(MDT_BAZZ_DIR),)
+BAZZ_INCLUDE := $(shell cmake -DMDT_BAZZ_DIR=$(MDT_BAZZ_DIR) -P $(PORT)/tools/bazz-includes.cmake)
+$(addprefix $(BUILD)/,$(BAZZ_OBJS)): INCLUDE += $(BAZZ_INCLUDE)
+endif
 
 $(BUILD)/sketch.o: $(BUILD)/sketch.cpp
 	@echo "  CPP   sketch.o"

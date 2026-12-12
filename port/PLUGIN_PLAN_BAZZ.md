@@ -24,6 +24,12 @@ never defined in `config.h`), the build options, the guards and the tests.
   (its own object directory, else toggling it rebuilds everything; the kernel image is the same
   file, `kernel8-rpi4.img`, so rebuild without it before anything else uses that file). Kernel
   +99 KB.
+- **Include directories:** both builds take Bazz's own include directories from amyx-bazzline's
+  `plugins/bazz_voice/bazz_voice.cmake` (`AMYX_PLUGIN_INCLUDE_DIRS`): CMake includes it
+  (HostCore.cmake), Circle runs `port/tools/bazz-includes.cmake`. They apply to Bazz's sources
+  only, since they hold headers named like MDT's LXR engine's (`Soundengine/config.h`,
+  `wavetable.h`). Needed since amyx-bazzline 0d51d71, whose `bazz_tables.c` compiles Erica
+  Synths' `wavetable.c` (the first aarch64 test package hit it).
 - **Teensy and CI: never.** No PlatformIO path exists. `port/ci/linux.sh`, `ci/android.sh`,
   `ci/circle.sh` build with `MDT_BAZZ_DIR` empty and check the result with `port/ci/no-bazz.sh`
   (the descriptor's licence id in the binary); the Alpine `APKBUILD` and Arch `PKGBUILD` build with

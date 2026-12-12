@@ -80,6 +80,21 @@ if(MDT_BAZZ_DIR)
 	message(WARNING "MDT_BAZZ_DIR: with Bazz (LXR02 Open-Source licence, non-commercial): "
 		"for private use only, don't distribute this build")
 	list(APPEND HOST_DEFINES -DPLUGIN_AMYX_BAZZ)
+	# the plugin's own include directories, from its amyx settings file
+	# (plugins/bazz_voice/bazz_voice.cmake: AMYX_PLUGIN_INCLUDE_DIRS, relative
+	# to the plugin's directory; since amyx-bazzline 0d51d71 bazz_tables.c
+	# compiles Erica Synths' wavetable.c, which needs its Core/Inc and shims)
+	set(BAZZ_PLUGIN_DIR "${MDT_BAZZ_DIR}/plugins/bazz_voice")
+	set(BAZZ_INCLUDE_DIRS "")
+	if(EXISTS "${BAZZ_PLUGIN_DIR}/bazz_voice.cmake")
+		set(AMYX_PLUGIN_INCLUDE_DIRS "")
+		include("${BAZZ_PLUGIN_DIR}/bazz_voice.cmake")
+		foreach(DIR IN LISTS AMYX_PLUGIN_INCLUDE_DIRS)
+			get_filename_component(DIR "${DIR}" ABSOLUTE BASE_DIR "${BAZZ_PLUGIN_DIR}")
+			list(APPEND BAZZ_INCLUDE_DIRS "${DIR}")
+		endforeach()
+		unset(AMYX_PLUGIN_INCLUDE_DIRS)
+	endif()
 endif()
 set(HOST_INCLUDES "${PORT}/host/shim" "${PORT}/host/core" ${MDT_INCLUDE_DIRS} "${PORT}/app/mdt"
 	"${PORT}/hal/zynthian_v4")
@@ -147,6 +162,9 @@ set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${AMYX_FLAGS
 if(MDT_BAZZ_DIR)
 	target_sources(mdtcore PRIVATE ${BAZZ_SOURCES})
 	set_property(SOURCE ${BAZZ_SOURCES} APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=fast -w)
+	# its include directories for its own sources only: they hold headers with the
+	# same names as MDT's LXR engine (Soundengine/config.h, wavetable.h)
+	set_property(SOURCE ${BAZZ_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES ${BAZZ_INCLUDE_DIRS})
 endif()
 
 # link options of a front end, like the Circle build: unused code is dropped
