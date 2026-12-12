@@ -22,7 +22,7 @@ fi
 OUT="$IMAGES/jack_late_playback"
 mkdir -p "$OUT"
 cc -O2 -Wall -o "$OUT/jack_fake_playback" "$HERE/jack_fake_playback.c" -ljack -lm
-cp --sparse=always "$PRISTINE" "$OUT/sd.img"
+fresh_sd "$OUT/sd"
 
 # the private server, as jack_midi.sh
 RUN=$(mktemp -d /tmp/mdt-pw.XXXXXX)
@@ -40,7 +40,7 @@ cleanup () { [ -n "$MDTPID" ] && kill $MDTPID 2>/dev/null; kill $PW 2>/dev/null;
 trap cleanup EXIT
 sleep 1
 
-"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd.img" --audio-driver jack \
+"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd" --audio-driver jack \
 	--jack-connect auto --jack-midi off --idle-dsp off > "$OUT/mdt.log" 2>&1 &
 MDTPID=$!
 sleep 6
