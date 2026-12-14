@@ -7,6 +7,8 @@
 #  - two physical playback ports registered later (a stereo pair, 50 ms apart)
 #    are connected, out_l and out_r one each (not both to the first)
 #  - a note sounds through them
+#  - the ports gone and registered again (a NetJACK2 master gone and back):
+#    connected again, a note sounds
 #   MDT_TEST_PORT=5181 tests/host/jack_late_playback.sh
 # Skipped (exit 0) without pipewire, a C compiler or an MDT built with JACK.
 set -e
@@ -68,6 +70,25 @@ grep -q "out_l -> fake_playback:playback_1" "$OUT/mdt.log" && grep -q "out_r -> 
 check $? "out_l to playback_1, out_r to playback_2 (not both to the first)"
 peak=$(sed -n 's/^peak //p' "$OUT/fake.out")
 python3 -c "import sys; sys.exit(0 if float('${peak:-0}') > 0.01 else 1)"; check $? "a note sounds through them (peak ${peak:-none})"
+
+# the ports gone (the fake client ended: a NetJACK2 master gone) and registered
+# again: MDT connects them again
+n=$(grep -c "Physical playback ports appeared" "$OUT/mdt.log")
+"$OUT/jack_fake_playback" -d 50 -t 10 > "$OUT/fake2.out" 2>&1 &
+FAKE=$!
+sleep 1
+python3 - $CONTROL <<'EOF2'
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
+for c in ('dexed note 0 69 0', 'dexed note 0 72 100'):
+    s.sendto(c.encode(), ('127.0.0.1', int(sys.argv[1]))); s.recvfrom(4096)
+EOF2
+wait $FAKE; r=$?
+cat "$OUT/fake2.out"
+check $r "the ports registered again (master gone and back): connected again"
+[ "$(grep -c "Physical playback ports appeared" "$OUT/mdt.log")" -gt "$n" ]; check $? "MDT logged the reconnection"
+peak=$(sed -n 's/^peak //p' "$OUT/fake2.out")
+python3 -c "import sys; sys.exit(0 if float('${peak:-0}') > 0.01 else 1)"; check $? "a note sounds after the reconnection (peak ${peak:-none})"
 
 "$PORT/tools/mdtctl.py" --host 127.0.0.1 --port $CONTROL quit >/dev/null 2>&1 || true
 wait $MDTPID; MDTPID=
