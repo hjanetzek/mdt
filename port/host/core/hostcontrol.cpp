@@ -31,6 +31,9 @@ AUDIO_PARTS_CHECK (AudioSynthDexed);	// its voice part methods too (Dexed's voic
 #include "engines.h"
 void mixer_command (const char *args, char *reply, size_t size);	// UI.cpp: the mixer page (test aid)
 #include <LCDMenuLib2.h>
+
+extern config_t configuration;
+extern sequencer_t seq;
 #include <dlfcn.h>
 #include "ili9341emu.h"
 #include <Audio.h>
@@ -102,7 +105,7 @@ bool CHostControl::Initialize (unsigned nPort)
 // sound and wake it. vmidi wakes it by its messages (hostmididevice.h).
 static bool IsQuery (const char *pCommand)
 {
-	static const char *const Exact[] = { "seq", "idle_dsp", "idle_dsp status" };
+	static const char *const Exact[] = { "seq", "perf", "idle_dsp", "idle_dsp status" };
 	for (const char *pQuery : Exact)
 	{
 		if (strcmp (pCommand, pQuery) == 0)
@@ -385,6 +388,13 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 		{
 			*pReply = "usage: seq dest INSTRUMENT (an internal UseqInstrument code) | usb CH";
 		}
+	}
+	else if (strcmp (pCommand, "perf") == 0)
+	{
+		// the loaded performance (test aid; MIDI loads one: CC 103 on channel 16)
+		snprintf (Text, sizeof Text, "perf=%u name=%s running=%u",
+			  configuration.sys.performance_number, seq.name, seq_any_running ());
+		*pReply = Text;
 	}
 	else if (strcmp (pCommand, "seq") == 0)
 	{
