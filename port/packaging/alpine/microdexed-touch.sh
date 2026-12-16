@@ -2,7 +2,8 @@
 # MicroDexed-touch (Linux build). Its SD card is a directory in the user's
 # data directory (~/.local/share/microdexed-touch/SD), a copy of the
 # package's SD card content (/usr/share/microdexed-touch/SD) made on the
-# first start. The samples on it are at the package's sample rate (MDT plays
+# first start (with an older version's card, sd.img, copied over it: mtools).
+# The samples on it are at the package's sample rate (MDT plays
 # any WAV file at its rate: off pitch at another): a card of a package at
 # another rate gets the package's sample files once (SD.rate: the card's
 # rate). Audio through JACK when a server runs (MDT's own client
@@ -24,10 +25,23 @@ if [ ! -d "$card" ]; then
 	rm -rf "$card.new"
 	cp -r "$share/SD" "$card.new"
 	chmod -R u+w "$card.new"
-	mv "$card.new" "$card"
 	[ -z "$rate" ] || echo "$rate" > "$card.rate"
-	[ ! -f "$data/sd.img" ] || echo "microdexed-touch: the SD card is $card now; $data/sd.img (an older version's card) isn't used" >&2
-elif [ -n "$rate" ] && [ "$(cat "$card.rate" 2>/dev/null)" != "$rate" ]; then
+	# an older version's card (a FAT image): its files replace the defaults,
+	# once; the image stays (it can be deleted afterwards)
+	image="$data/sd.img"
+	if [ -f "$image" ]; then
+		if mcopy -s -o -n -m -i "$image" '::*' "$card.new/" 2>/dev/null; then
+			chmod -R u+w "$card.new"
+			r="$(cat "$image.rate" 2>/dev/null)"
+			echo "${r:-44100}" > "$card.rate"	# its samples' rate (the refresh below)
+			echo "microdexed-touch: $image copied to $card (the SD card is a directory now; the image isn't used any more)" >&2
+		else
+			echo "microdexed-touch: $image (an older version's card) couldn't be copied to $card (mtools' mcopy); $card has the default content" >&2
+		fi
+	fi
+	mv "$card.new" "$card"
+fi
+if [ -n "$rate" ] && [ "$(cat "$card.rate" 2>/dev/null)" != "$rate" ]; then
 	echo "microdexed-touch: the samples on $card at $rate Hz (the package's samples replace the card's)" >&2
 	(cd "$share/SD" && find . -iname '*.wav') | while IFS= read -r f; do
 		mkdir -p "$card/${f%/*}"

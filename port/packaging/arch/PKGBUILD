@@ -25,7 +25,7 @@ url="https://github.com/hjanetzek/mdt"
 # MicroDexed-touch: GPL-3.0-or-later; msfa (Dexed's engine): Apache-2.0; the Teensy Audio library
 # and arduino_midi_library: MIT (docs/licences.md)
 license=('GPL-3.0-or-later' 'Apache-2.0' 'MIT')
-depends=('glibc' 'libgcc' 'libstdc++' 'sdl2' 'alsa-lib' 'jack' 'libdrm' 'zlib')
+depends=('glibc' 'libgcc' 'libstdc++' 'sdl2' 'alsa-lib' 'jack' 'libdrm' 'zlib' 'mtools')
 # ctags: Universal Ctags (port/tools/ino2cpp.py reads its JSON output); sox: the SD content's
 # resampler; libebur128: Arch's sox 14.8.0.1-2 links it without depending on it (sox fails to start
 # without it, 2026-12-09)
