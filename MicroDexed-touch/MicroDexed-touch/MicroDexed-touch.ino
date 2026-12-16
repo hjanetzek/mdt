@@ -5695,8 +5695,9 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
     }
 
     // web remote: jump to a menu entry (CC 102 on channel 16, value = its LCDML ID, see
-    // remote_menu_walk in UI.cpp); only on channel 16, CC 102 is otherwise undefined
-    if (!midi_targeted() && inChannel == 16 && inCtrl == 102)
+    // remote_menu_walk in UI.cpp), load a performance (CC 103 on channel 16, value =
+    // its number 0..99); only on channel 16, CC 102 / 103 are otherwise undefined
+    if (!midi_targeted() && inChannel == 16 && (inCtrl == 102 || inCtrl == 103))
     {
       remote_MIDI_CC = inCtrl;
       remote_MIDI_CC_value = inValue;

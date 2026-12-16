@@ -617,6 +617,7 @@ void sd_update_display();
 void sd_card_count_files_from_directory(const char* path);
 char* basename(const char* filename);
 bool load_performance_and_check_midi(uint8_t perf);
+void remote_load_performance(uint8_t perf);
 void clear_volmeter(int x, int y);
 
 uint8_t x_pos_menu_header_layer[8];
@@ -4377,6 +4378,11 @@ FLASHMEM void lcdml_menu_control(void)
       buttons = 0;
       if (remote_MIDI_CC_value < _LCDML_DISP_cnt + 1)
         LCDML.OTHER_jumpToID(remote_MIDI_CC_value);
+      break;
+    case 103: // load the performance with this number (0..99), the parts the load page selects
+      remote_MIDI_CC = 0;
+      buttons = 0;
+      remote_load_performance(remote_MIDI_CC_value);
       break;
     default:
       break;
@@ -11300,6 +11306,21 @@ FLASHMEM bool load_performance_and_check_midi(uint8_t perf)
   return ret;
 }
 
+
+// a performance loaded by MIDI (CC 103 on channel 16): as the load page, without
+// its MIDI channel warning page; the current page is set up again (its values)
+FLASHMEM void remote_load_performance(uint8_t perf)
+{
+  if (perf > 99 || !check_sd_performance_exists(perf))
+    return;
+  load_sd_performance_json(perf);
+  for (uint8_t i = 0; i < NUM_DEXED; i++) {
+    configuration.dexed[i].bank_msb = 0;
+    configuration.dexed[i].bank_lsb = 0;
+  }
+  if (LCDML.FUNC_getID() < _LCDML_DISP_cnt + 1)
+    LCDML.OTHER_jumpToID(LCDML.FUNC_getID());
+}
 
 FLASHMEM void _cancel_message_old_menus()
 {
