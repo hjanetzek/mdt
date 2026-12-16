@@ -15,7 +15,7 @@
 # those of the last release, for a local makepkg.
 pkgname=microdexed-touch
 pkgver=2.0.13_git20261127
-pkgrel=121
+pkgrel=122
 _mdt=75ca142c3fb1427824890c5ca0813f67611e429a
 _teensy=91a56c232cdf56f5b16163d31de7dd69655d95e5
 _amidi=2d64cc3c2ff85bbee654a7054e36c59694d8d8e4
