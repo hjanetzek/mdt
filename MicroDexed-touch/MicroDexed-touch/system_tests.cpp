@@ -386,6 +386,12 @@ FLASHMEM static void bench_notes_on(bool on)
     }
 }
 
+// while it runs the bench voices are barely audible: 2 % of each instance's
+// volume (its output scaled: the load is the same), so is what they send to
+// the reverb and the delays, and their tails after
+#define AUDIO_BENCH_VOLUME 0.02f
+static float bench_saved_gain[NUM_DEXED];
+
 FLASHMEM static void bench_restore(void)
 {
   bench_probe.armed = false;
@@ -393,6 +399,7 @@ FLASHMEM static void bench_restore(void)
   for (uint8_t i = 0; i < NUM_DEXED; i++)
   {
     MicroDexed[i]->notesOff();
+    MicroDexed[i]->setGain(bench_saved_gain[i]);
     MicroDexed[i]->loadVoiceParameters(bench_saved_voice[i]);
     MicroDexed[i]->doRefreshVoice();
     bench_sends(i, bench_saved_reverb[i], bench_saved_delay1[i], bench_saved_delay2[i]);
@@ -556,6 +563,8 @@ FLASHMEM bool audio_benchmark_start(void)
       MicroDexed[i]->setVoiceDataElement(op * 21 + DEXED_OP_OUTPUT_LEV, 80);
     MicroDexed[i]->setVoiceDataElement(DEXED_VOICE_OFFSET + DEXED_ALGORITHM, 31);
     MicroDexed[i]->doRefreshVoice();
+    bench_saved_gain[i] = MicroDexed[i]->getGain();
+    MicroDexed[i]->setGain(bench_saved_gain[i] * AUDIO_BENCH_VOLUME);
     bench_sends(i, (REVERB_SEND_MIN + REVERB_SEND_MAX) / 2, (DELAY_LEVEL_MIN + DELAY_LEVEL_MAX) / 2,
                 (DELAY_LEVEL_MIN + DELAY_LEVEL_MAX) / 2);
   }
