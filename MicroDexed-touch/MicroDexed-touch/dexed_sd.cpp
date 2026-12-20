@@ -4668,14 +4668,6 @@ FLASHMEM void get_sd_performance_name_json(uint8_t number)
 }
 
 
-
-
-
-
-
-
-
-
 extern uint16_t perf_load_options;
 extern void update_seq_speed();
 

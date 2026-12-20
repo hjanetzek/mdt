@@ -132,8 +132,7 @@ void recorder_meter();
 void UI_func_file_manager(uint8_t param);
 void UI_func_custom_mappings(uint8_t param);
 void UI_func_microsynth(uint8_t param);
-// void UI_func_seq_pattern_editor(uint8_t param);
-// void UI_func_seq_vel_editor(uint8_t param);
+
 void UI_func_drums(uint8_t param);
 void UI_func_voice_group_config(uint8_t param);
 void UI_func_MultiSamplePlay(uint8_t param);

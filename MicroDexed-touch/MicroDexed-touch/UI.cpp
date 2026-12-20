@@ -905,9 +905,6 @@ FLASHMEM const char* get_midi_channel_name(uint8_t midi_channel)
   return midi_channel_name;
 }
 
-
-
-
 FLASHMEM void print_fav_search_text(bool dir)
 {
   display.setCursor(11 * CHAR_width_small, 2 * CHAR_height_small + 3);
