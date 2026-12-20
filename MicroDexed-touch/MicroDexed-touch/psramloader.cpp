@@ -1,6 +1,7 @@
 #include "psramloader.h"
 #include <Audio.h>
 #include "wavheaderparser.h"
+#include "screensaver.h"
 
 FLASHMEM PsramLoader::PsramLoader(uint32_t &freeBytes) : 
   freeBytesPSRAM(freeBytes) {
@@ -53,8 +54,10 @@ FLASHMEM uint8_t* PsramLoader::loadSample(const String filename, uint32_t &bytes
             if (bytesRead == 0) {
               break;
             }
+            boot_screen_data(index, bytesRead);
             total_read += bytesRead;
             index += bytesRead;
+            boot_screen_poll();          // (at the start: the boot screen goes on)
           }
         }
 

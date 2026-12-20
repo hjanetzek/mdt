@@ -26,170 +26,627 @@ extern uint16_t ColorHSV(uint16_t hue, uint8_t sat, uint8_t val);
 extern bool remote_active;
 bool oled_ring_screensaver_active = false;
 
+// ------------------------------------------------------------------ boot screen
+// One screen for the whole start (screensaver.h), the full display:
+//   the welcome animation: random characters resolving into WELCOME TO /
+//     MICRODEXED, the rest fading out (while loading a few flicker on)
+//   what is loading: the phase and its percentage, a line of detail, a
+//     segmented bar for all of it
+//   a box for each phase: done, running (its percentage), still to come
+//   the version and the time since the start
+// The animation runs with the time while the loading reports progress (also
+// from inside long computations: vsc::tick()), and is brought to its end at
+// once when the loading is done: the start takes only as long as the loading.
+// Only changed characters, segments and texts are drawn.
+#include "version.h"
+
+namespace {
 #if defined RA_DISPLAY
-FLASHMEM void boot_animation() {
-  display.setTextSize(2);
-  display.fillScreen(0);
-  randomSeed(analogRead(0));
+constexpr int kBsCols = 14, kBsRows = 6;
+constexpr int kBsX0 = 10, kBsCellW = 16 + 12, kBsY0 = 6, kBsCellH = 21;
+#else
+// 18 columns of 12 px characters every 18 px: 318 px, centred - edge to edge
+constexpr int kBsCols = 18, kBsRows = 6;
+constexpr int kBsCellW = 18, kBsX0 = (DISPLAY_WIDTH - ((kBsCols - 1) * kBsCellW + 12)) / 2;
+constexpr int kBsY0 = 6, kBsCellH = 21;
+#endif
+constexpr int kBsFadePoint = 60;     // the words have resolved
+constexpr int kBsIdle = kBsFadePoint; // while loading the animation idles here:
+                                     // the words resolved, the noise kept alive
+constexpr int kBsGone = kBsFadePoint + 60;  // the end: the screen empty at this step
+constexpr int kBsNoiseEnd = kBsGone - 40;   // the words dissolve from the end's start,
+                                     // the noise from here: both gone together
+// The animation goes by the clock: a step every kBsStepMs, however often it
+// gets drawn - after a longer pause in the loading the steps missed are done at
+// once, so it keeps its speed (fewer frames, not slower).
+constexpr uint32_t kBsStepMs = 30;   // the animation's pace (60 steps: resolved)
+constexpr uint32_t kBsEndStepMs = 16; // the fade-out at the end (60 steps after loading: ~1 s)
+// (the same for every display: the ESP32's serial one included, as it only
+// gets what changed - runs of characters in one packet each)
+constexpr uint32_t kBsFrameMs = 50;  // drawn at most this often
+constexpr uint32_t kBsDrawMs = 50;   // the progress drawn at most this often
+constexpr int kBsMargin = 1;                                  // left / right: edge to edge, as the animation
+constexpr int kBsRuleY = 134;                                 // under the animation
+constexpr int kBsLine1Y = 142, kBsLine2Y = 154;
+constexpr int kBsSegW = 5, kBsSegs = (DISPLAY_WIDTH - 2 * kBsMargin - 8) / kBsSegW, kBsBarH = 12;
+constexpr int kBsBarX = (DISPLAY_WIDTH - kBsSegs * kBsSegW) / 2, kBsBarY = 172;
+constexpr int kBsChipY = 196, kBsChipH = 16;                  // the phases' boxes
+constexpr int kBsStatY = DISPLAY_HEIGHT - CHAR_height_small;  // version, time: at the bottom
+constexpr int kBsMaxPhases = 4;
 
-  // ---- Adjust these to fill your screen ----
-  const int charSpacing = 12;          // extra pixels between chars (try 8..15)
-  const int startX = 10;               // left margin – increase if text is cut off
-  // -----------------------------------------
-  display.setFontSpacing(charSpacing);
+const char kBsText1[] = "WELCOME TO";
+const char kBsText2[] = "MICRODEXED";
 
-  const int cols = 14, rows = 10;
-  const int cellW = 16 + charSpacing;  // logical width per character
-  const int cellH = 21;
-  const int startY = 18;
+struct BootScreen {
+  bool on = false;
+  char chars[kBsCols * kBsRows];
+  char shown[kBsCols * kBsRows];
+  uint8_t x1, y1, x2, y2, hue;
+  int frame = 0;
+  uint32_t steps = 0;                // the animation steps done (by the clock)
+  uint32_t t0 = 0, lastFrame = 0, lastDraw = 0;
+  uint8_t phases = 0, phase = 0;     // phase: 1.. once the first started
+  const char* names[kBsMaxPhases] = {};
+  float fraction = 0.0f;             // within the phase
+  char title[40] = "";
+  char detail[56] = "";
+  int segsShown = -1, pctShown = -1, chipPctShown = -1;
+  bool textDirty = true, chipsDirty = true, wordsDirty = false;
+  int chipFill[kBsMaxPhases] = {};   // each box's fill as drawn (px)
+} bs;
+int bs_glitchCell = -1;                // a letter shown flipped (not redrawn meanwhile)
 
-  // ---- NEW: limit the X position for the word start (0..maxStartX) ----
-  const int maxStartX = cols - 10;     // so that the 10‑char word fits entirely
-  // --------------------------------------------------------------------
+// lines as rectangles: every display has fillRect (the ESP32's no line calls)
+inline void bs_hline(int x, int y, int w, uint16_t c) { display.fillRect(x, y, w, 1, c); }
+inline void bs_vline(int x, int y, int h, uint16_t c) { display.fillRect(x, y, 1, h, c); }
 
-  char chars[cols * rows];
-  char text1[] = "WELCOME TO";
-  char text2[] = "MICRODEXED";
-  uint8_t pos_x1 = random(maxStartX + 1);   // now limited
-  uint8_t pos_y1 = random(4) + 1;
-  uint8_t pos_x2 = random(maxStartX + 1);   // limited
-  uint8_t pos_y2 = random(4) + 5;
-  uint8_t fade_point = 60;
-  uint8_t hue = random(2);
-
-  // Initial random characters
-  for (int i = 0; i < cols * rows; i++)
-    chars[i] = 32 + random(92 - 32);
-
-  for (uint8_t f = 0; f < 122; f++) {
-    uint16_t grayColor = ColorHSV(0, 0, 255 - f * 2);
-    uint16_t wordColor = ColorHSV(hue * 110, f * 3.8, 254);
-    uint16_t fadeColor = ColorHSV(hue * 110, fade_point * 3.8, 254 + fade_point - (f * 1.9));
-
-    // Update character values (morphing)
-    for (int idx = 0; idx < cols * rows; idx++) {
-      int x = idx % cols, y = idx / cols;
-      bool inWord1 = (y == pos_y1 && x >= pos_x1 && x < pos_x1 + 10);
-      bool inWord2 = (y == pos_y2 && x >= pos_x2 && x < pos_x2 + 10);
-      if ((inWord1 || inWord2) && f < fade_point) {
-        char target = inWord1 ? text1[x - pos_x1] : text2[x - pos_x2];
-        if (chars[idx] > target) chars[idx]--;
-        else if (chars[idx] < target) chars[idx]++;
-      }
-      else {
-        if ((chars[idx] > 32 && random(2) != 0) || (f >= fade_point && chars[idx] > 32 && random(7) != 1))
-          chars[idx]--;
-      }
-    }
-
-    // Draw all characters – group colour changes to minimise SPI
-    uint16_t lastColor = 0xFFFF;
-    for (int y = 0; y < rows; y++) {
-      for (int x = 0; x < cols; x++) {
-        int idx = y * cols + x;
-        // Optional: skip drawing if x would be off-screen (if startX + x*cellW >= display.width())
-        int cursorX = startX + x * cellW;
-        // if (cursorX >= display.width()) continue;   // optional clip
-
-        bool inWord1 = (y == pos_y1 && x >= pos_x1 && x < pos_x1 + 10);
-        bool inWord2 = (y == pos_y2 && x >= pos_x2 && x < pos_x2 + 10);
-
-        uint16_t color;
-        if ((inWord1 || inWord2) && f < fade_point)
-          color = wordColor;
-        else if (inWord1 || inWord2)
-          color = fadeColor;
-        else
-          color = grayColor;
-
-        // Only call setTextColor when the colour actually changes
-        if (color != lastColor) {
-          display.setTextColor(color, 0);  // opaque black background
-          lastColor = color;
-        }
-        display.setCursor(cursorX, startY + y * cellH);
-        display.print(chars[idx]);
-      }
-    }
-  }
+inline bool bs_in_word(int x, int y, int& wi)
+{
+  if (y == bs.y1 && x >= bs.x1 && x < bs.x1 + 10) { wi = 1; return true; }
+  if (y == bs.y2 && x >= bs.x2 && x < bs.x2 + 10) { wi = 2; return true; }
+  return false;
 }
 
-#else
+// one animation step: the words' characters one code closer to their letters,
+// the others one lower, towards blank (after the fade point most of them)
+FLASHMEM void bs_step(int f)
+{
+  const bool idle = f == kBsIdle && bs.on;
+  if (idle) {
+    // idling (the loading goes on): new characters flare up now and then and
+    // decay slowly, so the noise stays (about a third of the cells) for the
+    // fade-out at the end
+    const int x = random(kBsCols), y = random(kBsRows);
+    int wi;
+    if (!bs_in_word(x, y, wi) && random(5) == 0) bs.chars[y * kBsCols + x] = 40 + random(52);
+  }
+  for (int y = 0; y < kBsRows; y++)
+    for (int x = 0; x < kBsCols; x++) {
+      char& c = bs.chars[y * kBsCols + x];
+      int wi;
+      if (bs_in_word(x, y, wi) && f < kBsFadePoint) {
+        const char target = wi == 1 ? kBsText1[x - bs.x1] : kBsText2[x - bs.x2];
+        if (c > target) c--;
+        else if (c < target) c++;
+      } else if (f >= kBsFadePoint && !bs.on && (bs_in_word(x, y, wi) || f >= kBsNoiseEnd)) {
+        // the end: the words dissolve first, the noise joins them later,
+        // character by character (each a little lower now and then), all
+        // gone at the last step
+        if (c > 32 && random(3) != 0) c -= 1 + random(2);
+        if (c < 32) c = 32;
+        if (f >= kBsGone - 1) c = ' ';
+      } else if (!bs_in_word(x, y, wi)) {
+        if (idle || (!bs.on && f >= kBsFadePoint)) { if (c > 32 && random(3) == 0) c--; }   // slow while idling
+        else if (c > 32 && random(2) != 0) c--;
+      } else {
+        c = wi == 1 ? kBsText1[x - bs.x1] : kBsText2[x - bs.x2];   // resolved
+      }
+    }
+}
 
-FLASHMEM void boot_animation()
+FLASHMEM void bs_draw_chars(int f)
 {
   display.setTextSize(2);
-  randomSeed(analogRead(0));
-  char chars[16 * 10];
-  char chars_buffer[16 * 10];
-  char text1[10] = { 'W', 'E', 'L', 'C', 'O', 'M', 'E', ' ', 'T', 'O' };
-  char text2[10] = { 'M', 'I', 'C', 'R', 'O', 'D', 'E', 'X', 'E', 'D' };
-  uint8_t pos_x_1 = random(4);
-  uint8_t pos_y_1 = random(4) + 1;
-  uint8_t pos_x_2 = random(4) + 3;
-  uint8_t pos_y_2 = random(4) + 5;
-  uint8_t match_count_1 = 0;
-  uint8_t match_count_2 = 0;
-  uint8_t count = 0;
-  uint8_t hue = random(2);
-  uint8_t fade_point = 60;
-
-  for (uint8_t t = 0; t < 16 * 10; t++)
-  {
-    chars[t] = 32 + random(92 - 32);
+#if defined RA_DISPLAY
+  display.setFontSpacing(12);
+#endif
+  // the end (from the fade point, the loading done): everything darker step by
+  // step, black at the last
+  const bool ending = f >= kBsFadePoint && !bs.on;
+  const int left = ending ? max(0, kBsGone - f) : kBsGone - kBsFadePoint;   // steps to go
+  const int span = kBsGone - kBsFadePoint;
+  const int nspan = kBsGone - kBsNoiseEnd;                                  // (the noise's)
+  const int nleft = left < nspan ? left : nspan;
+  const uint16_t grey = ColorHSV(0, 0, (uint8_t)(max(0, 200 - min(f, kBsFadePoint) * 2) * nleft / nspan));
+  uint8_t sat = (uint8_t)min(228, f * 4);
+  if (f >= kBsFadePoint) {         // resolved: the words pulse
+    const int ph = (int)(millis() / 6 % 160);
+    sat = (uint8_t)(150 + (ph < 80 ? ph : 160 - ph));
   }
-
-  for (uint8_t f = 0; f < 125; f++)
-  {
-    for (uint8_t x = 0; x < 16; x++)
-    {
-      for (uint8_t y = 0; y < 10; y++)
-      {
-        if (y == pos_y_1 && x >= pos_x_1 && x < pos_x_1 + 10 && f < fade_point)
-        {
-          if (chars[count] > text1[match_count_1])
-            chars[count]--;
-          else  if (chars[count] < text1[match_count_1])
-            chars[count]++;
-          match_count_1++;
-          display.setTextColor(ColorHSV(hue * 110, f * 3.8, 254), 0);
-        }
-        else
-          if (y == pos_y_2 && x >= pos_x_2 && x < pos_x_2 + 10 && f < fade_point)
-          {
-            if (chars[count] > text2[match_count_2])
-              chars[count]--;
-            else  if (chars[count] < text2[match_count_2])
-              chars[count]++;
-            match_count_2++;
-            display.setTextColor(ColorHSV(hue * 110, f * 3.8, 254), 0);
-          }
-          else
-          {
-            if ((chars[count] > 32 && random(2) != 0) || (f >= fade_point && chars[count] > 32 && random(7) != 1))
-              chars[count]--;
-
-            if ((y == pos_y_1 && x >= pos_x_1 && x < pos_x_1 + 10) || (y == pos_y_2 && x >= pos_x_2 && x < pos_x_2 + 10))
-              display.setTextColor(ColorHSV(hue * 110, fade_point * 3.8, 254 + fade_point - (f * 1.9)), 0);
-            else
-              display.setTextColor(ColorHSV(0, 0, 255 - f * 2), 0);
-          }
-        if (chars_buffer[count] != chars[count] || y == pos_y_1 || y == pos_y_2)
-        {
-          display.setCursor(20 + x * 18, 18 + y * 21);
-          display.print(chars[count]);
-          chars_buffer[count] = chars[count];
-        }
-        count++;
+  // (dissolving at the end: darker step by step)
+  const int val = 254 * left / span;
+  const uint16_t word = ColorHSV(bs.hue * 110, sat, (uint8_t)val);
+  // the noise where it changed, then the words while their colour changes
+  // (two colour changes a frame: the serial display's short packets)
+  const bool wordsAnew = true;                 // (their colour changes every frame)
+  for (int pass = 0; pass < 2; pass++) {
+    bool colourSet = false;
+    for (int y = 0; y < kBsRows; y++)
+      for (int x = 0; x < kBsCols; x++) {
+        const int i = y * kBsCols + x;
+        int wi;
+        const bool inWord = bs_in_word(x, y, wi);
+        if (inWord != (pass == 1) || i == bs_glitchCell) continue;
+        // (ending: every visible character again, as its colour darkens)
+        if (inWord ? (!wordsAnew && bs.shown[i] == bs.chars[i])
+                   : (bs.shown[i] == bs.chars[i] && (!ending || bs.chars[i] == ' '))) continue;
+        if (!colourSet) { display.setTextColor(inWord ? word : grey, COLOR_BACKGROUND); colourSet = true; }
+        display.setCursor(kBsX0 + x * kBsCellW, kBsY0 + y * kBsCellH);
+        display.print(bs.chars[i]);
+        bs.shown[i] = bs.chars[i];
       }
-    }
-    count = 0;
-    match_count_1 = 0;
-    match_count_2 = 0;
-    delay(30);
+  }
+  bs.wordsDirty = false;
+#if defined RA_DISPLAY
+  display.setFontSpacing(0);
+#endif
+}
+
+FLASHMEM void bs_text(int x, int y, const char* t, uint16_t col, int width_chars)
+{
+  display.setTextSize(1);
+  display.setTextColor(col, COLOR_BACKGROUND);
+  display.setCursor(x, y);
+  char buf[64];
+  const int n = width_chars < 63 ? width_chars : 63;
+  snprintf(buf, sizeof buf, "%-*.*s", n, n, t);
+  display.print(buf);
+}
+
+// corner brackets around a box
+FLASHMEM void bs_brackets(int x0, int y0, int x1, int y1, uint16_t c)
+{
+  bs_hline(x0, y0, 6, c);     bs_vline(x0, y0, 4, c);
+  bs_hline(x1 - 5, y0, 6, c); bs_vline(x1, y0, 4, c);
+  bs_hline(x0, y1, 6, c);     bs_vline(x0, y1 - 3, 4, c);
+  bs_hline(x1 - 5, y1, 6, c); bs_vline(x1, y1 - 3, 4, c);
+}
+
+// the phases' boxes: done (cyan, OK), running (white, its percentage), to come
+// A phase's box shows its progress by filling from the left, a dark cyan
+// behind its text. Drawn by what changed: the new strip of fill, the characters
+// it passes behind, the percentage - each run of characters on one colour in
+// one print (a single packet for the ESP32 display).
+constexpr uint16_t kBsChipFill = 0x0188;      // RGB 0,48,64: dark cyan
+
+// characters [from, to) of a box's line, each on the colour behind its middle
+FLASHMEM void bs_chip_chars(int tx, const char* line, int from, int to, int fillEnd, uint16_t col)
+{
+  display.setTextSize(1);
+  char run[40];
+  int c = from;
+  while (c < to) {
+    const bool filled = tx + c * CHAR_width_small + 3 < fillEnd;
+    int n = 0;
+    const int start = c;
+    while (c < to && n < (int)sizeof run - 1 && (tx + c * CHAR_width_small + 3 < fillEnd) == filled)
+      run[n++] = line[c++];
+    run[n] = 0;
+    display.setTextColor(col, filled ? kBsChipFill : COLOR_BACKGROUND);
+    display.setCursor(tx + start * CHAR_width_small, kBsChipY + 4);
+    display.print(run);
   }
 }
+
+FLASHMEM void bs_draw_chips(bool all)
+{
+  if (bs.phases == 0) return;
+  const int gap = 6;
+  const int w = (DISPLAY_WIDTH - 2 * kBsMargin - (bs.phases - 1) * gap) / bs.phases;
+  const int pct = (int)(bs.fraction * 100.0f + 0.5f);
+  for (int k = 0; k < bs.phases; k++) {
+    const int n = k + 1;
+    const bool done = n < bs.phase || (n == bs.phase && bs.fraction >= 1.0f);
+    const bool running = n == bs.phase && !done;
+    if (!all && !(running && pct != bs.chipPctShown)) continue;
+    const int x = kBsMargin + k * (w + gap);
+    const uint16_t frame = done ? COLOR_PITCHSMP : running ? COLOR_SYSTEXT : GREY3;
+    const uint16_t text = done ? COLOR_PITCHSMP : running ? COLOR_SYSTEXT : GREY2;
+    const int chars = (w - 8) / CHAR_width_small;
+    char right[6];
+    if (done) snprintf(right, sizeof right, " OK");
+    else if (running) snprintf(right, sizeof right, "%3d%%", pct);
+    else snprintf(right, sizeof right, " --");
+    char line[64];
+    snprintf(line, sizeof line, "%02d %-*.*s%s", n, chars - 7, chars - 7, bs.names[k] ? bs.names[k] : "", right);
+    const int len = (int)strlen(line) < chars ? (int)strlen(line) : chars;
+    const int ix = x + 1, iy = kBsChipY + 1, iw = w - 2, ih = kBsChipH - 2, tx = x + 4;
+    const int fw = done ? iw : running ? (int)(iw * bs.fraction) : 0;
+    if (all) {
+      // the whole box
+      display.drawRect(x, kBsChipY, w, kBsChipH, frame);
+      if (fw > 0) display.fillRect(ix, iy, fw, ih, kBsChipFill);
+      if (fw < iw) display.fillRect(ix + fw, iy, iw - fw, ih, COLOR_BACKGROUND);
+      bs_chip_chars(tx, line, 0, len, ix + fw, text);
+    } else {
+      // only what changed: the new strip (the fill only grows), the
+      // characters it passes behind, the percentage
+      const int old = bs.chipFill[k];
+      int from = len, to = 0;
+      if (fw > old) {
+        display.fillRect(ix + old, iy, fw - old, ih, kBsChipFill);
+        from = (ix + old - tx) / CHAR_width_small;
+        to = (ix + fw - tx + CHAR_width_small - 1) / CHAR_width_small;
+        if (from < 0) from = 0;
+        if (to > len) to = len;
+      }
+      if (from < to) bs_chip_chars(tx, line, from, to, ix + fw, text);
+      const int p0 = len - 4;                    // the percentage (what the strip left)
+      const int start = (from < to && from <= p0 && to > p0) ? to : p0;
+      if (start < len) bs_chip_chars(tx, line, start, len, ix + fw, text);
+    }
+    bs.chipFill[k] = fw;
+    if (running) bs.chipPctShown = pct;
+  }
+}
+
+// ---- the details around the progress (all cheap: a few pixels a frame) ----
+//   the divider: MDT//BOOT and the data loaded cut into it, a blinking dot
+//   a ruler under the bar, a pointer following its head
+//   now and then a letter of the words flips for a moment (a glitch)
+volatile uint32_t bs_bytes = 0;               // loaded so far (all of it)
+struct BsFx {
+  uint32_t dotT, glitchT, bytesT;
+  bool dot;
+  int ptr;
+  uint32_t mbShown;
+} fxs;
+
+FLASHMEM void bs_fx_reset(void)
+{
+  memset(&fxs, 0, sizeof fxs);
+  fxs.ptr = bs_glitchCell = -1;
+  fxs.mbShown = 0xFFFFFFFF;
+  bs_bytes = 0;
+}
+
+// once: the labels in the divider, the ruler's ticks
+FLASHMEM void bs_fx_static(void)
+{
+  bs_text(12, kBsRuleY - 3, " MDT//BOOT ", GREY2, 11);
+  for (int q = 0; q <= 20; q++) {
+    const int x = kBsBarX + (kBsSegs * kBsSegW - 2) * q / 20;
+    bs_vline(x, kBsBarY + kBsBarH + 2, q % 5 ? 1 : (q % 10 ? 2 : 3), q % 5 ? GREY3 : GREY2);
+  }
+  fxs.mbShown = 0xFFFFFFFF;
+}
+
+// every frame (from the drawing's tick)
+FLASHMEM void bs_fx_frame(uint32_t now, float total)
+{
+  // the blinking dot, at the divider's right end
+  if (now - fxs.dotT >= 400) {
+    fxs.dotT = now;
+    fxs.dot = !fxs.dot;
+    display.fillRect(DISPLAY_WIDTH - 9, kBsRuleY - 2, 4, 4, fxs.dot ? COLOR_PITCHSMP : COLOR_BACKGROUND);
+  }
+  // the data loaded, in the divider (each 0.1 MB)
+  const uint32_t mb10 = bs_bytes / 104858;
+  if (mb10 != fxs.mbShown && now - fxs.bytesT >= 200) {
+    fxs.bytesT = now;
+    fxs.mbShown = mb10;
+    char t[24];
+    snprintf(t, sizeof t, " %lu.%lu MB LOADED ", (unsigned long)(mb10 / 10), (unsigned long)(mb10 % 10));
+    const int n = (int)strlen(t);
+    bs_text(DISPLAY_WIDTH - 14 - 17 * CHAR_width_small, kBsRuleY - 3, "                 ", GREY2, 17);
+    bs_hline(DISPLAY_WIDTH - 14 - 17 * CHAR_width_small, kBsRuleY, 17 * CHAR_width_small, GREY3);
+    bs_text(DISPLAY_WIDTH - 14 - n * CHAR_width_small, kBsRuleY - 3, t, GREY2, n);
+  }
+  // the pointer under the bar's head
+  const int px = kBsBarX + (int)((kBsSegs * kBsSegW - 2) * total);
+  if (px != fxs.ptr) {
+    const int y = kBsBarY + kBsBarH + 5;
+    if (fxs.ptr >= 0) display.fillRect(fxs.ptr - 2, y, 5, 3, COLOR_BACKGROUND);
+    display.fillRect(px, y, 1, 1, COLOR_SYSTEXT);
+    display.fillRect(px - 1, y + 1, 3, 1, COLOR_SYSTEXT);
+    display.fillRect(px - 2, y + 2, 5, 1, COLOR_SYSTEXT);
+    fxs.ptr = px;
+  }
+  // the glitch: while idling, about once a second a letter flips for 90 ms
+  if (bs_glitchCell >= 0 && now - fxs.glitchT >= 90) {
+    bs.shown[bs_glitchCell] = 0;                 // the next frame draws it as it is
+    bs_glitchCell = -1;
+  } else if (bs_glitchCell < 0 && bs.on && bs.frame >= kBsIdle && now - fxs.glitchT >= 700 + (uint32_t)random(900)) {
+    const int w = random(2), c = random(10);
+    const int x = (w ? bs.x2 : bs.x1) + c, y = w ? bs.y2 : bs.y1;
+    bs_glitchCell = y * kBsCols + x;
+    fxs.glitchT = now;
+    display.setTextSize(2);
+    display.setTextColor(0xF81F, COLOR_BACKGROUND);   // magenta
+    display.setCursor(kBsX0 + x * kBsCellW + 2, kBsY0 + y * kBsCellH);
+    display.print((char)(33 + random(58)));
+  }
+}
+
+// the lower part: phase, detail, the bar, the percentage, the boxes, the time
+FLASHMEM void bs_draw_progress(bool all)
+{
+  float total = bs.phases ? ((bs.phase > 0 ? bs.phase - 1 : 0) + bs.fraction) / (float)bs.phases : 1.0f;
+  if (total > 1.0f) total = 1.0f;
+  if (all) {
+    bs_hline(kBsMargin, kBsRuleY, DISPLAY_WIDTH - 2 * kBsMargin, GREY3);
+    bs_vline(kBsMargin, kBsRuleY - 3, 4, GREY2);
+    bs_vline(DISPLAY_WIDTH - kBsMargin - 1, kBsRuleY - 3, 4, GREY2);
+    bs_brackets(kBsBarX - 4, kBsBarY - 4, kBsBarX + kBsSegs * kBsSegW + 2, kBsBarY + kBsBarH + 3, GREY2);
+    bs.segsShown = -1;
+    bs_fx_static();
+  }
+  if (bs.textDirty || all) {
+    char line[56];
+    if (bs.phase > 0) snprintf(line, sizeof line, "[%02u/%02u] %s", bs.phase, bs.phases, bs.title);
+    else snprintf(line, sizeof line, "SYSTEM START");
+    bs_text(kBsMargin, kBsLine1Y, line, COLOR_PITCHSMP, 46);
+    bs_text(kBsMargin, kBsLine2Y, bs.detail, GREY1, 51);
+    bs_text(kBsMargin, kBsStatY, "MICRODEXED-TOUCH " VERSION, GREY2, 30);
+    bs.textDirty = false;
+  }
+  const int pct = (int)(total * 100.0f + 0.5f);
+  if (pct != bs.pctShown || all) {
+    char p[8];
+    snprintf(p, sizeof p, "%3d%%", pct);
+    bs_text(DISPLAY_WIDTH - kBsMargin - 4 * CHAR_width_small, kBsLine1Y, p, COLOR_SYSTEXT, 4);
+    bs.pctShown = pct;
+  }
+  // the segments: done ones lit, the head white, the rest dark
+  const int segs = (int)(total * kBsSegs + 0.5f);
+  if (segs != bs.segsShown) {
+    for (int k = 0; k < kBsSegs; k++) {
+      const bool was = bs.segsShown >= 0 && k < bs.segsShown, now = k < segs;
+      const bool head = now && k == segs - 1 && segs < kBsSegs, wasHead = bs.segsShown > 0 && k == bs.segsShown - 1;
+      if (bs.segsShown >= 0 && was == now && !head && !wasHead) continue;
+      const uint16_t col = head ? COLOR_SYSTEXT : (now ? COLOR_PITCHSMP : GREY4);
+      display.fillRect(kBsBarX + k * kBsSegW, kBsBarY, kBsSegW - 1, kBsBarH, col);
+    }
+    bs.segsShown = segs;
+  }
+  bs_draw_chips(all || bs.chipsDirty);
+  bs.chipsDirty = false;
+  char t[24];
+  const uint32_t ms = millis() - bs.t0;
+  snprintf(t, sizeof t, "T+%lu.%02lus", (unsigned long)(ms / 1000), (unsigned long)(ms % 1000 / 10));
+  char tr[12];
+  snprintf(tr, sizeof tr, "%9.9s", t);         // right-aligned to the edge
+  bs_text(DISPLAY_WIDTH - kBsMargin - 9 * CHAR_width_small, kBsStatY, tr, GREY2, 9);
+  display.console = false;
+}
+
+// The longest pauses between two calls (nothing drew meanwhile), with where
+// the loading was before and after: printed to the log at the end, to find
+// what still holds the screen up on a device.
+constexpr int kBsGaps = 6;
+constexpr uint32_t kBsGapMs = 40;
+struct BsGap { uint16_t ms; char before[30]; char after[30]; };
+BsGap bs_gaps[kBsGaps];
+uint32_t bs_lastCall = 0;
+char bs_where[30] = "";
+
+FLASHMEM void bs_note_gap(uint32_t now)
+{
+  char here[30];
+  snprintf(here, sizeof here, "%.14s|%.14s", bs.title, bs.detail);
+  const uint32_t gap = bs_lastCall ? now - bs_lastCall : 0;
+  if (gap >= kBsGapMs) {
+    int k = 0;                                   // the shortest kept goes
+    for (int i = 1; i < kBsGaps; i++) if (bs_gaps[i].ms < bs_gaps[k].ms) k = i;
+    if (gap > bs_gaps[k].ms) {
+      bs_gaps[k].ms = (uint16_t)(gap > 65535 ? 65535 : gap);
+      memcpy(bs_gaps[k].before, bs_where, sizeof bs_where);
+      memcpy(bs_gaps[k].after, here, sizeof here);
+    }
+  }
+  memcpy(bs_where, here, sizeof here);
+  bs_lastCall = now;
+}
+
+FLASHMEM void bs_print_gaps(void)
+{
+  LOG.print(F("BOOT SCREEN: "));
+  LOG.print((unsigned long)(millis() - bs.t0));
+  LOG.println(F(" ms; its longest pauses:"));
+  for (int i = 0; i < kBsGaps; i++) {
+    if (!bs_gaps[i].ms) continue;
+    LOG.print(F("  "));
+    LOG.print((unsigned long)bs_gaps[i].ms);
+    LOG.print(F(" ms  after ["));
+    LOG.print(bs_gaps[i].before);
+    LOG.print(F("]  until ["));
+    LOG.print(bs_gaps[i].after);
+    LOG.println(F("]"));
+  }
+}
+
+// the animation up to the frame the time has reached, then the progress
+FLASHMEM void bs_draw_tick(bool force)
+{
+  const uint32_t now = millis();
+  if (now - bs.lastFrame >= kBsFrameMs) {
+    // the steps the clock asks for since the last frame (at most a second's)
+    const uint32_t due = (now - bs.t0) / kBsStepMs;
+    uint32_t n = due - bs.steps;
+    if (n > 1000 / kBsStepMs) n = 1000 / kBsStepMs;
+    while (n--) {
+      if (bs.frame < kBsIdle) bs.frame++;
+      bs_step(bs.frame);
+    }
+    bs.steps = due;
+    bs_draw_chars(bs.frame);
+    bs.lastFrame = now;
+  }
+  if (force || now - bs.lastDraw >= kBsDrawMs) {
+    bs_draw_progress(false);
+    bs.lastDraw = now;
+  }
+  bs_fx_frame(now, bs.phases ? ((bs.phase > 0 ? bs.phase - 1 : 0) + bs.fraction) / (float)bs.phases : 1.0f);
+}
+
+// On the Teensy a timer interrupt draws the boot screen, every kBsFrameMs:
+// the animation goes on also while the loading is inside a long call (an
+// engine's set-up, a big file's first read) that reports nothing. The
+// loading's calls then only change what is shown, under bs_lock: the
+// interrupt skips a frame while they do, and nothing else draws until
+// boot_screen_end() has stopped the timer. Its priority is below the audio's.
+// (Without: define BOOT_SCREEN_NO_TIMER. The ports draw from the calls.)
+#if defined(__IMXRT1062__) && !defined(BOOT_SCREEN_NO_TIMER)
+#define BS_TIMER 1
+IntervalTimer bs_timer;
+volatile bool bs_lock = false, bs_in_isr = false;
+void bs_isr(void)
+{
+  if (bs_lock || bs_in_isr || !bs.on) return;
+  bs_in_isr = true;
+  bs_draw_tick(false);
+  bs_in_isr = false;
+}
+inline void bs_hold(void) { bs_lock = true; }
+inline void bs_release(void) { bs_lock = false; }
+#else
+inline void bs_hold(void) {}
+inline void bs_release(void) {}
 #endif
+
+// a call from the loading: the pause log, and the drawing where no timer does
+FLASHMEM void bs_tick(bool force)
+{
+  if (!bs.on) return;
+  bs_note_gap(millis());
+#ifndef BS_TIMER
+  bs_draw_tick(force);
+#else
+  (void)force;
+#endif
+}
+}  // namespace
+
+FLASHMEM void boot_screen_begin(uint8_t phases, const char* const* names)
+{
+  display.fillScreen(COLOR_BACKGROUND);
+  randomSeed(micros());
+  bs = BootScreen();
+  memset(bs_gaps, 0, sizeof bs_gaps);
+  bs_fx_reset();
+  bs_lastCall = 0;
+  bs.on = true;
+  bs.phases = phases > kBsMaxPhases ? kBsMaxPhases : phases;
+  for (int k = 0; k < bs.phases; k++) bs.names[k] = names ? names[k] : nullptr;
+  bs.t0 = bs.lastFrame = millis();
+  bs.x1 = random(kBsCols - 10 + 1);
+  bs.y1 = 1 + random(2);
+  bs.x2 = random(kBsCols - 10 + 1);
+  bs.y2 = 3 + random(kBsRows - 4);
+  bs.hue = random(2);
+  for (int i = 0; i < kBsCols * kBsRows; i++) {
+    bs.chars[i] = 32 + random(92 - 32);
+    bs.shown[i] = 0;
+  }
+  bs_draw_chars(0);
+  bs_draw_progress(true);
+#ifdef BS_TIMER
+  bs_lock = false;
+  bs_timer.priority(224);                      // below the audio (208) and USB
+  bs_timer.begin(bs_isr, kBsFrameMs * 1000);
+#endif
+}
+
+FLASHMEM void boot_screen_phase(const char* title)
+{
+  if (!bs.on) return;
+  bs_hold();
+  if (bs.phase < bs.phases) bs.phase++;
+  snprintf(bs.title, sizeof bs.title, "%s", title);
+  bs.detail[0] = 0;
+  bs.fraction = 0.0f;
+  bs.textDirty = true;
+  bs.chipsDirty = true;
+  bs.chipPctShown = -1;
+  bs_release();
+  bs_tick(true);
+}
+
+FLASHMEM void boot_screen_title(const char* title)
+{
+  if (!bs.on || strncmp(title, bs.title, sizeof bs.title - 1) == 0) return;
+  bs_hold();
+  snprintf(bs.title, sizeof bs.title, "%s", title);
+  bs.textDirty = true;
+  bs_release();
+}
+
+FLASHMEM void boot_screen_progress(float fraction, const char* detail)
+{
+  if (!bs.on) return;
+  bs_hold();
+  if (fraction > bs.fraction) bs.fraction = fraction > 1.0f ? 1.0f : fraction;   // only forward
+  if (detail && strncmp(detail, bs.detail, sizeof bs.detail - 1) != 0) {
+    snprintf(bs.detail, sizeof bs.detail, "%s", detail);
+    bs.textDirty = true;
+  }
+  bs_release();
+  bs_tick(false);
+}
+
+// a piece of what is being loaded: counted (the data loaded, in the divider)
+FLASHMEM void boot_screen_data(const void* p, uint32_t n)
+{
+  if (!bs.on || !p || !n) return;
+  bs_bytes = bs_bytes + n;
+}
+
+FLASHMEM void boot_screen_poll(void)
+{
+  bs_tick(false);
+}
+
+FLASHMEM void boot_screen_end(void)
+{
+  if (!bs.on) return;
+#ifdef BS_TIMER
+  // the timer off, and an interrupt drawing right now finished: from here on
+  // only this code draws
+  bs_timer.end();
+  while (bs_in_isr) { }
+#endif
+  // the loading is done: the bar full, the animation to its end (by the
+  // clock), the words resolved
+  bs.phase = bs.phases;
+  bs.fraction = 1.0f;
+  snprintf(bs.title, sizeof bs.title, "ALL DATA LOADED");
+  snprintf(bs.detail, sizeof bs.detail, "READY");
+  bs.textDirty = true;
+  bs.chipsDirty = true;
+  bs_note_gap(millis());
+  bs.on = false;                               // (no more idle noise)
+  bs_glitchCell = -1;                          // (no letter left flipped)
+  bs_draw_progress(false);
+  // the fade-out played by the clock (a step every kBsEndStepMs, drawn as
+  // often as the display allows): the words resolve, the rest fades away,
+  // then the words dissolve too - nothing of the animation is left
+  uint32_t t = millis();
+  const uint32_t t0 = t;
+  int done = bs.frame;
+  while (bs.frame < kBsGone) {
+    const int due = done + (int)((millis() - t0) / kBsEndStepMs);
+    while (bs.frame < kBsGone && bs.frame < due) bs_step(bs.frame++);
+    bs_draw_chars(bs.frame);
+    bs_draw_progress(false);                   // (the timer)
+    while (millis() - t < kBsFrameMs) { }      // the next frame
+    t = millis();
+  }
+  bs_step(kBsGone - 1);
+  bs_draw_chars(kBsGone);
+  display.setTextSize(2);
+  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+  bs_print_gaps();
+}
 
 #ifndef ESP_DISPLAY
 

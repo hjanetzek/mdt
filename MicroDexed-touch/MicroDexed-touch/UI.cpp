@@ -428,6 +428,13 @@ extern bool save_sys_flag;
 #else
 #define SYS_ITEM_COUNT SYS_ITEM_BASE_COUNT
 #endif
+// Item 6, SKIP BOOT ANIMATION, is no longer shown: the boot screen always runs
+// (it is the progress display of the start, screensaver.cpp). The items keep
+// their numbers; the page's rows skip it.
+#define SYS_ITEM_HIDDEN 6
+#define SYS_ROW_COUNT (SYS_ITEM_COUNT - 1)
+static inline uint8_t sys_row_to_item(uint8_t row) { return row >= SYS_ITEM_HIDDEN ? row + 1 : row; }
+static inline int sys_item_to_row(int item) { return item > SYS_ITEM_HIDDEN ? item - 1 : item; }
 extern sdcard_t sdcard_infos;
 extern ts_t ts;
 
@@ -17912,13 +17919,14 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
 FLASHMEM void _system_settings_long_help_texts()
 {
   static uint8_t previous_select_menu = 255;
+  const uint8_t sel = sys_row_to_item(generic_temp_select_menu);   // the item
 
   //Exit if the selected menu item is unchanged
   if (generic_temp_select_menu != previous_select_menu) {
     previous_select_menu = generic_temp_select_menu;
   }
   else {
-    if (generic_temp_select_menu != 9)
+    if (sel != 9)
       return;
   }
 
@@ -17929,14 +17937,14 @@ FLASHMEM void _system_settings_long_help_texts()
 
   display.setTextColor(GREY1, COLOR_BACKGROUND);
 
-  if (generic_temp_select_menu == 8) {
+  if (sel == 8) {
     setCursor_textGrid_small(2, 18);
     display.print(F("DEFAULT VALUE IS 183. DO NOT TOUCH UNLESS YOUR "));
     setCursor_textGrid_small(2, 19);
     display.print(F("DISPLAY IS UNCOMMON. RESULTS VARY WITH RUNTIME!"));
   }
 
-  else if (generic_temp_select_menu == 9) {
+  else if (sel == 9) {
 
     if (MicroDexed[0]->getEngineType() == 0)
     {
@@ -17960,40 +17968,40 @@ FLASHMEM void _system_settings_long_help_texts()
       display.print(F("THE REVERSED ENGINEERED OPL FAMILY CHIPS, 8-BIT"));
     }
   }
-  else if (generic_temp_select_menu == 10) {
+  else if (sel == 10) {
     setCursor_textGrid_small(2, 18);
     display.print(F("ENABLE TO SKIP WARNINGS ABOUT DUPLICATE MIDI-  "));
     setCursor_textGrid_small(2, 19);
     display.print(F("CHANNELS OR MIDI SYNC IS SET TO EXTERNAL SOURCE"));
   }
 
-  else if (generic_temp_select_menu == 11) {
+  else if (sel == 11) {
     setCursor_textGrid_small(2, 18);
     display.print(F("TRANSMIT SYSEX WHEN CHANGING DEXED VOICE OR ROM"));
     setCursor_textGrid_small(2, 19);
     print_empty_spaces(47, 1);
   }
 
-  else if (generic_temp_select_menu == 12) {
+  else if (sel == 12) {
     setCursor_textGrid_small(2, 18);
     display.print(F("TRANSMIT MIDI CC ON VOICE CHANGE & STARTUP"));
     setCursor_textGrid_small(2, 19);
     print_empty_spaces(47, 1);
   }
-  else if (generic_temp_select_menu == 14 || generic_temp_select_menu == 15) {
+  else if (sel == 14 || sel == 15) {
     setCursor_textGrid_small(2, 18);
     display.print(F("SET ENCODER RGB COLORS FOR DEFAULT AND"));
     setCursor_textGrid_small(2, 19);
     display.print(F("EDIT/ACTIVATED MODE"));
   }
-  else if (generic_temp_select_menu == 34) {
+  else if (sel == 34) {
     setCursor_textGrid_small(2, 18);
     display.print(F("GLOBAL BRIGHTNESS FOR BOTH LED RINGS"));
     setCursor_textGrid_small(2, 19);
     display.print(F("OFF = RINGS DISABLED "));
   }
 #ifdef NEW_INTERFACE
-  else if (generic_temp_select_menu == 36) {
+  else if (sel == 36) {
     setCursor_textGrid_small(2, 18);
     display.print(F("TRACK CENTRED MAIN PAGE INSTEAD OF THE MENU."));
     setCursor_textGrid_small(2, 19);
@@ -18001,7 +18009,7 @@ FLASHMEM void _system_settings_long_help_texts()
   }
 #endif
 #ifdef GALACTIC_REVERBS
-  else if (generic_temp_select_menu == SYS_ITEM_REVERB_TYPE) {
+  else if (sel == SYS_ITEM_REVERB_TYPE) {
     setCursor_textGrid_small(2, 18);
     display.print(F("PLATE OR GALACTIC 1-3. SAVED WITH PERFORMANCE."));
     setCursor_textGrid_small(2, 19);
@@ -18195,7 +18203,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     };
 
   auto render_value = [&](uint8_t setting_index, uint8_t line) {
-    setModeColor(setting_index);
+    setModeColor(sys_item_to_row(setting_index));          // (the selection is a row)
     setCursor_textGrid_small(42, line);
 
     char val_buf[VALUE_WIDTH + 1];
@@ -18434,7 +18442,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 
       int schemeIdx = schemeIndexFor(setting_index);
       if (schemeIdx >= 0) {
-        int schemeLine = 6 + (schemeIdx - scroll_position);
+        int schemeLine = 6 + (sys_item_to_row(schemeIdx) - scroll_position);
         if (schemeLine >= 6 && schemeLine < 6 + max_visible_settings) {
           drawSchemePreview(schemeIdx, schemeLine);
         }
@@ -18463,7 +18471,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       int schemeLines[3] = { 24, 27, 30 };
       for (int i = 0; i < 3; i++) {
         int idx = schemeLines[i];
-        int lineIdx = 6 + (idx - scroll_position);
+        int lineIdx = 6 + (sys_item_to_row(idx) - scroll_position);
         if (lineIdx >= 6 && lineIdx < 6 + max_visible_settings) {
           drawSchemePreview(idx, lineIdx);
         }
@@ -18515,7 +18523,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     for (uint8_t i = 0; i < max_visible_settings; i++) {
       uint8_t idx = scroll_position + i;
       if (idx >= total_menu_items) break;
-      render_label(idx, 6 + i);
+      render_label(sys_row_to_item(idx), 6 + i);
 #if defined ESP_DISPLAY
       delay(1);
 #endif
@@ -18526,7 +18534,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     uint8_t idx = scroll_position + i;
     if (idx >= total_menu_items) break;
     if (menu_item_check(idx) || scroll_position != previous_scroll_position) {
-      render_value(idx, 6 + i);
+      render_value(sys_row_to_item(idx), 6 + i);
     }
   }
 
@@ -18540,7 +18548,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 FLASHMEM void UI_func_system_settings(uint8_t param)
 {
   static uint8_t scroll_position = 0;
-  static uint8_t total_menu_items = SYS_ITEM_COUNT;
+  static uint8_t total_menu_items = SYS_ROW_COUNT;
 
   if (LCDML.FUNC_setup())
   {
@@ -18580,7 +18588,7 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
         save_sys_flag = true;
         save_sys = SAVE_SYS_MS / 2;
 
-        switch (generic_temp_select_menu) {
+        switch (sys_row_to_item(generic_temp_select_menu)) {
         case 0: configuration.sys.gamepad_speed = constrain(configuration.sys.gamepad_speed + (e.dir * 10), GAMEPAD_SPEED_MIN, GAMEPAD_SPEED_MAX); break;
         case 1:
           configuration.sys.screen_saver_start = constrain(configuration.sys.screen_saver_start + (e.dir * 1), SCREEN_SAVER_START_MIN, SCREEN_SAVER_START_MAX);
@@ -18594,7 +18602,6 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
 #if !defined (MDT_CIRCLE)
         case 5: configuration.sys.reverse_encoder_pins = !configuration.sys.reverse_encoder_pins; _setup_rotation_and_encoders(false); break;
 #endif
-        case 6: configuration.sys.boot_anim_skip = !configuration.sys.boot_anim_skip; break;
 #ifndef ESP_DISPLAY
         case 7: configuration.sys.invert_colors = !configuration.sys.invert_colors; display.invertDisplay(!configuration.sys.invert_colors); break;
 #endif

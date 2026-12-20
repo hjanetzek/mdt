@@ -15,7 +15,18 @@ enum ScreenSaver {
   NUM_SCREENSAVERS = 10
 };
 
-void boot_animation();
+// The boot screen: the welcome animation and the progress of the loading at
+// the start, in one (screensaver.cpp). begin() with the loading phases' names,
+// phase() as each starts, progress() within it (0..1, a line of detail or
+// nullptr), poll() from long work (keeps it animating), end() when all is
+// loaded.
+void boot_screen_begin(uint8_t phases, const char* const* names);
+void boot_screen_phase(const char* title);
+void boot_screen_title(const char* title);   // the phase's title anew
+void boot_screen_progress(float fraction, const char* detail);
+void boot_screen_poll(void);
+void boot_screen_data(const void* p, uint32_t n);   // a piece of what is loaded (shown)
+void boot_screen_end(void);
 void InitializeCube();
 void cube_screensaver();
 void qix_screensaver();

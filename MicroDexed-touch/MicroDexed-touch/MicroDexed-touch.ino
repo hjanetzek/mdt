@@ -216,7 +216,6 @@ void initial_values(bool init);
 FLASHMEM float get_sample_filter_freq(uint8_t sample);
 FLASHMEM float volume_transform(float amp);
 FLASHMEM float midi_volume_transform(uint8_t midi_amp);
-void printLoadedSample(const uint8_t i, const char* name);
 
 #ifdef DEBUG
 void show_configuration(void);
@@ -2369,47 +2368,52 @@ FLASHMEM void setup()
   digitalWrite(LED_MIDI_OUT, HIGH);
 #endif
 
+  // The boot screen (screensaver.cpp): the welcome animation and the
+  // progress of the loading - MDT's samples into the PSRAM, the vintage
+  // synths' data - in one; it takes as long as the loading.
+  {
+    const char* boot_phases[2];
+    uint8_t n_phases = 0;
 #ifdef COMPILE_FOR_PSRAM
-  display.setTextSize(2);
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  display.setCursor(1 * CHAR_width, CHAR_height * 1);
-  display.print(F("LOADING SAMPLES:"));
-  display.setCursor(21 * CHAR_width, CHAR_height * 1);
-  display.print(F("/"));
-  display.setCursor(23 * CHAR_width, CHAR_height * 1);
-  display.print(NUM_DRUMSET_CONFIG);
-
-  display.setTextSize(1);
-  for (int i = 0; i < NUM_STATIC_PITCHED_SAMPLES; i++) {  // load pitched samples
-    char temp_name[36];
-    strcpy(temp_name, "/DRUMS/");
-    strcat(temp_name, drum_config[i].filename);
-    strcat(temp_name, ".wav");
-    sampleLoader.loadSampleToDrums(temp_name, drum_config[i], SD);
-    printLoadedSample(i, temp_name);
+    boot_phases[n_phases++] = "SAMPLES TO PSRAM";
+#endif
+    boot_screen_begin(n_phases, boot_phases);
   }
 
-  // load drums
-  for (int i = NUM_STATIC_PITCHED_SAMPLES + NUM_CUSTOM_SAMPLES; i < NUM_DRUMSET_CONFIG; i++) {
-    if (isLxrDrum(i))
-      continue;    // LXR Drums: played by the engine, no sample
-    char temp_name[36];
-    strcpy(temp_name, "/DRUMS/");
-    strcat(temp_name, drum_config[i].filename);
-    strcat(temp_name, ".wav");
-    sampleLoader.loadSampleToDrums(temp_name, drum_config[i], SD);
-    printLoadedSample(i, temp_name);
+#ifdef COMPILE_FOR_PSRAM
+  {
+    boot_screen_phase("SAMPLES TO PSRAM");
+    const int n_pitched = NUM_STATIC_PITCHED_SAMPLES;
+    const int first_drum = NUM_STATIC_PITCHED_SAMPLES + NUM_CUSTOM_SAMPLES;
+    // (LXR Drums: played by the engine, no sample)
+    auto loaded = [&](int i) { return !(i >= n_pitched && i < first_drum) && !(i >= first_drum && isLxrDrum(i)); };
+    int n_total = 0;
+    for (int i = 0; i < NUM_DRUMSET_CONFIG; i++)
+      if (loaded(i)) n_total++;
+    int done = 0;
+    for (int i = 0; i < NUM_DRUMSET_CONFIG; i++) {
+      if (!loaded(i)) continue;   // pitched samples, then the drums
+      char temp_name[36];
+      strcpy(temp_name, "/DRUMS/");
+      strcat(temp_name, drum_config[i].filename);
+      strcat(temp_name, ".wav");
+      char detail[56];
+      snprintf(detail, sizeof detail, "%-36s %2d/%d", temp_name, done + 1, n_total);
+      boot_screen_progress((float)done / n_total, detail);
+      sampleLoader.loadSampleToDrums(temp_name, drum_config[i], SD);
+      done++;
+      boot_screen_progress((float)done / n_total, nullptr);
+    }
   }
-  display.setTextSize(2);
   AudioInterrupts();
   checkWebRemote();
-  display.fillRect(0, CHAR_height, DISPLAY_WIDTH, CHAR_height * 4, COLOR_BACKGROUND);
-  display.console = false;
 #endif
 
 #ifdef COMPILE_FOR_PSRAM
+  boot_screen_poll();
   load_sd_noisemaker_json();
 #endif
+  boot_screen_end();
 
 #if defined (NO_BLUETOOTH)
   ;
@@ -2437,8 +2441,6 @@ FLASHMEM void setup()
         LCDML.OTHER_jumpToFunc(UI_func_midi_channels);
       else
         {
-          if (configuration.sys.boot_anim_skip == 0)
-            boot_animation();
           // Menu Startup (the new interface, if switched on, starts on its track list)
           if (!ni_boot_jump())
           switch (configuration.sys.load_at_startup_page)
@@ -5254,16 +5256,6 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
       }
     }
   }
-}
-
-FLASHMEM void printLoadedSample(const uint8_t i, const char* name) {
-  display.setTextSize(2);
-  display.setCursor(18 * CHAR_width, CHAR_height * 1);
-  display.print(i);
-  display.setTextSize(1);
-  display.setCursor(1 * CHAR_width, CHAR_height * 3);
-  display.print(name);
-  display.print(F("       "));
 }
 
 FLASHMEM void stop_all_drum_slots()
