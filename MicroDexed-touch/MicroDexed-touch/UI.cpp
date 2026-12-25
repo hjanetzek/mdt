@@ -1392,12 +1392,10 @@ FLASHMEM const EncoderEvents getEncoderEvents(uint8_t id) {
     }
   }
 
-#ifdef ESP_DISPLAY
-  // For simulated ESP turns, physical speed is 0 – provide a default step of 1
+  // For simulated turns (ESP, touch buttons) the physical speed is 0 – provide a default step of 1
   if (result.speed == 0) {
     result.speed = 1;
   }
-#endif
 
   return result;
 }
@@ -5581,6 +5579,53 @@ FLASHMEM void UI_func_sound_intensity(uint8_t param)
   {
     encoderDir[ENC_R].reset();
   }
+}
+
+// ----------------------------------------------------------------------------
+// - / + / OK touch buttons for pages that are otherwise encoder only: a tap is
+// the same as one step or a push of the right encoder
+// ----------------------------------------------------------------------------
+extern int numTouchPoints;
+DMAMEM static bool step_buttons_armed;     // set by draw_step_buttons()
+
+FLASHMEM static void touch_push_encoder_r()
+{
+  encoderDir[ENC_R].ButtonShort(true);
+  LCDML.BT_enter();
+}
+
+#include "page_kit.h"
+
+FLASHMEM static void draw_step_buttons(const char* ok, const char* ok_sub)
+{
+  step_buttons_armed = false;              // the touch that opened the page must end first
+  TouchButton::drawButton(GRID.X[0], GRID.Y[4], "", "-", TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[1], GRID.Y[4], "", "+", TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[4], ok, ok_sub, TouchButton::BUTTON_ACTIVE);
+}
+
+FLASHMEM static void clear_step_buttons()
+{
+  for (uint8_t i = 0; i < 3; i++)
+    TouchButton::clearButton(GRID.X[i], GRID.Y[4], COLOR_BACKGROUND);
+}
+
+FLASHMEM static void handle_step_buttons()
+{
+  const bool minus = TouchButton::isPressed(GRID.X[0], GRID.Y[4]);
+  const bool plus = TouchButton::isPressed(GRID.X[1], GRID.Y[4]);
+  const bool ok = TouchButton::isPressed(GRID.X[2], GRID.Y[4]);
+  if (numTouchPoints == 0) step_buttons_armed = true;
+  if (!step_buttons_armed) return;
+  if (minus) {
+    encoderDir[ENC_R].Up(true);
+    LCDML.BT_up();
+  }
+  else if (plus) {
+    encoderDir[ENC_R].Down(true);
+    LCDML.BT_down();
+  }
+  else if (ok) touch_push_encoder_r();
 }
 
 FLASHMEM void UI_func_favorites(uint8_t param)
