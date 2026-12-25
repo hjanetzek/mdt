@@ -95,6 +95,10 @@ public:
   bool     clearPattern(uint8_t p);
   bool     copyPattern(uint8_t src, uint8_t dst);
   bool     swapPatterns(uint8_t a, uint8_t b);
+  // clipboard: a copy of a whole pattern as it is now (kept until the next copy)
+  bool     copyToClip(uint8_t p);
+  bool     pasteClip(uint8_t dst);
+  uint8_t  clipFrom() const { return clip_.valid ? clip_.pattern : USEQ_NONE; }   // the pattern copied
   bool     patternInUse(uint8_t p) const;    // used in any chain
   // empty and unused, or USEQ_NONE
   uint8_t  findFreePattern() const;            // a SONG pattern: 00..99
@@ -223,6 +227,7 @@ private:
   volatile uint16_t sautoCount_ = 0;
   volatile uint32_t sautoVersion_ = 0;     // the engine re-seeks when it changes
   UndoData     undo_;
+  UndoData     clip_;                      // never published: its buffers are only read here
 
   Retired      retired_[USEQ_RETIRE_QUEUE_LEN];
   uint8_t      retiredCount_ = 0;

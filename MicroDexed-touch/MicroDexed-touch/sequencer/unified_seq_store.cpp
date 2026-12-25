@@ -759,6 +759,19 @@ USEQ_FLASHMEM bool UseqStore::clearPattern(uint8_t p) {
   return true;
 }
 
+// New content for a pattern: whether it is a LIVE / TAPE pattern belongs to the
+// pattern itself (its track points to it) and never moves with the content.
+USEQ_FLASHMEM static UseqPatternHeader useq_keep_role(const UseqPatternHeader& content, const UseqPatternHeader& own) {
+  UseqPatternHeader h = content;
+  h.flags = own.flags;
+  if (own.flags & USEQ_PAT_TAPE) h.length = own.length;                 // tape segments are fixed
+  if (own.flags != content.flags) {
+    if (own.flags) h.viewHint = own.viewHint;
+    else if (h.viewHint == USEQ_VIEW_LIVE) h.viewHint = USEQ_VIEW_INST;
+  }
+  return h;
+}
+
 USEQ_FLASHMEM bool UseqStore::copyPattern(uint8_t src, uint8_t dst) {
   if (!validP(src) || !validP(dst) || src == dst) return false;
   const PatternData& s = pat_[src];
@@ -789,13 +802,70 @@ USEQ_FLASHMEM bool UseqStore::copyPattern(uint8_t src, uint8_t dst) {
   publishFx(d, fb, s.fxCount, fcap);
   {
     UseqLock lock;
-    d.hdr = s.hdr;
+    d.hdr = useq_keep_role(s.hdr, d.hdr);
+  }
+  return true;
+}
+
+USEQ_FLASHMEM bool UseqStore::copyToClip(uint8_t p) {
+  if (!validP(p)) return false;
+  const PatternData& d = pat_[p];
+  UndoData u;
+  u.pattern = p;
+  u.count = d.count;
+  u.fxCount = d.fxCount;
+  u.hdr = d.hdr;
+  if (d.count) {
+    u.notes = (UseqNote*)useq_malloc(sizeof(UseqNote) * d.count);
+    if (!u.notes) return false;
+    memcpy(u.notes, d.notes, sizeof(UseqNote) * d.count);
+  }
+  if (d.fxCount) {
+    u.fx = (UseqFx*)useq_malloc(sizeof(UseqFx) * d.fxCount);
+    if (!u.fx) { useq_free(u.notes); return false; }
+    memcpy(u.fx, d.fx, sizeof(UseqFx) * d.fxCount);
+  }
+  u.valid = true;
+  useq_free(clip_.notes);
+  useq_free(clip_.fx);
+  clip_ = u;
+  return true;
+}
+
+USEQ_FLASHMEM bool UseqStore::pasteClip(uint8_t dst) {
+  if (!validP(dst) || !clip_.valid) return false;
+  PatternData& d = pat_[dst];
+  if ((uint32_t)totalNotes_ - d.count + clip_.count > USEQ_NOTE_BUDGET) return false;
+  UseqNote* nb = nullptr;
+  UseqFx* fb = nullptr;
+  uint16_t  ncap = 0, fcap = 0;
+  if (clip_.count) {
+    ncap = roundCap(clip_.count);
+    nb = (UseqNote*)useq_malloc(sizeof(UseqNote) * ncap);
+    if (!nb) return false;
+    memcpy(nb, clip_.notes, sizeof(UseqNote) * clip_.count);
+  }
+  if (clip_.fxCount) {
+    fcap = 8;
+    while (fcap < clip_.fxCount) fcap <<= 1;
+    fb = (UseqFx*)useq_malloc(sizeof(UseqFx) * fcap);
+    if (!fb) { useq_free(nb); return false; }
+    memcpy(fb, clip_.fx, sizeof(UseqFx) * clip_.fxCount);
+  }
+  totalNotes_ = totalNotes_ - d.count + clip_.count;
+  totalFx_ = totalFx_ - d.fxCount + clip_.fxCount;
+  publishNotes(d, nb, clip_.count, ncap);
+  publishFx(d, fb, clip_.fxCount, fcap);
+  {
+    UseqLock lock;
+    d.hdr = useq_keep_role(clip_.hdr, d.hdr);
   }
   return true;
 }
 
 USEQ_FLASHMEM bool UseqStore::swapPatterns(uint8_t a, uint8_t b) {
   if (!validP(a) || !validP(b) || a == b) return false;
+  if (patternIsTape(a) || patternIsTape(b)) return false;   // fixed length
   PatternData& x = pat_[a];
   PatternData& y = pat_[b];
   UseqLock lock;
@@ -806,7 +876,9 @@ USEQ_FLASHMEM bool UseqStore::swapPatterns(uint8_t a, uint8_t b) {
   t = x.cap;     x.cap = y.cap;         y.cap = t;
   t = x.fxCount; x.fxCount = y.fxCount; y.fxCount = t;
   t = x.fxCap;   x.fxCap = y.fxCap;     y.fxCap = t;
-  UseqPatternHeader h = x.hdr; x.hdr = y.hdr; y.hdr = h;
+  const UseqPatternHeader h = x.hdr;
+  x.hdr = useq_keep_role(y.hdr, h);
+  y.hdr = useq_keep_role(h, y.hdr);
   x.version++;
   y.version++;
   return true;

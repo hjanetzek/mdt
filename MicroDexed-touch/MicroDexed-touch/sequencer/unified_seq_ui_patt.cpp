@@ -4420,7 +4420,6 @@ namespace {
   int16_t  s_trn = 12, s_qgrid = USEQ_Q_16, s_qstr = 100, s_root = 0, s_scale = USEQ_SCALE_MINOR;
   int16_t  s_rot = 1, s_every = 4, s_hum = 3, s_len = 24, s_swap = 1;
   int16_t  s_genStyle = USEQ_GEN_BASS, s_genOct = 2, s_genDens = 3, s_genSeed = 1;
-  uint8_t  s_copySrc = USEQ_NONE;
 
   USEQ_FLASHMEM uint8_t P() { return useqSel.pattern; }
 
@@ -4443,7 +4442,7 @@ namespace {
   USEQ_FLASHMEM void fmtTicks(int16_t v, char* b) { sprintf(b, PSTR("%d (%d.%d STEPS)"), v, v / 24, (v % 24) * 10 / 24); }
   USEQ_FLASHMEM void fmtPat(int16_t v, char* b) { sprintf(b, PSTR("PATTERN %d"), v); }
   USEQ_FLASHMEM void fmtGenStyle(int16_t v, char* b) { strcpy(b, useq_gen_style_names[v < USEQ_GEN_COUNT ? v : 0]); }
-  USEQ_FLASHMEM void fmtSrc(int16_t, char* b) { if (s_copySrc == USEQ_NONE) strcpy(b, PSTR("COPY FIRST")); else sprintf(b, PSTR("FROM %u"), s_copySrc); }
+  USEQ_FLASHMEM void fmtSrc(int16_t, char* b) { if (useqStore.clipFrom() == USEQ_NONE) strcpy(b, PSTR("COPY FIRST")); else if (useqStore.patternIsLive(useqStore.clipFrom())) strcpy(b, PSTR("COPY OF LIVE")); else sprintf(b, PSTR("COPY OF %u"), useqStore.clipFrom()); }
 
   const uint8_t KIND_NOTES = (1 << USEQ_KIND_NOTE) | (1 << USEQ_KIND_CHORD) | (1 << USEQ_KIND_PITCHED_DRUM);
   const uint8_t KIND_CTRL = (1 << USEQ_KIND_CC) | (1 << USEQ_KIND_PITCHBEND) | (1 << USEQ_KIND_CHAN_PRESSURE) |
@@ -4451,12 +4450,12 @@ namespace {
 
   // functions of the table kTools (named, so they can live in flash)
   USEQ_FLASHMEM static void useq_kTools_0() { s_patt.closeTools(); }
-  USEQ_FLASHMEM static void useq_kTools_3() { s_copySrc = P(); useq_ui_message("COPIED"); s_patt.closeTools(); }
-  USEQ_FLASHMEM static int16_t useq_kTools_4() { return (int16_t)s_copySrc; }
+  USEQ_FLASHMEM static void useq_kTools_3() { useq_ui_message(useqStore.copyToClip(P()) ? PSTR("COPIED") : PSTR("COPY FAILED")); s_patt.closeTools(); }
+  USEQ_FLASHMEM static int16_t useq_kTools_4() { return (int16_t)useqStore.clipFrom(); }
     USEQ_FLASHMEM static void useq_kTools_5() {
-    if (s_copySrc == USEQ_NONE || s_copySrc == P()) return;
+    if (useqStore.clipFrom() == USEQ_NONE) { useq_ui_message(PSTR("COPY A PATTERN FIRST")); return; }
     useqStore.snapshot(P());
-    done(useqStore.copyPattern(s_copySrc, P()) ? 1 : -1, PSTR("PASTED"));
+    done(useqStore.pasteClip(P()) ? 1 : -1, PSTR("PASTED"));
   }
   USEQ_FLASHMEM static int16_t useq_kTools_6() { return s_swap; }
   USEQ_FLASHMEM static void useq_kTools_7(int16_t v) { s_swap = v; }
