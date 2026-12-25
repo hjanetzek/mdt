@@ -3700,11 +3700,13 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
     }
   }
 
+  if (fm.wav_recorder_mode == 1) {
+    recorder_service();
+  }
+
   if (page_is(UI_func_recorder))
   {
-    if (fm.wav_recorder_mode == 1) {
-      continueWavRecording();
-    }
+    recorder_meter();   // (recorder_service() above)
   }
 
 #ifdef GRANULAR

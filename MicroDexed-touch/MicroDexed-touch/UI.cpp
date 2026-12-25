@@ -13552,10 +13552,267 @@ FLASHMEM void writeWavHeader(File file, unsigned int sampleRate, unsigned int ch
   totalBytesWritten += 44;
 }
 
+// the page: file and time, a line of text, two level meters, the waveform
+constexpr uint8_t REC_CARD_Y = 30, REC_STATUS_Y = 61, REC_METER_Y = 81, REC_METER_ROW = 13, REC_PLOT_Y = 114, REC_PLOT_H = 84;
+constexpr uint8_t REC_SEGMENTS = 28;
+DMAMEM static uint8_t rec_level[2];           // the lit segments, 255: draw all
+DMAMEM static uint32_t rec_seconds;           // as shown
+
+FLASHMEM static void recorder_draw_time(uint32_t seconds)
+{
+  if (seconds == rec_seconds) return;
+  rec_seconds = seconds;
+  char t[12];
+  snprintf(t, sizeof(t), PSTR("%02u:%02u:%02u"), (unsigned)(seconds / 3600 % 100), (unsigned)(seconds / 60 % 60), (unsigned)(seconds % 60));
+  pk_text2(DISPLAY_WIDTH - 8 * CHAR_width - 8, REC_CARD_Y + 7, t, 8, fm.wav_recorder_mode == 1 ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND);
+}
+
+// the recordings that exist, from the directory; a file that is selected is shown as a waveform
+DMAMEM static uint8_t rec_used[32];           // one bit for each number, set by the page's setup
+// the file that is being drawn. (A File itself must not be DMAMEM: its constructor is constexpr,
+// so it relies on start values, and RAM2 has none.) Valid while rec_view_state is 2.
+DMAMEM static File* rec_view;
+DMAMEM static int16_t rec_view_x;             // the next column
+static bool rec_open;                         // the page is open and all this is set (not DMAMEM: starts as false)
+DMAMEM static uint8_t rec_view_state;         // 0: nothing to do, 1: open the file, 2: draw
+DMAMEM static uint8_t rec_view_channels;
+DMAMEM static uint32_t rec_view_ms;           // when it was selected
+DMAMEM static bool rec_saved;                 // the selected file is the take that was just recorded
+DMAMEM static uint32_t rec_seconds_total;     // its length
+DMAMEM static uint32_t rec_delete_ms;         // DELETE was pressed once, 0: no
+
+// a recording that is played: read from the card piece by piece, it can be longer than the memory
+struct RecPlay {
+  File file;
+  SampleStream* ring;
+  uint32_t left;                              // bytes of the file still to read
+  uint32_t frames;                            // the whole length
+  uint32_t awake_ms;
+  uint8_t channels;
+  int16_t bar_x;                              // the position as shown
+};
+DMAMEM static RecPlay* rec_play;              // nullptr: nothing plays
+#ifdef COMPILE_FOR_PSRAM
+extern PitchSamplePlayer WAV_preview_PSRAM;
+#endif
+
+FLASHMEM static void draw_recorder_button();
+
+FLASHMEM static bool recording_exists(int n) { return n >= 0 && n < 255 && (rec_used[n >> 3] >> (n & 7) & 1); }
+FLASHMEM static void recording_add(int n) { if (n >= 0 && n < 255) rec_used[n >> 3] |= 1 << (n & 7); }
+
+FLASHMEM static void recorder_clear_plot()
+{
+  pk_fill(0, REC_PLOT_Y, DISPLAY_WIDTH, REC_PLOT_H, GREY4);
+  pk_fill(0, REC_PLOT_Y + REC_PLOT_H / 2, DISPLAY_WIDTH, 1, GREY3);
+}
+
+FLASHMEM static void recorder_view_end()
+{
+  if (rec_view_state == 2) {
+    rec_view->close();
+    delete rec_view;
+    rec_view = nullptr;
+  }
+  rec_view_state = 0;
+}
+
+// the selected file: its length and size, and where a new recording goes to
+FLASHMEM static bool recorder_view_open()
+{
+  char line[56];
+  snprintf_P(line, sizeof(line), PSTR("/RECORDINGS/MDT_REC_%03d.wav"), temp_int);
+  File f = SD.open(line);
+  uint8_t h[44];
+  const uint32_t size = f ? (uint32_t)f.size() : 0;
+  const bool ok = size > sizeof(h) && f.read(h, sizeof(h)) == (int)sizeof(h) && h[34] == 16 && (h[22] == 1 || h[22] == 2);
+  uint32_t seconds = 0;
+  if (ok) {
+    rec_view_channels = h[22];
+    const uint32_t rate = h[24] | h[25] << 8 | (uint32_t)h[26] << 16;
+    if (rate) seconds = (size - sizeof(h)) / (rate * 2 * rec_view_channels);
+  }
+  rec_seconds_total = seconds;
+  if (rec_play == nullptr) recorder_draw_time(seconds);
+
+  int next = temp_int + 1;                      // as startWavRecording() does it
+  while (next < 255 && recording_exists(next)) next++;
+  char to[24], len[16];
+  if (next < 255) snprintf(to, sizeof(to), PSTR("NEW TAKE GOES TO %03d"), next);
+  else strcpy_P(to, PSTR("RECORD REPLACES IT"));
+  if (!ok) strcpy_P(len, PSTR("NO AUDIO"));
+  else if (size < 1024 * 1024) snprintf(len, sizeof(len), PSTR("%u KB"), (unsigned)(size / 1024));
+  else snprintf(len, sizeof(len), PSTR("%u.%u MB"), (unsigned)(size >> 20), (unsigned)((size >> 10) % 1024 * 10 / 1024));
+  snprintf(line, sizeof(line), PSTR("%s   %s"), len, to);
+  pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, rec_saved ? PSTR("SAVED") : PSTR("USED"), rec_saved ? GREEN : RED, line, COLOR_SYSTEXT);
+  if (ok) rec_view = new File(f);
+  else if (f) f.close();
+  return ok && rec_view != nullptr;
+}
+
+FLASHMEM static void recorder_play_end()
+{
+  if (rec_play == nullptr) return;
+#ifdef COMPILE_FOR_PSRAM
+  sample_release(rec_play->ring, sizeof(SampleStream));       // stops the player
+  extmem_free(rec_play->ring);
+#endif
+  rec_play->file.close();
+  delete rec_play;
+  rec_play = nullptr;
+  pk_fill(0, REC_PLOT_Y + REC_PLOT_H + 1, DISPLAY_WIDTH, 3, COLOR_BACKGROUND);
+  if (rec_open) recorder_draw_time(rec_seconds_total);
+}
+
+#ifdef COMPILE_FOR_PSRAM
+// read up to 4 KB into the ring; false: it is full or the file has ended
+FLASHMEM static bool recorder_play_fill()
+{
+  SampleStream* s = rec_play->ring;
+  const uint32_t frame = 2 * rec_play->channels;
+  if (s->ended) return false;
+  const uint32_t at = s->written % s->frames, rest = rec_play->left / frame;
+  const uint32_t room = s->frames - (s->written - __atomic_load_n(&s->played, __ATOMIC_ACQUIRE));
+  const uint32_t want = min(rest, (uint32_t)4096 / frame);
+  if (room < want) return false;
+  const uint32_t n = min(want, s->frames - at);
+  const int got = n ? (int)rec_play->file.read((uint8_t*)(s->data() + at * rec_play->channels), n * frame) : 0;
+  if (got < (int)frame) {
+    __atomic_store_n(&s->ended, 1, __ATOMIC_RELEASE);
+    return false;
+  }
+  rec_play->left -= got;
+  __atomic_store_n(&s->written, s->written + got / frame, __ATOMIC_RELEASE);
+  return true;
+}
+
+FLASHMEM static void recorder_play_start()
+{
+  constexpr uint32_t RING = 32768;            // frames: 0.7 seconds for a slow card or a busy loop
+  char path[40];
+  snprintf_P(path, sizeof(path), PSTR("/RECORDINGS/MDT_REC_%03d.wav"), temp_int);
+  File f = SD.open(path);
+  uint8_t h[44];
+  const uint32_t size = f ? (uint32_t)f.size() : 0;
+  if (size > sizeof(h) && f.read(h, sizeof(h)) == (int)sizeof(h) && h[34] == 16 && (h[22] == 1 || h[22] == 2)) {
+    SampleStream* ring = (SampleStream*)extmem_malloc(sizeof(SampleStream) + RING * 2 * h[22]);
+    if (ring != nullptr) {
+      const uint32_t bytes = size - sizeof(h);
+      *ring = { RING, 0, 0, 0 };
+      rec_play = new RecPlay{ f, ring, bytes, max(bytes / (2 * h[22]), (uint32_t)1), (uint32_t)millis(), h[22], 0 };
+    }
+  }
+  if (rec_play == nullptr) {
+    if (f) f.close();
+    pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("ERROR"), RED, PSTR("CANNOT PLAY THIS FILE"), COLOR_SYSTEXT);
+    return;
+  }
+  for (uint8_t i = 0; i < 6 && recorder_play_fill(); i++) {}
+  WAV_preview_PSRAM.playStream(rec_play->ring, rec_play->channels);
+}
+#endif
+
+// called by loop() on this page
+FLASHMEM static void recorder_play_service()
+{
+  if (rec_delete_ms && millis() - rec_delete_ms > 4000) {     // not confirmed: as before
+    rec_delete_ms = 0;
+    draw_recorder_button();
+    recorder_view_end();
+    rec_view_state = 1;
+  }
+#ifdef COMPILE_FOR_PSRAM
+  if (rec_play == nullptr) return;
+  if (!WAV_preview_PSRAM.isPlaying()) {
+    recorder_play_end();
+    draw_recorder_button();
+    return;
+  }
+  recorder_play_fill();
+  const uint32_t played = __atomic_load_n(&rec_play->ring->played, __ATOMIC_ACQUIRE);
+  recorder_draw_time(played / 44100);
+  const int16_t x = (uint64_t)played * DISPLAY_WIDTH / rec_play->frames;
+  if (x > rec_play->bar_x) {
+    pk_fill(rec_play->bar_x, REC_PLOT_Y + REC_PLOT_H + 1, x - rec_play->bar_x, 3, GREEN);
+    rec_play->bar_x = x;
+  }
+  if (millis() - rec_play->awake_ms > 1000) {                 // no screensaver while it plays
+    rec_play->awake_ms = millis();
+    resetScreenTimer();
+  }
+#endif
+}
+
+// called by loop() on this page: a few columns each time, each from some short
+// parts of the file, so that a long recording is drawn as fast as a short one
+FLASHMEM static void recorder_view_service()
+{
+  if (rec_view_state == 0 || fm.wav_recorder_mode == 1) return;
+  if (rec_view_state == 1) {
+    if (millis() - rec_view_ms < 120) return;                 // not while the numbers run
+    rec_view_state = recorder_view_open() ? 2 : 0;
+    rec_view_x = 0;
+    return;
+  }
+  constexpr int HALF = REC_PLOT_H / 2;
+  constexpr uint8_t PARTS = 3;
+  const uint32_t t = micros(), frame = 2 * rec_view_channels;
+  const uint32_t frames = ((uint32_t)rec_view->size() - 44) / frame;
+  while (micros() - t < 2000) {
+    if (rec_view_x >= DISPLAY_WIDTH) {
+      recorder_view_end();
+      return;
+    }
+    int16_t b[128];
+    int lo = 0, hi = 0;
+    for (uint8_t p = 0; p < PARTS; p++) {
+      const uint32_t at = (uint64_t)frames * (rec_view_x * PARTS + p) / (DISPLAY_WIDTH * PARTS);
+      rec_view->seek(44 + at * frame);
+      const int got = rec_view->read((uint8_t*)b, sizeof(b)) / 2;
+      for (int i = 0; i < got; i++) {
+        if (b[i] < lo) lo = b[i];
+        if (b[i] > hi) hi = b[i];
+      }
+    }
+    display.drawLine(rec_view_x, REC_PLOT_Y + HALF - hi * (HALF - 1) / 32768, rec_view_x, REC_PLOT_Y + HALF - lo * (HALF - 1) / 32768, COLOR_PITCHSMP);
+    rec_view_x++;
+  }
+}
+
+// the level of the output, which is what gets recorded: one segment = 1.5 dB.
+// Called by loop() on this page; it reads the mixer's peak meters.
+FLASHMEM void recorder_meter()
+{
+  DMAMEM static uint32_t last_ms;
+  if (!rec_open || !page_is(UI_func_recorder)) return;
+  recorder_play_service();
+  recorder_view_service();
+  if (millis() - last_ms < 50) return;
+  last_ms = millis();
+  for (uint8_t c = 0; c < 2; c++) {
+    AudioAnalyzePeak& p = c ? master_peak_r : master_peak_l;
+    // no new blocks: the output is silent; the first value is as old as the last visit
+    const bool fresh = p.available();
+    float peak = fresh ? p.read() : 0;
+    if (rec_level[c] == 255) peak = 0;
+    int lit = peak < 0.008f ? 0 : (int)(REC_SEGMENTS + 1 + 20.0f * log10f(peak) / 1.5f);
+    lit = constrain(lit, 0, (int)REC_SEGMENTS);
+    int old = rec_level[c];
+    if (old == 255) old = -1;
+    else if (lit < old - 2) lit = old - 2;                    // falls slowly
+    for (int i = 0; i < REC_SEGMENTS; i++) {
+      if (old >= 0 && (i < lit) == (i < old)) continue;
+      const uint16_t color = i >= lit ? GREY4 : i >= REC_SEGMENTS - 2 ? RED : i >= REC_SEGMENTS - 8 ? YELLOW : GREEN;
+      pk_fill(16 + i * 11 - i / 4, REC_METER_Y + c * REC_METER_ROW, 9, 9, color);
+    }
+    rec_level[c] = lit;
+  }
+}
+
+DMAMEM static uint32_t recorder_page_ms;      // last time a page was open that lets a recording run
+
 FLASHMEM void startWavRecording()
 {
-  display.setTextSize(2);
-
   if (!SD.exists(PSTR("/RECORDINGS")))
     SD.mkdir(PSTR("/RECORDINGS"));
 
@@ -13575,16 +13832,14 @@ FLASHMEM void startWavRecording()
   snprintf_P(filename, CONFIG_FILENAME_LEN, PSTR("MDT_REC_%03d.wav"), temp_int);
   sprintf(fullpath, PSTR("/RECORDINGS/%s"), filename);
 
+  recorder_play_end();
+  recorder_view_end();
+  recorder_clear_plot();
+  rec_delete_ms = 0;
   record_x_pos = 0;
   record_timer = 0;
-  display.setTextColor(GREY2, COLOR_BACKGROUND);
-  setCursor_textGrid(11, 7);
-  display.print(":");
-  setCursor_textGrid(14, 7);
-  display.print(":");
-  setCursor_textGrid(17, 7);
-  display.print(PSTR("    "));
-
+  totalBytesWritten = 0;                      // for the sizes in the WAV header
+  recorder_page_ms = millis();
   if (SD.exists(fullpath))
   {
     // The SD library writes new data to the end of the
@@ -13598,13 +13853,12 @@ FLASHMEM void startWavRecording()
   writeWavHeader(frec, SAMPLE_RATE, 2);
 
   // start record
-  helptext_r(F("PUSH TO STOP"));
-
   if (frec)
   {
     record_queue_l.begin();
     record_queue_r.begin();
     fm.wav_recorder_mode = 1;
+    recording_add(temp_int);
   }
 }
 
@@ -13634,8 +13888,8 @@ short writeWavStereoBlock() {
 // write all 512 bytes to the SD card
 void continueWavRecording()
 {
-  static constexpr int PLOT_HALFHEIGHT = 40;
-  static constexpr int PLOT_Y_CENTER = 185;
+  static constexpr int PLOT_HALFHEIGHT = REC_PLOT_H / 2;
+  static constexpr int PLOT_Y_CENTER = REC_PLOT_Y + PLOT_HALFHEIGHT;
 
   static int16_t sampleValueMin = INT16_MAX;
   static int16_t sampleValueMax = INT16_MIN;
@@ -13648,11 +13902,11 @@ void continueWavRecording()
     sampleValueMin = std::min(sampleValueMin, sampleValue);
     sampleValueMax = std::max(sampleValueMax, sampleValue);
 
-    if (record_timer - lastPlotted > 80)
+    if (record_timer - lastPlotted > 80 && page_is(UI_func_recorder))
     {
       lastPlotted = record_timer;
-      const int16_t yFrom = constrain(sampleValueMin / 500, -PLOT_HALFHEIGHT, +PLOT_HALFHEIGHT);
-      const int16_t yTo = constrain(sampleValueMax / 500, -PLOT_HALFHEIGHT, +PLOT_HALFHEIGHT);
+      const int16_t yFrom = constrain(sampleValueMin / (32768 / PLOT_HALFHEIGHT), -PLOT_HALFHEIGHT, +PLOT_HALFHEIGHT - 1);
+      const int16_t yTo = constrain(sampleValueMax / (32768 / PLOT_HALFHEIGHT), -PLOT_HALFHEIGHT, +PLOT_HALFHEIGHT - 1);
 
       sampleValueMin = INT16_MAX;
       sampleValueMax = INT16_MIN;
@@ -13663,30 +13917,17 @@ void continueWavRecording()
         record_x_pos = 0;
       }
 
-      display.drawLine(record_x_pos, PLOT_Y_CENTER - PLOT_HALFHEIGHT, record_x_pos, PLOT_Y_CENTER + PLOT_HALFHEIGHT, GREY4);
+      display.drawLine(record_x_pos, PLOT_Y_CENTER - PLOT_HALFHEIGHT, record_x_pos, PLOT_Y_CENTER + PLOT_HALFHEIGHT - 1, GREY4);
+      display.drawLine((record_x_pos + 1) % DISPLAY_WIDTH, PLOT_Y_CENTER - PLOT_HALFHEIGHT, (record_x_pos + 1) % DISPLAY_WIDTH, PLOT_Y_CENTER + PLOT_HALFHEIGHT - 1, COLOR_PITCHSMP);   // where it writes
       display.drawLine(record_x_pos, PLOT_Y_CENTER + yFrom, record_x_pos, PLOT_Y_CENTER + yTo, GREEN);
 
-      uint32_t seconds = record_timer / 1000, minutes, hours;
-      minutes = seconds / 60;
-      seconds %= 60;
-      hours = minutes / 60;
-      minutes %= 60;
-
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      setCursor_textGrid(9, 7);
-      print_formatted_number(hours, 2);
-      setCursor_textGrid(12, 7);
-      print_formatted_number(minutes, 2);
-      setCursor_textGrid(15, 7);
-      print_formatted_number(seconds, 2);
+      recorder_draw_time(record_timer / 1000);
     }
   }
 }
 
 FLASHMEM void stopWavRecording()
 {
-  char tmp[6];
-
   record_queue_l.end();
   record_queue_r.end();
   if (fm.wav_recorder_mode == 1)
@@ -13697,23 +13938,13 @@ FLASHMEM void stopWavRecording()
       writeWavStereoBlock();
     }
 
-    setCursor_textGrid(9, 7);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(PSTR("SAVED "));
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    if (frec.size() / 1024 / 1024 > 0)
+    if (page_is(UI_func_recorder))   // (it may end on another page)
     {
-      snprintf_P(tmp, sizeof(tmp), PSTR("%03d"), int(frec.size() / 1024 / 1024));
-      display.print(tmp);
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.print(PSTR(" MB  "));
-    }
-    else if (int(frec.size() / 1024) > 0)
-    {
-      snprintf_P(tmp, sizeof(tmp), PSTR("%03d"), int(frec.size() / 1024));
-      display.print(tmp);
-      display.setTextColor(GREY2, COLOR_BACKGROUND);
-      display.print(PSTR(" KB  "));
+      char line[CONFIG_FILENAME_LEN + 24];
+      const uint32_t kb = frec.size() / 1024;
+      if (kb < 1024) snprintf(line, sizeof(line), PSTR("%s   %u KB"), filename, (unsigned)kb);
+      else snprintf(line, sizeof(line), PSTR("%s   %u.%u MB"), filename, (unsigned)(kb / 1024), (unsigned)(kb % 1024 * 10 / 1024));
+      pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("SAVED"), GREEN, line, COLOR_SYSTEXT);
     }
 
     // Update the WAV header main chunk size and data sub-chunk size
@@ -13726,84 +13957,199 @@ FLASHMEM void stopWavRecording()
 
     frec.close();
     fm.wav_recorder_mode = 0;
-    // helptext_r ("PUSH TO RECORD");
-    display.setTextColor(COLOR_SYSTEXT);
   }
+}
+
+// called by loop() while a recording runs. The VOLUME page and the screensaver
+// do not interrupt it; any other page ends and saves it.
+FLASHMEM void recorder_service()
+{
+  const uint8_t id = LCDML.FUNC_getID();
+  if (id == page_id(UI_func_recorder)
+    || id == page_id(UI_func_volume)
+    || id == page_id(mFunc_screensaver))
+    recorder_page_ms = millis();
+  if (millis() - recorder_page_ms > 500)      // (a change between these pages takes a moment)
+    stopWavRecording();
+  else
+    continueWavRecording();
+}
+
+FLASHMEM static void draw_recorder_button()
+{
+  const bool rec = fm.wav_recorder_mode == 1;
+  const TouchButton::Color c = rec ? TouchButton::BUTTON_INACTIVE : TouchButton::BUTTON_NORMAL;
+  TouchButton::drawButton(GRID.X[1], GRID.Y[5], PSTR("FILE"), "-", c);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("FILE"), "+", c);
+  const bool used = !rec && recording_exists(temp_int);
+#ifdef COMPILE_FOR_PSRAM
+  if (rec_play) TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("STOP"), PSTR("PLAYING"), TouchButton::BUTTON_RED);
+  else TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("PLAY"), PSTR("FILE"), used ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_INACTIVE);
+#endif
+  if (rec_delete_ms) TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("REALLY"), PSTR("DELETE"), TouchButton::BUTTON_RED);
+  else TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("DELETE"), PSTR("FILE"), used ? TouchButton::BUTTON_NORMAL : TouchButton::BUTTON_INACTIVE);
+  if (rec) TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("STOP"), PSTR("& SAVE"), TouchButton::BUTTON_RED);
+  else TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("RECORD"), PSTR("START"), TouchButton::BUTTON_ACTIVE);
+}
+
+FLASHMEM static void draw_recorder_file()
+{
+  char name[24];
+  snprintf(name, sizeof(name), PSTR("MDT_REC_%03d"), temp_int);
+  // red: this number is recorded already
+  pk_text2(10, REC_CARD_Y + 7, name, 11, fm.wav_recorder_mode == 0 && recording_exists(temp_int) ? RED : COLOR_SYSTEXT, COLOR_BACKGROUND);
+}
+
+// another number is selected: an existing recording gets drawn by recorder_view_service()
+FLASHMEM static void recorder_select(bool saved = false)
+{
+  recorder_play_end();
+  recorder_view_end();
+  rec_delete_ms = 0;
+  rec_saved = saved;
+  draw_recorder_button();
+  draw_recorder_file();
+  recorder_clear_plot();
+  if (fm.wav_recorder_mode == 1) return;        // (the page is opened again while it runs)
+  if (recording_exists(temp_int)) {
+    rec_view_state = 1;
+    rec_view_ms = millis();
+    return;
+  }
+  recorder_draw_time(0);
+  pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("READY"), GREEN, PSTR("TURN: FILE NUMBER   PUSH: RECORD"), COLOR_SYSTEXT);
+}
+
+// DELETE has to be pressed twice
+FLASHMEM static void recorder_delete()
+{
+  char line[48];
+  if (rec_delete_ms == 0) {
+    rec_delete_ms = max((uint32_t)millis(), (uint32_t)1);
+    if (rec_view_state == 1) rec_view_state = 0;              // (its status line would replace the question)
+    snprintf(line, sizeof(line), PSTR("MDT_REC_%03d?  PRESS AGAIN"), temp_int);
+    pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("DELETE"), RED, line, COLOR_SYSTEXT);
+    draw_recorder_button();
+    return;
+  }
+  recorder_play_end();
+  recorder_view_end();
+  snprintf_P(line, sizeof(line), PSTR("/RECORDINGS/MDT_REC_%03d.wav"), temp_int);
+  const bool ok = SD.remove(line);
+  if (ok) rec_used[temp_int >> 3] &= ~(1 << (temp_int & 7));
+  recorder_select();
+  if (!ok) rec_view_state = 0;
+  snprintf(line, sizeof(line), PSTR("MDT_REC_%03d"), temp_int);
+  pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, ok ? PSTR("DELETED") : PSTR("CANNOT DELETE"), ok ? GREEN : RED, line, COLOR_SYSTEXT);
+}
+
+FLASHMEM static void handle_touchscreen_recorder()
+{
+  int16_t x, y;
+  if (!pk_tap(x, y)) return;
+  if (pk_on_button(x, y, 5, 5)) touch_push_encoder_r();
+  else if (pk_on_button(x, y, 1, 5)) {
+    encoderDir[ENC_R].Up(true);
+    LCDML.BT_up();
+  }
+  else if (pk_on_button(x, y, 2, 5)) {
+    encoderDir[ENC_R].Down(true);
+    LCDML.BT_down();
+  }
+  else if (fm.wav_recorder_mode == 0 && recording_exists(temp_int)) {
+#ifdef COMPILE_FOR_PSRAM
+    if (pk_on_button(x, y, 3, 5)) {
+      if (rec_play) recorder_play_end();
+      else recorder_play_start();
+      draw_recorder_button();
+    }
+#endif
+    if (pk_on_button(x, y, 4, 5)) recorder_delete();
+  }
+}
+
+// the number of a MDT_REC_nnn.wav file name, -1: another file
+FLASHMEM static int recording_number(const char* name)
+{
+  const char* p = strstr(name, PSTR("MDT_REC_"));
+  return p != NULL && isdigit(p[8]) ? atoi(p + 8) : -1;
 }
 
 FLASHMEM void UI_func_recorder(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
   {
-    display.fillScreen(COLOR_BACKGROUND);
-    display.setTextColor(COLOR_SYSTEXT);
-    display.setTextSize(2);
-    setCursor_textGrid(1, 1);
-    display.print(F("AUDIO RECORDER"));
-    setCursor_textGrid(1, 4);
-    display.print(F("STATUS:"));
-    setCursor_textGrid(1, 5);
-    display.print(F("PATH:"));
-    setCursor_textGrid(9, 5);
-    display.print(F("/RECORDINGS"));
-    setCursor_textGrid(1, 6);
-    display.print(F("FILE:"));
+    pk_page(PSTR("AUDIO RECORDER"), PSTR("/RECORDINGS   44.1 KHZ, 16 BIT, STEREO"));
+    pk_card(0, REC_CARD_Y, DISPLAY_WIDTH, 29);
+    rec_view_state = 0;
+    rec_play = nullptr;
+    rec_seconds_total = 0;
+    pk_text(4, REC_METER_Y + 1, "L", 1, GREY1, COLOR_BACKGROUND);
+    pk_text(4, REC_METER_Y + REC_METER_ROW + 1, "R", 1, GREY1, COLOR_BACKGROUND);
+    rec_level[0] = rec_level[1] = 255;
+    rec_seconds = UINT32_MAX;
+    pk_armed = false;
 
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    setCursor_textGrid(9, 7);
-    display.print(PSTR("00:00:00"));
-
-    // continue after the newest recording: the number after the highest existing file
     temp_int = 0;
-    for (int i = 254; i >= 0; i--)
+    if (fm.wav_recorder_mode == 1)
     {
-      char path[CONFIG_FILENAME_LEN * 2];
-      snprintf_P(path, sizeof(path), PSTR("/RECORDINGS/MDT_REC_%03d.wav"), i);
-      if (SD.exists(path))
-      {
-        temp_int = (i < 254) ? i + 1 : 254;
-        break;
-      }
+      temp_int = max(recording_number(frec.name()), 0);     // still running: its own number
     }
+    else
+    {
+      // continue after the newest recording: the number after the highest existing file
+      memset(rec_used, 0, sizeof(rec_used));
+      File dir = SD.open(PSTR("/RECORDINGS"));
+      while (dir)
+      {
+        File entry = dir.openNextFile();
+        if (!entry)
+          break;
+        const int n = recording_number(entry.name());
+        entry.close();
+        recording_add(n);
+        if (n >= temp_int && n <= 254)
+          temp_int = min(n + 1, 254);
+      }
+      dir.close();
+    }
+    encoderDir[ENC_R].reset();
+    registerTouchHandler(handle_touchscreen_recorder);
+    recorder_select();
+    rec_open = true;
+    if (fm.wav_recorder_mode == 1) pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("REC"), RED, PSTR("RECORDING, PUSH TO STOP"), COLOR_SYSTEXT);
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned && fm.wav_recorder_mode == 0) {
+      const int old = temp_int;
       temp_int = constrain(temp_int + e.dir * e.speed, 0, 254);
+      if (temp_int != old) recorder_select();
     }
     if (e.pressed) {
       if (fm.wav_recorder_mode == 0) {
         startWavRecording();
+        rec_seconds = UINT32_MAX;
+        recorder_draw_time(0);
+        if (fm.wav_recorder_mode == 1) pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("REC"), RED, PSTR("RECORDING, PUSH TO STOP"), COLOR_SYSTEXT);
+        else pk_status(0, REC_STATUS_Y, DISPLAY_WIDTH, PSTR("ERROR"), RED, PSTR("CANNOT WRITE TO THE SD CARD"), COLOR_SYSTEXT);
       }
-      else if (fm.wav_recorder_mode == 1) {
+      else {
         stopWavRecording();
-        if (temp_int < 254)
-          temp_int++;          // show the next number for the next take
+        recorder_select(true);  // the new take stays selected: PLAY, DELETE, or RECORD the next one
+        return;
       }
+      draw_recorder_button();
+      draw_recorder_file();
     }
-
-    helptext_r(F("+/- FILE, PUSH TO RECORD"));
-    helptext_l(back_text);
-    display.setTextColor(GREEN, COLOR_BACKGROUND);
-    display.setTextSize(2);
-
-    setCursor_textGrid(9, 4);
-    if (fm.wav_recorder_mode == 0)
-      display.print(F("READY TO RECORD"));
-    else
-    {
-      display.setTextColor(RED, COLOR_BACKGROUND);
-      display.print(F("NOW RECORDING     "));
-    }
-
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    snprintf_P(filename, sizeof(filename), PSTR("MDT_REC_%03d.wav"), temp_int);
-    setCursor_textGrid(9, 6);
-    display.print(filename);
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
+    rec_open = false;
+    recorder_play_end();
+    recorder_view_end();
+    unregisterTouchHandler();
     encoderDir[ENC_R].reset();
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);

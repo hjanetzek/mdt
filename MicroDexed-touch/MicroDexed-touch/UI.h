@@ -110,6 +110,7 @@ const char* get_drum_name_from_note(uint8_t note);
 //void seq_print_single_velocity_step(uint8_t step, int color);
 void resetScreenTimer();
 void continueWavRecording();
+void recorder_service();
 ScopeSettings& getCurrentScopeSettings(void);
 void loadDexedOrigADSR(int instance);
 
@@ -127,6 +128,7 @@ void UI_func_set_braids_name(uint8_t param);
 void UI_func_set_voice_name(uint8_t param);
 void UI_func_multiband_dynamics(uint8_t param);
 void UI_func_recorder(uint8_t param);
+void recorder_meter();
 void UI_func_file_manager(uint8_t param);
 void UI_func_custom_mappings(uint8_t param);
 void UI_func_microsynth(uint8_t param);

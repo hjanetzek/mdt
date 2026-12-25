@@ -7,6 +7,7 @@ PitchSamplePlayer::PitchSamplePlayer() :
     sampleData = NULL;
     totalFrames = 0;
     numChannels = 1;
+    streaming = false;
     phase = 0.0f;
     pitchMultiplier = 1.0f;
     playing = false;
@@ -19,6 +20,7 @@ PitchSamplePlayer::PitchSamplePlayer() :
 FLASHMEM void PitchSamplePlayer::play(int16_t* data, uint32_t numFrames, uint8_t channels) {
     if (playing) stop();
 
+    streaming = false;
     sampleData = data;
     totalFrames = numFrames;
     numChannels = channels;
@@ -30,6 +32,7 @@ FLASHMEM void PitchSamplePlayer::play(int16_t* data, uint32_t numFrames, uint8_t
 FLASHMEM void PitchSamplePlayer::playRaw(int16_t* data, uint32_t totalLength, uint8_t channels) {
     if (playing) stop();
 
+    streaming = false;
     sampleData = data;
     numChannels = channels;
     totalFrames = (channels > 0) ? (totalLength / channels) : totalLength;
@@ -37,6 +40,48 @@ FLASHMEM void PitchSamplePlayer::playRaw(int16_t* data, uint32_t totalLength, ui
     phase_direction = 1.0f;  // forwards (a ping-pong loop may have ended backwards)
     playing = true;
     playStartTime = millis();
+}
+
+FLASHMEM void PitchSamplePlayer::playStream(SampleStream* stream, uint8_t channels) {
+    if (playing) stop();
+
+    sampleData = (int16_t*)stream;
+    numChannels = channels;
+    streaming = true;
+    playStartTime = millis();
+    __atomic_store_n(&playing, true, __ATOMIC_RELEASE);
+}
+
+// one block from the ring; silence while the card is late
+FLASHMEM void PitchSamplePlayer::updateStream() {
+    SampleStream* s = (SampleStream*)sampleData;
+    const bool ended = __atomic_load_n(&s->ended, __ATOMIC_ACQUIRE);
+    const uint32_t there = __atomic_load_n(&s->written, __ATOMIC_ACQUIRE) - s->played;
+    if (there == 0) {
+        if (ended) stop();
+        return;
+    }
+    audio_block_t* blockL = allocate();
+    audio_block_t* blockR = allocate();
+    if (blockL && blockR) {
+        const uint32_t n = there < AUDIO_BLOCK_SAMPLES ? there : AUDIO_BLOCK_SAMPLES;
+        const int16_t* data = s->data();
+        uint32_t at = s->played % s->frames;
+        for (uint32_t i = 0; i < AUDIO_BLOCK_SAMPLES; i++) {
+            if (i >= n) {
+                blockL->data[i] = blockR->data[i] = 0;
+                continue;
+            }
+            blockL->data[i] = data[at * numChannels];
+            blockR->data[i] = data[at * numChannels + numChannels - 1];
+            if (++at == s->frames) at = 0;
+        }
+        __atomic_store_n(&s->played, s->played + n, __ATOMIC_RELEASE);
+        transmit(blockL, 0);
+        transmit(blockR, 1);
+    }
+    if (blockL) release(blockL);
+    if (blockR) release(blockR);
 }
 
 FLASHMEM void PitchSamplePlayer::stop() {
@@ -99,6 +144,10 @@ FLASHMEM void PitchSamplePlayer::setLooping(bool enable) {
 
 void PitchSamplePlayer::update(void) {
     if (!playing || sampleData == NULL) {
+        return;
+    }
+    if (streaming) {
+        updateStream();
         return;
     }
 

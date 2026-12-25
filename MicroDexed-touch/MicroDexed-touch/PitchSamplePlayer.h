@@ -12,6 +12,16 @@ typedef enum loop_type
     looptype_pingpong
 } loop_type;
 
+// A long file is played through a ring buffer: this head, then the frames (16 bit, interleaved).
+// The main loop writes frames and "written", the audio update reads them and writes "played".
+struct SampleStream {
+    uint32_t frames;      // size of the ring
+    uint32_t written;     // counted from the start of the file
+    uint32_t played;
+    uint32_t ended;       // 1: nothing follows
+    int16_t* data() { return (int16_t*)(this + 1); }
+};
+
 class PitchSamplePlayer : public AudioStream {
 public:
     // Constructor
@@ -23,6 +33,9 @@ public:
 
     // Play a raw sample (length = total number of samples, not frames)
     void playRaw(int16_t* data, uint32_t totalLength, uint8_t numChannels);
+
+    // Play from a ring buffer that the caller fills until the end; it must live until stop()
+    void playStream(SampleStream* stream, uint8_t numChannels);
 
     // Stop playback
     void stop();
@@ -62,6 +75,8 @@ public:
     virtual void update(void);
 
 private:
+    void updateStream();
+
     // The data buffer
     int16_t* sampleData;
 
@@ -70,6 +85,9 @@ private:
 
     // Number of channels in the sample (1 = mono, 2 = stereo)
     uint8_t numChannels;
+
+    // sampleData is a SampleStream (in the padding: costs no memory)
+    bool streaming;
 
     // The current playback phase, a floating-point frame index
     float phase;
