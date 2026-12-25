@@ -85,22 +85,13 @@ typedef struct fm_s
   uint8_t active_window = 0; // 0 = left window (SDCARD) , 1 = PSRAM
   uint16_t sd_sum_files = 0;
   uint8_t sd_cap_rows;
-  uint8_t sd_folder_depth = 0;
   uint16_t sd_selected_file = 0;
   uint16_t sd_skip_files = 0;
   uint8_t sd_mode = 0;
-  bool sd_is_folder;
   bool sd_parent_folder = false;
   String sd_new_name;
-  String sd_full_name;
-  String sd_prev_dir;
-  String sd_temp_name;
 
   uint16_t psram_sum_files = 0;
-  uint16_t psram_cap_rows;
-  uint16_t psram_selected_file = 0;
-  uint16_t psram_skip_files = 0;
-  bool SD_CARD_READER_EXT;
 } fm_t;
 
 
@@ -140,10 +131,7 @@ FLASHMEM void oled_info(const char* left, const char* r1, const char* r2, bool e
 
 void update_latch_button();
 void draw_back_touchbutton();
-void draw_loop_buttons();
-void print_file_manager_buttons();
 void handle_page_with_touch_back_button();
-void print_file_manager_active_border();
 uint16_t RGB24toRGB565(uint8_t r, uint8_t g, uint8_t b);
 void handle_touchscreen_braids(void);
 void handle_touchscreen_cv_screen(void);
@@ -154,9 +142,6 @@ void handle_touchscreen_voice_select();
 void handle_touchscreen_multiband();
 void handle_touchscreen_menu();
 void handle_touchscreen_test_touchscreen();
-void handle_touchscreen_slice_editor();
-void handle_touchscreen_settings_button_test();
-void handle_touchscreen_file_manager();
 void handle_touchscreen_custom_mappings();
 void handle_touchscreen_drums();
 void handle_load_performance();

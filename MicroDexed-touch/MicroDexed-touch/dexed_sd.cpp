@@ -5531,54 +5531,6 @@ FLASHMEM int compare_files_by_name(storage_file_s fileA, storage_file_s fileB)
 extern SDClass SD_EXTERNAL;
 #endif
 
-FLASHMEM void load_sd_directory()
-{
-  fm.sd_prev_dir = fm.sd_new_name;
-
-  File sd_root;
-
-  if (fm.SD_CARD_READER_EXT == false || fm.active_window == 0)
-    sd_root = SD.open(fm.sd_new_name.c_str());
-#ifdef  SECOND_SD
-  else
-    if (fm.SD_CARD_READER_EXT)
-      sd_root = SD_EXTERNAL.open(fm.sd_new_name.c_str());
-#endif
-
-  fm.sd_sum_files = 0;
-  sdcard_infos.files.clear();
-
-  while (true)
-  {
-    File sd_entry = sd_root.openNextFile();
-    if (!sd_entry)
-      break;
-
-    // skip special files
-    if (strcmp(sd_entry.name(), PSTR("System Volume Information")) && strstr(sd_entry.name(), PSTR("._")) == NULL)
-    {
-      storage_file_s entry;
-      entry.name = sd_entry.name();
-      entry.size = sd_entry.size();
-      entry.isDirectory = sd_entry.isDirectory();
-#ifdef DEBUG
-      LOG.print(fm.sd_sum_files);
-      LOG.print(F("  "));
-      LOG.print(entry.name);
-      LOG.print(F("  "));
-      LOG.print(entry.size);
-      LOG.print(F(" bytes"));
-      LOG.println();
-#endif
-      sdcard_infos.files.emplace_back(entry);
-      fm.sd_sum_files++;
-    }
-    sd_entry.close();
-  }
-  sd_root.close();
-
-  std::sort(sdcard_infos.files.begin(), sdcard_infos.files.end(), compare_files_by_name);
-}
 
 
 #ifdef COMPILE_FOR_PSRAM

@@ -9,13 +9,12 @@ FLASHMEM PsramLoader::PsramLoader(uint32_t &freeBytes) :
 
 
 FLASHMEM void PsramLoader::loadSampleToDrums(const String path, drum_config_t &slot,  SDClass &sd) {
-  File file = sd.open(path.c_str());
   if((slot.drum_data != nullptr) && (slot.len > 0)) {
     DBG_LOG(printf("unload...\n"));
     unloadSample(slot.drum_data, slot.len * 2); // len is 16bit
   }
   uint32_t bytesRead = 0;
-  slot.drum_data = loadSample(path, bytesRead, slot.numChannels);
+  slot.drum_data = loadSample(path, bytesRead, slot.numChannels, sd);
   slot.len = bytesRead / 2;
 
   // test mute left for stereo samples (plotter / sample points)
@@ -27,11 +26,11 @@ FLASHMEM void PsramLoader::loadSampleToDrums(const String path, drum_config_t &s
   }*/
 }
 
-FLASHMEM uint8_t* PsramLoader::loadSample(const String filename, uint32_t &bytesRead, uint8_t &channels) {
+FLASHMEM uint8_t* PsramLoader::loadSample(const String filename, uint32_t &bytesRead, uint8_t &channels, SDClass &sd) {
   uint8_t *data = nullptr;
   DBG_LOG(printf("Reading %s\n", filename.c_str()));
   
-  File f = SD.open(filename.c_str(), O_READ);
+  File f = sd.open(filename.c_str(), O_READ);
   
   if (f) {
     if (f.size() < freeBytesPSRAM) {
