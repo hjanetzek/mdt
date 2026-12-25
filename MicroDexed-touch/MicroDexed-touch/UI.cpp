@@ -25423,6 +25423,8 @@ FLASHMEM void draw_logo2(uint8_t yoffset, uint8_t progress)
   // Decompress splash (73x320, 1 byte per pixel)
 #if defined (MDT_CIRCLE) 
   unsigned char splash[23360];
+#elif defined(COMPILE_FOR_PSRAM)
+  static EXTMEM unsigned char splash[23360];   // the PSRAM: only used while booting, the RAM2 is short
 #else
   static DMAMEM unsigned char splash[23360];   // ← lives in RAM2, not stack
 #endif

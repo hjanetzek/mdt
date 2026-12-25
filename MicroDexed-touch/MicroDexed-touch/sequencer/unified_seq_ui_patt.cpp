@@ -4618,7 +4618,7 @@ namespace {
   USEQ_FLASHMEM static int16_t useq_kTools_54() { return (int16_t)useqStore.header(P()).velVar; }
   USEQ_FLASHMEM static void useq_kTools_55(int16_t v) { useqStore.header(P()).velVar = (uint8_t)v; useqStore.touch(P()); }
 
-  const UseqListItem kTools[] = {
+  const UseqListItem kTools[] PROGMEM = {
     { "CLOSE", nullptr, nullptr, 0, 0, 0, nullptr, useq_kTools_0, false, nullptr },
     { "COPY PATTERN", nullptr, nullptr, 0, 0, 0, nullptr,
       useq_kTools_3, false, nullptr },

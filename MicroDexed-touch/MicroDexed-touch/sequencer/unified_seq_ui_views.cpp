@@ -258,7 +258,7 @@ USEQ_FLASHMEM static void tapeClearAll() {
   useq_ui_message(PSTR("TAPE CLEARED"));
 }
 
-static const UseqListItem kTrackItems[] = {
+static const UseqListItem kTrackItems[] PROGMEM = {
   { "TRACK", useq_kTrackItems_0, useq_kTrackItems_1,
     0, USEQ_NUM_TRACKS + USEQ_NUM_LAYERS - 1, 4, fmtTrack, nullptr, false, nullptr },
   { "STATE", tapeStateGet, tapeStateSet,
@@ -669,7 +669,7 @@ USEQ_FLASHMEM static void useq_kMoreItems_35() { useq_stop(); useqStore.clearAll
 USEQ_FLASHMEM static int16_t useq_kMoreItems_36() { return (int16_t)(useqStore.totalNotes() & 0x7FFF); }
 USEQ_FLASHMEM static int16_t useq_kMoreItems_37() { return (int16_t)(useqStore.totalFx() & 0x7FFF); }
 
-static const UseqListItem kMoreItems[] = {
+static const UseqListItem kMoreItems[] PROGMEM = {
   { "BPM", useq_kMoreItems_0, useq_kMoreItems_1,
     20, 300, 10, fmtBpm, nullptr, false, nullptr },
   { "CLOCK", useq_kMoreItems_2, useq_kMoreItems_3,

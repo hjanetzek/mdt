@@ -167,6 +167,9 @@ const char* sError = "*ERROR*";
 
 #if defined COMPILE_FOR_PROGMEM
 static StaticJsonDocument<JSON_BUFFER_SIZE> g_json_doc;
+#elif defined COMPILE_FOR_PSRAM
+// the PSRAM: only loading and saving use it, the RAM2 is short
+static StaticJsonDocument<JSON_BUFFER_SIZE> EXTMEM g_json_doc;
 #else
 static StaticJsonDocument<JSON_BUFFER_SIZE> DMAMEM g_json_doc; //phtodo
 #endif

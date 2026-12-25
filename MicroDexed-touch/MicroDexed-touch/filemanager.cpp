@@ -126,6 +126,9 @@ private:
   }
 };
 
+#ifdef COMPILE_FOR_PSRAM
+EXTMEM   // (RAM1 is short; PSRAM is not cleared at the start: rx / tx are only read after being written)
+#endif
 static FmMidiStream fm_midi;
 static Stream* fm_io = &Serial;          // the transport of the request being answered
 
