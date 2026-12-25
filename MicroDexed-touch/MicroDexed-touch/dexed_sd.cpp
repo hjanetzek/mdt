@@ -1898,6 +1898,8 @@ FLASHMEM bool load_sd_sys_json(void)
         configuration.sys.screen_saver_start = data_json[PSTR("screen_saver_start")];
         configuration.sys.screen_saver_mode = data_json[PSTR("screen_saver_mode")];
         configuration.sys.boot_anim_skip = data_json[PSTR("boot_anim_skip")];
+        configuration.sys.boot_colors = data_json[PSTR("boot_colors")];
+        configuration.sys.keyboard_poly = data_json[PSTR("keyboard_poly")];
         configuration.sys.reverse_encoder_pins = data_json[PSTR("encoder_reversed")];
         configuration.sys.invert_colors = data_json[PSTR("invert_colors")];
         configuration.sys.skip_midi_channel_warning = data_json[PSTR("skip_midi_channel_warning")];
@@ -2047,6 +2049,8 @@ FLASHMEM bool save_sd_sys_json(void)
       data_json[PSTR("touch_rotation")] = configuration.sys.touch_rotation;
       data_json[PSTR("encoder_reversed")] = configuration.sys.reverse_encoder_pins;
       data_json[PSTR("boot_anim_skip")] = configuration.sys.boot_anim_skip;
+      data_json[PSTR("boot_colors")] = configuration.sys.boot_colors;
+      data_json[PSTR("keyboard_poly")] = configuration.sys.keyboard_poly;
       data_json[PSTR("invert_colors")] = configuration.sys.invert_colors;
       data_json[PSTR("screen_saver_start")] = configuration.sys.screen_saver_start;
       data_json[PSTR("screen_saver_mode")] = configuration.sys.screen_saver_mode;

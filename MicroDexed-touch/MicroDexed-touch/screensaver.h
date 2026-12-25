@@ -27,6 +27,8 @@ void boot_screen_progress(float fraction, const char* detail);
 void boot_screen_poll(void);
 void boot_screen_data(const void* p, uint32_t n);   // a piece of what is loaded (shown)
 void boot_screen_end(void);
+uint16_t boot_colors_get(uint8_t n, uint8_t what);
+const char* boot_colors_name(uint8_t n);   // of configuration.sys.boot_colors; nullptr: no more
 void InitializeCube();
 void cube_screensaver();
 void qix_screensaver();

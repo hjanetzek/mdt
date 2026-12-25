@@ -1191,7 +1191,7 @@ FLASHMEM void set_custom_enc_colors()
   mcp.write1(RGB_LED_L_GREEN, !bitRead(configuration.sys.rgb_enc_color_def, 1));
   mcp.write1(RGB_LED_L_BLUE, !bitRead(configuration.sys.rgb_enc_color_def, 2));
 
-  if (page_is(UI_func_system_settings) && global_edit_state)
+  if (system_settings_page_open() && global_edit_state)
   {
     mcp.write1(RGB_LED_R_RED, !bitRead(configuration.sys.rgb_enc_color_sel, 0));
     mcp.write1(RGB_LED_R_GREEN, !bitRead(configuration.sys.rgb_enc_color_sel, 1));
@@ -4032,7 +4032,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
         TouchButton::drawButton(GRID.X[0], GRID.Y[5], "CONFIG", "SAVED", TouchButton::BUTTON_ACTIVE);
         ui_save_notification_icon = true;
       }
-      else if (page_is(UI_func_system_settings) ||
+      else if (system_settings_page_open() ||
         page_is(UI_func_test_touchscreen))
       {
         TouchButton::drawButton(GRID.X[0], GRID.Y[5], "CONFIG", "SAVED", TouchButton::BUTTON_ACTIVE);
@@ -4061,11 +4061,14 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
       ui_save_notification_icon = false;
       display.console = false;
     }
-    else if (page_is(UI_func_system_settings) ||
+    else if (system_settings_page_open() ||
       page_is(UI_func_test_touchscreen))
     {
       checkWebRemote();
-      TouchButton::clearButton(GRID.X[0], GRID.Y[5], COLOR_BACKGROUND);
+      if (system_settings_page_open())      // (its button is there again)
+        TouchButton::drawButton(GRID.X[0], GRID.Y[5], "GO", back_text, TouchButton::BUTTON_NORMAL);
+      else
+        TouchButton::clearButton(GRID.X[0], GRID.Y[5], COLOR_BACKGROUND);
 
       ui_save_notification_icon = false;
       display.console = false;
@@ -6712,6 +6715,8 @@ FLASHMEM void check_configuration_sys(void)
 
   configuration.sys.reverse_encoder_pins = constrain(configuration.sys.reverse_encoder_pins, false, true);
   configuration.sys.boot_anim_skip = constrain(configuration.sys.boot_anim_skip, false, true);
+  if (boot_colors_name(configuration.sys.boot_colors) == nullptr) configuration.sys.boot_colors = 0;
+  if (configuration.sys.keyboard_poly < 1 || configuration.sys.keyboard_poly > 4) configuration.sys.keyboard_poly = 4;   // 0: not in the file yet
   setup_screensaver();
 
   configuration.sys.gamepad_speed = constrain(configuration.sys.gamepad_speed, 60, 500);
@@ -6863,6 +6868,8 @@ FLASHMEM void init_configuration(void)
   configuration.sys.touch_rotation = TOUCH_ROTATION_DEFAULT;
   configuration.sys.reverse_encoder_pins = false;
   configuration.sys.boot_anim_skip = false;
+  configuration.sys.boot_colors = 0;
+  configuration.sys.keyboard_poly = 4;
   configuration.sys.screen_saver_start = SCREEN_SAVER_START_DEFAULT;
   configuration.sys.screen_saver_mode = SCREEN_SAVER_MODE_DEFAULT;
   configuration.sys.gamepad_speed = GAMEPAD_SPEED_DEFAULT;

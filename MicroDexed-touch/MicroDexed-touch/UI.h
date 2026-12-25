@@ -95,6 +95,7 @@ bool mm_learn_cc(uint8_t channel, uint8_t cc);                       // true = c
 void mm_handle_touch(void);
 void update_midi_learn_button();
 bool touch_button_back_page();
+bool system_settings_page_open();
 bool legacy_touch_button_back_page();
 // the back push (the left encoder, also My Kontrol's and the Jam's through
 // virtual_input; the screen's BACK button, the ESP display's EXIT, the RA

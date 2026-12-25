@@ -422,19 +422,39 @@ extern bool save_sys_flag;
 #endif
 #ifdef GALACTIC_REVERBS
 #define SYS_ITEM_REVERB_TYPE SYS_ITEM_BASE_COUNT
-#define SYS_ITEM_COUNT (SYS_ITEM_BASE_COUNT + 1)
+#define SYS_ITEM_START (SYS_ITEM_BASE_COUNT + 1)
 // Master effects page: reverb TYPE row (navigated between items 34 and 35)
 #define MASTER_FX_REVERB_TYPE 49
 #else
-#define SYS_ITEM_COUNT SYS_ITEM_BASE_COUNT
+#define SYS_ITEM_START SYS_ITEM_BASE_COUNT
 #endif
 // Item 6, SKIP BOOT ANIMATION, is no longer shown: the boot screen always runs
 // (it is the progress display of the start, screensaver.cpp). The items keep
 // their numbers; the page's rows skip it.
 #define SYS_ITEM_HIDDEN 6
+// The first rows of the page: these were pages of their own (BOOT_COLORS is new)
+#define SYS_ITEM_START_PERF SYS_ITEM_START
+#define SYS_ITEM_START_PAGE (SYS_ITEM_START + 1)
+#define SYS_ITEM_MONO (SYS_ITEM_START + 2)
+#define SYS_ITEM_FAVORITES (SYS_ITEM_START + 3)
+#define SYS_ITEM_BOOT_COLORS (SYS_ITEM_START + 4)
+#define SYS_ITEM_KEYB_POLY (SYS_ITEM_START + 5)
+#define SYS_FIRST_ROWS 6
+#define SYS_ITEM_COUNT (SYS_ITEM_START + SYS_FIRST_ROWS)
 #define SYS_ROW_COUNT (SYS_ITEM_COUNT - 1)
-static inline uint8_t sys_row_to_item(uint8_t row) { return row >= SYS_ITEM_HIDDEN ? row + 1 : row; }
-static inline int sys_item_to_row(int item) { return item > SYS_ITEM_HIDDEN ? item - 1 : item; }
+static inline uint8_t sys_row_to_item(uint8_t row)
+{
+  if (row < SYS_FIRST_ROWS) return SYS_ITEM_START + row;
+  row -= SYS_FIRST_ROWS;
+  return row >= SYS_ITEM_HIDDEN ? row + 1 : row;
+}
+static inline int sys_item_to_row(int item)
+{
+  if (item >= SYS_ITEM_START) return item - SYS_ITEM_START;
+  return (item > SYS_ITEM_HIDDEN ? item - 1 : item) + SYS_FIRST_ROWS;
+}
+#define SYS_TOP 3              // the first line of the list (10 pixels each)
+#define SYS_LINES 14
 extern sdcard_t sdcard_infos;
 extern ts_t ts;
 
@@ -723,11 +743,11 @@ LCDML_add(45, LCDML_0, 21, "System", NULL);
 LCDML_add(46, LCDML_0_21, 1, "MIDI channels", UI_func_midi_channels);
 LCDML_add(47, LCDML_0_21, 2, "MIDI Soft THRU", UI_func_midi_soft_thru);
 LCDML_add(48, LCDML_0_21, 3, "MIDI Mapping", UI_func_custom_mappings);
-LCDML_add(49, LCDML_0_21, 4, "Favorites", UI_func_favorites);
-LCDML_add(50, LCDML_0_21, 5, "Startup Perform.", UI_func_startup_performance);
-LCDML_add(51, LCDML_0_21, 6, "Startup Page", UI_func_startup_page);
+LCDML_addAdvanced(49, LCDML_0_21, 4, COND_hide, "Favorites", UI_func_favorites, 0, _LCDML_TYPE_default);   // a row of System Settings
+LCDML_addAdvanced(50, LCDML_0_21, 5, COND_hide, "Startup Perform.", UI_func_startup_performance, 0, _LCDML_TYPE_default);   // a row of System Settings
+LCDML_addAdvanced(51, LCDML_0_21, 6, COND_hide, "Startup Page", UI_func_startup_page, 0, _LCDML_TYPE_default);   // a row of System Settings
 LCDML_add(52, LCDML_0_21, 7, "Bluetooth", UI_func_bluetooth_devices);
-LCDML_add(53, LCDML_0_21, 8, "Stereo/Mono", UI_func_stereo_mono);
+LCDML_addAdvanced(53, LCDML_0_21, 8, COND_hide, "Stereo/Mono", UI_func_stereo_mono, 0, _LCDML_TYPE_default);   // a row of System Settings
 LCDML_add(54, LCDML_0_21, 9, "System Settings", UI_func_system_settings);
 LCDML_add(55, LCDML_0, 22, "Extras/Test", NULL);
 LCDML_add(56, LCDML_0_22, 1, "Ambient Garden", UI_func_ambient_garden);
@@ -1520,12 +1540,28 @@ FLASHMEM void UI_func_encoder_address_setup(uint8_t param) {
 #endif
 
 
+// System Settings, or one of the old entries that open it on their own row
+FLASHMEM bool system_settings_page_open()
+{
+  const uint8_t id = LCDML.FUNC_getID();
+  return id == page_id(UI_func_system_settings)
+    || id == page_id(UI_func_stereo_mono)
+    || id == page_id(UI_func_favorites)
+    || id == page_id(UI_func_startup_performance)
+    || id == page_id(UI_func_startup_page);
+}
+
 FLASHMEM bool touch_button_back_page() //modern pages with touch back button
 {
   if (page_is(UI_func_voice_editor) ||
     page_is(UI_func_dexed_controllers) ||
     page_is(UI_func_drums) ||
-    page_is(UI_func_system_settings) ||
+    system_settings_page_open() ||
+    page_is(UI_func_load_performance) ||
+    page_is(UI_func_save_performance) ||
+    page_is(UI_func_recorder) ||
+    page_is(UI_func_midiplayer) ||
+    page_is(UI_func_slice_editor) ||
     page_is(UI_func_microsynth) ||
     page_is(UI_func_noisemaker) ||
     page_is(UI_func_midi_channels) ||
@@ -5628,76 +5664,6 @@ FLASHMEM static void handle_step_buttons()
   else if (ok) touch_push_encoder_r();
 }
 
-FLASHMEM void UI_func_favorites(uint8_t param)
-{
-  static uint8_t old_favorites;
-
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    clear_bottom_half_screen_without_backbutton();
-    encoderDir[ENC_L].reset();
-    old_favorites = configuration.sys.favorites;
-    setCursor_textGrid(1, 1);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-    display.print(F("Favorites"));
-    setCursor_textGrid(1, 2);
-    switch (configuration.sys.favorites)
-    {
-    case 0:
-      display.print(F("[ All  presets ]"));
-      break;
-    case 1:
-      display.print(F("[  FAVs. only  ]"));
-      break;
-    case 2:
-      display.print(F("[non-FAVs. only]"));
-      break;
-    case 3:
-      display.print(F("[random non-FAV]"));
-      break;
-    }
-  }
-
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.turned) {
-      configuration.sys.favorites = constrain(configuration.sys.favorites + e.dir, 0, 3);
-    }
-
-    setCursor_textGrid(1, 2);
-    switch (configuration.sys.favorites)
-    {
-    case 0:
-      display.print(F("[ All  presets ]"));
-      break;
-    case 1:
-      display.print(F("[  FAVs. only  ]"));
-      break;
-    case 2:
-      display.print(F("[non-FAVs. only]"));
-      break;
-    case 3:
-      display.print(F("[random non-FAV]"));
-      break;
-    }
-  }
-
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_L].reset();
-    if (old_favorites != configuration.sys.favorites)
-    {
-      save_sys_flag = true;
-      save_sys = 0;
-    }
-  }
-}
-
 #ifdef ESP_DISPLAY
 // Static timer to throttle redraws
 elapsedMillis sampleChangeTimer = 0;
@@ -5813,87 +5779,6 @@ FLASHMEM void sampleStartEndRenderer(Editor* param, bool refresh) {
   else if (sampleTypeChanged) {
     setCursor_textGrid_small(param->x, param->y);
     print_empty_spaces(10 + strlen(param->name), true);
-  }
-}
-
-FLASHMEM void UI_func_stereo_mono(uint8_t param)
-{
-  static uint8_t old_mono;
-
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    clear_bottom_half_screen_without_backbutton();
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-    encoderDir[ENC_R].reset();
-    old_mono = configuration.sys.mono;
-
-    setCursor_textGrid(1, 1);
-    display.print(F("Stereo/Mono"));
-    setCursor_textGrid(1, 2);
-    switch (configuration.sys.mono)
-    {
-    case 0:
-      display.print(F("[STEREO]"));
-      stereo2mono.stereo(true);
-      break;
-    case 1:
-      display.print(F("[MONO  ]"));
-      stereo2mono.stereo(false);
-      break;
-    case 2:
-      display.print(F("[MONO-R]"));
-      stereo2mono.stereo(false);
-      break;
-    case 3:
-      display.print(F("[MONO-L]"));
-      stereo2mono.stereo(false);
-      break;
-    }
-  }
-
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setTextSize(2);
-
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.turned) {
-      configuration.sys.mono = constrain(configuration.sys.mono + e.dir, MONO_MIN, MONO_MAX);
-    }
-
-    setCursor_textGrid(1, 2);
-    switch (configuration.sys.mono)
-    {
-    case 0:
-      display.print(F("[STEREO]"));
-      stereo2mono.stereo(true);
-      break;
-    case 1:
-      display.print(F("[MONO  ]"));
-      stereo2mono.stereo(false);
-      break;
-    case 2:
-      display.print(F("[MONO-R]"));
-      stereo2mono.stereo(false);
-      break;
-    case 3:
-      display.print(F("[MONO-L]"));
-      stereo2mono.stereo(false);
-      break;
-    }
-    set_volume(configuration.sys.vol, configuration.sys.mono);
-  }
-
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_L].reset();
-
-    if (old_mono != configuration.sys.mono)
-    {
-      save_sys_flag = true;
-      save_sys = 0;
-    }
   }
 }
 
@@ -17961,6 +17846,70 @@ FLASHMEM void UI_func_midi_channels(uint8_t param)
   }
 }
 
+
+
+
+// 1 = Sequencer. 2, 4, 9 and 11 were the pages of the old sequencers (Pattern
+// Editor, Tracker, Live Sequencer, Chord Arranger): saved settings with them
+// open the Sequencer, the selection skips them.
+FLASHMEM static bool startup_page_is_old(uint8_t v) { return v == 2 || v == 4 || v == 9 || v == 11; }
+
+FLASHMEM static const char* startup_page_name(uint8_t v)
+{
+  switch (v) {
+  case 0: return PSTR("DX VOICE SEL.");
+  case 3: return PSTR("MICROSYNTH");
+  case 5: return PSTR("MULTISAMPLE");
+  case 6: return PSTR("EPIANO");
+  case 7: return PSTR("BRAIDS");
+  case 8: return PSTR("MASTER MIXER");
+  case 10: return PSTR("MAIN MENU");
+  case 12: return PSTR("NOISEMAKER");
+  case 50: return PSTR("SYSTEM INFO");
+  default: return PSTR("SEQUENCER");
+  }
+}
+
+FLASHMEM static void startup_page_step(int8_t dir)
+{
+  uint8_t& sp = configuration.sys.load_at_startup_page;
+  if (startup_page_is_old(sp)) sp = 1;
+  if (dir > 0) {
+    if (sp >= 12) sp = 50;                                 // the system info page is the last one
+    else do sp++; while (startup_page_is_old(sp));
+  }
+  else if (sp > 12) sp = 12;
+  else if (sp > 0) do sp--; while (startup_page_is_old(sp));
+}
+
+// the two lines under the list: the boot screen in small, in the selected colors;
+// RANDOM: a square of each scheme
+FLASHMEM static void sys_boot_colors_preview()
+{
+  constexpr int16_t X = 2 * CHAR_width_small, Y = 18 * (CHAR_height_small + 2), Y2 = Y + CHAR_height_small + 2;
+  const uint8_t n = configuration.sys.boot_colors;
+  if (n == 0) {
+    pk_text(X, Y, PSTR("OTHER COLORS AT EACH START, ONE OF THESE:"), 41, GREY1, COLOR_BACKGROUND);
+    for (uint8_t i = 1; boot_colors_name(i) != nullptr; i++) {
+      pk_fill(X + (i - 1) * 14, Y2, 6, 8, boot_colors_get(i, 0));
+      pk_fill(X + (i - 1) * 14 + 6, Y2, 5, 8, boot_colors_get(i, i == 1 ? 3 : 1));
+    }
+    return;
+  }
+  auto part = [&](uint8_t column, const char* text, uint8_t color) {
+    pk_text(X + column * CHAR_width_small, Y, text, strlen(text), boot_colors_get(n, color), COLOR_BACKGROUND);
+  };
+  part(0, "WELCOME TO", 0);
+  part(11, "*4", 2);
+  part(14, "MICRODEXED", 1);
+  part(25, "7%", 2);
+  part(28, "LOADING", 3);
+  part(36, "SAMPLES", 5);
+  part(44, "61%", 4);
+  for (uint8_t i = 0; i < 47; i++)                         // the bar, its head light
+    pk_fill(X + i * 6, Y2, 5, 8, boot_colors_get(n, i < 28 ? 3 : i == 28 ? 4 : 8));
+}
+
 FLASHMEM void _system_settings_long_help_texts()
 {
   static uint8_t previous_select_menu = 255;
@@ -17971,7 +17920,7 @@ FLASHMEM void _system_settings_long_help_texts()
     previous_select_menu = generic_temp_select_menu;
   }
   else {
-    if (sel != 9)
+    if (sel != 9 && sel != SYS_ITEM_START_PERF && sel != SYS_ITEM_BOOT_COLORS)
       return;
   }
 
@@ -17981,8 +17930,48 @@ FLASHMEM void _system_settings_long_help_texts()
   print_empty_spaces(47, 1);
 
   display.setTextColor(GREY1, COLOR_BACKGROUND);
+  setCursor_textGrid_small(2, 18);
 
-  if (sel == 8) {
+  if (sel == SYS_ITEM_START_PERF) {
+    display.print(F("THE PERFORMANCE LOADED AT POWER ON: "));
+    const uint8_t n = configuration.sys.load_at_startup_performance;
+    setCursor_textGrid_small(2, 19);
+    if (n > PERFORMANCE_NUM_MAX) display.print(F("THE ONE THAT WAS LOADED LAST"));
+    else if (check_sd_performance_exists(n)) {
+      seq.name_temp[0] = '\0';
+      get_sd_performance_name_json(n);
+      display.print(seq.name_temp[0] ? seq.name_temp : "- NO NAME -");
+    }
+    else display.print(F("- EMPTY SLOT -"));
+  }
+  else if (sel == SYS_ITEM_START_PAGE) {
+    display.print(F("THE PAGE SHOWN AT POWER ON"));
+  }
+  else if (sel == SYS_ITEM_MONO) {
+    display.print(F("MONO: BOTH SIDES MIXED, ON BOTH OUTPUTS OR ON"));
+    setCursor_textGrid_small(2, 19);
+    display.print(F("THE RIGHT (R) OR THE LEFT (L) ONE ONLY"));
+  }
+  else if (sel == SYS_ITEM_BOOT_COLORS) {
+    sys_boot_colors_preview();
+  }
+  else if (sel == SYS_ITEM_KEYB_POLY) {
+    display.print(F("NOTES AT THE SAME TIME ON THE TOUCH KEYBOARD."));
+    setCursor_textGrid_small(2, 19);
+#if defined CAPACITIVE_TOUCH_DISPLAY
+    display.print(F("THIS TOUCH SCREEN CAN SEE 2 FINGERS"));
+#elif defined RA_DISPLAY
+    display.print(F("THIS TOUCH SCREEN CAN SEE 4 FINGERS AND MORE"));
+#elif !defined MDT_CIRCLE
+    display.print(F("THIS TOUCH SCREEN CAN SEE 1 FINGER ONLY"));
+#endif
+  }
+  else if (sel == SYS_ITEM_FAVORITES) {
+    display.print(F("WHICH VOICES THE VOICE SELECT PAGE STEPS"));
+    setCursor_textGrid_small(2, 19);
+    display.print(F("THROUGH: ALL, FAVORITES, OTHERS, RANDOM"));
+  }
+  else if (sel == 8) {
     setCursor_textGrid_small(2, 18);
     display.print(F("DEFAULT VALUE IS 183. DO NOT TOUCH UNLESS YOUR "));
     setCursor_textGrid_small(2, 19);
@@ -18091,7 +18080,7 @@ FLASHMEM void _render_rgb_enc_preview_system_settings(uint8_t line, uint8_t valu
 
 FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_items)
 {
-  const uint8_t max_visible_settings = 10;
+  const uint8_t max_visible_settings = SYS_LINES;
   const uint8_t LABEL_WIDTH = 42;
   const uint8_t VALUE_WIDTH = 8;
 
@@ -18158,6 +18147,12 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 
     const __FlashStringHelper* base = nullptr;
     switch (setting_index) {
+    case SYS_ITEM_START_PERF: base = F("STARTUP PERFORMANCE"); break;
+    case SYS_ITEM_START_PAGE: base = F("STARTUP PAGE"); break;
+    case SYS_ITEM_MONO: base = F("STEREO / MONO"); break;
+    case SYS_ITEM_FAVORITES: base = F("VOICE SELECT SHOWS"); break;
+    case SYS_ITEM_BOOT_COLORS: base = F("BOOT SCREEN COLORS"); break;
+    case SYS_ITEM_KEYB_POLY: base = F("KEYBOARD POLYPHONY"); break;
     case 0:  base = F("GAMEPAD/NATIVE KEY SPEED"); break;
     case 1:  base = F("SCREENSAVER START"); break;
     case 2:  base = F("SCREENSAVER MODE"); break;
@@ -18254,6 +18249,27 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     char val_buf[VALUE_WIDTH + 1];
     memset(val_buf, ' ', VALUE_WIDTH);
     val_buf[VALUE_WIDTH] = '\0';
+
+    if (setting_index >= SYS_ITEM_START) {                 // these need more room
+      char tmp[15];
+      setCursor_textGrid_small(36, line);
+      if (setting_index == SYS_ITEM_START_PERF) {
+        if (configuration.sys.load_at_startup_performance > PERFORMANCE_NUM_MAX) strcpy_P(tmp, PSTR("LAST"));
+        else snprintf(tmp, sizeof(tmp), PSTR("%02d"), configuration.sys.load_at_startup_performance);
+      }
+      else if (setting_index == SYS_ITEM_START_PAGE) strlcpy(tmp, startup_page_name(configuration.sys.load_at_startup_page), sizeof(tmp));
+      else if (setting_index == SYS_ITEM_BOOT_COLORS) strlcpy(tmp, boot_colors_name(configuration.sys.boot_colors), sizeof(tmp));
+      else if (setting_index == SYS_ITEM_KEYB_POLY) {
+        if (configuration.sys.keyboard_poly == 1) strcpy_P(tmp, PSTR("MONO"));
+        else snprintf_P(tmp, sizeof(tmp), PSTR("%d NOTES"), configuration.sys.keyboard_poly);
+      }
+      else if (setting_index == SYS_ITEM_MONO)
+        strcpy_P(tmp, configuration.sys.mono == 0 ? PSTR("STEREO") : configuration.sys.mono == 1 ? PSTR("MONO") : configuration.sys.mono == 2 ? PSTR("MONO R") : PSTR("MONO L"));
+      else
+        strcpy_P(tmp, configuration.sys.favorites == 0 ? PSTR("ALL") : configuration.sys.favorites == 1 ? PSTR("FAVORITES") : configuration.sys.favorites == 2 ? PSTR("NON-FAVORITES") : PSTR("RANDOM NON-FAV"));
+      display.printf(PSTR("%-14s"), tmp);
+      return;
+    }
 
     switch (setting_index) {
     case 0: {
@@ -18487,8 +18503,8 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
 
       int schemeIdx = schemeIndexFor(setting_index);
       if (schemeIdx >= 0) {
-        int schemeLine = 6 + (sys_item_to_row(schemeIdx) - scroll_position);
-        if (schemeLine >= 6 && schemeLine < 6 + max_visible_settings) {
+        int schemeLine = SYS_TOP + (sys_item_to_row(schemeIdx) - scroll_position);
+        if (schemeLine >= SYS_TOP && schemeLine < SYS_TOP + max_visible_settings) {
           drawSchemePreview(schemeIdx, schemeLine);
         }
       }
@@ -18516,8 +18532,8 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
       int schemeLines[3] = { 24, 27, 30 };
       for (int i = 0; i < 3; i++) {
         int idx = schemeLines[i];
-        int lineIdx = 6 + (sys_item_to_row(idx) - scroll_position);
-        if (lineIdx >= 6 && lineIdx < 6 + max_visible_settings) {
+        int lineIdx = SYS_TOP + (sys_item_to_row(idx) - scroll_position);
+        if (lineIdx >= SYS_TOP && lineIdx < SYS_TOP + max_visible_settings) {
           drawSchemePreview(idx, lineIdx);
         }
       }
@@ -18568,7 +18584,7 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     for (uint8_t i = 0; i < max_visible_settings; i++) {
       uint8_t idx = scroll_position + i;
       if (idx >= total_menu_items) break;
-      render_label(sys_row_to_item(idx), 6 + i);
+      render_label(sys_row_to_item(idx), SYS_TOP + i);
 #if defined ESP_DISPLAY
       delay(1);
 #endif
@@ -18579,39 +18595,92 @@ FLASHMEM void _render_misc_settings(uint8_t scroll_position, uint8_t total_menu_
     uint8_t idx = scroll_position + i;
     if (idx >= total_menu_items) break;
     if (menu_item_check(idx) || scroll_position != previous_scroll_position) {
-      render_value(sys_row_to_item(idx), 6 + i);
+      render_value(sys_row_to_item(idx), SYS_TOP + i);
     }
   }
 
   if (scroll_position != previous_scroll_position)
     previous_scroll_position = scroll_position;
 
-  drawScrollbar(308, 60, 10, total_menu_items, generic_temp_select_menu, 10);
+  pk_scrollbar(DISPLAY_WIDTH - 5, SYS_TOP * 10, SYS_LINES * 10, total_menu_items, SYS_LINES, scroll_position);
   _system_settings_long_help_texts();
 }
 
-FLASHMEM void UI_func_system_settings(uint8_t param)
+DMAMEM static uint8_t sys_scroll;               // the first row shown
+
+// the scroll position that shows the selected row
+FLASHMEM static void sys_scroll_to_selection()
 {
-  static uint8_t scroll_position = 0;
-  static uint8_t total_menu_items = SYS_ROW_COUNT;
+  if (generic_temp_select_menu < sys_scroll) sys_scroll = generic_temp_select_menu;
+  else if (generic_temp_select_menu >= sys_scroll + SYS_LINES) sys_scroll = generic_temp_select_menu - SYS_LINES + 1;
+}
+
+FLASHMEM static void sys_draw_buttons()
+{
+  TouchButton::drawButton(GRID.X[1], GRID.Y[5], PSTR("PAGE"), PSTR("UP"), TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[5], PSTR("PAGE"), PSTR("DN"), TouchButton::BUTTON_NORMAL);
+  TouchButton::drawButton(GRID.X[3], GRID.Y[5], "", "-", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[4], GRID.Y[5], "", "+", TouchButton::BUTTON_ACTIVE);
+  TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("TOUCH"), PSTR("TEST"), TouchButton::BUTTON_NORMAL);
+}
+
+// tap a row: select it, - / +: change its value
+FLASHMEM static void handle_touchscreen_system_settings()
+{
+  int16_t x, y;
+  if (!pk_tap(x, y)) return;
+  const int row = sys_scroll + (y - SYS_TOP * 10) / 10;
+  if (y >= SYS_TOP * 10 && y < (SYS_TOP + SYS_LINES) * 10) {
+    if (row >= SYS_ROW_COUNT) return;
+    global_edit_state = false;
+    generic_temp_select_menu = row;
+  }
+  else if (pk_on_button(x, y, 1, 5) || pk_on_button(x, y, 2, 5)) {
+    global_edit_state = false;
+    generic_temp_select_menu = constrain((int)generic_temp_select_menu + (x < GRID.X[2] ? -SYS_LINES : SYS_LINES), 0, SYS_ROW_COUNT - 1);
+  }
+  else if (pk_on_button(x, y, 3, 5) || pk_on_button(x, y, 4, 5)) {
+    global_edit_state = true;
+    if (x < GRID.X[4]) {
+      encoderDir[ENC_R].Up(true);
+      LCDML.BT_up();
+    }
+    else {
+      encoderDir[ENC_R].Down(true);
+      LCDML.BT_down();
+    }
+    return;
+  }
+  else if (pk_on_button(x, y, 5, 5)) {
+    static bool ok = false;
+    ok = !ok;
+    TouchButton::drawButton(GRID.X[5], GRID.Y[5], PSTR("TOUCH"), ok ? PSTR("OK") : PSTR("TEST"), ok ? TouchButton::BUTTON_HIGHLIGHTED : TouchButton::BUTTON_NORMAL);
+    return;
+  }
+  else return;
+  sys_scroll_to_selection();
+  previous_scroll_position = 255;                          // (all values: the old row loses its mark)
+  _render_misc_settings(sys_scroll, SYS_ROW_COUNT);
+}
+
+// first_item: the row that is selected when the page opens
+FLASHMEM static void system_settings_page(uint8_t first_item)
+{
+  uint8_t& scroll_position = sys_scroll;
+  const uint8_t total_menu_items = SYS_ROW_COUNT;
 
   if (LCDML.FUNC_setup())
   {
-    registerTouchHandler(handle_touchscreen_settings_button_test);
     encoderDir[ENC_R].reset();
-    generic_temp_select_menu = 0;
-    scroll_position = 0;
-
-    display.fillScreen(COLOR_BACKGROUND);
-    display.setTextSize(2);
-    setCursor_textGrid(1, 1);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.print(F("SYSTEM SETTINGS"));
-    helptext_r(F("SELECT PARAMETER"));
-
-    draw_button_on_grid(42, 1, PSTR("TOUCH"), PSTR("TEST"), 0);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
+    generic_temp_select_menu = sys_item_to_row(first_item);
+    global_edit_state = false;
+    sys_scroll = 0;
+    sys_scroll_to_selection();
+    previous_scroll_position = 255;
+    pk_armed = false;
+    pk_page(PSTR("SYSTEM SETTINGS"), PSTR("STARTUP, SOUND, DISPLAY, MIDI, CONTROLS"));
+    sys_draw_buttons();
+    registerTouchHandler(handle_touchscreen_system_settings);
     _render_misc_settings(scroll_position, total_menu_items);
   }
 
@@ -18622,18 +18691,32 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
     if (e.turned) {
       if (!global_edit_state) {
         generic_temp_select_menu = constrain(generic_temp_select_menu + (e.dir * 1), 0, total_menu_items - 1);
-        if (generic_temp_select_menu < scroll_position) {
-          scroll_position = generic_temp_select_menu;
-        }
-        else if (generic_temp_select_menu >= scroll_position + 10) {
-          scroll_position = generic_temp_select_menu - 9;
-        }
+        sys_scroll_to_selection();
       }
       else {
         save_sys_flag = true;
         save_sys = SAVE_SYS_MS / 2;
 
         switch (sys_row_to_item(generic_temp_select_menu)) {
+        case SYS_ITEM_START_PERF: {                        // LAST (255), 0..99
+          uint8_t& p = configuration.sys.load_at_startup_performance;
+          const int v = constrain((p > PERFORMANCE_NUM_MAX ? -1 : (int)p) + e.dir * e.speed, -1, PERFORMANCE_NUM_MAX);
+          p = v < 0 ? 255 : v;
+          break;
+        }
+        case SYS_ITEM_START_PAGE: startup_page_step(e.dir); break;
+        case SYS_ITEM_MONO:
+          configuration.sys.mono = constrain(configuration.sys.mono + e.dir, MONO_MIN, MONO_MAX);
+          stereo2mono.stereo(configuration.sys.mono == 0);
+          set_volume(configuration.sys.vol, configuration.sys.mono);
+          break;
+        case SYS_ITEM_BOOT_COLORS: {
+          const int v = max(configuration.sys.boot_colors + e.dir, 0);
+          if (boot_colors_name(v) != nullptr) configuration.sys.boot_colors = v;
+          break;
+        }
+        case SYS_ITEM_KEYB_POLY: configuration.sys.keyboard_poly = constrain(configuration.sys.keyboard_poly + e.dir, 1, 4); break;
+        case SYS_ITEM_FAVORITES: configuration.sys.favorites = constrain(configuration.sys.favorites + e.dir, 0, 3); break;
         case 0: configuration.sys.gamepad_speed = constrain(configuration.sys.gamepad_speed + (e.dir * 10), GAMEPAD_SPEED_MIN, GAMEPAD_SPEED_MAX); break;
         case 1:
           configuration.sys.screen_saver_start = constrain(configuration.sys.screen_saver_start + (e.dir * 1), SCREEN_SAVER_START_MIN, SCREEN_SAVER_START_MAX);
@@ -18792,6 +18875,12 @@ FLASHMEM void UI_func_system_settings(uint8_t param)
     previous_scroll_position = 255;
   }
 }
+
+FLASHMEM void UI_func_system_settings(uint8_t param) { system_settings_page(SYS_ITEM_START_PERF); }
+FLASHMEM void UI_func_startup_performance(uint8_t param) { system_settings_page(SYS_ITEM_START_PERF); }
+FLASHMEM void UI_func_startup_page(uint8_t param) { system_settings_page(SYS_ITEM_START_PAGE); }
+FLASHMEM void UI_func_stereo_mono(uint8_t param) { system_settings_page(SYS_ITEM_MONO); }
+FLASHMEM void UI_func_favorites(uint8_t param) { system_settings_page(SYS_ITEM_FAVORITES); }
 
 FLASHMEM void _setup_rotation_and_encoders(bool init)
 {
@@ -22680,174 +22769,7 @@ FLASHMEM void UI_func_sysex_send_voice(uint8_t param)
   }
 }
 
-FLASHMEM void UI_func_startup_performance(uint8_t param)
-{
-  bool stored = false;
-  static uint8_t old_load_at_startup_performance;
 
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    display.setTextSize(2);
-    clear_bottom_half_screen_without_backbutton();
-    helptext_r(F("< > SELECT PERFORMANCE"));
-    display.setTextSize(2);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    old_load_at_startup_performance = configuration.sys.load_at_startup_performance;
-    encoderDir[ENC_R].reset();
-    show(1, 1, 16, PSTR("Load at startup"));
-    if (configuration.sys.load_at_startup_performance == 255)
-      show(2, 1, 16, PSTR("Last Performance"));
-    else if (configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX)
-    {
-      show(2, 1, 16, PSTR("Fixed Perf. ["));
-      setCursor_textGrid(14, 2);
-      print_formatted_number(configuration.sys.load_at_startup_performance, 2);
-      show(2, 16, 1, "]");
-    }
-  }
-
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    display.setTextSize(2);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.down)
-    {
-      if (configuration.sys.load_at_startup_performance == 255)
-        configuration.sys.load_at_startup_performance = PERFORMANCE_NUM_MIN;
-      else if (configuration.sys.load_at_startup_performance >= 0 && configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX)
-        configuration.sys.load_at_startup_performance++;
-      if (configuration.sys.load_at_startup_performance > PERFORMANCE_NUM_MAX)
-        configuration.sys.load_at_startup_performance = 255;
-    }
-    else if (e.up)
-    {
-      if (configuration.sys.load_at_startup_performance == 255)
-        configuration.sys.load_at_startup_performance = PERFORMANCE_NUM_MAX;
-      else if (configuration.sys.load_at_startup_performance >= PERFORMANCE_NUM_MIN && configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX)
-        configuration.sys.load_at_startup_performance--;
-    }
-    else if (e.pressed)
-    {
-      stored = true;
-      show(2, 1, 16, PSTR("Done."));
-      save_sd_sys_json();
-      if (configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX && configuration.sys.load_at_startup_performance != configuration.sys.performance_number)
-        load_sd_performance_json(configuration.sys.load_at_startup_performance);
-      delay(MESSAGE_WAIT_TIME);
-      LCDML.FUNC_goBackToMenu();
-    }
-
-    display.setCursor(1, 2);
-
-    if (configuration.sys.load_at_startup_performance <= PERFORMANCE_NUM_MAX)
-    {
-      show(2, 1, 16, PSTR("Fixed Perf. ["));
-      setCursor_textGrid(14, 2);
-      print_formatted_number(configuration.sys.load_at_startup_performance, 2);
-      show(2, 16, 1, "]");
-      display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-      if (check_sd_performance_exists(configuration.sys.load_at_startup_performance))
-      {
-        get_sd_performance_name_json(configuration.sys.load_at_startup_performance);
-        if (seq.name_temp[0] != 0)
-          show(3, 1, 16, seq.name_temp);
-        else
-          show(3, 1, 16, PSTR("----  DATA  ----"));
-      }
-      else
-        show(3, 1, 16, PSTR("-- EMPTY SLOT --"));
-    }
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-  }
-
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    if (stored == false)
-    {
-      _cancel_message_old_menus();
-      configuration.sys.load_at_startup_performance = old_load_at_startup_performance;
-    }
-    encoderDir[ENC_R].reset();
-    helptext_r("");
-  }
-}
-
-FLASHMEM void UI_func_startup_page(uint8_t param)
-{
-  if (LCDML.FUNC_setup()) // ****** SETUP *********
-  {
-    encoderDir[ENC_R].reset();
-    clear_bottom_half_screen_without_backbutton();
-    helptext_r(F("< > SELECT PAGE"));
-    display.setTextSize(2);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.setCursor(0, 0);
-    show(1, 1, 16, PSTR("Startup Page"));
-  }
-  if (LCDML.FUNC_loop()) // ****** LOOP *********
-  {
-    display.setTextSize(2);
-
-    // 1 = Sequencer. 2, 4, 9 and 11 were the pages of the old sequencers
-    // (Pattern Editor, Tracker, Live Sequencer, Chord Arranger): saved
-    // settings with them open the Sequencer, the selection skips them.
-    auto oldSeqPage = [](uint8_t v) { return v == 2 || v == 4 || v == 9 || v == 11; };
-    uint8_t& sp = configuration.sys.load_at_startup_page;
-    if (oldSeqPage(sp)) sp = 1;
-    const EncoderEvents e = getEncoderEvents(ENC_R);
-    if (e.down) {
-      do {
-        sp++;
-        if (sp > 12 && sp != 50) sp = 50; // System Info Page
-      } while (oldSeqPage(sp));
-    }
-    else if (e.up) {
-      if (sp > 0)
-      {
-        do {
-          if (sp == 50) sp = 12; // System Info Page
-          else sp--;
-        } while (sp > 0 && oldSeqPage(sp));
-      }
-    }
-    else if (e.pressed) {
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      save_sd_sys_json();
-      show(2, 1, 18, PSTR("Done."));
-      delay(MESSAGE_WAIT_TIME);
-      LCDML.FUNC_goBackToMenu();
-    }
-    display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-    if (configuration.sys.load_at_startup_page == 0)
-      show(2, 1, 17, PSTR("DX Voice Select"));
-    else if (configuration.sys.load_at_startup_page == 1)
-      show(2, 1, 17, PSTR("Sequencer      "));
-    else if (configuration.sys.load_at_startup_page == 3)
-      show(2, 1, 17, PSTR("MicroSynth"));
-    else if (configuration.sys.load_at_startup_page == 5)
-      show(2, 1, 17, PSTR("MultiSample"));
-    else if (configuration.sys.load_at_startup_page == 6)
-      show(2, 1, 17, PSTR("EPiano"));
-    else if (configuration.sys.load_at_startup_page == 7)
-      show(2, 1, 17, PSTR("Braids"));
-    else if (configuration.sys.load_at_startup_page == 8)
-      show(2, 1, 17, PSTR("Master Mixer"));
-    else if (configuration.sys.load_at_startup_page == 10)
-      show(2, 1, 17, PSTR("Main Menu     "));
-    else if (configuration.sys.load_at_startup_page == 12)
-      show(2, 1, 17, PSTR("NoiseMaker"));
-    else if (configuration.sys.load_at_startup_page == 50)
-      show(2, 1, 17, PSTR("System Info  "));
-  }
-  if (LCDML.FUNC_close()) // ****** STABLE END *********
-  {
-    encoderDir[ENC_R].reset();
-    helptext_r("");
-    display.setTextSize(2);
-  }
-}
 
 extern uint8_t vtw_x;
 

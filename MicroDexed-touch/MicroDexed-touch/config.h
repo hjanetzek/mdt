@@ -1330,6 +1330,8 @@ typedef struct sys_s
   uint16_t gamepad_speed;     // milliseconds
   bool reverse_encoder_pins;
   bool boot_anim_skip;
+  uint8_t keyboard_poly;      // virtual keyboard: 1 = mono, 2..4 notes at the same time
+  uint8_t boot_colors;        // the boot screen: 0 = random, 1.. a color scheme
   bool invert_colors;
   uint8_t brightness;
   bool skip_midi_channel_warning;
