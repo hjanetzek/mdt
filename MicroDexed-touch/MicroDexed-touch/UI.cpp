@@ -8723,6 +8723,11 @@ FLASHMEM void print_available_loop_options()
   display.print(F("LOOP TYPE:"));
 }
 
+FLASHMEM static uint8_t current_slice_count();
+void slice_editor_draw_buttons(bool all = false);
+extern bool loop_start_button, loop_end_button;             // touch.cpp
+DMAMEM static bool slice_editor_leave_edit;                 // a button did one step: edit mode ends after it
+
 FLASHMEM uint8_t get_current_sliced_sample_in_ui()
 {
   uint8_t sel = 0;
@@ -8844,29 +8849,22 @@ FLASHMEM void print_updated_slices_text()
 
 FLASHMEM void draw_header_slice_editor()
 {
+  uint32_t len = 0;                             // samples
+  bool reload = false;
   if (fm.sample_source == 2 || fm.sample_source == 3) //MSP
   {
-    setCursor_textGrid_small(14, 2);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    if (drum_config[msz[fm.sample_source - 2][temp_int].psram_entry_number].len == 0 && strlen(msz[fm.sample_source - 2][temp_int].filename) > 2)
-    {
-      display.print(F("PLEASE RELOAD THIS SAMPLE IN MSP"));
+    const auto& zone = msz[fm.sample_source - 2][temp_int];
+    if (strlen(zone.filename) >= 2) {
+      len = drum_config[zone.psram_entry_number].len;
+      reload = len == 0;
     }
-    else
-      display.print(F("                                "));
-
-    if (strlen(msz[fm.sample_source - 2][temp_int].filename) < 2)
-      display.printf(PSTR("%04d"), 0);
-    else
-      display.printf(PSTR("%04d"), drum_config[msz[fm.sample_source - 2][temp_int].psram_entry_number].len / 1024);
   }
-  else //slice/normal sample
-  {
-    display.printf(PSTR("%04d"), drum_config[temp_int].len / 1024);
-  }
-  setCursor_textGrid_small(32, 1);
-  display.setTextColor(GREY1, COLOR_BACKGROUND);
-  display.print(PSTR(" KB  "));
+  else
+    len = drum_config[temp_int].len;
+  char kb[16];
+  snprintf(kb, sizeof(kb), PSTR("%4u KB"), (unsigned)((len + 511) / 512));
+  pk_text(33 * CHAR_width_small, 10, kb, 8, GREY1, COLOR_BACKGROUND);
+  pk_text(6, 180, reload ? PSTR("PLEASE RELOAD THIS SAMPLE IN MSP") : "", 50, RED, COLOR_BACKGROUND);
 }
 
 FLASHMEM void draw_waveform_slice_editor(uint8_t slice)
@@ -8887,10 +8885,7 @@ FLASHMEM void draw_waveform_slice_editor(uint8_t slice)
     else
       from = slice - 1;
 
-    if (slice == num_slices[get_current_sliced_sample_in_ui()])
-      to = num_slices[get_current_sliced_sample_in_ui()];
-    else
-      to = slice + 2;
+    to = min((uint8_t)(slice + 2), num_slices[get_current_sliced_sample_in_ui()]);
   }
 
   print_slices_static_text();
@@ -8920,9 +8915,8 @@ FLASHMEM void draw_waveform_slice_editor(uint8_t slice)
         drawSampleWaveform(xCoord, yCoord, w, h, (int16_t*)sample->drum_data, sample->len, sample->numChannels, from, to, slice_col, GREY3);
 
         checkWebRemote();
-        display.fillRect(xCoord - 2, 164, 2, 7, GREY3);
         display.console = false;
-        display.setCursor(xCoord + 1, 164);
+        display.setCursor(from + 1, 164);          // the slice's note at its start
         display.setTextColor(slice_col, GREY3);
 
         if (get_current_sliced_sample_in_ui() == 0)
@@ -8989,31 +8983,61 @@ FLASHMEM void draw_waveform_loop_editor()
   }
 }
 
+// BACK, then LOOP START, LOOP END (samples of the MSP) or AUTO ALIGN, SLICES
+// (PSRAM samples), the step of the encoder, the source, PLAY; only what changed
+FLASHMEM void slice_editor_draw_buttons(bool all)
+{
+  DMAMEM static uint32_t shown[5];
+  const bool msp_loop = fm.sample_source == 2 || fm.sample_source == 3;
+  const uint8_t n = current_slice_count();
+  const bool can_slice = n > 0 || selected_slice_sample[0] == 99 || selected_slice_sample[1] == 99;
+  char buf[8];
+  const uint32_t now[5] = {
+    msp_loop ? 2u + loop_start_button : 4u + slices_autoalign,
+    msp_loop ? 200u + loop_end_button : 100u + n * 2 + can_slice,
+    slices_scrollspeed, fm.sample_source, n > 0 };
+  for (uint8_t i = 0; i < 5; i++) {
+    if (!all && shown[i] == now[i]) continue;
+    shown[i] = now[i];
+    const int x = GRID.X[i + 1], y = GRID.Y[5];
+    if (i == 0 && msp_loop) TouchButton::drawButton(x, y, PSTR("LOOP"), PSTR("START"), loop_start_button ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
+    else if (i == 0) TouchButton::drawButton(x, y, PSTR("AUTO"), PSTR("ALIGN"), slices_autoalign ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL);
+    else if (i == 1 && msp_loop) TouchButton::drawButton(x, y, PSTR("LOOP"), PSTR("END"), loop_end_button ? TouchButton::BUTTON_RED : TouchButton::BUTTON_NORMAL);
+    else if (i == 1) {
+      snprintf(buf, sizeof(buf), PSTR("%u"), (unsigned)n);
+      TouchButton::drawButton(x, y, PSTR("SLICES"), n ? buf : PSTR("OFF"), n ? TouchButton::BUTTON_ACTIVE : can_slice ? TouchButton::BUTTON_NORMAL : TouchButton::BUTTON_INACTIVE);
+    }
+    else if (i == 2) {
+      snprintf(buf, sizeof(buf), PSTR("%u"), (unsigned)slices_scrollspeed);
+      TouchButton::drawButton(x, y, PSTR("STEP"), buf, TouchButton::BUTTON_NORMAL);
+    }
+    else if (i == 3) TouchButton::drawButton(x, y, PSTR("SOURCE"), fm.sample_source == 2 ? PSTR("MSP 1") : fm.sample_source == 3 ? PSTR("MSP 2") : fm.sample_source == 4 ? PSTR("PSRAM") : PSTR("SD"), TouchButton::BUTTON_NORMAL);
+    else TouchButton::drawButton(x, y, PSTR("PLAY"), n ? PSTR("SLICE") : PSTR("SAMPLE"), TouchButton::BUTTON_ACTIVE);
+  }
+  display.setTextSize(1);
+}
+
 FLASHMEM void print_sliced_status()
 {
-  char buf[4];
   setModeColor(1);
   setCursor_textGrid_small(44, 1);
   if (selected_slice_sample[0] != 99 && temp_int == selected_slice_sample[0])
   {
     display.print(F("SLICED1/2"));
-    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(num_slices[0], buf, 10), 1);
   }
   else if (selected_slice_sample[0] != 99 && temp_int == selected_slice_sample[1])
   {
     display.print(F("SLICED2/2"));
-    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(num_slices[1], buf, 10), 1);
   }
   else if (selected_slice_sample[0] != 99 && temp_int != selected_slice_sample[0])
   {
     display.print(F("NORMAL   "));
-    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(0, buf, 10), 0);
   }
   else if (selected_slice_sample[0] == 99)
   {
     display.print(F("NORMAL   "));
-    draw_button_on_grid(33, 23, PSTR("SLICES"), itoa(0, buf, 10), 1);
   }
+  slice_editor_draw_buttons();
 }
 
 FLASHMEM void check_and_print_sliced_message()
@@ -9021,7 +9045,7 @@ FLASHMEM void check_and_print_sliced_message()
   if (num_slices[0] != 0 && selected_slice_sample[0] != temp_int && selected_slice_sample[0] != 99 &&
     num_slices[1] != 0 && selected_slice_sample[1] != temp_int && selected_slice_sample[1] != 99)
   {
-    setCursor_textGrid_small(1, 16);
+    setCursor_textGrid_small(1, 18);
     display.setTextColor(COLOR_SYSTEXT, RED);
     display.print(F("SLICED SAMPLES ARE CURRENTLY ASSIGNED TO: "));
     display.print(selected_slice_sample[0] + 1);
@@ -9032,11 +9056,52 @@ FLASHMEM void check_and_print_sliced_message()
 
 FLASHMEM void draw_scrollbar_slice_editor()
 {
-  if (selected_slice_sample[get_current_sliced_sample_in_ui()] != 99)
-    drawScrollbar(DISPLAY_WIDTH - CHAR_width_small * 2 - 3, CHAR_height_small * 3 + 6, 4, num_slices[0] * 2, generic_temp_select_menu - 6, 10);
+  if (current_slice_count() > 0)
+    drawScrollbar(DISPLAY_WIDTH - CHAR_width_small * 2 - 3, CHAR_height_small * 3 + 6, 4, current_slice_count() * 2, generic_temp_select_menu - 6, 10);
 }
 
 extern void  assign_free_slices_or_increment();
+
+// slices of the sample on the page (0: it is not sliced)
+FLASHMEM static uint8_t current_slice_count()
+{
+  const uint8_t s = get_current_sliced_sample_in_ui();
+  return selected_slice_sample[s] == temp_int ? min(num_slices[s], (uint8_t)16) : 0;
+}
+
+// move the start or the end of a slice: it stays inside the sample, start
+// before end; with AUTO ALIGN the neighbour's border moves along
+FLASHMEM static void move_slice_border(uint8_t i, bool is_end, int32_t delta)
+{
+  const uint8_t s = get_current_sliced_sample_in_ui();
+  const uint8_t n = current_slice_count();
+  if (i >= n) return;
+  uint32_t* const st = slice_start[s];
+  uint32_t* const en = slice_end[s];
+  const int32_t len = drum_config[temp_int].len;
+  int32_t lo, hi, v;
+  if (is_end) {
+    const bool joined = slices_autoalign && i + 1 < n;
+    lo = (int32_t)st[i] + 1;
+    hi = joined ? (int32_t)en[i + 1] - 1 : len;
+    v = (int32_t)en[i] + delta;
+    if (v > hi) v = hi;
+    if (v < lo) v = lo;
+    if (v > len) v = len;
+    en[i] = v;
+    if (joined) st[i + 1] = v;
+  }
+  else {
+    const bool joined = slices_autoalign && i > 0;
+    lo = joined ? (int32_t)st[i - 1] + 1 : 0;
+    hi = (int32_t)en[i] - 1;
+    v = (int32_t)st[i] + delta;
+    if (v > hi) v = hi;
+    if (v < lo) v = lo;
+    st[i] = v;
+    if (joined) en[i - 1] = v;
+  }
+}
 
 FLASHMEM void print_empty_loop()
 {
@@ -9081,6 +9146,84 @@ FLASHMEM void print_loop_data()
   }
 }
 
+extern bool slices_autoalign;
+extern void previewWavSliceEditor();
+FLASHMEM void draw_waveform_loop_editor();
+
+// the encoder edits the loop start / end (again: done)
+FLASHMEM static void slice_editor_edit_loop(bool end)
+{
+  const bool on = !(end ? loop_end_button : loop_start_button);
+  loop_start_button = on && !end;
+  loop_end_button = on && end;
+  global_edit_state = on;
+  generic_temp_select_menu = end ? 4 : 3;
+}
+
+FLASHMEM static void handle_touchscreen_slice_editor()
+{
+  int16_t x, y;
+  if (!pk_tap(x, y)) return;
+  const bool msp_loop = fm.sample_source == 2 || fm.sample_source == 3;
+  if (pk_on_button(x, y, 5, 5)) previewWavSliceEditor();
+  else if (pk_on_button(x, y, 1, 5) || pk_on_button(x, y, 2, 5)) {
+    const bool right = x >= GRID.X[2];
+    if (msp_loop) {
+      slice_editor_edit_loop(right);
+      print_loop_data();
+    }
+    else if (fm.sample_source != 4) return;
+    else if (right) assign_free_slices_or_increment();
+    else slices_autoalign = !slices_autoalign;
+  }
+  else if (pk_on_button(x, y, 3, 5)) slices_scrollspeed = slices_scrollspeed >= 512 ? 1 : slices_scrollspeed * 2;
+#ifdef COMPILE_FOR_PSRAM
+  else if (pk_on_button(x, y, 4, 5)) {                       // PSRAM, MSP 1, MSP 2
+    loop_start_button = loop_end_button = false;
+    generic_temp_select_menu = 2;
+    global_edit_state = true;
+    if (fm.sample_source == 4) {                             // (one step down, the encoder clamps at 2)
+      fm.sample_source = 2 + 1;
+      encoderDir[ENC_R].Up(true);
+      LCDML.BT_up();
+    }
+    else {
+      encoderDir[ENC_R].Down(true);
+      LCDML.BT_down();
+    }
+    slice_editor_leave_edit = true;
+    return;
+  }
+#endif
+  else if (y < 23) {                                         // the sample: left / right half = the one before / after
+    loop_start_button = loop_end_button = false;
+    generic_temp_select_menu = 0;
+    global_edit_state = true;
+    if (x < DISPLAY_WIDTH / 2) {
+      encoderDir[ENC_R].Up(true);
+      LCDML.BT_up();
+    }
+    else {
+      encoderDir[ENC_R].Down(true);
+      LCDML.BT_down();
+    }
+    slice_editor_leave_edit = true;
+    return;
+  }
+  else if (y >= 72 && y < 172 && current_slice_count() > 0 && fm.sample_source == 4) {    // a slice: select and play it
+    const uint8_t s = get_current_sliced_sample_in_ui();
+    const uint32_t pos = (uint64_t)drum_config[temp_int].len * x / DISPLAY_WIDTH;
+    for (uint8_t i = 0; i < current_slice_count(); i++)
+      if (pos >= slice_start[s][i] && pos < slice_end[s][i]) {
+        generic_temp_select_menu = 6 + i * 2;
+        previewWavSliceEditor();
+        draw_scrollbar_slice_editor();
+        break;
+      }
+  }
+  slice_editor_draw_buttons();
+}
+
 FLASHMEM void UI_func_slice_editor(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
@@ -9112,27 +9255,17 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
     global_edit_state = 0;
     generic_temp_select_menu = 0;
     encoderDir[ENC_R].reset();
+    loop_start_button = loop_end_button = slice_editor_leave_edit = false;
+    pk_armed = false;
     display.fillScreen(COLOR_BACKGROUND);
-    helptext_l(back_text);
-    helptext_r(F("SELECT SAMPLE"));
-    display.setTextSize(1);
-    setCursor_textGrid_small(1, 1);
-    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    display.print(F("SAMPLE"));
-
+    pk_text(6, 1, PSTR("SLICE + LOOP EDITOR"), 24, RED, COLOR_BACKGROUND);
+    pk_fill(0, 21, DISPLAY_WIDTH, 2, COLOR_PITCHSMP);
+    pk_text(6, 10, PSTR("SAMPLE"), 6, COLOR_SYSTEXT, COLOR_BACKGROUND);
+    TouchButton::drawButton(GRID.X[0], GRID.Y[5], "GO", back_text, TouchButton::BUTTON_NORMAL);
     setCursor_textGrid_small(1, 3);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.print(F("SOURCE:"));
-
-    char buf[3] = { 0 };
-
-    draw_loop_buttons();
-
-    draw_button_on_grid(17, 23, PSTR("SCRLSP"), itoa(slices_scrollspeed, buf, 10), 1);
-    draw_button_on_grid(25, 23, PSTR("AUTO"), PSTR("ALIGN"), 0);
-
-    //draw_button_on_grid(33, 23, "SLICES", itoa(num_slices, buf, 10), 1);
-    draw_button_on_grid(45, 23, PSTR("PLAY"), PSTR("SAMPLE"), 0);
+    slice_editor_draw_buttons(true);
 
     slice_editor_update_file_counts();
     print_available_loop_options();
@@ -9142,6 +9275,8 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
+    // moving the cursor and pushing do not change the waveform
+    bool draw_wave = !e.pressed && !(e.turned && global_edit_state == 0);
     if (e.turned) {
       if (global_edit_state == 0)
       {
@@ -9149,7 +9284,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
           generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 5);
         }
         else if (fm.sample_source == 4) {
-          generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 5 + (num_slices[0] * 2));
+          generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 5 + (current_slice_count() * 2));
         }
         else {
           generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 2);
@@ -9255,37 +9390,29 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
         if (msz[fm.sample_source - 2][temp_int].loop_end <= 1)
           msz[fm.sample_source - 2][temp_int].loop_end = 1;
       }
-      else if (global_edit_state == 1 && generic_temp_select_menu == 5 && fm.sample_source > 1)
+      else if (global_edit_state == 1 && generic_temp_select_menu == 5 && fm.sample_source > 1 && fm.sample_source < 4)
       {
         stop_all_drum_slots();
         msz[fm.sample_source - 2][temp_int].loop_type = constrain(msz[fm.sample_source - 2][temp_int].loop_type + e.dir, 0, 2);
       }
       else if (global_edit_state == 1 && generic_temp_select_menu > 5)
       {
-        if ((generic_temp_select_menu - 6) % 2 == 0)
-        {
-          // slice start
-          slice_start[0][(generic_temp_select_menu - 6) / 2] = slice_start[0][(generic_temp_select_menu - 6) / 2] + e.dir * slices_scrollspeed;
-          if (slices_autoalign && (generic_temp_select_menu - 7) / 2 >= 0) {
-            slice_end[0][(generic_temp_select_menu - 7) / 2] = slice_start[0][(generic_temp_select_menu - 6) / 2];
-          }
-        }
-        else {
-          // slice end
-          slice_end[0][(generic_temp_select_menu - 6) / 2] = slice_end[0][(generic_temp_select_menu - 6) / 2] + e.dir * slices_scrollspeed;
-          if (slices_autoalign && (generic_temp_select_menu - 5) / 2 >= 0 && (generic_temp_select_menu - 5) / 2 < num_slices[0]) {
-            slice_start[0][(generic_temp_select_menu - 5) / 2] = slice_end[0][(generic_temp_select_menu - 6) / 2];
-          }
-        }
-
+        const uint8_t border = generic_temp_select_menu - 6;     // start, end of slice 1, 2, ...
+        move_slice_border(border / 2, border & 1, (int32_t)e.dir * slices_scrollspeed);
+        draw_wave = false;                                       // only this slice and its neighbours
         draw_waveform_slice_editor((generic_temp_select_menu - 6) / 2);
       }
+    }
+    if (slice_editor_leave_edit) {
+      slice_editor_leave_edit = false;
+      global_edit_state = false;
     }
     if (e.pressed)// handle button presses during menu >>>>>>>>>>>>>>>>
     {
       stop_all_drum_slots();
       global_edit_state = !global_edit_state;
-      draw_loop_buttons();
+      loop_start_button = global_edit_state && generic_temp_select_menu == 3;
+      loop_end_button = global_edit_state && generic_temp_select_menu == 4;
     }
     // button check end <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
@@ -9332,14 +9459,14 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 #if defined(COMPILE_FOR_PROGMEM) || defined(COMPILE_FOR_PSRAM)
 
-    if (fm.sample_source == 4) {// PSRAM    
-      draw_waveform_slice_editor(99);
+    if (draw_wave) {
+      if (fm.sample_source == 4) {// PSRAM    
+        draw_waveform_slice_editor(99);
+      }
+      else if (fm.sample_source == 2 || fm.sample_source == 3) {//MSP
+        draw_waveform_loop_editor();
+      }
     }
-    else if (fm.sample_source == 2 || fm.sample_source == 3) {//MSP
-      draw_waveform_loop_editor();
-    }
-
-    draw_loop_buttons();
 
     if (fm.sample_source == 4)
     {
@@ -16019,22 +16146,23 @@ FLASHMEM void previewWavSliceEditor() {
       previewWavFile(msz[fm.sample_source - 2][temp_int].filename);
     }
     else if (fm.sample_source == 4) {// PSRAM
-      if (num_slices[0] == 0) {
-        draw_button_on_grid(45, 23, PSTR("PLAY"), PSTR("SAMPLE"), 0);
+      const uint8_t n = current_slice_count();
+      if (n == 0) {
         previewWavSlot(drum_config[temp_int]);
       }
       else {
-        draw_button_on_grid(45, 23, PSTR("PLAY"), PSTR("SLC"), 0);
         if (generic_temp_select_menu < 6) {
           generic_temp_select_menu = 6;
         }
         global_edit_state = 0;
         print_updated_slices_text();
 
-        uint8_t sliceNumber = (generic_temp_select_menu - 6) / 2;
-        const drum_config_s& sample = drum_config[selected_slice_sample[0]];
+        const uint8_t s = get_current_sliced_sample_in_ui();
+        const uint8_t sliceNumber = min((uint8_t)((generic_temp_select_menu - 6) / 2), (uint8_t)(n - 1));
+        const drum_config_s& sample = drum_config[selected_slice_sample[s]];
 
-        WAV_preview_PSRAM.playRaw((int16_t*)sample.drum_data + slice_start[0][sliceNumber], slice_end[0][sliceNumber] - slice_start[0][sliceNumber], sample.numChannels);
+        if (sample.drum_data != nullptr && slice_end[s][sliceNumber] > slice_start[s][sliceNumber])
+          WAV_preview_PSRAM.playRaw((int16_t*)sample.drum_data + slice_start[s][sliceNumber], slice_end[s][sliceNumber] - slice_start[s][sliceNumber], sample.numChannels);
       }
     }
   }

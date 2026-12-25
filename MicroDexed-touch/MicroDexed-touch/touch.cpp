@@ -1950,8 +1950,6 @@ extern uint8_t num_slices[2];
 extern void draw_waveform_slice_editor(uint8_t sliceno);
 extern void fill_slices();
 extern void clear_slices();
-extern bool slices_autoalign;
-extern  uint16_t slices_scrollspeed;
 extern uint8_t selected_slice_sample[2];
 extern void print_sliced_status();
 extern void check_and_print_sliced_message();
@@ -1962,13 +1960,11 @@ FLASHMEM void assign_free_slices_or_increment()
   {
     num_slices[0] = 1;
     selected_slice_sample[0] = temp_int; // set sliced sample
-    draw_button_on_grid(45, 23, "PLAY", "SLC", 0);
   }
   else if (num_slices[1] == 0 && selected_slice_sample[1] == 99 && selected_slice_sample[0] != 99 && selected_slice_sample[0] != temp_int)
   {
     num_slices[1] = 1;
     selected_slice_sample[1] = temp_int; // set sliced sample
-    draw_button_on_grid(45, 23, "PLAY", "SLC", 0);
   }
   else if (selected_slice_sample[0] == temp_int && selected_slice_sample[0] != 99)
   {
@@ -1978,8 +1974,6 @@ FLASHMEM void assign_free_slices_or_increment()
       clear_slices();
       num_slices[0] = 0;
       selected_slice_sample[0] = 99; // clear selected sliced sample 1
-      draw_button_on_grid(45, 23, "PLAY", "SAMPLE", 0);
-      //generic_temp_select_menu = 6;
       display.fillRect(CHAR_width_small * 26, 4 * CHAR_height_small - 2, 160, 39, COLOR_BACKGROUND);  //slices + scrollbar
     }
   }
@@ -1991,8 +1985,6 @@ FLASHMEM void assign_free_slices_or_increment()
       clear_slices();
       num_slices[1] = 0;
       selected_slice_sample[1] = 99; // clear selected sliced sample 2
-      draw_button_on_grid(45, 23, "PLAY", "SAMPLE", 0);
-      //generic_temp_select_menu = 6;
       display.fillRect(CHAR_width_small * 26, 4 * CHAR_height_small - 2, 160, 39, COLOR_BACKGROUND);  //slices + scrollbar
     }
   }
@@ -2000,101 +1992,6 @@ FLASHMEM void assign_free_slices_or_increment()
   print_sliced_status();
   draw_waveform_slice_editor(99);
   check_and_print_sliced_message();
-}
-
-FLASHMEM void draw_loop_buttons()
-{
-  if (fm.sample_source == 2 || fm.sample_source == 3)
-  {
-    draw_button_on_grid(1, 23, "LOOP", "START", 1 + loop_start_button);
-    draw_button_on_grid(9, 23, "LOOP", "END", 1 + loop_end_button);
-  }
-  else  if (fm.sample_source == 4)
-  {
-    draw_button_on_grid(1, 23, "LOOP", "START", 0);
-    draw_button_on_grid(9, 23, "LOOP", "END", 0);
-  }
-}
-
-extern void print_loop_data();
-
-FLASHMEM void handle_touchscreen_slice_editor()
-{
-  if (numTouchPoints > 0)
-  {
-    if (check_button_on_grid(45, 23)) {
-      previewWavSliceEditor();
-    }
-
-    if (check_button_on_grid(1, 23) && fm.sample_source > 1 && fm.sample_source < 4) //loop start
-    {
-      // draw_button_on_grid(1, 23, "LOOP", "START", 0);
-      if (loop_start_button == false) {
-        loop_start_button = true;
-        loop_end_button = false;
-        global_edit_state = 1;
-        generic_temp_select_menu = 3;
-      }
-      else {
-        loop_start_button = false;
-        global_edit_state = 0;
-      }
-      draw_loop_buttons();
-      print_loop_data();
-
-    }
-    else  if (check_button_on_grid(9, 23) && fm.sample_source > 1 && fm.sample_source < 4)  //loop end
-    {
-      draw_button_on_grid(9, 23, "LOOP", "END", 0);
-      if (loop_end_button == false) {
-        loop_end_button = true;
-        loop_start_button = false;
-        global_edit_state = 1;
-        generic_temp_select_menu = 4;
-      }
-      else {
-        loop_end_button = false;
-        global_edit_state = 0;
-      }
-      draw_loop_buttons();
-      print_loop_data();
-    }
-
-    if (check_button_on_grid(33, 23) && fm.sample_source == 4) // num slices
-    {
-      assign_free_slices_or_increment();
-    }
-
-    if (check_button_on_grid(25, 23) && fm.sample_source == 4) // auto align (slices only)
-    {
-      slices_autoalign = !slices_autoalign;
-      draw_button_on_grid(25, 23, "AUTO", "ALIGN", 1 + slices_autoalign);
-    }
-
-    if (check_button_on_grid(17, 23)) // scrolling speed
-    {
-      slices_scrollspeed = slices_scrollspeed * 2;
-      if (slices_scrollspeed > 512)
-        slices_scrollspeed = 1;
-
-      char buf[4] = { 0 };
-      draw_button_on_grid(17, 23, "SCRSPD", itoa(slices_scrollspeed, buf, 10), 1);
-    }
-  }
-}
-
-FLASHMEM void handle_touchscreen_settings_button_test()
-{
-  static bool button_state = false;
-
-  if (numTouchPoints > 0)
-  {
-    if (check_button_on_grid(42, 1))
-    {
-      draw_button_on_grid(42, 1, "TOUCH", button_state ? "OK" : "TEST", button_state ? 2 : 0);
-      button_state = !button_state;
-    }
-  }
 }
 
 FLASHMEM void handle_touchscreen_test_touchscreen()
