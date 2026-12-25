@@ -20644,7 +20644,7 @@ FLASHMEM void mixer_command(const char* args, char* reply, size_t size)
 enum : uint8_t {
   SC_MENU_FIRST = 4,
   SC_MENU_MSYNTH1 = 7,      // MSYNTH1 / MSYNTH2 share one send
-  SC_MENU_FX = 14,          // DELAY A, DELAY B, REVERB: one row lower
+  SC_MENU_FX = 14,          // DELAY A, DELAY B, REVERB
   SC_MENU_LAST = 16
 };
 static const char sc_names[SC_MENU_LAST - SC_MENU_FIRST + 1][8] PROGMEM = {
@@ -20652,7 +20652,7 @@ static const char sc_names[SC_MENU_LAST - SC_MENU_FIRST + 1][8] PROGMEM = {
   "TRIO1", "TRIO2", "ANALOG1", "ANALOG2",
   "DELAY A", "DELAY B", "REVERB"
 };
-FLASHMEM static uint8_t sc_row(uint8_t m) { return (uint8_t)(m + 6 + (m >= SC_MENU_FX ? 1 : 0)); }   // rows 10..19, 21..23
+FLASHMEM static uint8_t sc_row(uint8_t m) { return (uint8_t)(m + 6); }   // rows 10..22
 
 // the send of a target (NULL: not a target)
 FLASHMEM static uint8_t* sc_send_ptr(uint8_t m)
