@@ -116,7 +116,7 @@ FLASHMEM static bool vk_left_out(uint8_t vk)
 
 // where a held key went: the sequencer or the instrument (its note-off follows)
 static uint32_t vk_via_seq[4] = { 0, 0, 0, 0 };
-static uint8_t  vk_device[128];
+DMAMEM static uint8_t vk_device[128];   // written by every note-on, read by its note-off
 
 FLASHMEM void vk_note_on(uint8_t note, uint8_t vel)
 {
@@ -418,14 +418,6 @@ FLASHMEM void drawVirtualKeyboard(uint8_t drawFlags)
   display.console = false;
 }
 
-static FLASHMEM void virtual_keyboard_key_off_white_layout(uint8_t idx, uint8_t note, KeyboardLayout& layout) {
-  vk_note_off(note);
-}
-
-FLASHMEM void virtual_keyboard_key_off_black_layout(uint8_t idx, uint8_t note, KeyboardLayout& layout) {
-  vk_note_off(note);
-}
-
 FLASHMEM void touch_button_oct_up()
 {
   if (++ts.virtual_keyboard_octave > 8) {
@@ -699,16 +691,18 @@ FLASHMEM void printDrumPad(uint8_t padIndex, TouchButton::Color color) {
       line1 = std::string(&b[0], LINECHARS);
       line2 = std::string(&b[LINECHARS], LINECHARS);
     }
-    TouchButton::drawButton(GRID.X[padIndex % 6], GRID.Y[4 + (padIndex / 6)], line1, line2, color);
+    TouchButton::drawButton(GRID.X[padIndex % 6], GRID.Y[4 + (padIndex / 6)], line1.c_str(), line2.c_str(), color);
     return;
   }
 
   const int16_t sampleIndex = padIndex + ts.virtual_keyboard_octave * 12 - offset;
   if (sampleIndex >= 0 && sampleIndex < NUM_DRUMSET_CONFIG) {
-    line1 = std::string(&drum_config[sampleIndex].name[0], LINECHARS);
-    line2 = std::string(&drum_config[sampleIndex].name[LINECHARS], LINECHARS);
+    char b[2 * LINECHARS + 1];                       // filled up with spaces: the second line stays small
+    snprintf(b, sizeof(b), "%-*.*s", (int)(2 * LINECHARS), (int)(2 * LINECHARS), drum_config[sampleIndex].name);
+    line1 = std::string(&b[0], LINECHARS);
+    line2 = std::string(&b[LINECHARS], LINECHARS);
   }
-  TouchButton::drawButton(GRID.X[padIndex % 6], GRID.Y[4 + (padIndex / 6)], line1, line2, color);
+  TouchButton::drawButton(GRID.X[padIndex % 6], GRID.Y[4 + (padIndex / 6)], line1.c_str(), line2.c_str(), color);
 }
 
 FLASHMEM void print_drumpads() {
@@ -726,184 +720,170 @@ FLASHMEM void clear_inst_header()
     COLOR_BACKGROUND);
   display.console = false;
 }
+// ---------------------------------------------------------------------------
+//  Keys and pads under the fingers
+//
+//  Up to 4 notes at the same time (System Settings, KEYBOARD POLYPHONY). One
+//  more key than allowed ends the oldest note; that key plays again only after
+//  its finger was lifted. ts.virtual_keyboard_state_white / _black: the keys
+//  (pads: white) that sound and are drawn as pressed.
+// ---------------------------------------------------------------------------
+static constexpr uint8_t VK_BLACK = 32;      // key numbers: 0.. white keys or pads, 32.. black keys
+typedef struct { uint8_t key, note; } vk_held_t;
+static vk_held_t vk_held[4];                 // the oldest first
+static uint8_t vk_held_count = 0;
+static uint16_t vk_context = 0;              // instrument, pads and key size these keys belong to
+static uint32_t vk_touched[2] = { 0, 0 };    // white and black keys with a finger on them
+
+FLASHMEM static uint16_t vk_current_context()
+{
+  return (uint16_t)(ts.virtual_keyboard_instrument * 6 + ts.current_virtual_keyboard_display_mode * 3 + ts.virtual_keyboard_view_mode);
+}
+
+FLASHMEM static void vk_draw_key(uint8_t key, const KeyboardLayout& layout)
+{
+  const bool pads = ts.current_virtual_keyboard_display_mode == 1;
+  if (pads) {
+    if (key < 12)
+      printDrumPad(key, (ts.virtual_keyboard_state_white >> key) & 1 ? TouchButton::BUTTON_HIGHLIGHTED
+        : dark_keyboard ? TouchButton::BUTTON_NORMAL : TouchButton::BUTTON_ACTIVE);
+    return;
+  }
+  float left = 0, right = 0;
+  if (key < VK_BLACK) {
+    if (key >= layout.numWhite) return;
+    left = layout.whiteX[key];
+    right = left + layout.whiteW;
+    checkWebRemote();
+    display.fillRect(left, VIRT_KEYB_YPOS, layout.whiteW, KEY_HEIGHT_WHITE,
+      (ts.virtual_keyboard_state_white >> key) & 1 ? RED : dark_keyboard ? GREY3 : COLOR_SYSTEXT);
+  }
+  // the black key, or the black keys that overlap the white one
+  for (uint8_t b = 0; b < layout.numBlack; b++) {
+    const float x = layout.blackX[b];
+    if (key < VK_BLACK ? (x < right && x + layout.blackW > left) : b == key - VK_BLACK) {
+      checkWebRemote();
+      display.fillRect(x, VIRT_KEYB_YPOS, layout.blackW, layout.blackH,
+        (ts.virtual_keyboard_state_black >> b) & 1 ? RED : COLOR_BACKGROUND);
+    }
+  }
+  display.console = false;
+}
+
+// ends note n of vk_held
+FLASHMEM static void vk_release(uint8_t n, const KeyboardLayout& layout)
+{
+  const vk_held_t h = vk_held[n];
+  vk_held_count--;
+  for (; n < vk_held_count; n++) vk_held[n] = vk_held[n + 1];
+  if (h.key < VK_BLACK) ts.virtual_keyboard_state_white &= ~(1UL << h.key);
+  else ts.virtual_keyboard_state_black &= ~(1UL << (h.key - VK_BLACK));
+  vk_note_off(h.note);
+  vk_draw_key(h.key, layout);
+}
+
+FLASHMEM static void vk_press(uint8_t key, const KeyboardLayout& layout)
+{
+  const uint8_t ins = ts.virtual_keyboard_instrument;
+  uint8_t limit = constrain(configuration.sys.keyboard_poly, 1, 4);
+  uint8_t velocity = 120;
+  uint8_t note;
+
+  if (ts.current_virtual_keyboard_display_mode == 1) {
+    // the MIDI note of the pad: a drum table entry, or the note set for the key of the Synth Drums kit
+    if (ins == VK_SYNTHDRUMS) {
+      if (key >= AudioSynthDrums::kKeys) return;
+      note = synth_drums().note(key);
+    }
+    else {
+      const uint8_t entry = key + ts.virtual_keyboard_octave * 12 - 18;
+      if (entry >= NUM_DRUMSET_CONFIG) return;
+      note = drum_config[entry].midinote;
+    }
+    velocity = ts.virtual_keyboard_velocity;
+  }
+  else {
+    note = ts.virtual_keyboard_octave * 12 + (key < VK_BLACK ? layout.whiteNote[key] : layout.blackNote[key - VK_BLACK]);
+    if (vk_pitched_sample(ins)) limit = 1;     // the pitch belongs to the sample, not to the note
+    else if (ins == VK_CV1) {
+      limit = 1;                               // one CV and gate output
+      note += 12;
+    }
+  }
+
+  while (vk_held_count >= limit) vk_release(0, layout);
+
+  if (ts.current_virtual_keyboard_display_mode == 0 && vk_pitched_sample(ins)) {
+    set_sample_pitch(ins - 10, (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ins - 10));
+    note = 210 + ins - 10;
+    velocity = 100;
+  }
+  vk_held[vk_held_count++] = { key, note };
+  if (key < VK_BLACK) ts.virtual_keyboard_state_white |= 1UL << key;
+  else ts.virtual_keyboard_state_black |= 1UL << (key - VK_BLACK);
+  vk_note_on(note, velocity);
+  vk_draw_key(key, layout);
+}
+
 FLASHMEM void handleTouchVirtualKeyboard()
 {
-
   touch_check_all_keyboard_buttons();
 
-  bool isPressed = numTouchPoints > 0;
+  display.setTextColor(COLOR_SYSTEXT);
+  display.setTextSize(1);
 
-  // Redraw the keyboard if the help overlay has expired
-  // (also removed – no help overlay anymore)
+  KeyboardLayout layout;
+  calculateKeyboardLayout(layout);
+  const bool pads = ts.current_virtual_keyboard_display_mode == 1;
+  const uint32_t whiteBefore = ts.virtual_keyboard_state_white;
 
-  if (ts.current_virtual_keyboard_display_mode == 0)
-  {
-    KeyboardLayout layout;
-    calculateKeyboardLayout(layout);
-
-    display.setTextColor(COLOR_SYSTEXT);
-    display.setTextSize(1);
-
-    // ---- White keys ----
-    bool isWithinWhiteY = ts.p.y > VIRT_KEYB_YPOS + 36;   // original lower‑half threshold
-    for (uint8_t i = 0; i < layout.numWhite; i++) {
-      bool isWithinKey = isPressed && ts.p.x > layout.whiteX[i]
-        && ts.p.x < (layout.whiteX[i] + layout.whiteW) && isWithinWhiteY;
-      bool isKeyPress = (ts.virtual_keyboard_state_white & (1 << i)) == 0 && isWithinKey;
-      bool isKeyRelease = (ts.virtual_keyboard_state_white & (1 << i)) != 0 && !isWithinKey;
-
-      if (isKeyPress) {
-        ts.virtual_keyboard_state_white |= (1 << i);
-        uint8_t note = ts.virtual_keyboard_octave * 12 + layout.whiteNote[i];
-
-        // -------- EXACT instrument logic from original code --------
-        if (vk_pitched_sample(ts.virtual_keyboard_instrument)) {
-          set_sample_pitch(ts.virtual_keyboard_instrument - 10,
-            (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
-          vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
-        }
-        else if (ts.virtual_keyboard_instrument == VK_CV1) {
-          vk_note_on(note + 12, 120);
-        }
-        else {
-          vk_note_on(note, 120);
-        }
-
-        // Draw full white key red
-        checkWebRemote();
-        display.fillRect(layout.whiteX[i], VIRT_KEYB_YPOS,
-          layout.whiteW, KEY_HEIGHT_WHITE, RED);
-
-        // Restore overlapping black keys **using rectangle intersection**
-        float whiteLeft = layout.whiteX[i];
-        float whiteRight = whiteLeft + layout.whiteW;
-        for (uint8_t b = 0; b < layout.numBlack; b++) {
-          float blackLeft = layout.blackX[b];
-          float blackRight = blackLeft + layout.blackW;
-          if (blackLeft < whiteRight && blackRight > whiteLeft) {
-            if (ts.virtual_keyboard_state_black & (1 << b)) {
-              display.fillRect(layout.blackX[b], VIRT_KEYB_YPOS,
-                layout.blackW, layout.blackH, RED);
-            }
-            else {
-              display.fillRect(layout.blackX[b], VIRT_KEYB_YPOS,
-                layout.blackW, layout.blackH, COLOR_BACKGROUND);
-            }
-          }
-        }
-        display.console = false;
-      }
-      else if (isKeyRelease) {
-        ts.virtual_keyboard_state_white &= ~(1 << i);
-        checkWebRemote();
-        display.fillRect(layout.whiteX[i], VIRT_KEYB_YPOS,
-          layout.whiteW, KEY_HEIGHT_WHITE,
-          dark_keyboard ? GREY3 : COLOR_SYSTEXT);
-
-        // Restore overlapping black keys (same rectangle intersection)
-        float whiteLeft = layout.whiteX[i];
-        float whiteRight = whiteLeft + layout.whiteW;
-        for (uint8_t b = 0; b < layout.numBlack; b++) {
-          float blackLeft = layout.blackX[b];
-          float blackRight = blackLeft + layout.blackW;
-          if (blackLeft < whiteRight && blackRight > whiteLeft) {
-            if (ts.virtual_keyboard_state_black & (1 << b)) {
-              display.fillRect(layout.blackX[b], VIRT_KEYB_YPOS,
-                layout.blackW, layout.blackH, RED);
-            }
-            else {
-              display.fillRect(layout.blackX[b], VIRT_KEYB_YPOS,
-                layout.blackW, layout.blackH, COLOR_BACKGROUND);
-            }
-          }
-        }
-        display.console = false;
-        virtual_keyboard_key_off_white_layout(i, ts.virtual_keyboard_octave * 12 + layout.whiteNote[i], layout);
-      }
-      if (isKeyPress || isKeyRelease) {
-        drawVirtualKeyboard(VK_DRAW_OCTAVE);
+  // the keys under the fingers
+  uint32_t touched[2] = { 0, 0 };
+  const uint8_t points = touch_point_count();
+  for (uint8_t n = 0; n < points; n++) {
+    const touch_xy_t p = touch_point(n);
+    if (pads) {
+      for (uint8_t i = 0; i < 12; i++) {
+        const int x = GRID.X[i % 6], y = GRID.Y[4 + i / 6];
+        if (p.x >= x && p.x < x + TouchButton::BUTTON_SIZE_X && p.y >= y && p.y < y + TouchButton::BUTTON_SIZE_Y)
+          touched[0] |= 1UL << i;
       }
     }
-
-    // ---- Black keys ----
-    bool isWithinBlackY = ts.p.y > VIRT_KEYB_YPOS && ts.p.y < VIRT_KEYB_YPOS + 34;
-    for (uint8_t b = 0; b < layout.numBlack; b++) {
-      bool isWithinKey = isPressed && ts.p.x > layout.blackX[b]
-        && ts.p.x < (layout.blackX[b] + layout.blackW) && isWithinBlackY;
-      bool isKeyPress = (ts.virtual_keyboard_state_black & (1 << b)) == 0 && isWithinKey;
-      bool isKeyRelease = (ts.virtual_keyboard_state_black & (1 << b)) != 0 && !isWithinKey;
-
-      if (isKeyPress) {
-        ts.virtual_keyboard_state_black |= (1 << b);
-        uint8_t note = ts.virtual_keyboard_octave * 12 + layout.blackNote[b];
-
-        // -------- SAME instrument logic --------
-        if (vk_pitched_sample(ts.virtual_keyboard_instrument)) {
-          set_sample_pitch(ts.virtual_keyboard_instrument - 10,
-            (float)pow(2, (note - 72) / 12.00) * get_sample_p_offset(ts.virtual_keyboard_instrument - 10));
-          vk_note_on(210 + ts.virtual_keyboard_instrument - 10, 100);
-        }
-        else if (ts.virtual_keyboard_instrument == VK_CV1) {
-          vk_note_on(note + 12, 120);
-        }
-        else {
-          vk_note_on(note, 120);
-        }
-
-        checkWebRemote();
-        display.fillRect(layout.blackX[b], VIRT_KEYB_YPOS,
-          layout.blackW, layout.blackH, RED);
-        display.console = false;
-      }
-      else if (isKeyRelease) {
-        ts.virtual_keyboard_state_black &= ~(1 << b);
-        checkWebRemote();
-        display.fillRect(layout.blackX[b], VIRT_KEYB_YPOS,
-          layout.blackW, layout.blackH, COLOR_BACKGROUND);
-        display.console = false;
-
-        virtual_keyboard_key_off_black_layout(b, ts.virtual_keyboard_octave * 12 + layout.blackNote[b], layout);
-      }
+    else if (p.y > VIRT_KEYB_YPOS + 36) {
+      for (uint8_t i = 0; i < layout.numWhite; i++)
+        if (p.x > layout.whiteX[i] && p.x < layout.whiteX[i] + layout.whiteW) touched[0] |= 1UL << i;
+    }
+    else if (p.y > VIRT_KEYB_YPOS && p.y < VIRT_KEYB_YPOS + 34) {
+      for (uint8_t b = 0; b < layout.numBlack; b++)
+        if (p.x > layout.blackX[b] && p.x < layout.blackX[b] + layout.blackW) touched[1] |= 1UL << b;
     }
   }
 
-  else if (ts.current_virtual_keyboard_display_mode == 1) {
-    if (vk_pad_instrument(ts.virtual_keyboard_instrument) || ts.virtual_keyboard_instrument == 0) {
-      TouchButton::Color normalColor = dark_keyboard ? TouchButton::BUTTON_NORMAL : TouchButton::BUTTON_ACTIVE;
-
-      for (uint8_t x = 0; x < 12; x++) {
-        const bool isWithinPad = TouchButton::isInArea(GRID.X[x % 6], GRID.Y[4 + (x / 6)], TouchButton::BUTTON_SIZE_X, TouchButton::BUTTON_SIZE_Y);
-        const bool isPadPress = (ts.virtual_keyboard_state_white & (1 << x)) == 0 && isWithinPad;
-        const bool isPadRelease = (ts.virtual_keyboard_state_white & (1 << x)) != 0 && !isWithinPad;
-        const uint8_t note = x + ts.virtual_keyboard_octave * 12 - 18;
-        // the MIDI note of the pad: a drum table entry, or the note set for the key of the Synth Drums kit
-        uint8_t padNote = 0;
-        bool padValid = true;
-
-        if (ts.virtual_keyboard_instrument == VK_SYNTHDRUMS) {
-          padValid = x < AudioSynthDrums::kKeys;
-          if (padValid) padNote = synth_drums().note(x);
-        }
-        else
-
-          padNote = drum_config[note].midinote;
-
-        if (isPadPress && padValid) {
-          printDrumPad(x, TouchButton::BUTTON_HIGHLIGHTED);
-          ts.virtual_keyboard_state_white |= (1 << x);
-          vk_note_on(padNote, ts.virtual_keyboard_velocity);
-        }
-        if (isPadRelease) {
-          printDrumPad(x, normalColor);
-          ts.virtual_keyboard_state_white &= ~(1 << x);
-          // Release with velocity 0, like the piano keys. A non-zero velocity
-          // here is stored in seq.note_in_velocity and is seen as a second
-          // note-on by the MDTracker step recorder (double insert).
-          vk_note_off(padNote);
-        }
-      }
+  // Another instrument or key size: the notes of the old one end, and a finger
+  // that is still down does not play the new one
+  if (vk_context != vk_current_context()) {
+    vk_context = vk_current_context();
+    if (vk_held_count) {
+      while (vk_held_count) vk_release(0, layout);
+      vk_touched[0] = touched[0];
+      vk_touched[1] = touched[1];
     }
   }
+
+  for (uint8_t n = 0; n < vk_held_count;) {
+    const uint8_t key = vk_held[n].key;
+    if ((touched[key / VK_BLACK] >> (key % VK_BLACK)) & 1) n++;
+    else vk_release(n, layout);
+  }
+  for (uint8_t k = 0; k < 2; k++) {
+    const uint32_t fresh = touched[k] & ~vk_touched[k];
+    vk_touched[k] = touched[k];
+    for (uint8_t i = 0; i < VK_BLACK; i++)
+      if ((fresh >> i) & 1) vk_press(k * VK_BLACK + i, layout);
+  }
+
+  if (!pads && ts.virtual_keyboard_state_white != whiteBefore)
+    drawVirtualKeyboard(VK_DRAW_OCTAVE);     // the names on the C keys
 
   display.setTextSize(2);
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);

@@ -25,6 +25,11 @@ uint8_t FT5xx6_Touch::touched() {
  //#if defined ...
          ts.p.x = (rec.t1x) / 2;
          ts.p.y = (rec.t1y) / 2;
+         const int16_t more[3][2] = { { rec.t2x, rec.t2y }, { rec.t3x, rec.t3y }, { rec.t4x, rec.t4y } };
+         for (uint8_t i = 0; i < 3; i++) {
+             touch_more[i].x = more[i][0] / 2;
+             touch_more[i].y = more[i][1] / 2;
+         }
 // #else
 //         ts.p.x = (800 - rec.t1x) / 2;
 //         ts.p.y = (480 - rec.t1y) / 2;

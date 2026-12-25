@@ -92,8 +92,8 @@ FLASHMEM void TouchButton::clearButton(uint16_t x, uint16_t y, uint16_t color) {
   display.fillRect(x, y, BUTTON_SIZE_X, BUTTON_SIZE_Y, color);
 }
 
-FLASHMEM void TouchButton::draw(const std::string label, const std::string sub, Color color) {
-  drawButton(x, y, label.c_str(), sub.c_str(), color);
+FLASHMEM void TouchButton::draw(const char* label, const char* sub, Color color) {
+  drawButton(x, y, label, sub, color);
   uint16_t barColor = isSelected ? COLOR_SYSTEXT : colorMap[color].bg;
   checkWebRemote();
   display.fillRect(x, (y + BUTTON_SIZE_Y - 2), BUTTON_SIZE_X, 2, barColor);
@@ -120,7 +120,7 @@ FLASHMEM void TouchButton::drawVirtualKeyboardButton(uint16_t x, uint16_t y) {
   }
 }
 
-FLASHMEM void TouchButton::drawButton(uint16_t x, uint16_t y, const std::string label, const std::string sub, Color color) {
+FLASHMEM void TouchButton::drawButton(uint16_t x, uint16_t y, const char* label, const char* sub, Color color) {
   const ColorCombo c = colorMap[color];
 
   display.setTextSize(1);
@@ -130,18 +130,19 @@ FLASHMEM void TouchButton::drawButton(uint16_t x, uint16_t y, const std::string 
   display.fillRect(x, y, BUTTON_SIZE_X, BUTTON_SIZE_Y, c.bg);
 
   display.setCursor(x + 5, y + 5);
-  display.print(label.c_str());
+  display.print(label);
 
-  const bool bigSub = sub.size() <= 3;
+  const size_t subLength = strlen(sub);
+  const bool bigSub = subLength <= 3;
   display.setTextSize(bigSub ? 2 : 1);
   if (bigSub) {
-    const uint16_t subLengthPixels = sub.size() * CHAR_width;
+    const uint16_t subLengthPixels = subLength * CHAR_width;
     display.setCursor(x + (BUTTON_SIZE_X - subLengthPixels) / 2, y + 15);
   }
   else {
     display.setCursor(x + 5, y + 20);
   }
-  display.print(sub.c_str());
+  display.print(sub);
 }
 
 FLASHMEM void TouchButton::processPressed() {

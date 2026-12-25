@@ -53,12 +53,12 @@ public:
   TouchButton(uint16_t x_coord, uint16_t y_coord, std::function<void(TouchButton*)> draw, std::function<void(TouchButton *b)> clicked = [](TouchButton *b){}, std::function<void(TouchButton *b)> longPressed = 0);
   void processPressed();
   void drawNow();
-  void draw(const std::string label, const std::string sub, Color Color);
+  void draw(const char* label, const char* sub, Color Color);
   void setSelected(bool selected);
   void clear(uint16_t color);
 
   static void drawVirtualKeyboardButton(uint16_t x, uint16_t y);
-  static void drawButton(uint16_t x, uint16_t y, const std::string label, const std::string sub, Color color);
+  static void drawButton(uint16_t x, uint16_t y, const char* label, const char* sub, Color color);
   static bool isPressed(uint16_t x, uint16_t y);
   static bool isAreaPressed(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
   static bool isInArea(uint16_t x, uint16_t y, uint16_t w, uint16_t h);

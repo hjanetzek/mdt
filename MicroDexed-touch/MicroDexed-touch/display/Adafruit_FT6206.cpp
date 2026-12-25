@@ -106,7 +106,7 @@ uint8_t Adafruit_FT6206::touched(void)
 /**************************************************************************/
 TS_Point Adafruit_FT6206::getPoint(uint8_t n)
 {
-  if ((touches == 0) || (n > MAX_NUM_TOUCH_POINTS))
+  if ((touches == 0) || (n >= MAX_NUM_TOUCH_POINTS))
   {
     return TS_Point(0, 0, 0);
   }
@@ -142,17 +142,20 @@ FLASHMEM void Adafruit_FT6206::readData(void)
   // 0x01: [-] guesture id
   // 0x02: [0] number of touch points <-- we start reading from here
   touches = i2cdat[0];
-  if ((touches > MAX_NUM_TOUCH_POINTS) || (touches == 0)) {
-    touches = 0;
-  }
+  if (touches > 5) touches = 0;                  // not a number of fingers: a read error
+  else if (touches > MAX_NUM_TOUCH_POINTS) touches = MAX_NUM_TOUCH_POINTS;
   // 0x03: [1] high nibble: event flag / low nibble: x_higher 4 bits
   // 0x04: [2] x_lower 8 bits
   // 0x05: [3] high nibble: num touch points / low nibble: y_higher 4 bits
   // 0x06: [4] y_lower 8 bits
   // 0x07: [5] touch weight - unused
   // 0x08: [6] touch area - unused
+  // The fingers in use come first: with one finger left it can still be in the
+  // second slot. The event flag (upper two bits of x) tells: 0 = down, 2 = contact.
+  uint8_t slot[MAX_NUM_TOUCH_POINTS] = { 0, 1 };
+  if (touches == 1 && (i2cdat[1] & 0x40) && !(i2cdat[1 + bytesPerPoint] & 0x40)) slot[0] = 1;
   for (uint8_t i = 0; i < MAX_NUM_TOUCH_POINTS; i++) {
-    const uint8_t offsetTouchpoint = i * bytesPerPoint;
+    const uint8_t offsetTouchpoint = slot[i] * bytesPerPoint;
     touchX[i] = i2cdat[1 + offsetTouchpoint] & 0x0F;
     touchX[i] <<= 8;
     touchX[i] |= i2cdat[2 + offsetTouchpoint];

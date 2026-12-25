@@ -74,7 +74,7 @@ private:
   void readData(void);
   uint8_t touches;
   
-  static constexpr int MAX_NUM_TOUCH_POINTS = 1; // no multitouch for now
+  static constexpr int MAX_NUM_TOUCH_POINTS = 2; // the chip reports two fingers
   uint16_t touchX[MAX_NUM_TOUCH_POINTS], touchY[MAX_NUM_TOUCH_POINTS], touchID[MAX_NUM_TOUCH_POINTS];
 };
 

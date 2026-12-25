@@ -53,7 +53,7 @@ struct Finger {
 
 struct Touch_event {
     uint8_t NBfingers;
-    struct Finger fingers[2];
+    struct Finger fingers[6];   // 1..5 are used
 };
 
 #endif

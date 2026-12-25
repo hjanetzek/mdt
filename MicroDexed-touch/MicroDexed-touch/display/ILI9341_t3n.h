@@ -420,6 +420,11 @@ protected:
 #if defined(__IMXRT1052__) || defined(__IMXRT1062__) // Teensy 4.x
     if (!_dcport)
       _spi_tcr_current = _pimxrt_spi->TCR; // Only if DC is on hardware CS
+    else
+      // beginTransaction() has set the frame size back to 8 bits: forget ours, so
+      // that the next write sets it. Without this a 16 bit write directly after
+      // the start (the rows of a 1 px wide fillRect()) sent its low byte only.
+      _spi_tcr_current &= ~LPSPI_TCR_FRAMESZ(31);
 #endif
     if (_csport)
     {

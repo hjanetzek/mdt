@@ -39,9 +39,9 @@ static constexpr uint8_t KEY_START_X = CHAR_width;
 static constexpr uint8_t KEY_START_Y = 65;
 
 // Special key sizes
-static constexpr uint8_t VK_SHIFT_W = 60;
-static constexpr uint8_t VK_SPACE_W = 76;
-static constexpr uint8_t VK_OK_W = 60;
+static constexpr uint8_t VK_SHIFT_W = 74;   // "shift" is 60 wide
+static constexpr uint8_t VK_SPACE_W = 74;
+static constexpr uint8_t VK_OK_W = 48;
 static constexpr uint8_t VK_DEL_W = 60;  // Reduced width for better proportions
 
 extern char edit_string_global[FILENAME_LEN];
@@ -84,6 +84,7 @@ FLASHMEM void draw_key(uint16_t px, uint8_t py, const char *label, bool pressed,
     display.fillRect(px, py, key_w, VK_KEY_H, pressed ? RED : DX_DARKCYAN);
     uint16_t textX = px + (key_w - strlen(label)*CHAR_width)/2;
     display.setCursor(textX > px ? textX : px+2, py + 8);
+    display.setTextSize(2);      // (the back button may have left the small font)
     display.setTextColor(COLOR_SYSTEXT,DX_DARKCYAN);
     display.print(label);
 }

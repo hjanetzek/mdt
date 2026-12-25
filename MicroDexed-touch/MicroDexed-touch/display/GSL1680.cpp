@@ -47,7 +47,7 @@ extern void bootMessage(const char* msg);
 
 extern int numTouchPoints;
 
-struct Touch_event ts_event;
+DMAMEM struct Touch_event ts_event;
 
 FLASHMEM void displaybootmessage()
 {
@@ -217,7 +217,7 @@ FLASHMEM uint8_t GSL1680::dataread()
 
     }
 
-    ts_event.NBfingers = TOUCHRECDATA[0];
+    ts_event.NBfingers = TOUCHRECDATA[0] > 5 ? 5 : TOUCHRECDATA[0];
     for (int i = 1; i <= ts_event.NBfingers; i++) {
         ts_event.fingers[i].y = (((((uint16_t)TOUCHRECDATA[(i * 4) + 3]) << 8) | (uint16_t)TOUCHRECDATA[(i * 4) + 2]));
         ts_event.fingers[i].y = ts_event.fingers[i].y << 4;
@@ -261,6 +261,16 @@ FLASHMEM uint8_t GSL1680::touched() {
         ts.p.x = (800 - rawX) / 2;
         ts.p.y = (480 - rawY) / 2;
 #endif
+        for (uint8_t i = 0; i < 3 && i + 1 < lastTouchCount; i++) {   // the other fingers
+            const struct Finger& f = ts_event.fingers[i + 2];
+#if defined RA_DISPLAY && defined MUSIKANDMORE && !defined RA_TOUCH_FT5XX6
+            touch_more[i].x = f.x / 2;
+            touch_more[i].y = f.y / 2;
+#else
+            touch_more[i].x = (800 - f.x) / 2;
+            touch_more[i].y = (480 - f.y) / 2;
+#endif
+        }
     }
     // }
     return lastTouchCount;

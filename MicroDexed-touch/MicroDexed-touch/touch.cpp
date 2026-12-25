@@ -94,6 +94,20 @@ TouchFn getCurrentTouchHandler(void) {
   return currentTouchHandler;
 }
 
+#ifdef MDT_MULTITOUCH
+extern "C" int circle_touch_more(int16_t* xy, int max);
+#endif
+DMAMEM touch_xy_t touch_more[3];
+
+FLASHMEM uint8_t touch_point_count() {
+  return numTouchPoints <= 0 ? 0 : remote_touched ? 1 : min(numTouchPoints, 4);
+}
+
+FLASHMEM touch_xy_t touch_point(uint8_t n) {
+  if (n) return touch_more[n - 1];
+  return { (int16_t)ts.p.x, (int16_t)ts.p.y };
+}
+
 FLASHMEM void updateTouchScreen() {
   if (remote_touched) {
     numTouchPoints = 1;
@@ -106,6 +120,9 @@ FLASHMEM void updateTouchScreen() {
       ts.p = touch.getPoint();
       ts.p.x = map(ts.p.x, 205, 3860, 0, TFT_HEIGHT);
       ts.p.y = map(ts.p.y, 310, 3720, 0, TFT_WIDTH);
+#ifdef MDT_MULTITOUCH   // a port that knows about more fingers: x, y of the 2nd to 4th one
+      numTouchPoints = 1 + circle_touch_more(&touch_more[0].x, 3);
+#endif
 #endif
 
 #if defined RA_DISPLAY    
@@ -129,6 +146,12 @@ FLASHMEM void updateTouchScreen() {
         ts.p.x = DISPLAY_WIDTH - p.y;
         ts.p.y = p.x;
         break;
+      }
+      if (numTouchPoints > 1) {   // the second finger, for the virtual keyboard
+        p = touch.getPoint(1);
+        const bool r1 = configuration.sys.touch_rotation == 1;
+        touch_more[0].x = r1 ? p.y : DISPLAY_WIDTH - p.y;
+        touch_more[0].y = r1 ? DISPLAY_HEIGHT - p.x : p.x;
       }
 #endif
     }

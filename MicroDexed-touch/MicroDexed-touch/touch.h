@@ -68,6 +68,13 @@ typedef struct ts_s
   uint8_t fav_buttton_state = 0;
 } ts_t;
 
+// The first finger is ts.p, as everywhere. The 2nd to 4th one are only for the
+// virtual keyboard: filled by the touch driver, read with touch_point().
+typedef struct { int16_t x, y; } touch_xy_t;
+extern touch_xy_t touch_more[3];
+uint8_t touch_point_count();                 // 0..4
+touch_xy_t touch_point(uint8_t n);
+
 // (Touch)File Manager
 
 typedef struct fm_s
