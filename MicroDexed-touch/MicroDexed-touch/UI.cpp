@@ -22226,23 +22226,25 @@ FLASHMEM void load_sd_directory_files_only()
 uint8_t smf_line = 14;
 extern bool smf_playing;
 bool smf_track_state[16] = { 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 };
-uint8_t smf_track_inst[16] = { 1,1,1,1,1,1,1,1,1,8,1,1,1,1,1,1 };
 static uint32_t smf_autoclear_last_check_ms = 0;
 
+// ---------- the page: list, status, 16 tracks, notes ----------
+static const uint8_t SMP_ROWS = 7, SMP_ROW_H = 12, SMP_LIST_Y = 30, SMF_TRACK_Y = 120;
+static const uint16_t SMP_LIST_W = 180, SMP_INFO_X = 188;
+
 // ---------- SMF note cascade UI ----------
-static const uint8_t  SMF_CASCADE_TOPLINE = 14;       // existing area (14..23)
-static const uint8_t  SMF_CASCADE_LINES = 10;       // 14..23 inclusive
-static const uint8_t  SMF_CASCADE_ROWS = 9;        // rows below top bar (line 15..23)
-static const uint16_t SMF_ROW_H = 9;        // matches current usage (smf_line * 9)
+static const uint8_t  SMF_CASCADE_TOPLINE = 16;       // the notes that sound now
+static const uint8_t  SMF_CASCADE_ROWS = 5;        // rows below: the last notes
+static const uint16_t SMF_ROW_H = 9;
 static const uint16_t SMF_COL_W = (CHAR_width_small * 3);
 static const uint16_t SMF_X_OFFSET = (CHAR_width_small * 2);
 static const uint16_t SMF_TOPBAR_EXTRA_X = CHAR_width_small; // 1 char to the right
 // FLASHMEM static inline uint16_t _smf_bar_x(uint8_t ch) { return _smf_col_x(ch) + SMF_TOPBAR_EXTRA_X; }
 // FLASHMEM static inline uint16_t _smf_bar_w(void) { return SMF_COL_W - SMF_TOPBAR_EXTRA_X; }
 
-static char    smf_cascade[16][SMF_CASCADE_ROWS][3];  // 2 chars + '\0' (e.g. "C#")
+DMAMEM static char smf_cascade[16][SMF_CASCADE_ROWS][3];  // 2 chars + '\0' (e.g. "C#")
 static uint8_t smf_last_active_note[16];              // 255 = none
-static bool    smf_note_active[16][128];              // per-channel note state
+DMAMEM static uint32_t smf_note_active[16][4];        // one bit per note and channel
 
 FLASHMEM static inline uint16_t _smf_col_x(uint8_t ch) {
   return SMF_X_OFFSET + (ch * SMF_COL_W);
@@ -22259,6 +22261,7 @@ FLASHMEM static inline uint16_t _smf_line_y(uint8_t line) {
 }
 
 FLASHMEM static void smf_ui_clear_channel(uint8_t ch) {
+  display.setTextSize(1);
   checkWebRemote();
   smf_last_noteon_note[ch] = 255;
   // Draw the continuous GREY3 topbar ONCE (avoid per-channel fragmented blocks)
@@ -22284,9 +22287,7 @@ FLASHMEM static void smf_ui_clear_channel(uint8_t ch) {
     smf_cascade[ch][r][0] = '\0';
   }
   smf_last_active_note[ch] = 255;
-  for (uint8_t n = 0; n < 128; n++) {
-    smf_note_active[ch][n] = false;
-  }
+  memset(smf_note_active[ch], 0, sizeof(smf_note_active[ch]));
 }
 
 FLASHMEM static void smf_ui_draw_topbar(uint8_t ch) {
@@ -22312,15 +22313,8 @@ FLASHMEM static void smf_ui_redraw_cascade(uint8_t ch) {
   for (uint8_t r = 0; r < SMF_CASCADE_ROWS; r++) {
     const uint8_t line = SMF_CASCADE_TOPLINE + 1 + r;
 
-    checkWebRemote();
-    display.fillRect(_smf_col_x(ch),
-      _smf_line_y(line),
-      SMF_COL_W,
-      SMF_ROW_H,
-      COLOR_BACKGROUND);
-    display.console = false;
-
-    display.setTextColor(GREEN, COLOR_BACKGROUND);
+    // (the two characters replace the old ones: no need to clear first)
+    display.setTextColor(r == 0 ? GREEN : MIDDLEGREEN, COLOR_BACKGROUND);
     display.setCursor(_smf_text_x(ch), _smf_line_y(line));
 
     if (smf_cascade[ch][r][0] != '\0') {
@@ -22348,7 +22342,8 @@ FLASHMEM static void smf_ui_push_note(uint8_t ch, const char* note2) {
 
 FLASHMEM static void smf_ui_update_active(uint8_t ch, uint8_t note, bool on) {
   if (note >= 128) return;
-  smf_note_active[ch][note] = on;
+  if (on) smf_note_active[ch][note >> 5] |= 1UL << (note & 31);
+  else smf_note_active[ch][note >> 5] &= ~(1UL << (note & 31));
 
   if (on) {
     smf_last_active_note[ch] = note;  // show most recent active note
@@ -22358,7 +22353,7 @@ FLASHMEM static void smf_ui_update_active(uint8_t ch, uint8_t note, bool on) {
     if (smf_last_active_note[ch] == note) {
       smf_last_active_note[ch] = 255;
       for (int n = 127; n >= 0; n--) {
-        if (smf_note_active[ch][n]) {
+        if (smf_note_active[ch][n >> 5] >> (n & 31) & 1) {
           smf_last_active_note[ch] = (uint8_t)n;
           break;
         }
@@ -22386,10 +22381,8 @@ static bool     smf_channel_has_history[16] = { false };
 
 FLASHMEM static bool smf_channel_has_active_notes(uint8_t ch)
 {
-  for (uint8_t n = 0; n < 128; n++) {
-    if (smf_note_active[ch][n]) return true;
-  }
-  return false;
+  const uint32_t* a = smf_note_active[ch];
+  return (a[0] | a[1] | a[2] | a[3]) != 0;
 }
 
 FLASHMEM static void smf_ui_autoclear_inactive_channels_cb(uint32_t now_ms)
@@ -22419,7 +22412,7 @@ FLASHMEM static void smf_ui_autoclear_inactive_channels_cb(uint32_t now_ms)
 
 
 // first note #35, B2, Acoustic BD
-uint8_t smf_gm_mapping[48] = {
+static const uint8_t smf_gm_mapping[48] PROGMEM = {
   MIDI_C5, //Acoustic Bass Drum 35
   MIDI_C5, //Bass Drum 1 36
   MIDI_CIS5, //Side Stick 37
@@ -22471,6 +22464,8 @@ uint8_t smf_gm_mapping[48] = {
 
 };
 
+#include "smf_instruments.h"
+
 //   midireader reader;
 //   reader.open(filename);
 //   //   setCursor_textGrid_small(0, 0);
@@ -22486,49 +22481,8 @@ FLASHMEM void midiCallback(midi_event* pev)
 // thru the midi communications interface.
 // This callback is set up in the setup() function.
 {
-  char tmp[10];
-  uint8_t inst_channel = 0;
-  uint8_t in_note = 0;
-
   if ((pev->data[0] >= 0x80) && (pev->data[0] <= 0xa0) && smf_track_state[pev->channel] == 1)
   {
-    //Serial.write(pev->data[0] | pev->channel);
-    //Serial.write(&pev->data[1], pev->size-1);
-
-    if (smf_track_inst[pev->channel] == 1)
-      inst_channel = configuration.dexed[0].midi_channel;
-    else if (smf_track_inst[pev->channel] == 2)
-      inst_channel = configuration.dexed[1].midi_channel;
-
-#if defined(DRUMS_FILTERS) 
-    else if (smf_track_inst[pev->channel] == 3)
-      inst_channel = configuration.dexed[2].midi_channel;
-
-    else if (smf_track_inst[pev->channel] == 4)
-      inst_channel = configuration.dexed[3].midi_channel;
-#endif
-
-    else if (smf_track_inst[pev->channel] == 5)
-      inst_channel = microsynth[0].midi_channel;
-    else if (smf_track_inst[pev->channel] == 6)
-      inst_channel = microsynth[1].midi_channel;
-
-    else if (smf_track_inst[pev->channel] == 7)
-      inst_channel = configuration.epiano.midi_channel;
-    else if (smf_track_inst[pev->channel] == 8)
-      inst_channel = drum_midi_channel;
-    else if (smf_track_inst[pev->channel] == 9)
-      inst_channel = braids_osc.midi_channel;
-
-    if (smf_track_inst[pev->channel] == 8) //basic GM drum mapping
-    {
-      in_note = smf_gm_mapping[pev->data[1] - 35];
-    }
-    else
-      in_note = pev->data[1];
-
-    snprintf_P(tmp, sizeof(tmp), PSTR("%-2s"), noteNames[pev->data[1] % 12]);
-
     const uint8_t status = pev->data[0] & 0xF0;
     const uint8_t vel = pev->data[2];
 
@@ -22553,7 +22507,7 @@ FLASHMEM void midiCallback(midi_event* pev)
       }
 
 
-      handleNoteOn(inst_channel, in_note, vel, 0);
+      smf_play_note(pev->channel, pev->data[1], vel);
     }
     else if (isNoteOff)
     {
@@ -22577,7 +22531,7 @@ FLASHMEM void midiCallback(midi_event* pev)
         if (smf_last_noteon_note[ch] == note)
           smf_last_noteon_note[ch] = 255;
       }
-      handleNoteOff(inst_channel, in_note, vel, 0);
+      smf_play_note(pev->channel, pev->data[1], 0);
     }
 
     flush_sysex();
@@ -22605,7 +22559,7 @@ FLASHMEM void _print_smf_track_state()
   {
     display.setCursor(
       SMF_X_OFFSET + f * (CHAR_width_small * 3) + (CHAR_width_small * 1),
-      11 * CHAR_height_small + 5
+      SMF_TRACK_Y
     );
     if (generic_temp_select_menu == f + 2 && smf_track_state[f])
       display.setTextColor(COLOR_BACKGROUND, MIDDLEGREEN);
@@ -22626,43 +22580,20 @@ FLASHMEM void _print_smf_track_instruments()
 {
   for (uint8_t f = 0; f < 16; f++)
   {
-    display.setCursor(
-      SMF_X_OFFSET + f * (CHAR_width_small * 3) + (CHAR_width_small * 1),
-      12 * CHAR_height_small + 5
-    );
-
-    if (generic_temp_select_menu == f + 2 + 16 && smf_track_inst[f] != 8)
-    {
-      display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-    }
-    else if (smf_track_inst[f] != 8)
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    else
-      if (generic_temp_select_menu == f + 2 + 16 && smf_track_inst[f] == 8)
-        display.setTextColor(COLOR_BACKGROUND, COLOR_DRUMS);
-      else
-        display.setTextColor(COLOR_DRUMS, COLOR_BACKGROUND);
-
-    if (smf_track_inst[f] == 1)
-      display.print(PSTR("D1"));
-    else if (smf_track_inst[f] == 2)
-      display.print(PSTR("D2"));
-    else if (smf_track_inst[f] == 3)
-      display.print(PSTR("D3"));
-    else if (smf_track_inst[f] == 4)
-      display.print(PSTR("D4"));
-    else  if (smf_track_inst[f] == 5)
-      display.print(PSTR("M1"));
-    else  if (smf_track_inst[f] == 6)
-      display.print(PSTR("M2"));
-    else  if (smf_track_inst[f] == 7)
-      display.print(PSTR("EP"));
-    else  if (smf_track_inst[f] == 8)
-      display.print(PSTR("DR"));
-    else  if (smf_track_inst[f] == 9)
-      display.print(PSTR("BR"));
-    else
-      display.print(PSTR("??"));
+    const uint8_t id = smf_track_inst[f];
+    const bool sel = generic_temp_select_menu == f + 18;
+#ifdef VSC_ANY
+    const uint16_t c = id == MIDI_INST_DRUMS || id == MIDI_INST_SYNTH_DRUMS ? COLOR_DRUMS : id >= MIDI_INST_VSC ? YELLOW : COLOR_SYSTEXT;
+#else
+    const uint16_t c = id == MIDI_INST_DRUMS || id == MIDI_INST_SYNTH_DRUMS ? COLOR_DRUMS : COLOR_SYSTEXT;
+#endif
+    char code[3];
+    smf_inst_code(id, code);
+    display.setCursor(SMF_X_OFFSET + f * (CHAR_width_small * 3) + CHAR_width_small, SMF_TRACK_Y + 11);
+    if (sel && global_edit_state) display.setTextColor(COLOR_SYSTEXT, RED);
+    else if (sel) display.setTextColor(COLOR_BACKGROUND, c);
+    else display.setTextColor(c, COLOR_BACKGROUND);
+    display.print(code);
   }
 }
 
@@ -22685,329 +22616,348 @@ FLASHMEM void _print_smf_track_instruments()
 //     midiCallback(&ev);
 // }
 
-FLASHMEM void play_midi_file()
+// the file that plays or is selected; NULL: there is none
+FLASHMEM static const char* smp_file(int i)
 {
-  int i;
-  sprintf(filename, PSTR("/MIDI/%s"), sdcard_infos.files[generic_menu].name.c_str());
-  // SMF.load("/MIDI/HIDNSEEK.mid");
-  i = SMF.load(filename);
-
-  setCursor_textGrid_small(33, 7);
-  display.print(F("                   "));
-  setCursor_textGrid_small(33, 7);
-  if (i == 0) {
-    display.setTextColor(GREEN, COLOR_BACKGROUND);
-    display.print(F("OK "));
-  }
-  else
-  {
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    if (i == 1)
-      display.print(F("BLANK FILENAME"));
-    else if (i == 2)
-      display.print(F("ERROR OPEN FILE"));
-    else if (i == 3)
-      display.print(F("NOT A MIDI FILE"));
-    else if (i == 4)
-      display.print(F("HEADER SIZE ERR."));
-    else if (i == 5)
-      display.print(F("NOT TYPE 0 OR 1"));
-    else if (i == 6)
-      display.print(F("FMT 0 BUT MORE TRKS"));
-    else if (i == 7)
-      display.print(F("MORE TRKS REQUIRED"));
-    else
-      display.print(i);
-
-  }
+  return i >= 0 && i < (int)sdcard_infos.files.size() ? sdcard_infos.files[i].name.c_str() : nullptr;
 }
-FLASHMEM void print_smf_parameters()
+
+FLASHMEM static int smp_selected() { return fm.sd_skip_files + fm.sd_selected_file; }
+
+DMAMEM static char smp_song[40];                // what plays (or played last)
+DMAMEM static uint8_t smp_error;                // of the last start, 0: none
+
+// what is on the screen, so that only changes are drawn; set by the page's setup
+struct SmpShown {
+  uint8_t menu;                                 // the selection; 255: nothing is drawn yet
+  uint8_t card;                                 // the card: 0 nothing, 1 the song, 2 a channel
+  uint16_t card_head;                           // its head's color
+  uint8_t list_mode;                            // the marked file: 0 not selected, 1 selected, 2 scrolling
+  int skip, sel;                                // the list
+  uint8_t play;                                 // the PLAY button
+  uint32_t tracks;                              // the 16 channels (hash)
+  char hint[52];
+};
+DMAMEM static SmpShown smp_shown;
+
+FLASHMEM static void smp_draw_play_button()
 {
-  if (smf_playing == false)
-  {
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
+  const bool focus = generic_temp_select_menu == 1;
+  const uint8_t look = 1 + focus * 2 + (smf_playing ? 1 : 0);
+  if (smp_shown.play == look) return;
+  smp_shown.play = look;
+  TouchButton::drawButton(GRID.X[5], GRID.Y[5], smf_playing ? PSTR("STOP") : PSTR("PLAY"), PSTR("SONG"),
+    focus ? TouchButton::BUTTON_HIGHLIGHTED : smf_playing ? TouchButton::BUTTON_RED : TouchButton::BUTTON_ACTIVE);
+}
 
-    // Format placeholder (1 char)
-    setCursor_textGrid_small(33, 3);
-    display.print(F("-"));
+// the card right of the list while a channel is selected: its instrument, in the large font
+FLASHMEM static void smp_draw_channel()
+{
+  const int16_t x = SMP_INFO_X, w = DISPLAY_WIDTH - SMP_INFO_X, y = SMP_LIST_Y;
+  const uint8_t ch = (generic_temp_select_menu - 2) % 16, id = smf_track_inst[ch];
+  const bool on = smf_track_state[ch], edit = global_edit_state && generic_temp_select_menu >= 18;
+  const uint16_t head = edit ? RED : on ? DX_DARKCYAN : GREY3;
+  char line[32], name[12];
+  const bool same_card = smp_shown.card == 2;
+  if (!same_card || smp_shown.card_head != head) pk_fill(x, y, w, 15, head);
+  smp_shown.card = 2;
+  smp_shown.card_head = head;
+  snprintf(line, sizeof(line), PSTR("CHANNEL %02u  %s"), ch + 1, on ? PSTR("PLAYS") : PSTR("IS MUTED"));
+  pk_text(x + 6, y + 4, line, 20, COLOR_SYSTEXT, head);
+  if (!same_card) pk_card(x, y + 15, w, SMP_ROWS * SMP_ROW_H - 15);
+  smf_inst_name(id, name, sizeof(name));
+  pk_text2(x + 6, y + 24, name, 10, on ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND);
+  char sound[21];
+  smf_inst_sound(id, sound, sizeof(sound));
+  pk_text(x + 6, y + 48, sound, 20, RED, COLOR_BACKGROUND);
+  smf_inst_code(id, name);
+  snprintf(line, sizeof(line), PSTR("SHOWN BELOW AS %s"), name);
+  pk_text(x + 6, y + 68, line, 20, GREY1, COLOR_BACKGROUND);
+}
 
-    // Track count placeholder (2 chars)
-    setCursor_textGrid_small(49, 3);
-    display.print(F("--"));
-
-    // Tempo placeholder (3 chars)
-    setCursor_textGrid_small(33, 4);
-    display.print(F("---"));
-
-    // Time signature placeholder
-    setCursor_textGrid_small(49, 4);
-    display.print(F("-/-"));
+// the card right of the list
+FLASHMEM static void smp_draw_info()
+{
+  if (generic_temp_select_menu >= 2) {
+    smp_draw_channel();
     return;
   }
+  smp_shown.card = 1;
+  const int16_t x = SMP_INFO_X, w = DISPLAY_WIDTH - SMP_INFO_X, y = SMP_LIST_Y;
+  char line[24];
+  pk_card(x, y + 15, w, SMP_ROWS * SMP_ROW_H - 15);
+  pk_fill(x, y, w, 15, smp_error ? RED : smf_playing ? GREEN : GREY3);
+  pk_text(x + 6, y + 4, smp_error ? PSTR("ERROR") : smf_playing ? PSTR("PLAYING") : PSTR("STOPPED"), 8,
+    smf_playing && !smp_error ? COLOR_BACKGROUND : COLOR_SYSTEXT, smp_error ? RED : smf_playing ? GREEN : GREY3);
+  if (smp_error) {
+    static const char texts[8][19] PROGMEM = { "UNKNOWN ERROR", "BLANK FILENAME", "CANNOT OPEN FILE", "NOT A MIDI FILE",
+      "HEADER SIZE ERROR", "NOT TYPE 0 OR 1", "TOO MANY TRACKS", "TRACKS MISSING" };
+    pk_text(x + 6, y + 24, texts[smp_error < 8 ? smp_error : 0], 20, COLOR_SYSTEXT, COLOR_BACKGROUND);
+    return;
+  }
+  pk_text(x + 6, y + 22, smp_song[0] ? smp_song : PSTR("-"), 20, smf_playing ? RED : GREY1, COLOR_BACKGROUND);
+  static const char labels[4][8] PROGMEM = { "TEMPO", "TIME", "TRACKS", "FORMAT" };
+  for (uint8_t i = 0; i < 4; i++) {
+    pk_text(x + 6, y + 35 + i * 12, labels[i], 8, GREY1, COLOR_BACKGROUND);
+    if (!smf_playing) strcpy_P(line, PSTR("-"));
+    else if (i == 0) snprintf(line, sizeof(line), PSTR("%u BPM"), (unsigned)SMF.getTempo());
+    else if (i == 1) snprintf(line, sizeof(line), PSTR("%u/%u"), (unsigned)(SMF.getTimeSignature() >> 8), (unsigned)(SMF.getTimeSignature() & 0xf));
+    else snprintf(line, sizeof(line), PSTR("%u"), i == 2 ? (unsigned)SMF.getTrackCount() : (unsigned)SMF.getFormat());
+    pk_text(x + 60, y + 35 + i * 12, line, 11, smf_playing ? COLOR_SYSTEXT : GREY2, COLOR_BACKGROUND);
+  }
+}
 
-  // smf_playing == true
-  display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+FLASHMEM static void smp_draw_row(uint8_t row)
+{
+  const int i = fm.sd_skip_files + row;
+  const bool sel = row == fm.sd_selected_file && i < fm.sd_sum_files, focus = generic_temp_select_menu == 0;
+  const uint16_t bg = !sel ? (row & 1 ? GREY4 : COLOR_BACKGROUND) : !focus ? GREY3 : global_edit_state ? RED : DX_DARKCYAN;
+  const int16_t y = SMP_LIST_Y + row * SMP_ROW_H;
+  pk_fill(0, y, SMP_LIST_W, SMP_ROW_H, bg);
+  if (i >= fm.sd_sum_files) {
+    if (fm.sd_sum_files == 0 && row == 1) pk_text(15, y + 2, PSTR("NO FILES IN /MIDI"), 24, GREY1, bg);
+    return;
+  }
+  const uint16_t c = sel ? COLOR_SYSTEXT : COLOR_PITCHSMP;            // a note
+  pk_fill(3, y + 7, 4, 3, c);
+  pk_fill(6, y + 2, 1, 7, c);
+  pk_fill(6, y + 2, 4, 2, c);
+  const char* name = smp_file(i);
+  pk_text(15, y + 2, name ? name : "", 27, COLOR_SYSTEXT, bg);
+}
 
-  // ---- Clear fields first (prevents leftover '-' when numbers are shorter) ----
+// the cursor moved: two rows; the list scrolled: all of it
+FLASHMEM static void smp_draw_list()
+{
+  const uint8_t mode = generic_temp_select_menu != 0 ? 0 : global_edit_state ? 2 : 1;
+  const bool all = smp_shown.menu == 255 || smp_shown.skip != (int)fm.sd_skip_files;
+  const int old = smp_shown.sel, now = fm.sd_selected_file;
+  if (!all && old == now && smp_shown.list_mode == mode) return;
+  smp_shown.skip = fm.sd_skip_files;
+  smp_shown.sel = now;
+  smp_shown.list_mode = mode;
+  if (!all) {
+    if (old != now) smp_draw_row(old);
+    smp_draw_row(now);
+    return;
+  }
+  for (uint8_t r = 0; r < SMP_ROWS; r++) smp_draw_row(r);
+  pk_scrollbar(SMP_LIST_W + 1, SMP_LIST_Y, SMP_ROWS * SMP_ROW_H, fm.sd_sum_files, SMP_ROWS, fm.sd_skip_files);
+}
 
-  // Format field width = 1
-  setCursor_textGrid_small(33, 3);
-  display.print(F(" "));
+// what the encoder does now
+FLASHMEM static void smp_draw_hint()
+{
+  const uint8_t m = generic_temp_select_menu;
+  char line[60];
+  if (m < 2)
+    strcpy_P(line, m == 0 ? (global_edit_state ? PSTR("TURN: SELECT A FILE   PUSH: OK") : PSTR("PUSH, THEN TURN: SELECT A FILE"))
+      : smf_playing ? PSTR("PUSH: STOP") : PSTR("PUSH: PLAY"));
+  else {
+    char name[12];
+    const uint8_t ch = (m - 2) % 16;
+    smf_inst_name(smf_track_inst[ch], name, sizeof(name));
+    snprintf(line, sizeof(line), PSTR("CHANNEL %02u = %s  %s"), ch + 1, name,
+      m < 18 ? (smf_track_state[ch] ? PSTR("PUSH: MUTE") : PSTR("PUSH: UNMUTE"))
+      : global_edit_state ? PSTR("TURN: INSTRUMENT  PUSH: OK") : PSTR("PUSH: CHANGE"));
+  }
+  if (strncmp(line, smp_shown.hint, sizeof(smp_shown.hint) - 1) == 0) return;
+  strlcpy(smp_shown.hint, line, sizeof(smp_shown.hint));
+  pk_head_sub(line);
+}
 
-  // Track count field width = 2
-  setCursor_textGrid_small(49, 3);
-  display.print(F("  "));
+// the 16 channels: number (on / muted) and instrument
+FLASHMEM static void smp_draw_tracks()
+{
+  uint32_t h = generic_temp_select_menu < 2 ? 0 : generic_temp_select_menu * 2 + global_edit_state;
+  for (uint8_t i = 0; i < 16; i++) h = (h ^ (smf_track_inst[i] * 2u + smf_track_state[i])) * 16777619u;
+  if (smp_shown.menu != 255 && smp_shown.tracks == h) return;
+  smp_shown.tracks = h;
+  display.setTextSize(1);
+  _print_smf_track_state();
+  _print_smf_track_instruments();
+}
 
-  // Tempo field width = 3
-  setCursor_textGrid_small(33, 4);
-  display.print(F("   "));
+// PAGE UP / DN of the file list, or the instrument of the selected channel
+FLASHMEM static void smp_draw_step_buttons()
+{
+  const bool inst = generic_temp_select_menu >= 18;
+  const TouchButton::Color c = inst ? TouchButton::BUTTON_ACTIVE : TouchButton::BUTTON_NORMAL;
+  TouchButton::drawButton(GRID.X[1], GRID.Y[5], inst ? PSTR("INSTR.") : PSTR("PAGE"), inst ? "-" : PSTR("UP"), c);
+  TouchButton::drawButton(GRID.X[2], GRID.Y[5], inst ? PSTR("INSTR.") : PSTR("PAGE"), inst ? "+" : PSTR("DN"), c);
+}
 
-  // (Optional) clear time signature field width = 3 (e.g., "4/4")
-  setCursor_textGrid_small(49, 4);
-  display.print(F("   "));
+// select a file (0 = the first one), the list scrolls to it
+FLASHMEM static void smp_select(int i)
+{
+  if (fm.sd_sum_files == 0) return;
+  i = constrain(i, 0, (int)fm.sd_sum_files - 1);
+  if (i < (int)fm.sd_skip_files) fm.sd_skip_files = i;
+  else if (i >= (int)fm.sd_skip_files + SMP_ROWS) fm.sd_skip_files = i - SMP_ROWS + 1;
+  fm.sd_selected_file = i - fm.sd_skip_files;
+}
 
-  // ---- Print actual values ----
+FLASHMEM static void smp_stop()
+{
+  smf_release_all();
+  for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
+    MicroDexed[instance_id]->panic();
+  SMF.close();
+  smf_playing = false;
+}
 
-  setCursor_textGrid_small(33, 3);
-  display.print(SMF.getFormat());
+FLASHMEM static void smp_play()
+{
+  const char* name = smp_file(smp_selected());
+  if (!name) return;
+  smf_ui_reset_cascade_all();
+  memset(smf_sounding, 0, sizeof(smf_sounding));
+  strlcpy(smp_song, name, sizeof(smp_song));
+  snprintf(filename, sizeof(filename), PSTR("/MIDI/%s"), name);
+  const int e = SMF.load(filename);
+  smp_error = e == 0 ? 0 : e > 0 && e < 8 ? e : 8;
+  smf_playing = e == 0;
+}
 
-  setCursor_textGrid_small(49, 3);
-  display.print(SMF.getTrackCount());
+// called by loop() when the song has ended
+FLASHMEM void smf_song_ended()
+{
+  smf_release_all();
+  smf_playing = false;
+  SMF.close();
+  if (!page_is(UI_func_midiplayer)) return;
+  global_edit_state = false;
+  smp_draw_info();
+  smp_draw_play_button();
+  smp_draw_hint();
+}
 
-  setCursor_textGrid_small(33, 4);
-  display.print(SMF.getTempo());
-
-  setCursor_textGrid_small(49, 4);
-  display.print(SMF.getTimeSignature() >> 8);
-  display.print(F("/"));
-  display.print(SMF.getTimeSignature() & 0xf);
+// tap a file: select it, tap it again: play; a channel number: mute, the letters below: select it for INSTR. - / +
+FLASHMEM static void handle_touchscreen_midiplayer()
+{
+  int16_t x, y;
+  if (!pk_tap(x, y) || fm.sd_sum_files == 0) return;
+  if (y >= SMP_LIST_Y && y < SMP_LIST_Y + SMP_ROWS * SMP_ROW_H && x < (int16_t)SMP_LIST_W) {
+    const uint8_t row = (y - SMP_LIST_Y) / SMP_ROW_H;
+    if (fm.sd_skip_files + row >= fm.sd_sum_files) return;
+    const bool again = row == fm.sd_selected_file && generic_temp_select_menu == 0;
+    fm.sd_selected_file = row;
+    generic_temp_select_menu = 0;
+    global_edit_state = false;
+    if (again) {
+      if (smf_playing) smp_stop();
+      smp_play();
+      smp_draw_info();
+    }
+    LCDML.BT_enter();                            // (no push: only draws the page again)
+  }
+  else if (y >= SMF_TRACK_Y - 2 && y < SMF_TRACK_Y + 22 && x >= (int16_t)SMF_X_OFFSET) {       // 16 columns
+    const uint8_t ch = (x - SMF_X_OFFSET) / SMF_COL_W;
+    if (ch > 15) return;
+    generic_temp_select_menu = (y < SMF_TRACK_Y + 10 ? 2 : 18) + ch;
+    global_edit_state = false;
+    if (generic_temp_select_menu >= 18) LCDML.BT_enter();        // select it, INSTR. - / + change it
+    else touch_push_encoder_r();
+  }
+  else if ((pk_on_button(x, y, 1, 5) || pk_on_button(x, y, 2, 5)) && generic_temp_select_menu >= 18) {
+    smf_step_instrument(generic_temp_select_menu - 18, x < GRID.X[2] ? -1 : 1);
+    LCDML.BT_enter();
+  }
+  else if (pk_on_button(x, y, 1, 5) || pk_on_button(x, y, 2, 5)) {
+    generic_temp_select_menu = 0;
+    smp_select(smp_selected() + (x < GRID.X[2] ? -SMP_ROWS : SMP_ROWS));
+    LCDML.BT_enter();
+  }
+  else if (pk_on_button(x, y, 4, 5)) {           // all channels on; when they are: all off
+    bool all = true;
+    for (uint8_t i = 0; i < 16; i++) all = all && smf_track_state[i];
+    for (uint8_t i = 0; i < 16; i++) smf_set_track_on(i, !all);
+    LCDML.BT_enter();
+  }
+  else if (pk_on_button(x, y, 5, 5)) {
+    generic_temp_select_menu = 1;
+    global_edit_state = false;
+    touch_push_encoder_r();
+  }
 }
 
 FLASHMEM void UI_func_midiplayer(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
   {
-    if (sd_card_internal > 0)
-    {
-      // Auto create missing folders if needed
-      if (!SD.exists(PSTR("MIDI")))
-      {
-        SD.mkdir(PSTR("MIDI"));
-      }
-    }
+    if (sd_card_internal > 0 && !SD.exists(PSTR("MIDI")))
+      SD.mkdir(PSTR("MIDI"));
+
     fm.sd_sum_files = 0;
-    global_edit_state = 0;
-    generic_menu = 0;
-
-    if (smf_playing)
-      generic_temp_select_menu = 1;
-    else
-      generic_temp_select_menu = 0;
-
+    global_edit_state = false;
+    generic_temp_select_menu = smf_playing ? 1 : 0;
+    memset(&smp_shown, 0, sizeof(smp_shown));
+    smp_shown.menu = 255;
+    smp_error = 0;
+    if (!smf_playing) {
+      smp_song[0] = '\0';
+      memset(smf_sounding, 0, sizeof(smf_sounding));
+    }
     fm.sd_mode = FM_BROWSE_FILES;
     fm.active_window = 0;
-    fm.sd_cap_rows = 3;
-
-    display.fillScreen(COLOR_BACKGROUND);
+    fm.sd_cap_rows = SMP_ROWS - 1;
     encoderDir[ENC_R].reset();
-    helptext_r(F("SELECT MIDI FILE"));
-    helptext_l(back_text);
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    display.setTextSize(1);
-    setCursor_textGrid_small(1, 1);
-    display.print(F("MIDI FILE PLAYER"));
-
-    setCursor_textGrid_small(1, 3);
-    display.setTextColor(GREY2, COLOR_BACKGROUND);
-    display.print(F("FILE BROWSER"));
-
-    setCursor_textGrid_small(20, 1);
-    display.print(F("SONG NAME:"));
-
-    setCursor_textGrid_small(20, 3);
-    display.print(F("MIDI FORMAT:"));
-    setCursor_textGrid_small(37, 3);
-    display.print(F("NUM.TRACKS:"));
-    setCursor_textGrid_small(20, 4);
-    display.print(F("SONG TEMPO:"));
-    setCursor_textGrid_small(37, 4);
-    display.print(F("TIME SIG:"));
-
-    setCursor_textGrid_small(20, 6);
-    display.print(F("STATUS:"));
-    setCursor_textGrid_small(20, 7);
-    display.print(F("ERROR CODE:"));
-
-    print_smf_parameters();
+    pk_armed = false;
+    pk_page(PSTR("MIDI PLAYER"), "");
 
     load_sd_directory_files_only();
-    // init cascade UI area
+    fm.sd_skip_files = 0;
+    fm.sd_selected_file = 0;
+    char n[16];
+    snprintf(n, sizeof(n), PSTR("%u FILES"), (unsigned)fm.sd_sum_files);
+    pk_head_right(n);
+    if (smf_playing)                              // the song that runs
+      for (int i = 0; i < (int)fm.sd_sum_files; i++)
+        if (strncmp(smp_song, smp_file(i), sizeof(smp_song) - 1) == 0) smp_select(i);
+
+    smp_draw_step_buttons();
+    TouchButton::drawButton(GRID.X[4], GRID.Y[5], PSTR("CHANNEL"), PSTR("ON/OFF"), TouchButton::BUTTON_NORMAL);
     for (uint8_t ch = 0; ch < 16; ch++) {
       smf_ui_clear_channel(ch);
       smf_ui_draw_topbar(ch);
-      smf_ui_redraw_cascade(ch);
     }
-
+    smp_draw_info();
+    registerTouchHandler(handle_touchscreen_midiplayer);
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
-      if (global_edit_state == 0)
-      {
-        generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 17 + 16);
-      }
-      else if (global_edit_state == 1)
-      {
-        if (generic_temp_select_menu == 0)
-        {
-          if (e.down)
-          {
-            if (fm.sd_selected_file == fm.sd_cap_rows && fm.sd_cap_rows > 2 && fm.sd_skip_files < fm.sd_sum_files - fm.sd_cap_rows - 1)
-              fm.sd_skip_files++;
-          }
-          else
-          {
-            if (fm.sd_selected_file == 0 && fm.sd_skip_files > 0)
-              fm.sd_skip_files--;
-          }
-          if (constrain(fm.sd_selected_file + e.dir, 0, fm.sd_cap_rows) < fm.sd_sum_files)
-            fm.sd_selected_file = constrain(fm.sd_selected_file + e.dir, 0, fm.sd_cap_rows);
-        }
-      }
+      if (!global_edit_state) generic_temp_select_menu = constrain(generic_temp_select_menu + e.dir, 0, 17 + 16);
+      else if (generic_temp_select_menu == 0) smp_select(smp_selected() + e.dir * e.speed);
+      else if (generic_temp_select_menu >= 18) smf_step_instrument(generic_temp_select_menu - 18, e.dir);
     }
-    if (e.pressed && fm.sd_sum_files != 0) // handle button presses during menu
-    {
-      if (generic_temp_select_menu > 1 && generic_temp_select_menu < 18)
-      {
-        smf_track_state[generic_temp_select_menu - 2] = !smf_track_state[generic_temp_select_menu - 2];
+    if (e.pressed && fm.sd_sum_files != 0) {
+      const uint8_t m = generic_temp_select_menu;
+      if (m == 0) global_edit_state = !global_edit_state;
+      else if (m == 1) {
+        if (smf_playing) smp_stop();
+        else smp_play();
+        smp_draw_info();
       }
-      else  if (generic_temp_select_menu > 17)
-      {
-        smf_track_inst[generic_temp_select_menu - 18]++;
-        if (smf_track_inst[generic_temp_select_menu - 18] > 9)
-          smf_track_inst[generic_temp_select_menu - 18] = 1;
-      }
-
-      else if (generic_temp_select_menu == 1 && smf_playing == false)
-      {
-        // Clear old note history before starting playback again
-        smf_ui_reset_cascade_all();
-
-        smf_playing = true;
-        helptext_r(F("STOP PLAYING"));
-        play_midi_file();
-        global_edit_state = false;
-        print_smf_parameters();
-
-      }
-      else if (generic_temp_select_menu == 1 && smf_playing)
-      {
-        //midiSilence();
-        for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
-        {
-          MicroDexed[instance_id]->panic();
-        }
-
-        SMF.close();
-        smf_playing = false;
-        global_edit_state = false;
-        print_smf_parameters();
-        helptext_r(F("START PLAYING"));
-      }
-      else
-        global_edit_state = !global_edit_state;
+      else if (m < 18) smf_set_track_on(m - 2, !smf_track_state[m - 2]);
+      else global_edit_state = !global_edit_state;
     }
-
-    if (fm.sd_sum_files == 0)
-    {
-      helptext_r(F("NO FILES IN MIDI FOLDER"));
-      display.setTextColor(RED, COLOR_BACKGROUND);
-    }
-    else
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-    setCursor_textGrid_small(37, 0);
-    display.print(PSTR("FILES: "));
-    display.print(fm.sd_sum_files);
-
-    if (fm.sd_sum_files != 0)
-    {
-      for (uint8_t f = 0; f < 4; f++)
-      {
-        if (f < fm.sd_sum_files)
-        {
-          storage_file_t sd_entry = sdcard_infos.files[fm.sd_skip_files + f];
-
-          if (f == fm.sd_selected_file && fm.sd_parent_folder == false && global_edit_state && generic_temp_select_menu == 0)
-          {
-            display.setTextColor(COLOR_SYSTEXT, RED);
-            generic_menu = fm.sd_skip_files + f;
-          }
-          else if (f == fm.sd_selected_file && fm.sd_parent_folder == false && generic_temp_select_menu == 0)
-          {
-            display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-            generic_menu = fm.sd_skip_files + f;
-          }
-          else if (f == fm.sd_selected_file && fm.sd_parent_folder == false && generic_temp_select_menu != 0)
-          {
-            display.setTextColor(COLOR_BACKGROUND, GREY1);
-            generic_menu = fm.sd_skip_files + f;
-          }
-          else
-          {
-            display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-          }
-          show_smallfont_noGrid(f * 11 + 4 * 11, CHAR_width_small * 1, 17, sd_entry.name.c_str());
-        }
-        else
-        {
-          display.setTextColor(GREY3, COLOR_BACKGROUND);
-          show_smallfont_noGrid(f * 11 + 4 * 11, CHAR_width_small * 1, 17, PSTR("---EMPTY---"));
-        }
-      }
-
-      display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      sprintf(filename, PSTR("%s"), sdcard_infos.files[generic_menu].name.c_str());
-      show_smallfont_noGrid(CHAR_height_small * 1 + 2, CHAR_width_small * 33, 18, filename);
-
-      if (generic_temp_select_menu == 0 && global_edit_state == false)
-        helptext_r(F("SELECT MIDI FILE"));
-      else if (generic_temp_select_menu == 1 && smf_playing == false)
-        helptext_r(F("START PLAYING"));
-      else  if (generic_temp_select_menu == 1 && smf_playing)
-        helptext_r(F("STOP PLAYING"));
-
-      else if (generic_temp_select_menu > 1 && generic_temp_select_menu < 18)
-      {
-        helptext_r(F("MUTE/UNMUTE TRACK"));
-      }
-      else  if (generic_temp_select_menu > 17)
-      {
-        helptext_r(F("SELECT INSTR."));
-      }
-
-      if (global_edit_state && generic_temp_select_menu == 1)
-        display.setTextColor(COLOR_SYSTEXT, RED);
-      else   if (global_edit_state == false && generic_temp_select_menu == 1)
-        display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-
-      else
-        display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-
-      setCursor_textGrid_small(33, 6);
-      if (smf_playing)
-        display.print(PSTR("PLAYING"));
-      else
-        display.print(PSTR("STOPPED"));
-
-      _print_smf_track_state();
-      _print_smf_track_instruments();
-
-    }
+    // each of these draws only what has changed
+    const uint8_t was = smp_shown.menu, m = generic_temp_select_menu;
+    smp_draw_list();
+    smp_draw_play_button();
+    smp_draw_hint();
+    if (m >= 2 || (was >= 2 && was != 255)) smp_draw_info();
+    if ((m >= 18) != (was >= 18 && was != 255)) smp_draw_step_buttons();
+    smp_draw_tracks();
+    smp_shown.menu = m;
   }
 
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
+    unregisterTouchHandler();
+    global_edit_state = false;
     encoderDir[ENC_R].reset();
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     display.fillScreen(COLOR_BACKGROUND);

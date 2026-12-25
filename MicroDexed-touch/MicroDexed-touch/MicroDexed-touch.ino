@@ -3053,6 +3053,7 @@ bool display_buffer_samples[NUM_DRUMS];
 
 #if defined SMFPLAYER
 bool smf_playing = false;
+extern void smf_song_ended();
 #endif
 
 #ifdef MIDI_ACTIVITY_LIGHTS
@@ -3771,20 +3772,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
   }
   else if (smf_playing)
   {
-    if (page_is(UI_func_midiplayer))
-    {
-      if (generic_temp_select_menu == 1)
-        display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
-      else
-        display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
-      setCursor_textGrid_small(33, 6);
-      display.print("STOPPED");
-      print_smf_parameters();
-      helptext_r(F("START PLAYING"));
-      global_edit_state = false;
-    }
-    smf_playing = false;
-    SMF.close();
+    smf_song_ended();
   }
 #endif
 
