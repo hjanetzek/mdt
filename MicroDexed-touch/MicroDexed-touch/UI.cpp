@@ -1896,6 +1896,30 @@ FLASHMEM void sc_name_fade()
 }
 
 
+// the BLACK screensaver: a small, dim MDT that moves every 5 seconds. Only its
+// two spots are drawn, the old one in black. start: nothing is on the screen
+FLASHMEM static void blackscreen_frame(bool start)
+{
+  constexpr uint32_t STAY_MS = 5000;
+  constexpr int16_t W = 3 * CHAR_width_small, H = CHAR_height_small;
+  DMAMEM static int16_t x, y;                     // (RAM2: set by the start)
+  DMAMEM static uint32_t since;
+  if (start) x = -1;
+  else if (millis() - since < STAY_MS) return;
+  since = millis();
+  display.setTextSize(1);
+  if (x >= 0) {
+    display.setTextColor(COLOR_BACKGROUND, COLOR_BACKGROUND);
+    display.setCursor(x, y);
+    display.print(F("MDT"));
+  }
+  x = (int16_t)random(DISPLAY_WIDTH - W);
+  y = (int16_t)random(DISPLAY_HEIGHT - 3 * H);    // (above the screensaver's name, which fades there)
+  display.setTextColor(GREY2, COLOR_BACKGROUND);
+  display.setCursor(x, y);
+  display.print(F("MDT"));
+}
+
 #if defined (ESP_DISPLAY)
 extern void start_screensaver_on_esp(uint8_t id);
 
@@ -1954,6 +1978,8 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
     {
       start_screensaver_on_esp(ScreenSaver::BLACKSCREEN);
     }
+    if (screensaver_mode_active == ScreenSaver::BLACKSCREEN)
+      blackscreen_frame(true);
 
     // setup function
     LCDML.FUNC_setLoopInterval(SCREENSAVER_INTERVAL_MS); // screensaver FUNC_loop() call interval
@@ -1987,6 +2013,8 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
           screensaver_mode_active = random(ScreenSaver::NUM_SCREENSAVERS - 2) + 1; // skip 0, since that is for random
         }
         start_screensaver_on_esp(screensaver_mode_active);
+        if (screensaver_mode_active == ScreenSaver::BLACKSCREEN)
+          blackscreen_frame(true);
       }
 
       if (screensaver_switcher_timer > (SCREENSAVER_STAY_TIME - SCREENSAVER_FADE_TIME)) {
@@ -2013,6 +2041,8 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
       apc(random(64), 5, 6);
 #endif
 
+    if (screensaver_mode_active == ScreenSaver::BLACKSCREEN)
+      blackscreen_frame(false);
     sc_name_fade();
 
   }
@@ -2079,8 +2109,7 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
       CM5_init();
     }
     if (screensaver_mode_active == ScreenSaver::BLACKSCREEN) {
-      //asteroidsSaver.begin();
-      display.fillScreen(COLOR_BACKGROUND);
+      blackscreen_frame(true);             // (the screen is black already)
     }
 
     // setup function
@@ -2141,10 +2170,7 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
     }
     else if (screensaver_mode_active == ScreenSaver::BLACKSCREEN)
     {
-      // asteroidsSaver.update();
-      // if (configuration.sys.screen_saver_mode == ScreenSaver::RANDOM)
-      //   screensaver_switcher_timer = screensaver_switcher_timer + 5; //since the framerate is slower on purpose
-      ;
+      blackscreen_frame(false);
     }
 
     if (configuration.sys.screen_saver_mode == ScreenSaver::RANDOM)
@@ -2167,6 +2193,14 @@ FLASHMEM void mFunc_screensaver(uint8_t param) // screensaver
         if (screensaver_mode_active == ScreenSaver::TERRAIN) { // reinit because 3dterrain messes up some of it's vars in same functions
           terrain_init();
         }
+        if (screensaver_mode_active == ScreenSaver::GAMEOFLIFE) {
+          gol_setup();
+        }
+        if (screensaver_mode_active == ScreenSaver::CM5_I || screensaver_mode_active == ScreenSaver::CM5_II) {
+          CM5_init();
+        }
+        if (screensaver_mode_active == ScreenSaver::BLACKSCREEN)
+          blackscreen_frame(true);
       }
 
       if (screensaver_switcher_timer > (SCREENSAVER_STAY_TIME - SCREENSAVER_FADE_TIME)) {

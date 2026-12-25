@@ -197,11 +197,15 @@ uint8_t const qix_num = 22;
 
 typedef struct qix_s
 {
-  float x0s[qix_num], y0s[qix_num], x1s[qix_num], y1s[qix_num];
+  float x0s[qix_num] = {}, y0s[qix_num] = {}, x1s[qix_num] = {}, y1s[qix_num] = {};
   float dx0 = 3.3, dx1 = 4.4, dy0 = 4.8, dy1 = 1.3;
 } qix_t;
 
+#ifdef COMPILE_FOR_PSRAM
+EXTMEM   // (RAM1 is short; PSRAM is neither cleared nor loaded at the start: qix_screensaver() sets it)
+#endif
 qix_s qix;
+bool qix_ready = false;
 
 /*
  * Permission is hereby granted, free of charge, to any person obtaining a copy of
@@ -822,6 +826,10 @@ FLASHMEM void DrawCube()
 
 FLASHMEM void qix_screensaver()
 {
+  if (!qix_ready) {
+    qix = qix_s();
+    qix_ready = true;
+  }
   display.drawLine(qix.x0s[qix_num - 1], qix.y0s[qix_num - 1], qix.x1s[qix_num - 1], qix.y1s[qix_num - 1], 0);
   for (uint8_t j = 0; j < qix_num - 1; j++)
   {
@@ -1331,11 +1339,11 @@ public:
   Boid predator;
   PVector wind;
 
-  int flock_buffer_x[boidCount];
-  int flock_buffer_y[boidCount];
+  int flock_buffer_x[boidCount] = {};
+  int flock_buffer_y[boidCount] = {};
 
-  int predator_buffer_x;
-  int predator_buffer_y;
+  int predator_buffer_x = 0;
+  int predator_buffer_y = 0;
 
   FLASHMEM void start() {
     for (int i = 0; i < boidCount; i++) {
@@ -1388,6 +1396,9 @@ public:
   }
 };
 }  // namespace
+#ifdef COMPILE_FOR_PSRAM
+EXTMEM   // (RAM1 is short; PSRAM is not cleared at the start: start() and its constructor do)
+#endif
 PatternFlock flock_instance;
 
 FLASHMEM void flock_init()
@@ -1553,7 +1564,9 @@ FLASHMEM void gol_loop() {
 
 //Connection Machine CM5
 // Use bit-packed storage for exact same dimensions: 18 rows x 34 columns
-uint32_t ar_bits[(18 * 34 + 31) / 32] = { 0 }; // 18x34 bits (612): 20 words (6 overflowed into the next globals)
+constexpr uint16_t CM5_ROWS = 18, CM5_COLS = 34;
+constexpr uint16_t CM5_WORDS = (CM5_ROWS * CM5_COLS + 31) / 32; // 612 bits -> 20 words
+uint32_t ar_bits[CM5_WORDS] = { 0 };
 uint8_t pixel;
 uint8_t w = 16;
 uint8_t spacer = 4;
@@ -1617,7 +1630,7 @@ FLASHMEM void paintCM5_I(int x, int y) {
 FLASHMEM void CM5_init() {
   display.fillScreen(COLOR_BACKGROUND);
   // Clear the bit array
-  for (unsigned i = 0; i < sizeof ar_bits / sizeof ar_bits[0]; i++) {
+  for (int i = 0; i < CM5_WORDS; i++) {
     ar_bits[i] = 0;
   }
 }
