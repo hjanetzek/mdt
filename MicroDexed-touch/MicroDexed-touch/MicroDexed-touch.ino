@@ -2651,6 +2651,7 @@ float glow_bright = 0;
 int glow_count = 0;
 uint16_t glow_x;
 uint8_t glow_y;
+uint8_t glow_page;             // the page that set it: it must not go on glowing on another one
 uint8_t glow_len;
 uint8_t glow_track;
 int glow_value;
@@ -2817,11 +2818,12 @@ FLASHMEM void sendGlowStart() {
 
 #endif // ESP_DISPLAY
 
-FLASHMEM static bool set_glow_params(uint8_t x, uint8_t y, uint8_t type, int menuitem, bool force = false)
+FLASHMEM static bool set_glow_params(uint16_t x, uint8_t y, uint8_t type, int menuitem, bool force = false)
 {
   bool result = menuitem == generic_temp_select_menu || force;
   if (result)
   {
+    glow_page = LCDML.FUNC_getID();
     glow_x = x;
     glow_y = y;
     glow_menu_item = menuitem;
@@ -2980,6 +2982,7 @@ FLASHMEM void glow(void)
   {
     // pages up to "Extras/Test" (menu id 51, see UI.cpp) glow the selected parameter
     bool isActive = (global_edit_state == 0 && glow_menu_item == generic_temp_select_menu &&
+      glow_page == LCDML.FUNC_getID() &&
       LCDML.FUNC_getID() < 52 && legacy_touch_button_back_page() == false);
 
 #if defined ESP_DISPLAY
