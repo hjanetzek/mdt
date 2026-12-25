@@ -634,6 +634,28 @@ bool remote_console_keystate_b;
 LCDMenuLib2_menu LCDML_0(255, 0, 0, NULL, NULL); // normal root menu element (do not change)
 LCDMenuLib2 LCDML(LCDML_0, _LCDML_DISP_rows, _LCDML_DISP_cols, lcdml_menu_display, lcdml_menu_clear, lcdml_menu_control);
 
+// The menu id of a page. LCDMenuLib2 walks the menu for it; this is asked many
+// times in each loop(), so the ids found are kept (they never change).
+FLASHMEM uint8_t page_id(void (*page)(uint8_t))
+{
+  struct Known { void (*page)(uint8_t); uint8_t id; };
+  static Known* known = nullptr;                             // on the heap (RAM2)
+  constexpr uint8_t SLOTS = 128;
+  if (!known) known = (Known*)calloc(SLOTS, sizeof(Known));
+  if (!known) return LCDML.OTHER_getIDFromFunction(page);
+  Known& k = known[((uint32_t)(uintptr_t)page >> 2 ^ (uint32_t)(uintptr_t)page >> 9) % SLOTS];
+  if (k.page == page) return k.id;
+  const uint8_t id = LCDML.OTHER_getIDFromFunction(page);
+  if (id != _LCDML_NO_FUNC) {
+    k.page = page;
+    k.id = id;
+  }
+  return id;
+}
+
+// is this page open?
+FLASHMEM bool page_is(void (*page)(uint8_t)) { return LCDML.FUNC_getID() == page_id(page); }
+
 // the id numbers MUST be kept in incrementing sequence.
 // when menu options are added or removed, they must be renumbered!
 // To do this automatically, paste the code below beginning with the second line
@@ -1346,7 +1368,7 @@ FLASHMEM const EncoderEvents getEncoderEvents(uint8_t id) {
   // ENC_R call consumes the shared BT_enter flag and ENC_L never sees its
   // press. For that page, read encoderDir[ENC_L] directly instead.
   if (id == ENC_L &&
-      (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) || ni_page_active())) {
+      (page_is(UI_func_unified_sequencer) || ni_page_active())) {
     if (encoderDir[id].ButtonShort()) {
       result.pressed = true;
     }
@@ -1413,22 +1435,22 @@ static bool voice_name_page_active = false;
 FLASHMEM bool legacy_touch_button_back_page() //legacy, 2 line text pages with touch back button
 {
   if (voice_name_page_active ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sysex_send_voice) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_save_voice) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_smart_filter) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_load_performance) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_save_performance) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_performance_name) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_multisample_name) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_braids_name) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sysex_receive_bank) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sysex_send_bank) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_stereo_mono) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_soft_thru) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_favorites) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_startup_performance) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_startup_page))
+    page_is(UI_handle_OP) ||
+    page_is(UI_func_sysex_send_voice) ||
+    page_is(UI_func_save_voice) ||
+    page_is(UI_func_smart_filter) ||
+    page_is(UI_func_load_performance) ||
+    page_is(UI_func_save_performance) ||
+    page_is(UI_func_set_performance_name) ||
+    page_is(UI_func_set_multisample_name) ||
+    page_is(UI_func_set_braids_name) ||
+    page_is(UI_func_sysex_receive_bank) ||
+    page_is(UI_func_sysex_send_bank) ||
+    page_is(UI_func_stereo_mono) ||
+    page_is(UI_func_midi_soft_thru) ||
+    page_is(UI_func_favorites) ||
+    page_is(UI_func_startup_performance) ||
+    page_is(UI_func_startup_page))
     return true;
   else
     return false;
@@ -1438,15 +1460,15 @@ FLASHMEM bool legacy_touch_button_back_page() //legacy, 2 line text pages with t
 FLASHMEM static bool legacy_name_page()
 {
   return voice_name_page_active ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_performance_name) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_multisample_name) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_braids_name);
+    page_is(UI_func_set_performance_name) ||
+    page_is(UI_func_set_multisample_name) ||
+    page_is(UI_func_set_braids_name);
 }
 
 // other pages that change one value directly with up/down (no edit state)
 FLASHMEM static bool direct_value_page()
 {
-  return LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_recorder);   // file number
+  return page_is(UI_func_recorder);   // file number
 }
 
 #if defined (MDT_CIRCLE)
@@ -1457,13 +1479,13 @@ bool ui_dpad_edit_mode(void)
   if (legacy_name_page())
     return edit_mode_global;   // char edit: edit mapping, cursor move: navigation
   if (legacy_touch_button_back_page() &&
-    LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midi_soft_thru))
+    !page_is(UI_func_midi_soft_thru))
     return true;               // legacy 2-line pages change the value directly
   if (direct_value_page())
     return true;
   // mixer: the faders run left to right, so up = next fader to the right,
   // the same direction as up = more level in edit mode
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer))
+  if (page_is(UI_func_mixer))
     return true;
 
   return global_edit_state != 0;
@@ -1495,18 +1517,18 @@ FLASHMEM void UI_func_encoder_address_setup(uint8_t param) {
 
 FLASHMEM bool touch_button_back_page() //modern pages with touch back button
 {
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_editor) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drums) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_noisemaker) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup) ||
+  if (page_is(UI_func_voice_editor) ||
+    page_is(UI_func_dexed_controllers) ||
+    page_is(UI_func_drums) ||
+    page_is(UI_func_system_settings) ||
+    page_is(UI_func_microsynth) ||
+    page_is(UI_func_noisemaker) ||
+    page_is(UI_func_midi_channels) ||
+    page_is(UI_func_dexed_setup) ||
 #if defined MUSIKANDMORE && defined MINI_ENCODER
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_encoder_address_setup) ||
+    page_is(UI_func_encoder_address_setup) ||
 #endif
-    LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer)
+    page_is(UI_func_mixer)
     ) {
     return true;
   }
@@ -1520,7 +1542,7 @@ extern bool UI_midi_channels_back(void);   // its checkbox list
 
 FLASHMEM void ui_back(void)
 {
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) && UI_midi_channels_back())
+  if (page_is(UI_func_midi_channels) && UI_midi_channels_back())
     return;
   LCDML.BT_quit();
 }
@@ -1789,7 +1811,7 @@ FLASHMEM void resetScreenTimer() {
   sendScreensaverStop();
 #endif
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+  if (page_is(mFunc_screensaver)) {
     int id = LCDML.MENU_getLastActiveFunctionID();
     if (id != _LCDML_NO_FUNC) {
       LCDML.OTHER_jumpToID(id);
@@ -3395,7 +3417,7 @@ FLASHMEM void update_left_led_ring() {
   // - Show volume if sequencer is stopped OR the user is on the master volume page
   // - Otherwise show sequencer step (when running and not on volume page)
   bool show_volume = true;
-  if (seq_any_running() && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)) {
+  if (seq_any_running() && !page_is(UI_func_volume)) {
     show_volume = false;
   }
 
@@ -4101,7 +4123,7 @@ FLASHMEM void lcdml_menu_control(void)
 
   // If something must init, put in in the setup condition
 
-  if (back_from_volume > BACK_FROM_VOLUME_MS && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_volume))
+  if (back_from_volume > BACK_FROM_VOLUME_MS && page_is(UI_func_volume))
   {
     encoderDir[ENC_L].reset();
     encoderDir[ENC_R].reset();
@@ -4136,21 +4158,21 @@ FLASHMEM void lcdml_menu_control(void)
       uint8_t btn = esp_pending_button;
       if (btn == 14) {
         encoderDir[ENC_L].ButtonLong(true);
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_file_manager))
+        if (page_is(UI_func_file_manager))
           sd_go_parent_folder();
         else
           toggle_sequencer_play_status();
       }
       else if (btn == 15) {
         encoderDir[ENC_R].ButtonLong(true);
-        if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
+        if (ui.handlesButtonLong() || page_is(UI_func_voice_select)
           || ni_page_active()
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP)
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths)   // instance 1 / 2
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels)    // a row's engines OFF
-          || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer)) {   // MUTE / SOLO
+          || page_is(UI_handle_OP)
+          || page_is(UI_func_microsynth)
+          || page_is(UI_func_analog_synths)   // instance 1 / 2
+          || page_is(UI_func_custom_mappings)
+          || page_is(UI_func_midi_channels)    // a row's engines OFF
+          || page_is(UI_func_mixer)) {   // MUTE / SOLO
           LCDML.BT_enter();
           LCDML.OTHER_updateFunc();
           LCDML.loop_menu();
@@ -4261,7 +4283,7 @@ FLASHMEM void lcdml_menu_control(void)
   // from the joystick isn't throttled by gamepad_speed.
   if (ra_panel_virt_right || ra_panel_virt_left) {
     const bool xy = !global_edit_state &&
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay);
+      page_is(UI_func_MultiSamplePlay);
     ni_pad(ra_panel_virt_right ? NI_DIR_RIGHT : NI_DIR_LEFT);
     if (ra_panel_virt_right) { ra_panel_virt_right = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = -4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = -4; }
     if (ra_panel_virt_left) { ra_panel_virt_left = false; if (xy) g_LCDML_CONTROL_Encoder_position[ENC_L] = 4; else g_LCDML_CONTROL_Encoder_position[ENC_R] = 4; }
@@ -4274,7 +4296,7 @@ FLASHMEM void lcdml_menu_control(void)
 #ifdef MUSIKANDMORE
   if (configuration.sys.vol_control && fm.wav_recorder_mode != 1)
   {
-    if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
+    if (!page_is(UI_func_unified_sequencer) && !page_is(UI_func_MultiSamplePlay))
     {
       // analog_volume_value = 1024 - analogRead(ANALOG_VOLUME_IN);
       analog_volume_value = analogRead(ANALOG_VOLUME_IN);
@@ -4390,7 +4412,7 @@ FLASHMEM void lcdml_menu_control(void)
   }
 
 #ifdef ONBOARD_BUTTON_INTERFACE
-  // if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_map_gamepad))
+  // if (!page_is(UI_func_map_gamepad))
   // {
 
   if (digitalRead(BI_SELECT) == false)
@@ -4448,7 +4470,7 @@ FLASHMEM void lcdml_menu_control(void)
   if (gamepad_millis + (gamepad_accelerate) >= configuration.sys.gamepad_speed)
   {
 
-    //else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_map_gamepad))
+    //else if (!page_is(UI_func_map_gamepad))
     //{
 
     bool reverse_y = false;
@@ -4462,14 +4484,14 @@ FLASHMEM void lcdml_menu_control(void)
     if (legacy_name_page())
       reverse_y = edit_mode_global;   // char edit: reversed, cursor move: normal
     else if (legacy_touch_button_back_page() &&
-      LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midi_soft_thru)) // list page, uses global_edit_state
+      !page_is(UI_func_midi_soft_thru)) // list page, uses global_edit_state
       reverse_y = true;
     else if (direct_value_page())
       reverse_y = true;
 
 
     // some pages do x/y navigation using ENC[R]for y and ENC[L] for x movement - depending on that and the edit state of the field, this needs special handling for gamepad usage
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
+    if (page_is(UI_func_MultiSamplePlay))
     {
       if (!global_edit_state)
         xy_navigation = true;
@@ -4479,7 +4501,7 @@ FLASHMEM void lcdml_menu_control(void)
 
     if ((buttons == GAMEPAD_SELECT && key_down()) || (buttons == GAMEPAD_SELECT && key_up()))
     {
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_volume))
+      if (page_is(UI_func_volume))
       {
         if (key_up())
         {
@@ -4502,10 +4524,10 @@ FLASHMEM void lcdml_menu_control(void)
           gamepad_last_dir = 2;
         }
       }
-      else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) &&
-        LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
+      else if (!page_is(UI_func_unified_sequencer) &&
+        !page_is(UI_func_MultiSamplePlay))
       {
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
+        if (page_is(UI_func_ambient_garden))
           ambient_garden_adjust_volume(key_up() ? +1 : -1);
         else
           LCDML.OTHER_jumpToFunc(UI_func_volume);
@@ -4574,7 +4596,7 @@ FLASHMEM void lcdml_menu_control(void)
 
     // GAMEPAD BUTTON HANDLING
 
-   // if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_map_gamepad))
+   // if (!page_is(UI_func_map_gamepad))
    // {
     if (buttons == GAMEPAD_BUTTON_B)
     {
@@ -4696,13 +4718,13 @@ FLASHMEM void lcdml_menu_control(void)
     LOG.println(F("ENC-R long recognized"));
 #endif 
     encoderDir[ENC_R].ButtonLong(true);
-    if (ui.handlesButtonLong() || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)
+    if (ui.handlesButtonLong() || page_is(UI_func_voice_select)
       || ni_page_active()
-      || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_handle_OP) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_analog_synths) ||   // instance 1 / 2
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midi_channels) ||   // a row's engines OFF
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_mixer))   // MUTE / SOLO
+      || page_is(UI_handle_OP) || page_is(UI_func_microsynth) ||
+      page_is(UI_func_analog_synths) ||   // instance 1 / 2
+      page_is(UI_func_custom_mappings) ||
+      page_is(UI_func_midi_channels) ||   // a row's engines OFF
+      page_is(UI_func_mixer))   // MUTE / SOLO
     { // handle long press ENC_R
       LCDML.BT_enter();
       LCDML.OTHER_updateFunc();
@@ -4741,14 +4763,14 @@ FLASHMEM void lcdml_menu_control(void)
 #endif
       encoderDir[ENC_L].Down(true);
       LCDML.BT_down();
-      if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)
+      if (!page_is(UI_func_volume)
 
-        && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)
+        && !page_is(UI_func_unified_sequencer)
         && !ni_page_active()
         )
       {
         // MultiSamplePlayer: left ENC selects the zone
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && global_edit_state == false)
+        if (page_is(UI_func_MultiSamplePlay) && global_edit_state == false)
         {
           if (seq.selected_track == 8)
             seq.selected_track = 0;
@@ -4759,9 +4781,9 @@ FLASHMEM void lcdml_menu_control(void)
         { // do nothing
           ;
         }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
+        else if (page_is(UI_func_ambient_garden))
           ambient_garden_adjust_volume(+1); //+1
-        else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
+        else if (!page_is(mFunc_screensaver))
           LCDML.OTHER_jumpToFunc(UI_func_volume);
       }
     }
@@ -4786,14 +4808,14 @@ FLASHMEM void lcdml_menu_control(void)
 #endif
       encoderDir[ENC_L].Up(true);
       LCDML.BT_up();
-      if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_volume)
+      if (!page_is(UI_func_volume)
 
-        && LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)
+        && !page_is(UI_func_unified_sequencer)
         && !ni_page_active()
         )
       {
         // MultiSamplePlayer: left ENC selects the zone
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay) && global_edit_state == false)
+        if (page_is(UI_func_MultiSamplePlay) && global_edit_state == false)
         {
           if (seq.selected_track == 0)
             seq.selected_track = 8;
@@ -4804,9 +4826,9 @@ FLASHMEM void lcdml_menu_control(void)
         { // do nothing
           ;
         }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
+        else if (page_is(UI_func_ambient_garden))
           ambient_garden_adjust_volume(-1);
-        else if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
+        else if (!page_is(mFunc_screensaver))
           LCDML.OTHER_jumpToFunc(UI_func_volume);
       }
     }
@@ -4849,12 +4871,12 @@ FLASHMEM void lcdml_menu_control(void)
         // Unified sequencer: the page handles ENC_L itself (first press:
         // editor -> tab strip, second press: close page). Don't let the
         // menu close it via BT_quit on the first press.
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer) || ni_page_active()) {
+        if (page_is(UI_func_unified_sequencer) || ni_page_active()) {
           LCDML.SCREEN_resetTimer();
           return;
         }
 
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_volume))
+        if (page_is(UI_func_volume))
         {
           encoderDir[ENC_L].reset();
           encoderDir[ENC_R].reset();
@@ -4880,7 +4902,7 @@ FLASHMEM void lcdml_menu_control(void)
 
     // long left-press starts/stops sequencer
 
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_file_manager))
+    if (page_is(UI_func_file_manager))
     { // when in filemanager, long push ENC-L goes up one directory
       sd_go_parent_folder();
       sd_update_display();
@@ -4890,7 +4912,7 @@ FLASHMEM void lcdml_menu_control(void)
       toggle_sequencer_play_status();
     }
 
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
+    if (page_is(UI_func_voice_select))
       print_voice_select_default_help();
 
     // for (uint8_t i = 0; i < NUM_DEXED; i++)
@@ -6950,7 +6972,7 @@ FLASHMEM void update_analog_synths_activity()
   scc_ui_tick();   // MIDI CC realtime UI + status line (Analog Synths & MIDI Mappings page)
 
   // ---- Everything below only paints on the Analog Synths page ----
-  if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_analog_synths))
+  if (!page_is(UI_func_analog_synths))
     return;
 
   if (as_analog_visible()) {
@@ -6995,8 +7017,8 @@ FLASHMEM void UI_func_analog_synths(uint8_t param)
 
     /* Fresh entry starts in the dual view; returning from the volume
      * overlay / screensaver keeps the keyboard open. */
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) &&
-      LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) &&
+      LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver)) {
       as_state &= (uint8_t)~AS_KB_OPEN;
     }
 
@@ -8647,7 +8669,7 @@ FLASHMEM void UI_func_noisemaker(uint8_t param)
 
 FLASHMEM void refreshNoisemakerParameterEditors() {
   // Only refresh if we're currently on the noisemaker page
-  if (noisemaker_update_params_flag && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_noisemaker)) {
+  if (noisemaker_update_params_flag && page_is(UI_func_noisemaker)) {
     ui.draw_editors(true); // refresh all editors to show new values
     noisemaker_update_params_flag = false;
     TouchButton::drawButton(GRID.X[3], GRID.Y[5], PSTR("RAND"), "", TouchButton::BUTTON_ACTIVE);
@@ -9383,7 +9405,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
 //   display.setTextSize(1);
 //   display.setCursor(136 - 12, 71 - 17);
 
-//   if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_vel_editor))
+//   if (page_is(UI_func_seq_vel_editor))
 //   {
 
 //     if (seq.menu < 19)
@@ -9392,7 +9414,7 @@ FLASHMEM void UI_func_slice_editor(uint8_t param)
 //       display.print(F("VEL./CHORDS"));
 //     }
 //   }
-//   else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_seq_pattern_editor))
+//   else if (page_is(UI_func_seq_pattern_editor))
 //   {
 //     display.setTextColor(COLOR_BACKGROUND, MIDDLEGREEN);
 //     display.print(F("NOTE EDITOR"));
@@ -10755,7 +10777,7 @@ FLASHMEM void UI_func_epiano(uint8_t param)
     display.fillScreen(COLOR_BACKGROUND);
     registerScope(269, 15, 51, 40);
     print_epiano_static_texts();
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver))
       generic_temp_select_menu = 0;
 
     generic_full_draw_required = true;
@@ -11099,7 +11121,7 @@ FLASHMEM void UI_func_microsynth(uint8_t param)
       drawVirtualKeyboard();
     }
     print_static_texts_microsynth();
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver))
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver))
       generic_temp_select_menu = 0;
 
     generic_full_draw_required = true;
@@ -12313,7 +12335,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
     print_static_text_master_effects();
     mfx_gauges_init();
     LCDML.FUNC_setLoopInterval(50);   // 20 Hz: the input level gauges
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver)) {
       generic_temp_select_menu = 1;
     }
     generic_full_draw_required = true;
@@ -14154,7 +14176,7 @@ FLASHMEM void UI_func_braids(uint8_t param)
     drawVirtualKeyboard();
 
     print_braids_static_texts();
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) && LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver)) {
       generic_temp_select_menu = 0;
     }
     generic_full_draw_required = true;
@@ -14374,8 +14396,8 @@ FLASHMEM void UI_func_cv_page(uint8_t param)
     display.setTextSize(1);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) &&
-      LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) &&
+      LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver)) {
       generic_temp_select_menu = 0;
     }
   }
@@ -16005,7 +16027,7 @@ FLASHMEM void previewWavFile(String filename) {
 
 FLASHMEM void previewWavSliceEditor() {
 #ifdef COMPILE_FOR_PSRAM
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_slice_editor)) {
+  if (page_is(UI_func_slice_editor)) {
     if (fm.sample_source > 1 && fm.sample_source < 4) {// MSP
       previewWavFile(msz[fm.sample_source - 2][temp_int].filename);
     }
@@ -21179,8 +21201,8 @@ FLASHMEM void UI_func_voice_select(uint8_t param)
     ts.fav_buttton_state = 0;
     seq.cycle_touch_element = 0;
 
-    if (LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(UI_func_volume) &&
-      LCDML.MENU_getLastActiveFunctionID() != LCDML.OTHER_getIDFromFunction(mFunc_screensaver)) {
+    if (LCDML.MENU_getLastActiveFunctionID() != page_id(UI_func_volume) &&
+      LCDML.MENU_getLastActiveFunctionID() != page_id(mFunc_screensaver)) {
       generic_temp_select_menu = 3;
     }
 
@@ -23486,7 +23508,7 @@ FLASHMEM static void smf_ui_update_active(uint8_t ch, uint8_t note, bool on) {
 
 FLASHMEM static void smf_ui_reset_cascade_all(void)
 {
-  if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midiplayer))
+  if (!page_is(UI_func_midiplayer))
     return;
 
   for (uint8_t ch = 0; ch < 16; ch++)
@@ -23511,7 +23533,7 @@ FLASHMEM static bool smf_channel_has_active_notes(uint8_t ch)
 FLASHMEM static void smf_ui_autoclear_inactive_channels_cb(uint32_t now_ms)
 {
   // Only if we are on the SMF player page
-  if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_midiplayer))
+  if (!page_is(UI_func_midiplayer))
     return;
 
   for (uint8_t ch = 0; ch < 16; ch++)
@@ -23657,7 +23679,7 @@ FLASHMEM void midiCallback(midi_event* pev)
       smf_last_activity_ms[pev->channel] = millis();
       smf_channel_has_history[pev->channel] = true;
 
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midiplayer))
+      if (page_is(UI_func_midiplayer))
       {
         const uint8_t ch = pev->channel;
 
@@ -23676,7 +23698,7 @@ FLASHMEM void midiCallback(midi_event* pev)
       smf_last_activity_ms[pev->channel] = millis();
       smf_channel_has_history[pev->channel] = true;
 
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midiplayer))
+      if (page_is(UI_func_midiplayer))
       {
         const uint8_t ch = pev->channel;
         const uint8_t note = pev->data[1];
@@ -27463,6 +27485,6 @@ FLASHMEM const char* as_preset_step(uint8_t inst, bool trio, int dir)
 bool ui_screensaver_running(void)
 {
   const uint8_t id = LCDML.FUNC_getID(); // 0xff: the menu
-  return id != 0xff && id == LCDML.OTHER_getIDFromFunction(mFunc_screensaver);
+  return id != 0xff && id == page_id(mFunc_screensaver);
 }
 

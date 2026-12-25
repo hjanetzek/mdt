@@ -1192,7 +1192,7 @@ FLASHMEM void set_custom_enc_colors()
   mcp.write1(RGB_LED_L_GREEN, !bitRead(configuration.sys.rgb_enc_color_def, 1));
   mcp.write1(RGB_LED_L_BLUE, !bitRead(configuration.sys.rgb_enc_color_def, 2));
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) && global_edit_state)
+  if (page_is(UI_func_system_settings) && global_edit_state)
   {
     mcp.write1(RGB_LED_R_RED, !bitRead(configuration.sys.rgb_enc_color_sel, 0));
     mcp.write1(RGB_LED_R_GREEN, !bitRead(configuration.sys.rgb_enc_color_sel, 1));
@@ -2606,7 +2606,7 @@ FLASHMEM void set_sidechain_levels()
 
 FLASHMEM void update_sidechain()
 {
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sidechain))
+  if (page_is(UI_func_sidechain))
   {
     display.setTextSize(1);
     display.setTextColor(RED, COLOR_BACKGROUND);
@@ -3333,7 +3333,7 @@ FLASHMEM void updateCurrentPageDisplay(void) {
   uint8_t currentID = LCDML.FUNC_getID();
 
   // Voice Select page
-  if (currentID == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)) {
+  if (currentID == page_id(UI_func_voice_select)) {
     // Update BPM
     display.setTextSize(1);
     setModeColor(16);
@@ -3453,7 +3453,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
 
 #ifdef MINI_ENCODER
   const bool encoder_setup_page_active =
-    (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_encoder_address_setup));
+    (page_is(UI_func_encoder_address_setup));
 
   if (!encoder_setup_page_active && fm.wav_recorder_mode != 1) {
 
@@ -3695,7 +3695,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
     }
   }
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_recorder))
+  if (page_is(UI_func_recorder))
   {
     if (fm.wav_recorder_mode == 1) {
       continueWavRecording();
@@ -3703,20 +3703,20 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
   }
 
 #ifdef GRANULAR
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_granular))
+  else if (page_is(UI_func_granular))
   {
     display_granular_status();
   }
 #endif
 
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drums) || LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay))
+  else if (page_is(UI_func_drums) || page_is(UI_func_MultiSamplePlay))
   {
     display.setTextSize(1);
     for (uint8_t d = 0; d < NUM_DRUMS; d++)
     {
       if (Drum[d]->isPlaying() != display_buffer_samples[d])
       {
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drums))
+        if (page_is(UI_func_drums))
           display.setCursor(d * 2 * CHAR_width_small, 18);
         else  //MSP
           display.setCursor(d * 2 * CHAR_width_small + 14, 3);
@@ -3735,7 +3735,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
       }
     }
   }
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_master_effects))
+  else if (page_is(UI_func_master_effects))
   {
     if (Gate[0]->get_state() != gate_state_old[0])
     {
@@ -3764,7 +3764,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
   }
   else if (smf_playing)
   {
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_midiplayer))
+    if (page_is(UI_func_midiplayer))
     {
       if (generic_temp_select_menu == 1)
         display.setTextColor(COLOR_BACKGROUND, COLOR_SYSTEXT);
@@ -3791,7 +3791,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
     }
 #endif
 
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_cv_page) && dac_state != 0)
+    if (page_is(UI_func_cv_page) && dac_state != 0)
     {
       display.setTextSize(1);
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -3832,7 +3832,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
     update_microsynth_params();
     // Microsynth Realtime Screen Updates
 
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)) {
+    if (page_is(UI_func_microsynth)) {
       if (microsynth[microsynth_selected_instance].pwm_last_displayed != microsynth[microsynth_selected_instance].pwm_current && seq.cycle_touch_element != 1)
       {
         display.setTextSize(1);
@@ -3865,7 +3865,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
   {
     braids_control_rate = 0;
     update_braids_params();
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_braids))
+    if (page_is(UI_func_braids))
     {
       display.setTextSize(1);
       display.setTextColor(GREY2, COLOR_BACKGROUND);
@@ -3941,7 +3941,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
         midi_voices[instance_id] = 0;
     }
 
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select)) // draw MIDI in activity bars
+    if (page_is(UI_func_voice_select)) // draw MIDI in activity bars
     {
       for (uint8_t instance_id = 0; instance_id < NUM_DEXED; instance_id++)
       {
@@ -3964,7 +3964,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
       }
       display.console = false;
     }
-    else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth)) // draw MIDI in activity bars on microsynth page
+    else if (page_is(UI_func_microsynth)) // draw MIDI in activity bars on microsynth page
     {
       for (uint8_t instance_id = 0; instance_id < NUM_MICROSYNTH; instance_id++)
       {
@@ -4027,8 +4027,8 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
         TouchButton::drawButton(GRID.X[0], GRID.Y[5], "CONFIG", "SAVED", TouchButton::BUTTON_ACTIVE);
         ui_save_notification_icon = true;
       }
-      else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) ||
-        LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_test_touchscreen))
+      else if (page_is(UI_func_system_settings) ||
+        page_is(UI_func_test_touchscreen))
       {
         TouchButton::drawButton(GRID.X[0], GRID.Y[5], "CONFIG", "SAVED", TouchButton::BUTTON_ACTIVE);
         ui_save_notification_icon = true;
@@ -4056,8 +4056,8 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
       ui_save_notification_icon = false;
       display.console = false;
     }
-    else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_system_settings) ||
-      LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_test_touchscreen))
+    else if (page_is(UI_func_system_settings) ||
+      page_is(UI_func_test_touchscreen))
     {
       checkWebRemote();
       TouchButton::clearButton(GRID.X[0], GRID.Y[5], COLOR_BACKGROUND);
@@ -4072,7 +4072,7 @@ FLASHMEM void loop()   // FLASHMEM: main loop code runs fine from flash (cache);
     if (ts.keyb_in_menu_activated == false && LCDML.FUNC_getID() == 255)
       TouchButton::drawButton(GRID.X[4], GRID.Y[5], "MULTI", "BAND", TouchButton::BUTTON_NORMAL);
     else
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_multiband_dynamics))
+      if (page_is(UI_func_multiband_dynamics))
         TouchButton::drawButton(GRID.X[0], GRID.Y[1] + 7, "MULTI", "BAND", TouchButton::BUTTON_NORMAL);
   }
 
@@ -4243,7 +4243,7 @@ FLASHMEM void Multi_Sample_Player(byte inNumber, byte inVelocity, byte instance)
         }
       }
 
-      //     if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay)) {
+      //     if (page_is(UI_func_MultiSamplePlay)) {
       //     display.fillRect(0, 185 + y * 5, 2 * CHAR_width_small + msz[instance][y].low * 3.5 - (24 * 3.5) - 1, 5, COLOR_BACKGROUND);
       //     display.fillRect(2 * CHAR_width_small + msz[instance][y].low * 3.5 - (24 * 3.5), 185 + y * 5,
       //                      (msz[instance][y].high - msz[instance][y].low) * 3.5 + 2.5, 5, RED);
@@ -4256,7 +4256,7 @@ FLASHMEM void Multi_Sample_Player(byte inNumber, byte inVelocity, byte instance)
       // }
       // else
       // {
-      //     if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_MultiSamplePlay)) {
+      //     if (page_is(UI_func_MultiSamplePlay)) {
       //     display.fillRect(2 * CHAR_width_small + msz[instance][y].low * 3.5 - (24 * 3.5), 185 + y * 5,
       //                      (msz[instance][y].high - msz[instance][y].low) * 3.5 + 2.5, 5, get_multisample_zone_color(y));
       //     display.fillRect(2 * CHAR_width_small + msz[instance][y].rootnote * 3.5 - (24 * 3.5) - 1, 185 + y * 5 + 1,
@@ -4316,7 +4316,7 @@ FLASHMEM static void engine_dexed_note_on(uint8_t instance_id, byte inNumber, by
 
     midi_voices[instance_id]++;
 
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
+    if (page_is(UI_func_voice_select))
     {
       midi_decay_timer_dexed = 0;
       midi_decay_dexed[instance_id] = min(inVelocity / 5, 8);
@@ -4388,7 +4388,7 @@ FLASHMEM static void engine_microsynth_note_on(uint8_t instance_id, byte inNumbe
   microsynth[instance_id].lfo_fade = 0;
   if (microsynth[instance_id].lfo_mode > 0) // If LFO in 1up or 1down
     microsynth[instance_id].lfo_value = 0;
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth))
+  if (page_is(UI_func_microsynth))
   {
     midi_decay_timer_microsynth = 0;
     midi_decay_microsynth[instance_id] = min(inVelocity / 5, 8);
@@ -4875,7 +4875,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
 #endif
     configuration.dexed[instance_id].sound_intensity = map(inValue, 0, 127, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX);
     MicroDexed[instance_id]->setGain(midi_volume_transform(map(configuration.dexed[instance_id].sound_intensity, SOUND_INTENSITY_MIN, SOUND_INTENSITY_MAX, 0, 127)));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sound_intensity))
+    if (page_is(UI_func_sound_intensity))
     {
       LCDML.OTHER_updateFunc();
       LCDML.loop_menu();
@@ -4887,7 +4887,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
 #endif
     configuration.dexed[instance_id].pan = map(inValue, 0, 0x7f, PANORAMA_MIN, PANORAMA_MAX);
     dexed_mono2stereo[instance_id]->panorama(mapfloat(configuration.dexed[instance_id].pan, PANORAMA_MIN, PANORAMA_MAX, -1.0, 1.0));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_audio))
+    if (page_is(UI_func_dexed_audio))
     {
       LCDML.OTHER_updateFunc();
       LCDML.loop_menu();
@@ -4922,7 +4922,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     break;
   case 65:
     MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+    if (page_is(UI_func_dexed_setup))
     {
       LCDML.OTHER_updateFunc();
       LCDML.loop_menu();
@@ -4932,7 +4932,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     configuration.dexed[selected_instance_id].tune = map(inValue, 0, 0x7f, TUNE_MIN, TUNE_MAX);
     MicroDexed[selected_instance_id]->setMasterTune((int((configuration.dexed[selected_instance_id].tune - 100) / 100.0 * 0x4000) << 11) * (1.0 / 12));
     MicroDexed[selected_instance_id]->doRefreshVoice();
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+    if (page_is(UI_func_dexed_setup))
     {
       LCDML.OTHER_updateFunc();
       LCDML.loop_menu();
@@ -4942,7 +4942,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     configuration.fx.reverb_send[selected_instance_id] = map(inValue, 0, 0x7f, REVERB_SEND_MIN, REVERB_SEND_MAX);
     reverb_mixer_r.gain(selected_instance_id, volume_transform(mapfloat(configuration.fx.reverb_send[selected_instance_id], REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
     reverb_mixer_l.gain(selected_instance_id, volume_transform(mapfloat(configuration.fx.reverb_send[selected_instance_id], REVERB_SEND_MIN, REVERB_SEND_MAX, 0.0, VOL_MAX_FLOAT)));
-    // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_reverb_send)) {
+    // if (page_is(UI_func_reverb_send)) {
     //   LCDML.OTHER_updateFunc();
     //   LCDML.loop_menu();
     // }
@@ -4951,7 +4951,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     configuration.fx.chorus_level[selected_instance_id] = map(inValue, 0, 0x7f, CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX);
     dexed_chorus_mixer_r[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
     dexed_chorus_mixer_l[selected_instance_id].gain(1, mapfloat(configuration.fx.chorus_level[selected_instance_id], CHORUS_LEVEL_MIN, CHORUS_LEVEL_MAX, 0.0, 0.5));
-    //if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_chorus_level))
+    //if (page_is(UI_func_chorus_level))
     //{
     //  LCDML.OTHER_updateFunc();
     //  LCDML.loop_menu();
@@ -4960,7 +4960,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
   case 103: // CC 103: filter resonance
     configuration.fx.filter_resonance[instance_id] = map(inValue, 0, 0x7f, FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX);
     MicroDexed[instance_id]->setFilterResonance(mapfloat(configuration.fx.filter_resonance[instance_id], FILTER_RESONANCE_MIN, FILTER_RESONANCE_MAX, 1.0, 0.0));
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_filter_resonance))
+    if (page_is(UI_func_filter_resonance))
     {
       LCDML.OTHER_updateFunc();
       LCDML.loop_menu();
@@ -4970,7 +4970,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     configuration.fx.filter_cutoff[instance_id] = map(inValue, 0, 0x7f, FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX);
     MicroDexed[instance_id]->setFilterCutoff(mapfloat(configuration.fx.filter_cutoff[instance_id], FILTER_CUTOFF_MIN, FILTER_CUTOFF_MAX, 1.0, 0.0));
     ;
-    if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_filter_cutoff))
+    if (page_is(UI_func_filter_cutoff))
     {
       LCDML.OTHER_updateFunc();
       LCDML.loop_menu();
@@ -4980,7 +4980,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     configuration.fx.delay_time[instance_id] = map(inValue, 0, 0x7f, DELAY_TIME_MIN, DELAY_TIME_MAX);
     if (instance_id == 0 || instance_id == 1)
       delay_fx[instance_id]->delay(0, constrain(configuration.fx.delay_time[instance_id] * 10, DELAY_TIME_MIN * 10, DELAY_TIME_MAX * 10));
-    // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_delay_time)) {
+    // if (page_is(UI_func_delay_time)) {
     //   LCDML.OTHER_updateFunc();
     //   LCDML.loop_menu();
     // }
@@ -4990,7 +4990,7 @@ FLASHMEM static void engine_dexed_control_change(uint8_t instance_id, byte inCtr
     delay_fb_mixer[instance_id]->gain(1, mapfloat(configuration.fx.delay_feedback[instance_id], DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX, 0, 0.8));
     // delay_fb_mixer[instance_id]->gain(1, midi_volume_transform(map(configuration.fx.delay_feedback[instance_id], DELAY_FEEDBACK_MIN, DELAY_FEEDBACK_MAX, 0, 127))); // amount of feedback
 
-    // if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_delay_feedback)) {
+    // if (page_is(UI_func_delay_feedback)) {
     //   LCDML.OTHER_updateFunc();
     //   LCDML.loop_menu();
     // }
@@ -5145,7 +5145,7 @@ FLASHMEM void handleNoteOnInput(byte inChannel, byte inNumber, byte inVelocity, 
   //drum played from input selects current drum note if drum screen open
   if (inChannel == drum_midi_channel || drum_midi_channel == MIDI_CHANNEL_OMNI) {
     const uint8_t sampleNote = midiNoteToSampleNote(inNumber);
-    if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+    if (!page_is(UI_func_custom_mappings))
       selectSample(sampleNote);
   }
 }
@@ -5182,7 +5182,7 @@ FLASHMEM void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte 
         }
       }
 
-      if (device == 0 && seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+      if (device == 0 && seq.midi_learn_active && page_is(UI_func_custom_mappings))
         mm_learn_note(inChannel, inNumber);
 
       // (the sequencer records through its own input, unified_seq_input.cpp)
@@ -5592,7 +5592,7 @@ FLASHMEM static void transport_action(uint8_t cmd)
 // MIDI learn on the MIDI MAPPINGS page takes every key and CC
 FLASHMEM static bool transport_learning(void)
 {
-  return seq.midi_learn_active && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings);
+  return seq.midi_learn_active && page_is(UI_func_custom_mappings);
 }
 
 FLASHMEM bool handle_transport_note(byte inChannel, byte inNote, byte inVelocity, bool on)
@@ -5666,7 +5666,7 @@ FLASHMEM void handleControlChangeDevice(byte inChannel, byte inCtrl, byte inValu
     remote_MIDI_CC = 0;
 
   if (!midi_targeted() && seq.midi_learn_active
-    && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings)
+    && page_is(UI_func_custom_mappings)
     && mm_learn_cc(inChannel, inCtrl))
   {
     ; // consumed by MIDI learn on the MIDI Mappings page
@@ -5817,7 +5817,7 @@ FLASHMEM static void apply_midi_bank_voice(uint8_t instance_id)
 
   load_sd_voice(configuration.dexed[instance_id].pool, bank, voice, instance_id);
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select) &&
+  if (page_is(UI_func_voice_select) &&
     instance_id == selected_instance_id)
   {
     voice_select_needs_redraw = true;
@@ -5946,7 +5946,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 65:
           configuration.dexed[instance_id].pb_range = constrain(sysex[5], PB_RANGE_MIN, PB_RANGE_MAX);
           MicroDexed[instance_id]->setPitchbendRange(configuration.dexed[instance_id].pb_range);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -5955,7 +5955,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 66:
           configuration.dexed[instance_id].pb_step = constrain(sysex[5], PB_STEP_MIN, PB_STEP_MAX);
           MicroDexed[instance_id]->setPitchbendRange(configuration.dexed[instance_id].pb_step);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -5964,7 +5964,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 67:
           configuration.dexed[instance_id].portamento_mode = constrain(sysex[5], PORTAMENTO_MODE_MIN, PORTAMENTO_MODE_MAX);
           MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+          if (page_is(UI_func_dexed_setup))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -5973,7 +5973,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 68:
           configuration.dexed[instance_id].portamento_glissando = constrain(sysex[5], PORTAMENTO_GLISSANDO_MIN, PORTAMENTO_GLISSANDO_MAX);
           MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+          if (page_is(UI_func_dexed_setup))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -5982,7 +5982,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 69:
           configuration.dexed[instance_id].portamento_time = constrain(sysex[5], PORTAMENTO_TIME_MIN, PORTAMENTO_TIME_MAX);
           MicroDexed[instance_id]->setPortamento(configuration.dexed[instance_id].portamento_mode, configuration.dexed[instance_id].portamento_glissando, configuration.dexed[instance_id].portamento_time);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_setup))
+          if (page_is(UI_func_dexed_setup))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -5991,7 +5991,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 70:
           configuration.dexed[instance_id].mw_range = constrain(sysex[5], MW_RANGE_MIN, MW_RANGE_MAX);
           MicroDexed[instance_id]->setModWheelRange(configuration.dexed[instance_id].mw_range);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6000,7 +6000,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 71:
           configuration.dexed[instance_id].mw_assign = constrain(sysex[5], MW_ASSIGN_MIN, MW_ASSIGN_MAX);
           MicroDexed[instance_id]->setModWheelTarget(configuration.dexed[instance_id].mw_assign);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6009,7 +6009,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 72:
           configuration.dexed[instance_id].fc_range = constrain(sysex[5], FC_RANGE_MIN, FC_RANGE_MAX);
           MicroDexed[instance_id]->setFootControllerRange(configuration.dexed[instance_id].fc_range);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6018,7 +6018,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 73:
           configuration.dexed[instance_id].fc_assign = constrain(sysex[5], FC_ASSIGN_MIN, FC_ASSIGN_MAX);
           MicroDexed[instance_id]->setFootControllerTarget(configuration.dexed[instance_id].fc_assign);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6027,7 +6027,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 74:
           configuration.dexed[instance_id].bc_range = constrain(sysex[5], BC_RANGE_MIN, BC_RANGE_MAX);
           MicroDexed[instance_id]->setBreathControllerRange(configuration.dexed[instance_id].bc_range);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6036,7 +6036,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 75:
           configuration.dexed[instance_id].bc_assign = constrain(sysex[5], BC_ASSIGN_MIN, BC_ASSIGN_MAX);
           MicroDexed[instance_id]->setBreathControllerTarget(configuration.dexed[instance_id].bc_assign);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6045,7 +6045,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 76:
           configuration.dexed[instance_id].at_range = constrain(sysex[5], AT_RANGE_MIN, AT_RANGE_MAX);
           MicroDexed[instance_id]->setAftertouchRange(configuration.dexed[instance_id].at_range);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6054,7 +6054,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
         case 77:
           configuration.dexed[instance_id].at_assign = constrain(sysex[5], AT_ASSIGN_MIN, AT_ASSIGN_MAX);
           MicroDexed[instance_id]->setAftertouchTarget(configuration.dexed[instance_id].at_assign);
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_dexed_controllers))
+          if (page_is(UI_func_dexed_controllers))
           {
             LCDML.OTHER_updateFunc();
             LCDML.loop_menu();
@@ -6135,7 +6135,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
       // show voice name
       strncpy(g_voice_name[instance_id], (char*)&sysex[151], VOICE_NAME_LEN - 1);
 
-      if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
+      if (page_is(UI_func_voice_select))
       {
         LCDML.OTHER_updateFunc();
         LCDML.loop_menu();
@@ -6143,7 +6143,7 @@ FLASHMEM void handleSystemExclusive(byte* sysex, unsigned len)
     }
     else if (len == 4104)
     {
-      if (strlen(receive_bank_filename) > 0 && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sysex_receive_bank))
+      if (strlen(receive_bank_filename) > 0 && page_is(UI_func_sysex_receive_bank))
       {
         int32_t bulk_checksum_calc = 0;
         int8_t bulk_checksum = sysex[4102];
@@ -6282,7 +6282,7 @@ void send_midi_clock()
 // ---------------------------------------------------------------------------
 static bool ambient_page_active(void)
 {
-  return LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden);
+  return page_is(UI_func_ambient_garden);
 }
 
 // MIDI clock in (24 PPQN)

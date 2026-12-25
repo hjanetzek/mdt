@@ -1018,7 +1018,7 @@ USEQ_FLASHMEM static void fullRedraw() {
 static uint8_t s_openTab = 0xFF;
 FLASHMEM void useq_open_page(uint8_t tab) {
   s_openTab = tab;
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_unified_sequencer)) {
+  if (page_is(UI_func_unified_sequencer)) {
     useq_ui_goto_tab(tab);
     s_openTab = 0xFF;
   }

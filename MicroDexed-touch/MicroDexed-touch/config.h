@@ -1558,6 +1558,10 @@ enum APC_MODE
 #define LOG SerialUSB1 // dual serial : SerialUSB1 to separate logs
 #else
 #define LOG Serial
+// UI.cpp: the menu id of a page, and whether a page is open
+uint8_t page_id(void (*page)(uint8_t));
+bool page_is(void (*page)(uint8_t));
+
 #endif
 
 enum TurnDir {

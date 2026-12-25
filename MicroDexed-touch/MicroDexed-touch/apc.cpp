@@ -534,7 +534,7 @@ FLASHMEM void apc_fader_control(uint8_t in1, uint8_t in2)
           int16_t position_y;
           int16_t input_value;
           int16_t limit_min = 0, limit_max = 100;
-          if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_drums) &&
+          if (page_is(UI_func_drums) &&
               last_activeSample_selected_by_sample_pad == activeSample + 10)
             position_y = 1;
           else

@@ -255,7 +255,7 @@ FLASHMEM static void scc_name(uint8_t i, uint8_t sub, char* buf, uint8_t len)
 // the Ambient Garden borrows Braids and Dexed while its page is open: only act there
 FLASHMEM static inline bool scc_ambient_open()
 {
-  return LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden);
+  return page_is(UI_func_ambient_garden);
 }
 
 // write a value, push it to the engine, flag the UI. True if it changed.
@@ -606,7 +606,7 @@ void ni_scc_msg(const char* m);
 FLASHMEM static uint8_t scc_page()
 {
   const uint8_t id = LCDML.FUNC_getID();
-#define SCC_PG(fn, pg) if (id == LCDML.OTHER_getIDFromFunction(fn)) return pg
+#define SCC_PG(fn, pg) if (id == page_id(fn)) return pg
   SCC_PG(UI_func_custom_mappings, PG_MAPPINGS);
   SCC_PG(UI_func_mixer, PG_MIXER);
 #ifdef NEW_INTERFACE
@@ -1490,7 +1490,7 @@ FLASHMEM static void mm_draw_button(uint8_t b, const char* label, const char* su
 
 FLASHMEM void update_midi_learn_button()
 {
-  if (LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+  if (!page_is(UI_func_custom_mappings))
     return;
   const bool entry = mm_cur_is_entry();
   mm_draw_button(MM_BTN_LEARN, PSTR("MIDI"), PSTR("LEARN"),

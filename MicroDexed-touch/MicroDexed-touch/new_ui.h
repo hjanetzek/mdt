@@ -3740,7 +3740,7 @@ FLASHMEM void ni_scc_msg(const char* m) { ni_msg(m); }
 FLASHMEM bool ni_page_active()
 {
   return configuration.sys.new_interface
-    && LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ni_main);
+    && page_is(UI_func_ni_main);
 }
 
 // the text menu would be drawn: open the new interface instead

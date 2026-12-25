@@ -137,7 +137,7 @@ FLASHMEM void vk_note_on(uint8_t note, uint8_t vel)
   handleNoteOn(ch, note, vel, dev);
   // a drum played selects it on the drums page (as MIDI input does)
   if (ins == MIDI_INST_DRUMS && note < 128 &&
-      LCDML.FUNC_getID() != LCDML.OTHER_getIDFromFunction(UI_func_custom_mappings))
+      !page_is(UI_func_custom_mappings))
     selectSample(midiNoteToSampleNote(note));
 }
 
@@ -926,30 +926,30 @@ FLASHMEM void virtual_keyboard_smart_preselect_mode()
 FLASHMEM static void virtual_keyboard_preselect()
 {
 
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_voice_select))
+  if (page_is(UI_func_voice_select))
   {
     ts.current_virtual_keyboard_display_mode = 0;
     if (seq.cycle_touch_element == 0)
       ts.virtual_keyboard_instrument = selected_instance_id + 1;
   }
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_braids))
+  else if (page_is(UI_func_braids))
   {
     ts.current_virtual_keyboard_display_mode = 0;
     ts.virtual_keyboard_instrument = VK_BRAIDS;
   }
 
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_synth_drums))
+  else if (page_is(UI_func_synth_drums))
   {
     ts.current_virtual_keyboard_display_mode = 1;
     ts.virtual_keyboard_instrument = VK_SYNTHDRUMS;
   }
 
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_microsynth))
+  else if (page_is(UI_func_microsynth))
   {
     ts.current_virtual_keyboard_display_mode = 0;
     ts.virtual_keyboard_instrument = microsynth_selected_instance + 5;
   }
-  else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_cv_page))
+  else if (page_is(UI_func_cv_page))
 {
   ts.current_virtual_keyboard_display_mode = 0;
   ts.virtual_keyboard_instrument = VK_CV1;       // <-- was `= 14`

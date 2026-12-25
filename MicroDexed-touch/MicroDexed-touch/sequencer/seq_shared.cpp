@@ -86,7 +86,7 @@ FLASHMEM void seq_timer_claim(void)
 // one tick of the Ambient Garden
 FLASHMEM void sequencer(void)
 {
-  if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_ambient_garden))
+  if (page_is(UI_func_ambient_garden))
     ambient_garden_sequencer();
 }
 

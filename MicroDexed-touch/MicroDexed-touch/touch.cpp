@@ -626,27 +626,27 @@ FLASHMEM void handle_generic_virtual_typewriter_touch() {
     if (virtual_typewriter_touchloop(&vt_key)) {
       touch_processed = true;
       if (vt_key == VK_ENTER) {
-        if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_braids_name))
+        if (page_is(UI_func_set_braids_name))
         {
           edit_mode_global = false;
           save_braids_preset();
         }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_multisample_name))
+        else if (page_is(UI_func_set_multisample_name))
         {
           edit_mode_global = false;
           update_multisample_name();
         }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_performance_name))
+        else if (page_is(UI_func_set_performance_name))
         {
           edit_mode_global = false;
           update_performance_name();
         }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_set_voice_name))
+        else if (page_is(UI_func_set_voice_name))
         {
           edit_mode_global = false;
           save_voice_name_and_exit();
         }
-        else if (LCDML.FUNC_getID() == LCDML.OTHER_getIDFromFunction(UI_func_sysex_receive_bank))
+        else if (page_is(UI_func_sysex_receive_bank))
         {
           virtual_typewriter_waitforsysex();
           virtual_typewriter_active = false;

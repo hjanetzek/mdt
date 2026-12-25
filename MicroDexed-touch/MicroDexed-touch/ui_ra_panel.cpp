@@ -278,7 +278,7 @@ FLASHMEM static uint8_t active_button_index() {
   const auto id = LCDML.FUNC_getID();
   for (uint8_t i = 0; i < NUM_BTNS; i++) {
     const uint8_t t = configuration.sys.ra_btn_target[i];
-    if (id == LCDML.OTHER_getIDFromFunction(TARGETS[t].fn))
+    if (id == page_id(TARGETS[t].fn))
       return i;
   }
   return 255;
@@ -618,7 +618,7 @@ FLASHMEM void ra_panel_handle_touch() {
     eng_held_idx = 255;
     const auto cur_id = LCDML.FUNC_getID();
     for (uint8_t t = 0; t < RA_NUM_TARGETS; t++) {
-      if (cur_id == LCDML.OTHER_getIDFromFunction(TARGETS[t].fn)) {
+      if (cur_id == page_id(TARGETS[t].fn)) {
         configuration.sys.ra_btn_target[i] = t;
         save_sys_flag = true;
         save_sys = 0;
