@@ -669,6 +669,10 @@ namespace {   // local: all methods are plain functions in flash
     }
     int32_t grPitchedHitAt() const;    // index of the hit under the cursor in the slider's row, -1
     void    grSetPitch(int16_t v, bool rel);
+    int32_t grVelHitAt() const;        // the hit under the cursor whose velocity the slider shows, -1: new hits
+    void    grSetVel(int16_t v, bool rel);
+    int16_t  grShownCw_ = 0;           // cell width on the screen
+    uint32_t grVelUndo_ = 0xFFFFFFFF;  // the hit UNDO already has the old velocity of
     // virtual rows below the note rows: [ADD ROW (drums)] VELOCITY
 
     // roll
@@ -1144,13 +1148,14 @@ USEQ_FLASHMEM void UseqPattView::barSpec(BarSpec& b) const {
     else set(PSTR("FX VAL"), k10);
   }
   else if (sub_ == SUB_GRID) {
-    set(PSTR("SOUND"), kOct);
+    static const char* const kSnd[4] = { "<<", "<", ">", ">>" };    // the sound list, not semitones
+    set(PSTR("SOUND"), kSnd);
   }
   else if (rlLaneEdit_) {
     set(PSTR("VALUE"), k10);
   }
   else {                                          // piano roll note
-    static const char* const kMove[4] = { "<", "UP", "DOWN", ">" };
+    static const char* const kMove[4] = { "<", "DOWN", "UP", ">" };   // R- = lower, R+ = higher
     static const char* const kLen[4] = { "-4", "-1", "+1", "+4" };
     if (rlField_ == 0) { set(PSTR("MOVE"), kMove); b.next = PSTR("LEN>"); }
     else if (rlField_ == 1) { set(PSTR("LENGTH"), kLen); b.next = PSTR("VEL>"); }
@@ -1243,7 +1248,11 @@ USEQ_FLASHMEM void UseqPattView::periodic() {
   }
 
   const bool running = useq_running();
-  if (running != prevRunning_) { prevRunning_ = running; dHeader_ = true; }
+  if (running != prevRunning_) {
+    prevRunning_ = running;
+    dHeader_ = true;
+    if (running) follow_ = true;                   // GRID: the page follows again
+  }
 
   const int16_t ps = playStep();
   if (ps != prevPlay_) {
@@ -1265,7 +1274,7 @@ USEQ_FLASHMEM void UseqPattView::periodic() {
       else if (sub_ == SUB_GRID) {
         if (follow_ && ps >= 0 && !hdrFocus_ && (uint8_t)(ps / grCols()) != grBar_) {
           grBar_ = (uint8_t)(ps / grCols());
-          dBody_ = true;
+          dBody_ = dHeader_ = true;                // the page number
         }
         else {                                   // the old and the new playhead column
           const uint8_t start = grStart(), cols = grCols();
@@ -1408,8 +1417,10 @@ USEQ_FLASHMEM void UseqPattView::headerLines(uint8_t f, char* l1, char* l2) cons
   case HF_MOD:
     if (sub_ == SUB_TRK) { strcpy(l1, PSTR("CLEAR")); strcpy(l2, PSTR("STEP")); }
     else if (sub_ == SUB_GRID) {
-      if (grPages() > 1) { strcpy(l1, grZoomAll_ ? PSTR("ALL") : PSTR("PAGE")); sprintf(l2, PSTR("%s%u"), grZoomAll_ ? "A" : "B", grBar_ + 1); }
-      else { strcpy(l1, PSTR("SHOW")); strcpy(l2, grZoomAll_ ? PSTR("ALL") : PSTR("16")); }
+      // SHOW ALL (up to 64 steps at once) or PAGE n/m (16 steps); a longer ALL has pages too
+      strcpy(l1, grZoomAll_ || len() <= 16 ? PSTR("SHOW") : PSTR("PAGE"));
+      if (grPages() < 2) strcpy(l2, PSTR("ALL"));
+      else sprintf(l2, grZoomAll_ ? PSTR("64 %u/%u") : PSTR("%u/%u"), grBar_ + 1, grPages());
     }
     else { strcpy(l1, PSTR("GRID")); strcpy(l2, useq_quantize_name(rlQ_)); }
     break;
@@ -1450,9 +1461,7 @@ USEQ_FLASHMEM void UseqPattView::drawHeaderField(uint8_t f) {
       if (!canClear && useqStore.stepFx(pat(), trkStep_, ff) > 0) canClear = true;
       fg = canClear ? RED : GREY1;
     }
-    else if (sub_ == SUB_GRID && follow_) {
-      fg = MIDDLEGREEN;
-    }
+    else if (sub_ == SUB_GRID && len() <= 16) fg = GREY2;      // all steps fit: nothing to switch
   }
   if (f == HF_TRACK && !sel && useq_ui_track_active(psTrack_)) { bg = RED; fg = COLOR_SYSTEXT; }
   const int16_t h1 = BUTTON_H / 2;
@@ -1798,9 +1807,14 @@ USEQ_FLASHMEM void UseqPattView::headerPress(uint8_t f) {
       dBody_ = dInfo_ = dHeader_ = true;
     }
     else if (sub_ == SUB_GRID) {
-      follow_ = !follow_;
-      drawHeaderField(HF_MOD);
-      dInfo_ = true;
+      // ALL <-> pages of 16 steps; the cursor stays on its step
+      if (len() <= 16) { useq_ui_message(PSTR("ALL STEPS ARE SHOWN")); break; }
+      const uint8_t step = (uint8_t)(grStart() + (grX_ < 0 ? 0 : grX_));
+      grZoomAll_ = !grZoomAll_;
+      grBar_ = (uint8_t)(step / grCols());
+      if (grX_ >= 0) grX_ = (int8_t)(step % grCols());
+      follow_ = true;                                  // the page follows the playhead (paging by hand stops it)
+      dFull_ = dHeader_ = dInfo_ = true;
     }
     else {
       // ROLL: the grid value is edited with the encoders (R turn), as the
@@ -1904,7 +1918,7 @@ USEQ_FLASHMEM void UseqPattView::infoText(char* b, size_t n) {
       /* HF_LEN   */ "PATTERN LENGTH IN STEPS",
       /* HF_VIEW  */ "EDITOR: TRACKER / GRID / PIANO ROLL",
       /* HF_LAYER */ "EDIT LAYER 1-4 OR ALL (LIVE PATTERN)",
-      /* HF_MOD   */ "TRK: CLEAR STEP   GRID: PAGE   ROLL: GRID",
+      /* HF_MOD   */ "TRK: CLEAR STEP   GRID: ALL/16   ROLL: GRID",
       /* HF_PLAY  */ "LOOP THIS PATTERN ON THE TRACK",
       /* HF_TOOLS */ "TRANSPOSE QUANTIZE FILL GENERATE ...",
       /* HF_UNDO  */ "UNDO THE LAST EDIT"
@@ -3337,18 +3351,25 @@ USEQ_FLASHMEM void UseqPattView::grDrawVel() {
     ug_textf(W - 26, y + 4, hi >= 0 ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND, PSTR("%-4s"), nb);
     return;
   }
-  if (!cache_.changed(CI_BODY + GRC_VEL, (uint32_t)grVel_ | ((uint32_t)cur << 8))) return;
+  const int32_t vh = grVelHitAt();              // VEL: the hit under the cursor, else new hits
+  const uint8_t vel = vh >= 0 ? useqStore.notes(pat())[vh].vel : grVel_;
+  if (!cache_.changed(CI_BODY + GRC_VEL, (uint32_t)vel | ((uint32_t)cur << 8) | ((uint32_t)(vh >= 0) << 9))) return;
   ug_box(0, y, GR_X - 1, INFO_Y - y - 1, PSTR("VEL"), cur ? COLOR_SYSTEXT : C_BTNTXT, cur ? C_CURSOR : C_BTN);
   const int16_t sx = GR_X, sw = W - GR_X - 30;
-  const int16_t fw = (int16_t)((int32_t)grVel_ * sw / 127);
-  ug_fill(sx, y + 4, fw, 7, velColor(grVel_));
+  const int16_t fw = (int16_t)((int32_t)vel * sw / 127);
+  ug_fill(sx, y + 4, fw, 7, velColor(vel));
   ug_fill(sx + fw, y + 4, sw - fw, 7, GREY3);
-  ug_textf(W - 26, y + 4, GREY1, COLOR_BACKGROUND, PSTR("%3u"), grVel_);
+  ug_textf(W - 26, y + 4, vh >= 0 ? COLOR_SYSTEXT : GREY1, COLOR_BACKGROUND, PSTR("%3u"), vel);
 }
 
 USEQ_FLASHMEM void UseqPattView::grDraw(bool full) {
-  (void)full;
   if (grBar_ >= grPages()) grBar_ = 0;
+  if (full) grShownCw_ = grCw();                    // (the area is clear)
+  if (grShownCw_ != grCw()) {                       // another length: nothing of the old cells stays
+    grShownCw_ = grCw();
+    ug_fill(GR_X, BODY_Y, W - GR_X - SCR_W, grVelY() - BODY_Y, COLOR_BACKGROUND);
+    for (uint8_t g = 0; g < 20; g++) cache_.forget(CI_BODY + GRC_RULER + g);
+  }
   grDrawRuler();
   const uint8_t dataRows = grRows_ + (grAddRow() ? 1 : 0);
   if (grRow_ < dataRows) {
@@ -3373,6 +3394,33 @@ USEQ_FLASHMEM int32_t UseqPattView::grPitchedHitAt() const {
   return -1;
 }
 
+USEQ_FLASHMEM int32_t UseqPattView::grVelHitAt() const {
+  const uint8_t row = grRow_ < grRows_ ? grRow_ : grSoundRow_;      // on the VEL row: the row it came from
+  if (pitchedSlider() || grX_ < 0 || row >= grRows_ || isPitchedKey(grNotes_[row])) return -1;
+  const uint16_t step = (uint16_t)(grStart() + grX_);
+  if (step >= len()) return -1;
+  uint16_t first;
+  const uint16_t cnt = useqStore.stepNotes(pat(), (uint8_t)step, first);
+  const UseqNote* n = useqStore.notes(pat());
+  int32_t best = -1;                                                // as the cell: the loudest
+  for (uint16_t i = first; i < first + cnt; i++)
+    if (grMatches(n[i], grNotes_[row]) && ((layerMask() >> n[i].layer()) & 1) && (best < 0 || n[i].vel > n[best].vel)) best = i;
+  return best;
+}
+
+// VEL slider: the hit under the cursor (and new hits) by v (rel) or to v
+USEQ_FLASHMEM void UseqPattView::grSetVel(int16_t v, bool rel) {
+  const int32_t hi = grVelHitAt();
+  const uint8_t cur = hi >= 0 ? useqStore.notes(pat())[hi].vel : grVel_;
+  grVel_ = (uint8_t)clampi(rel ? (int32_t)cur + v : v, 1, 127);
+  if (hi < 0 || grVel_ == cur) return;
+  const uint32_t key = useq_note_key(useqStore.notes(pat())[hi]);
+  if (key != grVelUndo_) { snapshot(); grVelUndo_ = key; }          // one UNDO for the whole change
+  useqStore.setNoteVelocity(pat(), (uint16_t)hi, grVel_);
+  prevVer_ = useqStore.version(pat());
+  dBody_ = dInfo_ = true;                                           // the cell's color
+}
+
 // PITCH slider: the hit under the cursor (else new hits) by d (rel) or to v
 USEQ_FLASHMEM void UseqPattView::grSetPitch(int16_t v, bool rel) {
   const int32_t hi = grPitchedHitAt();
@@ -3393,6 +3441,7 @@ USEQ_FLASHMEM void UseqPattView::grToggle(uint8_t row, uint8_t step) {
   if (row >= grRows_ || step >= len()) return;
   const uint8_t note = grNotes_[row];
   snapshot();
+  grVelUndo_ = 0xFFFFFFFF;
   uint16_t first;
   const uint16_t cnt = useqStore.stepNotes(pat(), step, first);
   bool removed = false;
@@ -3413,6 +3462,7 @@ USEQ_FLASHMEM void UseqPattView::grToggle(uint8_t row, uint8_t step) {
   }
   prevVer_ = useqStore.version(pat());
   if (row >= grTop_ && row < grTop_ + grVis() && step / grCols() == grBar_) grDrawCell(row - grTop_, step % grCols());
+  grDrawVel();                           // the slider shows the hit under the cursor
   dInfo_ = true;
 }
 
@@ -3507,7 +3557,7 @@ USEQ_FLASHMEM UseqEncResult UseqPattView::grEncoder(const EncoderEvents& r, cons
 
   if (grRow_ == velRow && l.turned) {
     if (pitchedSlider()) grSetPitch((int8_t)l.dir, true);
-    else grVel_ = (uint8_t)clampi((int32_t)grVel_ + (int8_t)l.dir * 5, 1, 127);
+    else grSetVel((int16_t)((int8_t)l.dir * 5), true);
     grDrawVel();
     return USEQ_ENC_DONE;
   }
@@ -3557,15 +3607,18 @@ USEQ_FLASHMEM void UseqPattView::grTouch(const UseqTouch& t) {
     if (t.x >= GR_X && t.down) {
       const uint8_t v = (uint8_t)clampi((int32_t)(t.x - GR_X) * 127 / (W - GR_X - 30), 1, 127);
       if (pitchedSlider()) grSetPitch(v, false);
-      else grVel_ = v;
+      else {
+        if (t.pressed) grVelUndo_ = 0xFFFFFFFF;          // a new drag: its own UNDO
+        grSetVel(v, false);
+      }
       grDrawVel();
     }
     return;
   }
   if (!t.pressed) return;
-  if (t.y < GR_Y) {                      // ruler: previous / next bar
-    const uint8_t bars = (uint8_t)((len() + 15) / 16);
-    grBar_ = (uint8_t)((grBar_ + (t.x < W / 2 ? bars - 1 : 1)) % bars);
+  if (t.y < GR_Y) {                      // ruler: previous / next page
+    const uint8_t pages = grPages();
+    grBar_ = (uint8_t)((grBar_ + (t.x < W / 2 ? pages - 1 : 1)) % pages);
     follow_ = false;
     dBody_ = dHeader_ = dInfo_ = true;
     return;
@@ -3604,7 +3657,7 @@ USEQ_FLASHMEM void UseqPattView::grTouch(const UseqTouch& t) {
 USEQ_FLASHMEM void UseqPattView::grInfo(char* b, size_t n) {
   const uint8_t velRow = grRows_ + (grAddRow() ? 1 : 0);
   const uint8_t bars = (uint8_t)((len() + 15) / 16);
-  if (grRow_ == velRow) { snprintf(b, n, PSTR("VELOCITY FOR NEW NOTES  (L: CHANGE)")); return; }
+  if (grRow_ == velRow) { snprintf(b, n, grVelHitAt() >= 0 ? PSTR("VELOCITY OF THE HIT AT THE CURSOR  (L: CHANGE)") : PSTR("VELOCITY FOR NEW NOTES  (L: CHANGE)")); return; }
   if (grAddRow() && grRow_ == grRows_) { snprintf(b, n, PSTR("PRESS: ADD A DRUM ROW")); return; }
   const uint8_t note = grNotes_[grRow_];
   char nn[8];
