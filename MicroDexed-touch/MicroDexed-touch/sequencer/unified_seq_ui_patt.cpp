@@ -5,7 +5,7 @@
 //  Header (touch buttons, 22 px):
 //    PAT  TRACK  LEN  VIEW  LAYER  OPT  PLAY  TOOLS  UNDO
 //  The sound comes from the TRACK (its instrument), the pattern style only
-//  chooses the editor and the kind of notes entered (TOOLS: STYLE).
+//  chooses the editor and the kind of notes entered (TYPE button in TRK).
 //  Views (VIEW):
 //    TRK   tracker: up to 3 notes and 2 FX per row are shown, "+n" opens
 //          the step editor with every event and FX of that step
@@ -1780,8 +1780,12 @@ USEQ_FLASHMEM void UseqPattView::stepPreviewCheck() {
 USEQ_FLASHMEM void UseqPattView::headerPress(uint8_t f) {
   switch (f) {
   case HF_PLAY:
-    if (useq_running()) useq_stop();
-    else useq_start_pattern(useqSel.track, pat());
+    // STOP only while a pattern plays (as the button says); the song playing: this pattern instead
+    if (useq_running() && useqEngine.playMode() == USEQ_PLAY_PATTERN) useq_stop();
+    else {
+      if (useq_running()) useq_stop();
+      useq_start_pattern(useqSel.track, pat());
+    }
     dHeader_ = true;
     break;
   case HF_TOOLS:
@@ -1904,7 +1908,9 @@ USEQ_FLASHMEM void UseqPattView::defaultInfo(char* b, size_t n) {
   if (!fits && !useqStore.isPatternEmpty(pat())) {
     char d[10];
     useq_dest_name(useq_track_dest(trk), d);
-    snprintf(b, n, PSTR("TRACK %u PLAYS %s  (TOOLS: STYLE)"), useqSel.track + 1, d);
+    const bool live = useq_is_live_track(useqSel.track);
+    snprintf(b, n, PSTR("TRACK %s%u PLAYS %s  (TRK VIEW: TYPE)"), live ? "L" : "",
+      (unsigned)(live ? useqSel.track - USEQ_LIVE_FIRST : useqSel.track) + 1, d);
     return;
   }
   snprintf(b, n, PSTR("EV %u  %s  %s%s"), useqStore.noteCount(pat()), key, use, beyond ? PSTR("  LEN!") : "");
@@ -4421,7 +4427,7 @@ USEQ_FLASHMEM void UseqPattView::rlInfo(char* b, size_t n) {
   const unsigned bar = (unsigned)(rlTick_ / (16 * USEQ_TICKS_PER_STEP)) + 1;
   const unsigned step = (unsigned)(rlTick_ / USEQ_TICKS_PER_STEP) + 1;
   const unsigned tick = (unsigned)(rlTick_ % USEQ_TICKS_PER_STEP);
-  if (rlKb_) { snprintf(b, n, PSTR("R UP: HEADER  R DOWN: LANE  PRESS: ZOOM %u BAR"), 1u << rlZoom_); return; }
+  if (rlKb_) { snprintf(b, n, PSTR("R DOWN: LANE  L: NOTES  PRESS: ZOOM %u BAR"), 1u << rlZoom_); return; }
   if (rlLane_) {
     // lane has focus: controller name, value, hint
     char ctl[10];

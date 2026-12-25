@@ -25,10 +25,13 @@
 #include <ctype.h>
 #include "touch.h"
 #include "virtualkeyboard.h"
+#include "sequencer.h"
 
 extern LCDMenuLib2 LCDML;
 extern ts_t ts;
 extern uint8_t selected_instance_id;
+extern uint8_t microsynth_selected_instance;   // the MicroSynth page shows this one
+extern sequencer_t seq;                        // active_multisample: the MultiSample page
 // instrument pages of the firmware (UI.cpp)
 void UI_func_voice_select(uint8_t param);
 void UI_func_epiano(uint8_t param);
@@ -102,6 +105,7 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM void enter() override {
       useq_ui_enter_part(true);                         // a track of the LIVE part
       if (!all16_) page_ = (uint8_t)((useqSel.track - USEQ_LIVE_FIRST) / PAGE_TRACKS);
+      global_edit_state = false;                        // an edit on the tab before ends (as on the other tabs)
       hdrFocus_ = false;
       gDirty_ = true;                                   // the song grid is drawn again
       gBgValid_ = false;
@@ -1648,7 +1652,7 @@ namespace {   // local: all methods are plain functions in flash
         gButton(0, GB_Y1, c ? PSTR("CLEAR") : PSTR("FILL"), PSTR("CELL"), COLOR_SYSTEXT, c ? RED : C_BTN);
         gButton(1, GB_Y1, PSTR("FROM"), PSTR("ABOVE"), gRow_ ? C_BTNTXT : GREY2, C_BTN);
         gButton(2, GB_Y1, PSTR("INSERT"), PSTR("ROW"), C_BTNTXT, C_BTN);
-        gButton(3, GB_Y1, PSTR("REMOVE"), PSTR("ROW"), COLOR_SYSTEXT, RED);
+        gButton(3, GB_Y1, conf(3) ? PSTR("SURE?") : PSTR("REMOVE"), PSTR("ROW"), COLOR_SYSTEXT, RED);
         snprintf(b, sizeof(b), PSTR("%02u"), s.gridStart + 1);
         gButton(4, GB_Y1, PSTR("START"), b, C_BTNTXT, C_BTN);
         snprintf(b, sizeof(b), PSTR("%02u"), s.gridEnd + 1);
@@ -1709,6 +1713,7 @@ namespace {   // local: all methods are plain functions in flash
           if (s.gridEnd >= gRow_ && s.gridEnd < USEQ_GRID_ROWS - 1) s.gridEnd++;
           break;
         case 3:                                                                                   // REMOVE ROW
+          if (!gConfirmed(3)) { dirty = true; return; }
           memmove(s.grid[gRow_], s.grid[gRow_ + 1], (size_t)(USEQ_GRID_ROWS - 1 - gRow_) * USEQ_LIVE_TRACKS);
           memset(s.grid[USEQ_GRID_ROWS - 1], 0, USEQ_LIVE_TRACKS);
           if (s.gridEnd > gRow_ && s.gridEnd > s.gridStart) s.gridEnd--;

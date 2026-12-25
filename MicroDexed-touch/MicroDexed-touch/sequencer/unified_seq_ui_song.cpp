@@ -111,7 +111,7 @@ namespace {   // local: all methods are plain functions in flash
     }
     USEQ_FLASHMEM const char* label() const override { return PSTR("SONG"); }
 
-    USEQ_FLASHMEM void enter() override { useq_ui_enter_part(false); global_edit_state = false; hdrFocus_ = false; trkFocus_ = false; dAll(); }
+    USEQ_FLASHMEM void enter() override { useq_ui_enter_part(false); global_edit_state = false; hdrFocus_ = false; trkFocus_ = false; delRow_ = -1; dAll(); }
 
     USEQ_FLASHMEM void draw(bool full) override {
       if (full) {
@@ -126,6 +126,7 @@ namespace {   // local: all methods are plain functions in flash
     }
 
     USEQ_FLASHMEM void periodic() override {
+      if (delRow_ >= 0 && millis() - delMs_ > 3000) { delRow_ = -1; dHeader_ = true; }                // DEL ROW: SURE? is over
       if (!hdrFocus_ && !trkFocus_ && !global_edit_state && useq_glow_due(1)) drawRow(useqSel.row);   // GLOW: the cursor cell
       {                                                                    // track mutes (also set on LIVE > MTX / TRACK)
         uint32_t mk = 0;
@@ -294,6 +295,8 @@ namespace {   // local: all methods are plain functions in flash
     uint8_t clip_[CLIP_MAX][USEQ_SONG_TRACKS];
     uint8_t clipRows_ = 0;
     int16_t mark_ = -1;              // COPY: first press marks, second copies
+    int16_t delRow_ = -1;            // DEL ROW: the row waiting for the second press (it has no UNDO)
+    uint32_t delMs_ = 0;
 
     USEQ_FLASHMEM void dAll() { dHeader_ = dGrid_ = dBar_ = true; dirty = true; }
 
@@ -364,10 +367,11 @@ namespace {   // local: all methods are plain functions in flash
           else a2 = s.loopStart != USEQ_NONE ? PSTR("LOOP") : PSTR("ROW");
         }
         if (i == HB_COPY && mark_ >= 0) { a2 = PSTR("HERE"); active = true; }   // marked: the last row next
+        if (i == HB_DEL && delRow_ >= 0 && delRow_ == useqSel.row) { a1 = PSTR("SURE?"); active = true; }
         if (i == HB_PASTE) enabled = clipRows_ > 0;
         if (i == HB_NOLOOP) enabled = s.loopStart != USEQ_NONE || s.loopEnd != USEQ_NONE;
         if (i == HB_CLONE) enabled = !isTape(useqSel.track) && useqStore.songCell(useqSel.row, useqSel.track) != USEQ_NONE;
-        drawHeaderButton2(cache_, CI_HDR + 2 * i, i, a1, a2, hdrFocus_ && hbtn_ == i, false, active, enabled, HB_COUNT);
+        drawHeaderButton2(cache_, CI_HDR + 2 * i, i, a1, a2, hdrFocus_ && hbtn_ == i, i == HB_DEL && active, active, enabled, HB_COUNT);
       }
     }
 
@@ -416,6 +420,7 @@ namespace {   // local: all methods are plain functions in flash
     USEQ_FLASHMEM void action(uint8_t b) {
       UseqSong& s = useqStore.song();
       const uint8_t row = useqSel.row;
+      if (b != HB_DEL) delRow_ = -1;
       switch (b) {
       case HB_PLAY:                             // the selected row, or the loop start if a loop is set
         if (useq_running()) useq_stop();
@@ -443,7 +448,14 @@ namespace {   // local: all methods are plain functions in flash
         if (s.loopStart != USEQ_NONE && s.loopStart >= row && s.loopStart < USEQ_SONG_ROWS - 1) s.loopStart++;
         if (s.loopEnd != USEQ_NONE && s.loopEnd >= row && s.loopEnd < USEQ_SONG_ROWS - 1) s.loopEnd++;
         break;
-      case HB_DEL:
+      case HB_DEL:                              // all tracks, no UNDO: a second press within 3 s
+        if (delRow_ != row || millis() - delMs_ > 3000) {
+          delRow_ = row;
+          delMs_ = millis();
+          useq_ui_message(PSTR("PRESS AGAIN: DELETE ROW"));
+          break;
+        }
+        delRow_ = -1;
         useqStore.deleteSongRow(row);
         if (s.loopStart != USEQ_NONE && s.loopStart > row) s.loopStart--;
         if (s.loopEnd != USEQ_NONE && s.loopEnd > row) s.loopEnd--;
@@ -644,7 +656,8 @@ namespace {   // local: all methods are plain functions in flash
       const uint8_t row = useqSel.row, t = useqSel.track;
       int16_t c = useqStore.songCell(row, t);
       if (c == USEQ_NONE) c = -1;
-      c = clampi((int32_t)c + d, -1, USEQ_NUM_CHAINS - 1);
+      // big steps stop at chain 0; one step below it empties the cell
+      c = clampi((int32_t)c + d, d < -1 && c > 0 ? 0 : -1, USEQ_NUM_CHAINS - 1);
       useqStore.setSongCell(row, t, c < 0 ? (uint8_t)USEQ_NONE : (uint8_t)c);
       if (c >= 0) { useqSel.chain = (uint8_t)c; lastChain_[t] = (uint8_t)c; }
       drawRow(row);
@@ -907,8 +920,13 @@ namespace {   // local: all methods are plain functions in flash
         global_edit_state = !global_edit_state;
         break;
       case HB_PLAY:
-        if (useq_running()) useq_stop();
-        else if (slot_ < len()) useq_start_pattern(useqSel.track, cs(slot_).pattern);
+        // STOP only while a pattern plays (as the button says); the song playing: this pattern instead
+        if (useq_running() && useqEngine.playMode() == USEQ_PLAY_PATTERN) useq_stop();
+        else if (slot_ < len()) {
+          if (useq_running()) useq_stop();
+          useq_start_pattern(useqSel.track, cs(slot_).pattern);
+        }
+        else useq_ui_message(PSTR("NO PATTERN IN THIS SLOT"));
         break;
       case HB_NEW: {                     // fresh pattern: append or replace the slot's pattern
         const uint8_t p = newPattern();
@@ -1148,18 +1166,15 @@ namespace {   // local: all methods are plain functions in flash
       UseqChainSlot x = cs(slot_);
       switch (col_) {
       case C_PAT: {
-        int16_t p = x.pattern;
+        int16_t p = x.pattern;                   // stops at the first / last one (DEL SLOT removes a slot)
         const int8_t step = d > 0 ? 1 : -1;
         for (int16_t n = 0; n < (d > 0 ? d : -d); n++) {
-          do { p += step; } while (p >= 0 && p < USEQ_USER_PATTERNS && useqStore.patternIsHidden((uint8_t)p));
+          int16_t q = p;
+          do { q += step; } while (q >= 0 && q < USEQ_USER_PATTERNS && useqStore.patternIsHidden((uint8_t)q));
+          if (q < 0 || q >= USEQ_USER_PATTERNS) break;
+          p = q;
         }
-        if (p < 0) {                             // below 0: remove the slot
-          useqStore.clearChainSlot(c, slot_);
-          global_edit_state = false;
-          dRows_ = dBar_ = true;
-          return;
-        }
-        x.pattern = (uint8_t)clampi(p, 0, USEQ_USER_PATTERNS - 1);
+        x.pattern = (uint8_t)p;
         lastPattern_ = x.pattern;
         useqSel.pattern = x.pattern;
         break;

@@ -589,7 +589,7 @@ USEQ_FLASHMEM static void prefSaveService(bool now) {
 static uint8_t  s_tab = USEQ_TAB_SONG;
 static bool     s_tabsFocused = false;
 static bool     s_needFull = true;
-static char     s_msg[24] = { 0 };
+static char     s_msg[36] = { 0 };
 static uint32_t s_msgUntil = 0;
 
 static UseqTouch s_touch;
@@ -861,23 +861,32 @@ USEQ_FLASHMEM static void drawStatus(bool full) {
     const int8_t kb = view()->keyboardState();
     if (full || kb != shownKb) {
       shownKb = kb;
+      s_sc.voices = -2;                              // the message has another width
       if (kb < 0) ug_fill(SB_KEYS_X, 0, SB_KEYS_W, BUTTON_H, COLOR_BACKGROUND);
       else ug_box(SB_KEYS_X, 0, SB_KEYS_W, BUTTON_H, PSTR("KEYS"), kb ? COLOR_SYSTEXT : GREY1, kb ? RED : GREY3);
     }
   }
 
   const uint16_t sel = ((uint16_t)useqSel.track << 8) | useqSel.pattern;
-  if (full || sel != s_sc.sel) {
-    s_sc.sel = sel;
-    ug_textf(SB_SEL_X, SB_LINE2, GREY1, COLOR_BACKGROUND, PSTR("T%u P%u   "), useqSel.track + 1, useqSel.pattern);
-  }
-
+  // a message takes the whole second line, up to the KEYS button or the border
   const bool msgActive = s_msg[0] && (int32_t)(s_msgUntil - millis()) > 0;
+  const int16_t lineW = (view()->keyboardState() < 0 ? W : SB_KEYS_X - 1) - SB_SEL_X;
+  if (!msgActive && s_sc.msg) {                       // it is over: the line as before
+    ug_fill(SB_SEL_X, SB_LINE2, lineW, CH, COLOR_BACKGROUND);
+    s_sc.sel = 0xFFFF;
+  }
+  if (!msgActive && (full || sel != s_sc.sel)) {
+    s_sc.sel = sel;
+    const bool live = useq_is_live_track(useqSel.track);   // L1-L12, as everywhere
+    ug_textf(SB_SEL_X, SB_LINE2, GREY1, COLOR_BACKGROUND, PSTR("%c%u P%u   "), live ? 'L' : 'T',
+      (unsigned)(live ? useqSel.track - USEQ_LIVE_FIRST : useqSel.track) + 1, useqSel.pattern);
+  }
   if (msgActive) {
     if (full || !s_sc.msg || s_sc.voices == -2) {
       s_sc.msg = true;
       s_sc.voices = -1;
-      ug_textf(SB_MSG_X, SB_LINE2, COLOR_SYSTEXT, COLOR_BACKGROUND, PSTR("%-14.14s"), s_msg);   // up to the KEYS button
+      const int n = lineW / CW;
+      ug_textf(SB_SEL_X, SB_LINE2, COLOR_SYSTEXT, COLOR_BACKGROUND, PSTR("%-*.*s"), n, n, s_msg);
     }
   }
   else {
