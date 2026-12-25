@@ -13961,11 +13961,25 @@ FLASHMEM void print_OK()
   display.fillRect(0, CHAR_height * 3, 310, 4, COLOR_BACKGROUND);
 }
 
+extern bool rename_sd_braids_json(uint8_t number, const char* name);
+
+// temp_int: the preset slot chosen on the page. A preset keeps its sound and
+// gets the new name; an empty slot gets the current sound.
 FLASHMEM void save_braids_preset()
 {
-  strcpy(braids_osc.name, edit_string_global);
+  char name[sizeof(braids_osc.name)];
+  strlcpy(name, edit_string_global, sizeof(name));
+  for (int8_t i = strlen(name) - 1; i > 0 && name[i] == ' '; i--) name[i] = '\0';   // the keyboard pads with spaces
   print_OK();
-  save_sd_braids_json(braids_presetno, 1);
+  if (check_sd_braids_patch_exists(temp_int)) {
+    if (rename_sd_braids_json(temp_int, name) && temp_int == braids_presetno)
+      strcpy(braids_osc.name, name);
+  }
+  else {
+    strcpy(braids_osc.name, name);
+    if (save_sd_braids_json(temp_int, 1))
+      braids_presetno = temp_int;
+  }
   delay(MESSAGE_WAIT_TIME);
   LCDML.FUNC_goBackToMenu();
 }
@@ -14019,7 +14033,9 @@ FLASHMEM void UI_func_set_braids_name(uint8_t param)
     registerTouchHandler(handle_generic_virtual_typewriter_touch);
     display.fillScreen(COLOR_BACKGROUND);
     display.setTextSize(2);
+    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     mode = 0;
+    temp_int = braids_presetno;
     setCursor_textGrid(1, 1);
     display.print(F("Braids Preset Name"));
     helptext_r(F("SELECT PRESET SLOT WITH ENC[R]"));
@@ -14033,7 +14049,7 @@ FLASHMEM void UI_func_set_braids_name(uint8_t param)
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
       if (mode == 0) {
-        braids_presetno = constrain(braids_presetno + e.dir, 0, 99);
+        temp_int = constrain(temp_int + e.dir * e.speed, 0, 99);
       }
       else if (mode == 2) {
         ui_select_name_state = UI_select_name(2, 4, BRAIDS_NAME_LEN, false);
@@ -14059,28 +14075,28 @@ FLASHMEM void UI_func_set_braids_name(uint8_t param)
     {
       setCursor_textGrid(1, 2);
       display.setTextColor(COLOR_PITCHSMP, COLOR_BACKGROUND);
-      print_formatted_number(braids_presetno, 2);
+      print_formatted_number(temp_int, 2);
       setCursor_textGrid(3, 2);
       display.print(F("["));
       setCursor_textGrid(19, 2);
       display.print(F("]"));
       display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
 
-      if (check_sd_braids_patch_exists(braids_presetno))
+      // only the name is read: the current sound stays as it is
+      if (get_sd_braids_name(temp_int, 1))
       {
-        load_sd_braids_json(braids_presetno, 1);
-        show(2, 4, BRAIDS_NAME_LEN, braids_osc.name);
+        show(2, 4, BRAIDS_NAME_LEN, braids_osc.temp_name);
       }
       else
       {
         show(2, 4, BRAIDS_NAME_LEN, PSTR("-----EMPTY-----"));
-        strcpy(braids_osc.name, PSTR("MyNewPresetName"));
+        strcpy(braids_osc.temp_name, PSTR("MyNewPresetName"));
       }
     }
     if (mode == 1)
     {
       mode = 2;
-      strcpy(edit_string_global, braids_osc.name);
+      strcpy(edit_string_global, braids_osc.temp_name);
 
       setCursor_textGrid(3, 2);
       helptext_r(F("USE ENC[R] OR TOUCH TO EDIT"));

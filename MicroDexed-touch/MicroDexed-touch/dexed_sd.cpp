@@ -529,6 +529,8 @@ FLASHMEM bool save_sd_bank(const char* bank_filename, uint8_t* data)
     //snprintf(tmp, sizeof(tmp), "/%s/%d", DEXED_CONFIG_PATH, bank_number);
 
     snprintf(tmp, sizeof(tmp), PSTR("/%s/%d/%d"), DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number);
+    if (!SD.exists(tmp))
+      SD.mkdir(tmp);            // a free bank has no folder yet
     root = SD.open(tmp);
     while (42 == 42)
     {
@@ -577,9 +579,13 @@ FLASHMEM bool save_sd_bank(const char* bank_filename, uint8_t* data)
     snprintf(tmp, sizeof(tmp), PSTR("/%s/%d/%d/%s"), DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, bank_filename);
     root = SD.open(tmp, FILE_WRITE);
     // root = SD.open(bank_filename, FILE_WRITE);
+    if (!root)
+      return (false);
 
-    root.write(data, 4104);
+    const bool written = root.write(data, 4104) == 4104;
     root.close();
+    if (!written)
+      return (false);
 #ifdef DEBUG
     LOG.println(F(" done."));
 #endif
@@ -2446,6 +2452,13 @@ extern uint8_t braids_presetno;
 bool save_sd_braids_json(uint8_t number, uint8_t braidsmode);
 static void save_sd_braids_slot0_from_perf();
 
+// the preset name in the file that was read; it can be missing, too long, or the file is damaged
+FLASHMEM static void copy_braids_name(char* to, bool readable)
+{
+  const char* s = g_json_doc[PSTR("name")] | "";
+  strlcpy(to, !readable ? PSTR("-DAMAGED FILE-") : s[0] ? s : PSTR("---NO NAME---"), BRAIDS_NAME_LEN + 1);
+}
+
 FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
 {
 
@@ -2459,19 +2472,20 @@ FLASHMEM bool get_sd_braids_name(uint8_t number, uint8_t mode)
       if (json)
       {
         auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
+        json.setTimeout(0);                     // at the end of a cut-off file: do not wait for more
+        const bool readable = !deserializeJson(data_json, json) && !data_json.isNull();
         json.close();
         if (mode == 0)
         {
           if (check_sd_braids_patch_exists(number))
-            strcpy(braids_osc.name, data_json[PSTR("name")]);
+            copy_braids_name(braids_osc.name, readable);
           else
             strcpy(braids_osc.name, PSTR("-----EMPTY-----"));
         }
         else if (mode == 1)
         {
           if (check_sd_braids_patch_exists(number))
-            strcpy(braids_osc.temp_name, data_json[PSTR("name")]);
+            copy_braids_name(braids_osc.temp_name, readable);
           else
             strcpy(braids_osc.temp_name, PSTR("-----EMPTY-----"));
         }
@@ -2507,9 +2521,12 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
       if (json)
       {
         auto& data_json = g_json_doc; data_json.clear();
-        deserializeJson(data_json, json);
+        json.setTimeout(0);                     // at the end of a cut-off file: do not wait for more
+        const bool readable = !deserializeJson(data_json, json) && !data_json.isNull();
 
         json.close();
+        if (!readable)
+          return (false);                       // a damaged file: the sound stays as it is
 
 #if defined(DEBUG) && defined(DEBUG_SHOW_JSON)
         LOG.println(F("Read JSON data:"));
@@ -2518,7 +2535,7 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
 #endif
 
         braids_osc.sound_intensity = data_json[PSTR("vol")];
-        braids_osc.algo = data_json[PSTR("algo")];
+        braids_osc.algo = constrain(data_json[PSTR("algo")] | 0, 0, 42);     // (an index into tables)
         braids_osc.color = data_json[PSTR("color")];
         braids_osc.timbre = data_json[PSTR("timbre")];
         braids_osc.coarse = data_json[PSTR("coarse")];
@@ -2526,7 +2543,7 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
         braids_osc.env_decay = data_json[PSTR("decay")];
         braids_osc.env_sustain = data_json[PSTR("sustain")];
         braids_osc.env_release = data_json[PSTR("release")];
-        braids_osc.filter_mode = data_json[PSTR("filter_mode")];
+        braids_osc.filter_mode = constrain(data_json[PSTR("filter_mode")] | 0, 0, 3);
         braids_osc.filter_freq_from = data_json[PSTR("freq_from")];
         braids_osc.filter_freq_to = data_json[PSTR("freq_to")];
         braids_osc.filter_resonance = data_json[PSTR("res")];
@@ -2549,7 +2566,7 @@ FLASHMEM bool load_sd_braids_json(uint8_t number, uint8_t braidsmode)
         else if (braidsmode == 1)
         {
           if (check_sd_braids_patch_exists(number))
-            strcpy(braids_osc.name, data_json[PSTR("name")]);
+            copy_braids_name(braids_osc.name, readable);
           else
             strcpy(braids_osc.name, PSTR("-----EMPTY-----"));
         }
@@ -2610,6 +2627,32 @@ FLASHMEM static void save_sd_braids_slot0_from_perf()
     braids_slot0_hash = hash;
     braids_slot0_known = true;
   }
+}
+
+// a new name for a preset in /BRAIDS/, its sound stays as it is in the file
+FLASHMEM bool rename_sd_braids_json(uint8_t number, const char* name)
+{
+  if (sd_card_internal < 1)
+    return (false);
+  snprintf(filename, sizeof(filename), PSTR("/BRAIDS/pb%02d.json"), number);
+  json = SD.open(filename);
+  if (!json)
+    return (false);
+  auto& data_json = g_json_doc; data_json.clear();
+  const bool ok = !deserializeJson(data_json, json);
+  json.close();
+  if (!ok)
+    return (false);
+  if (number == 0)
+    braids_slot0_known = false;
+  data_json[PSTR("name")] = name;
+  SD.remove(filename);
+  json = SD.open(filename, FILE_WRITE);
+  if (!json)
+    return (false);
+  serializeJsonPretty(data_json, json);
+  json.close();
+  return (true);
 }
 
 FLASHMEM bool save_sd_braids_json(uint8_t number, uint8_t braidsmode)
@@ -4537,6 +4580,36 @@ FLASHMEM bool check_performance_directory(uint8_t number)
   return (false);
 }
 
+// seq_name is the first entry of the file: read it from the first bytes
+// instead of the whole (long) file. false: not found there
+FLASHMEM static bool read_performance_name_quick(const char* path, char* name, uint8_t size)
+{
+  char buf[400];
+  File f = SD.open(path);
+  if (!f)
+    return (false);
+  const int n = f.read(buf, sizeof(buf) - 1);
+  f.close();
+  if (n <= 0)
+    return (false);
+  buf[n] = '\0';
+  const char* p = strstr(buf, "\"seq_name\"");
+  if (p) p = strchr(p, '[');
+  if (!p || !strchr(p, ']'))
+    return (false);
+  memset(name, 0, size);
+  p++;
+  for (uint8_t i = 0; i < size; i++)
+  {
+    while (*p && *p != ']' && !isdigit(*p)) p++;
+    if (!isdigit(*p))
+      break;
+    name[i] = atoi(p);
+    while (isdigit(*p)) p++;
+  }
+  return (true);
+}
+
 FLASHMEM void get_sd_performance_name_json(uint8_t number)
 {
   memset(seq.name_temp, 0, FILENAME_LEN);
@@ -4549,6 +4622,8 @@ FLASHMEM void get_sd_performance_name_json(uint8_t number)
     // AudioNoInterrupts();
     if (SD.exists(filename))
     {
+      if (read_performance_name_quick(filename, seq.name_temp, FILENAME_LEN))
+        return;
       // ... and if: load
 
       json = SD.open(filename);
