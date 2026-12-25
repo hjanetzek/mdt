@@ -2165,8 +2165,16 @@ FLASHMEM void print_msp_velocity_to_filter_button()
   }
 }
 
+extern void msp_touch_zone(uint16_t x, uint16_t y);
+
 FLASHMEM void handle_touchscreen_msp()
 {
+#if defined COMPILE_FOR_PSRAM
+  if (TouchButton::isAreaPressed(0, 70, DISPLAY_WIDTH, 80)) {      // the 8 zone rows
+    msp_touch_zone(ts.p.x, ts.p.y);
+    return;
+  }
+#endif
   if (TouchButton::isPressed(GRID.X[5], GRID.Y[0])) {
 
     msp[seq.active_multisample].velocity_to_filter++;

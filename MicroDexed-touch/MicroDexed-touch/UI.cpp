@@ -12031,10 +12031,10 @@ FLASHMEM void print_delay_time(uint8_t instance, uint8_t param)
     {
       if (instance == 0)
         //setCursor_textGrid_small(6 + 3, 3);
-        print_formatted_number(synced_delay_time, 4, 2, 1);
+        print_formatted_number(synced_delay_time, 4, param, 1);
       else if (instance == 1)
         //setCursor_textGrid_small(22 + 3, 3);
-        print_formatted_number(synced_delay_time, 4, 19, 1);
+        print_formatted_number(synced_delay_time, 4, param, 1);
       if (global_edit_state == 1)
         helptext_r(F("SCROLL > FOR TIME IN MS"));
     }
@@ -12048,9 +12048,9 @@ FLASHMEM void print_delay_time(uint8_t instance, uint8_t param)
   else
   {
     if (instance == 0)
-      print_formatted_number(configuration.fx.delay_time[instance] * 10, 4, 1, 1);
+      print_formatted_number(configuration.fx.delay_time[instance] * 10, 4, param, 1);
     else
-      print_formatted_number(configuration.fx.delay_time[instance] * 10, 4, 19, 1);
+      print_formatted_number(configuration.fx.delay_time[instance] * 10, 4, param, 1);
     if (global_edit_state == 1)
       helptext_r(F("SCROLL < FOR SYNCED TIME"));
   }
@@ -12404,6 +12404,44 @@ FLASHMEM static void mfx_update_gauges(void)
   mfx_gauge(2, l > r ? l : r);
 }
 
+// a tap on a row selects it (the encoder then edits it as usual)
+FLASHMEM static void handle_touchscreen_master_effects()
+{
+  const bool tap = TouchButton::isAreaPressed(0, 26, DISPLAY_WIDTH, 204);
+  if (numTouchPoints == 0) step_buttons_armed = true;
+  if (!tap || !step_buttons_armed) return;
+
+  const uint8_t row = (ts.p.y + 1) / 10;         // text rows are 10 pixels high
+  uint8_t item = 0;
+  if (ts.p.x < 193) {                            // delay A, delay B
+    const bool b = ts.p.x >= 97;
+    if (row == 3) item = (ts.p.x - (b ? 96 : 0)) < 50 ? 1 : 2;
+    else if (row >= 7 && row <= 11) item = row - 4;
+    else if (row >= 13 && row <= 22) item = row - 5;
+    if (item && b) item += 17;
+  }
+  else if (row >= 13 && row <= 20) item = row + 28;
+#ifdef GALACTIC_REVERBS
+  else if (row == 3) item = MASTER_FX_REVERB_TYPE;
+#endif
+  else if (row >= 4 && row <= 9) {
+    item = row + 31;
+#ifdef GALACTIC_REVERBS
+    const char* label;
+    if (item < 40 && reverb_is_galactic() && !galactic_row(item, &label)) item = 0;   // unused row
+#endif
+  }
+  if (item == 0 || item == generic_temp_select_menu) return;
+
+  const uint8_t prev = generic_temp_select_menu;
+  global_edit_state = false;
+  generic_temp_select_menu = item;
+  menu_item_force = prev;
+  update_selective_values_master_effects();
+  menu_item_force = -1;
+  helptext_r(F("SELECT PARAM."));
+}
+
 FLASHMEM void UI_func_master_effects(uint8_t param)
 {
   if (LCDML.FUNC_setup()) // ****** SETUP *********
@@ -12430,6 +12468,8 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
     display.fillRect(98, 15, 92, 214, GREY3);
     display.fillRect(193, 15, 127, 214, GREY4);
 
+    step_buttons_armed = false;
+    registerTouchHandler(handle_touchscreen_master_effects);
     print_static_text_master_effects();
     mfx_gauges_init();
     LCDML.FUNC_setLoopInterval(50);   // 20 Hz: the input level gauges
@@ -12580,35 +12620,35 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
           configuration.fx.ep_delay_send_1 = constrain(configuration.fx.ep_delay_send_1 + (e.dir * ENCODER[ENC_R].speed()), DELAY_LEVEL_MIN, DELAY_LEVEL_MAX);
           global_delay_in_mixer[0]->gain(7, mapfloat(configuration.fx.ep_delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//previously 5
           global_delay_in_mixer[0]->gain(8, mapfloat(configuration.fx.ep_delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//previously 6
-          print_small_intbar(6, 17, configuration.fx.ep_delay_send_1, 9, 1, 0);
+          print_small_intbar(6, 17, configuration.fx.ep_delay_send_1, 12, 1, 0);
           break;
 
         case 13:
           // microsynth 1 delay1 level
           microsynth[0].delay_send[0] = constrain(microsynth[0].delay_send[0] + (e.dir * ENCODER[ENC_R].speed()), 0, DELAY_LEVEL_MAX);
           global_delay_in_mixer[0]->gain(4, mapfloat(microsynth[0].delay_send[0], DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//previously 2
-          print_small_intbar(6, 18, microsynth[0].delay_send[0], 10, 1, 0);
+          print_small_intbar(6, 18, microsynth[0].delay_send[0], 13, 1, 0);
           break;
 
         case 14:
           // microsynth 2 delay1 level
           microsynth[1].delay_send[0] = constrain(microsynth[1].delay_send[0] + (e.dir * ENCODER[ENC_R].speed()), 0, DELAY_LEVEL_MAX);
           global_delay_in_mixer[0]->gain(5, mapfloat(microsynth[1].delay_send[0], DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//previously 3
-          print_small_intbar(6, 19, microsynth[1].delay_send[0], 11, 1, 0);
+          print_small_intbar(6, 19, microsynth[1].delay_send[0], 14, 1, 0);
           break;
 
         case 15:
           // braids delay level
           braids_osc.delay_send_1 = constrain(braids_osc.delay_send_1 + (e.dir * ENCODER[ENC_R].speed()), 0, DELAY_LEVEL_MAX);
           global_delay_in_mixer[0]->gain(6, mapfloat(braids_osc.delay_send_1, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 1.0));//previously 4
-          print_small_intbar(6, 20, braids_osc.delay_send_1, 12, 1, 0);
+          print_small_intbar(6, 20, braids_osc.delay_send_1, 15, 1, 0);
           break;
 
         case 16:
           // delay1 to delay2
           configuration.fx.delay1_to_delay2 = constrain(configuration.fx.delay1_to_delay2 + (e.dir * ENCODER[ENC_R].speed()), 0, DELAY_LEVEL_MAX);
           global_delay_in_mixer[1]->gain(9, mapfloat(configuration.fx.delay1_to_delay2, DELAY_LEVEL_MIN, DELAY_LEVEL_MAX, 0.0, 0.9));//previously 7
-          print_small_intbar(6, 21, configuration.fx.delay1_to_delay2, 13, 1, 0);
+          print_small_intbar(6, 21, configuration.fx.delay1_to_delay2, 16, 1, 0);
           break;
 
         case 17:
@@ -12616,7 +12656,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
           configuration.fx.delay_to_reverb[0] = constrain(configuration.fx.delay_to_reverb[0] + (e.dir * ENCODER[ENC_R].speed()), REVERB_LEVEL_MIN, REVERB_LEVEL_MAX);
           reverb_mixer_l.gain(REVERB_MIX_CH_AUX_DELAY1, mapfloat(configuration.fx.delay_to_reverb[0], REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, 1.0));
           reverb_mixer_r.gain(REVERB_MIX_CH_AUX_DELAY1, mapfloat(configuration.fx.delay_to_reverb[0], REVERB_LEVEL_MIN, REVERB_LEVEL_MAX, 0.0, 1.0));
-          print_small_intbar(6, 22, configuration.fx.delay_to_reverb[0], 14, 1, 0);
+          print_small_intbar(6, 22, configuration.fx.delay_to_reverb[0], 17, 1, 0);
           break;
 
         case 18:
@@ -12624,13 +12664,13 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
           if (configuration.fx.delay_sync[1] > 0) {
             set_delay_sync(configuration.fx.delay_sync[1], 1); // go to MIDI Sync
           }
-          print_delay_multiplier(1, 15);
+          print_delay_multiplier(1, 18);
           break;
 
         case 19:
           // delay time
           master_effects_set_delay_time(1, e.dir * e.speed);
-          print_delay_time(1, 16);
+          print_delay_time(1, 19);
           print_delay_sync_status(1);
           break;
 
@@ -12852,6 +12892,7 @@ FLASHMEM void UI_func_master_effects(uint8_t param)
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
+    unregisterTouchHandler();
     encoderDir[ENC_R].reset();
     display.fillScreen(COLOR_BACKGROUND);
   }
@@ -15376,6 +15417,31 @@ FLASHMEM void print_msp_all_zones() {
 
 extern void print_msp_velocity_to_filter_button();
 
+// a tap on a zone: select this row and column (called by handle_touchscreen_msp())
+FLASHMEM void msp_touch_zone(uint16_t x, uint16_t y)
+{
+  if (global_edit_state || seq.active_multisample >= NUM_MULTISAMPLES) return;
+  const uint8_t line = (y - 7 * (CHAR_height_small + 2)) / (CHAR_height_small + 2);
+  const uint8_t zone = msp_scroll_offset + line;
+  if (line >= MSP_VISIBLE_ZONES || zone >= NUM_MULTISAMPLE_ZONES) return;
+
+  static const uint8_t column_end[8] = { 6, 10, 15, 18, 22, 26, 30, 35 };   // ROOT LOW HIGH PM VOL PAN REV TUNE | FILENAME
+  uint8_t column = 0;
+  while (column < 8 && x / CHAR_width_small > column_end[column]) column++;
+
+  const uint8_t prev = generic_temp_select_menu;
+  generic_temp_select_menu = zone + 3;
+  seq.selected_track = column;
+  if (prev > 2 && prev != generic_temp_select_menu) {
+    print_msp_zone_text(prev - 3, false);
+    print_msp_keyboard_zone(prev - 3);
+  }
+  print_msp_zone_text(zone, false);
+  print_msp_keyboard_zone(zone);
+  print_msp_zone_number();
+  LCDML.BT_right();                    // (nothing on this page: lets it update help text and header)
+}
+
 FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
 
   static uint8_t last_multisample = 222;
@@ -15478,7 +15544,9 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
 
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
-    multisample_zone_t& zoneEdited = msz[seq.active_multisample][generic_temp_select_menu - 3];
+    // (the rows above the zones, RENAME: any valid zone, it is not used there)
+    multisample_zone_t& zoneEdited = msz[min(seq.active_multisample, (uint8_t)(NUM_MULTISAMPLES - 1))]
+      [generic_temp_select_menu > 2 ? generic_temp_select_menu - 3 : 0];
     const EncoderEvents e_right = getEncoderEvents(ENC_R);
     // Left encoder is handled globally; we detect changes via state tracking.
 
@@ -15579,7 +15647,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
       if (global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8) // file name selection
       {
 #if  defined COMPILE_FOR_PSRAM
-        zoneEdited.entry_number = constrain(zoneEdited.entry_number + e_right.dir, 0, NUM_DRUMSET_CONFIG - 1);
+        zoneEdited.entry_number = constrain(zoneEdited.entry_number + e_right.dir * e_right.speed, 0, NUM_DRUMSET_CONFIG - 1);
         if (seq_any_running())
           stop_all_drum_slots();
 
@@ -15694,7 +15762,7 @@ FLASHMEM void UI_func_MultiSamplePlay(uint8_t param) {
         seq.active_multisample = 0;
         LCDML.OTHER_jumpToFunc(UI_func_set_multisample_name);
       }
-      else if (zoneEdited.entry_number == 0 && global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8)
+      else if (generic_temp_select_menu > 2 && zoneEdited.entry_number == 0 && global_edit_state && generic_temp_select_menu > 2 && seq.selected_track == 8)
       {
         // clear zone
         msz[seq.active_multisample][generic_temp_select_menu - 3].rootnote = 0;
