@@ -1370,6 +1370,8 @@ EncoderDirection encoderDir[NUM_ENCODER];
 bool button[NUM_ENCODER];
 
 
+extern const char* sError;           // dexed_sd.cpp: the name of a bank / voice that is not there
+
 FLASHMEM const EncoderEvents getEncoderEvents(uint8_t id) {
   EncoderEvents result = { 0 };
   if (LCDML.BT_checkDown() && encoderDir[id].Down()) {
@@ -14134,12 +14136,19 @@ FLASHMEM void virtual_typewriter_waitforsysex()
   display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
   char tmp[18];
   strcpy(tmp, edit_string_global);
+  for (int8_t i = strlen(tmp) - 1; i >= 0 && tmp[i] == ' '; i--) tmp[i] = '\0';   // the keyboard pads with spaces
+  if (tmp[0] == '\0') strcpy(tmp, PSTR("NONAME"));
   //sprintf(receive_bank_filename, "/%s/%d/%d/%s.syx", DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, tmp);
  // snprintf(receive_bank_filename, "%s.syx", tmp);
   snprintf(receive_bank_filename, sizeof(receive_bank_filename), PSTR("%s.syx"), tmp);
   virtual_typewriter_active = false;
   setCursor_textGrid(1, 2);
   display.print(F("Waiting...         "));
+  display.fillRect(0, 3 * CHAR_height, DISPLAY_WIDTH, GRID.Y[5] - 3 * CHAR_height, COLOR_BACKGROUND);   // the keyboard
+  display.fillRect(TouchButton::BUTTON_SIZE_X, GRID.Y[5], DISPLAY_WIDTH - TouchButton::BUTTON_SIZE_X, TouchButton::BUTTON_SIZE_Y, COLOR_BACKGROUND);
+  setCursor_textGrid(1, 4);
+  display.print(F("SEND THE BANK NOW"));
+  helptext_r(F("GO BACK: CANCEL"));
   virtual_typewriter_active = false;
   /// Storing is done in SYSEX code
 }
@@ -22280,6 +22289,10 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
 {
   static bool yesno;
   static uint8_t mode;
+  // bank and voice of the instance before a destination was chosen: put back
+  // if nothing is saved (RAM2, set when the destination is chosen)
+  DMAMEM static uint8_t old_instance, old_bank, old_voice;
+  DMAMEM static char old_bank_name[BANK_NAME_LEN];
 
   if (LCDML.FUNC_setup()) // ****** SETUP *********
   {
@@ -22291,11 +22304,15 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     yesno = false;
     mode = 0;
+    old_instance = 0xff;
+    registerTouchHandler(handle_step_buttons);
 
+    display.setTextSize(2);
     setCursor_textGrid(1, 1);
     display.print(F("Save Instance"));
     _print_instances_in_save_voice();
 
+    draw_step_buttons(PSTR("SELECT"), PSTR("OK"));
     helptext_r(F("< > SELECT INSTANCE"));
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -22351,6 +22368,10 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
       switch (mode)
       {
       case 1:
+        old_instance = selected_instance_id;
+        old_bank = configuration.dexed[old_instance].bank;
+        old_voice = configuration.dexed[old_instance].voice;
+        strlcpy(old_bank_name, g_bank_name[old_instance], sizeof(old_bank_name));
         setCursor_textGrid(1, 1);
         display.print(F("Save to Bank "));
         show(2, 1, 2, configuration.dexed[selected_instance_id].bank);
@@ -22368,7 +22389,11 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
         show(1, 1, 14, PSTR("Save to Voice "));
         // show(1, 16, 2, configuration.dexed[selected_instance_id].bank);
         show(2, 1, 2, configuration.dexed[selected_instance_id].voice + 1);
-        show(2, 5, 10, g_voice_name[selected_instance_id]);
+        {
+          char dest_voice_name[VOICE_NAME_LEN];      // what will be overwritten
+          get_voice_name(configuration.dexed[selected_instance_id].pool, configuration.dexed[selected_instance_id].bank, configuration.dexed[selected_instance_id].voice, dest_voice_name);
+          show(2, 5, 10, dest_voice_name);
+        }
         helptext_r(F("< > SELECT DESTINATION VOICE"));
         display.setTextSize(2);
         display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -22378,20 +22403,20 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
         show(1, 1, 16, PSTR("Overwrite?"));
         show(2, 1, 15, PSTR("[NO"));
         show(2, 5, 1, "]");
+        helptext_r(F("< > YES / NO"));
+        display.setTextSize(2);
+        display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
         break;
       default:
         if (yesno == true)
         {
-#ifdef DEBUG
-          bool ret = save_sd_voice(configuration.dexed[selected_instance_id].pool, configuration.dexed[selected_instance_id].bank, configuration.dexed[selected_instance_id].voice, selected_instance_id);
-          if (ret == true)
-            LOG.println(F("Saving voice OK."));
-          else
-            LOG.println(F("Error while saving voice."));
-#else
-          save_sd_voice(configuration.dexed[selected_instance_id].pool, configuration.dexed[selected_instance_id].bank, configuration.dexed[selected_instance_id].voice, selected_instance_id);
-#endif
-          show(2, 1, 16, PSTR("Done."));
+          if (save_sd_voice(configuration.dexed[selected_instance_id].pool, configuration.dexed[selected_instance_id].bank, configuration.dexed[selected_instance_id].voice, selected_instance_id)) {
+            old_instance = 0xff;                     // the instance now is the saved voice
+            show(2, 1, 16, PSTR("Done."));
+          }
+          else {
+            show(2, 1, 16, PSTR("Error: not saved"));
+          }
           delay(MESSAGE_WAIT_TIME);
         }
         mode = 0xff;
@@ -22402,6 +22427,13 @@ FLASHMEM void UI_func_save_voice(uint8_t param)
   }
   if (LCDML.FUNC_close()) // ****** STABLE END *********
   {
+    if (old_instance < NUM_DEXED) {
+      configuration.dexed[old_instance].bank = old_bank;
+      configuration.dexed[old_instance].voice = old_voice;
+      strlcpy(g_bank_name[old_instance], old_bank_name, BANK_NAME_LEN);
+      old_instance = 0xff;
+    }
+    unregisterTouchHandler();
     if (mode < 0xff)
     {
       _cancel_message_old_menus();
@@ -22428,11 +22460,16 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
     sysex_pool_number = configuration.dexed[selected_instance_id].pool;
     sysex_bank_number = configuration.dexed[selected_instance_id].bank;
     memset(receive_bank_filename, 0, sizeof(receive_bank_filename));
-    registerTouchHandler(handle_generic_virtual_typewriter_touch);
+    registerTouchHandler(handle_step_buttons);
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     setCursor_textGrid(1, 1);
-    display.print(F("MIDI Recv Bank"));
+    pk_fill(0, 0, DISPLAY_WIDTH, 13, COLOR_BACKGROUND);
+    pk_fill(0, 13, DISPLAY_WIDTH, 2, COLOR_PITCHSMP);
+    pk_text(4, 3, PSTR("MIDI RECEIVE BANK"), 17, COLOR_SYSTEXT, COLOR_BACKGROUND);
+    pk_text(4 + 20 * CHAR_width_small, 3, PSTR("32 DX7 VOICES AS SYSEX"), 30, RED, COLOR_BACKGROUND);
+    display.setTextSize(2);
+    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     setCursor_textGrid(3, 2);
     display.print(F("["));
     setCursor_textGrid(15, 2);
@@ -22441,12 +22478,18 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
     strcpy(receive_bank_filename, tmp_bank_name);
 
     show(2, 1, 2, sysex_bank_number);
-    show(2, 4, 10, receive_bank_filename);
+    show(2, 4, 10, strcmp(receive_bank_filename, sError) == 0 ? PSTR("- EMPTY -") : receive_bank_filename);
+    draw_step_buttons(PSTR("SELECT"), PSTR("OK"));
+    helptext_r(F("< > SELECT DESTINATION BANK"));
   }
   if (LCDML.FUNC_loop()) // ****** LOOP *********
   {
     display.setTextSize(2);
     display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+
+    // OK was touched on the keyboard: already waiting for the bank
+    if (mode == 2 && !virtual_typewriter_active && strstr(receive_bank_filename, PSTR(".syx")) != NULL)
+      mode = 0xff;
 
     const EncoderEvents e = getEncoderEvents(ENC_R);
     if (e.turned) {
@@ -22457,7 +22500,7 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
         get_bank_name(configuration.dexed[selected_instance_id].pool, sysex_bank_number, tmp_bank_name);
         strcpy(receive_bank_filename, tmp_bank_name);
         show(2, 1, 2, sysex_bank_number);
-        show(2, 4, 10, receive_bank_filename);
+        show(2, 4, 10, strcmp(receive_bank_filename, sError) == 0 ? PSTR("- EMPTY -") : receive_bank_filename);
         break;
 
       case 1:
@@ -22474,10 +22517,11 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
     if (e.pressed) {
       if (mode == 0)
       {
-        if (strcmp(receive_bank_filename, PSTR("*ERROR*")) != 0)
+        if (strcmp(receive_bank_filename, sError) == 0)   // a free bank: nothing to overwrite
         {
           yesno = true;
           strcpy(receive_bank_filename, PSTR("NONAME"));
+          strcpy(edit_string_global, receive_bank_filename);
           mode = 2;
           setCursor_textGrid(1, 2);
           display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
@@ -22487,15 +22531,19 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
         else
         {
           mode = 1;
+          strcpy(edit_string_global, receive_bank_filename);
           setCursor_textGrid(1, 2);
           display.print(F("Overwrite: [NO ]"));
+          helptext_r(F("< > YES / NO"));
         }
       }
       else if (mode == 1 && yesno == true)
       {
         mode = 2;
         setCursor_textGrid(1, 2);
-        // display.print(F("[          ]    "));
+        display.setTextSize(2);
+        display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+        display.print(F("[          ]    "));
         ui_select_name_state = UI_select_name(2, 2, BANK_NAME_LEN - 1, true);
       }
       else if (mode == 2)
@@ -22507,15 +22555,8 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
           if (yesno == true)
           {
 
-            char tmp[18];
-            strcpy(tmp, edit_string_global);
-            // sprintf(receive_bank_filename, "/%s/%d/%d/%s.syx", DEXED_CONFIG_PATH, sysex_pool_number, sysex_bank_number, tmp);
-            sprintf(receive_bank_filename, PSTR("%s.syx"), tmp);
-            virtual_typewriter_active = false;
-
             mode = 0xff;
-            setCursor_textGrid(1, 2);
-            display.print(F("Waiting...         "));
+            virtual_typewriter_waitforsysex();
             /// Storing is done in SYSEX code
           }
         }
@@ -22537,6 +22578,10 @@ FLASHMEM void UI_func_sysex_receive_bank(uint8_t param)
 
     if (mode == 2 && virtual_typewriter_active == false)
     {
+      clear_step_buttons();
+      helptext_r("");
+      display.setTextSize(2);
+      registerTouchHandler(handle_generic_virtual_typewriter_touch);
       virtual_typewriter_init(0);
       virtual_typewriter_active = true;
     }
@@ -22624,6 +22669,10 @@ FLASHMEM void UI_func_set_multisample_name(uint8_t param)
 
     display.fillScreen(COLOR_BACKGROUND);
     display.setTextSize(2);
+    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
+    helptext_r(F("< > SELECT, PUSH TO EDIT NAME"));
+    display.setTextSize(2);
+    display.setTextColor(COLOR_SYSTEXT, COLOR_BACKGROUND);
     mode = 0;
     setCursor_textGrid(1, 1);
 
