@@ -79,6 +79,9 @@ endif()
 message(STATUS "MDT_SAMPLE_RATE: ${MDT_SAMPLE_RATE} Hz")
 list(APPEND HOST_DEFINES -DMDT_SAMPLE_RATE=${MDT_SAMPLE_RATE}
 	-DAUDIO_SAMPLE_RATE_EXACT=${MDT_SAMPLE_RATE}.0f)
+# the benchmark's device name from the device itself (the host flags carry
+# MDT_CIRCLE / MDT_ZYNTHIAN_V4: audio_benchmark.h would name it RASPBERRY PI 4)
+list(APPEND HOST_DEFINES "-DMDT_DEVICE_NAME=host_device_name()")
 # Bazz (PLUGIN_AMYX_BAZZ): amyx-bazzline's bazz_voice, compiled from a local
 # checkout of it (https://github.com/hjanetzek/amyx-bazzline); empty: not
 # built. PRIVATE BUILDS ONLY: its voice is LXR02 Open-Source code

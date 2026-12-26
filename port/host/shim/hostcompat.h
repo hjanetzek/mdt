@@ -66,4 +66,12 @@ static inline char *utoa (unsigned nValue, char *pBuffer, int nRadix)
 // with glibc's C++ overloads (string.h is already included above)
 #define basename mdt_basename
 
+// the device's name in MDT's audio benchmark list (audio_benchmark.h's
+// MDT_DEVICE_NAME, set to this by HostCore.cmake): read at run time
+// (core/hostplatform.cpp), as one binary runs on many devices
+#ifdef __cplusplus
+extern "C"
+#endif
+const char *host_device_name (void);
+
 #endif
