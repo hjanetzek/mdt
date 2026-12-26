@@ -40,6 +40,9 @@ extern const mdt_plugin_desc plugin_amyx_resonator;
 #ifdef PLUGIN_AMYX_BAZZ
 extern const mdt_plugin_desc plugin_amyx_bazz;
 #endif
+#ifdef PLUGIN_AMYX_MD
+extern const mdt_plugin_desc plugin_amyx_md;
+#endif
 
 static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #ifdef PLUGIN_TESTSINE
@@ -59,6 +62,9 @@ static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #endif
 #ifdef PLUGIN_OB
   &plugin_ob,
+#endif
+#ifdef PLUGIN_AMYX_MD
+  &plugin_amyx_md,
 #endif
   NULL
 };

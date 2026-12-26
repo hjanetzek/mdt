@@ -57,6 +57,7 @@
 #include "plugin_api.h"
 #include "plugin_dsp.h"
 #include <amyx_dsp.h>
+#include <amyx_vintage.h>  // amyx-vintage's descriptors (Synth_AMYX_VINTAGE)
 
 namespace {
 
@@ -622,5 +623,67 @@ const AmyxPlugin bazz_cfg = {
 }
 
 AMYX_PLUGIN(plugin_amyx_bazz, bazz_cfg, "Bazz", 0, 0, 0, 40);
+#endif
+
+#ifdef PLUGIN_AMYX_MD
+// MD: amyx-vintage's md, Michi71's PicoFaceMD (PicoVintageSynthCollection),
+// a monophonic three-oscillator ladder synth modelled on a 1970s classic,
+// GPL-3 (third-party/Synth_AMYX_VINTAGE). One voice, no parts; its own CC
+// map through midi() (the engine's table: CC 1 mod wheel, 7 volume, 71
+// emphasis, 74 cutoff, ...) and program change; silent (is_silent) once the
+// voice has ended and its tail decayed. The parameters: amyx's 62 in the
+// panel's order and units (knobs 0..10 as 0..100, Tune / Cutoff / Frequency
+// in hundredths: the programs' detunes), the names amyx's short labels, the value names its
+// param_str(); first the Program (amyx's presets) and the Bend range (the
+// adapter's: amyx bends in semitones). Dly+Rev: the engine's own delay and
+// reverb slots, off by default (MDT has both per slot); the chorus stays.
+// (amyx parameter indices: md.c's table, stable: append only)
+namespace {
+// the 25 programs, six characters each (Taurus Bass: amyx-vintage's Pedal Bass)
+const char* const kMdPrograms[] = { "FatBas", "Lead", "Pedal", "Brass", "Funk", "Flute", "Whistl", "String", "HardLd",
+                                    "Wobble", "Vibrat", "Perc", "Snare", "Wind", "Organ", "Clav", "SubBas", "Growl",
+                                    "Reso", "Bell", "Space", "Trumpt", "Detune", "Sixth", "Shine" };
+
+#define MD_KNOB(I) { NULL, 0, 100, AMYX_DEF, "", NULL, I, 0, 0.1f, AX_LIN }   // 0..10
+#define MD_BIP(I, S) { NULL, -(S) * 100, (S) * 100, AMYX_DEF, "", NULL, I, 0, 0.01f, AX_LIN }   // -S..S in hundredths (detunes)
+#define MD_STEP(I, MAX) { NULL, 0, MAX, AMYX_DEF, NULL, NULL, I, 0, 1, AX_LIN }
+const AmyxParam md_cfg_params[] = {
+  { "Program", 0, 24, 0, NULL, kMdPrograms, 0, 0, 1, AX_PRESET },  // first: plugins.json's values follow it
+  { "Bend", 0, 12, 2, "st", NULL, 0, 0, 1, AX_BEND },              // the engine's most: 12
+  MD_BIP(0, 5), MD_KNOB(1), MD_STEP(2, 1), MD_KNOB(3),             // Control
+  MD_KNOB(4), MD_STEP(5, 1), MD_STEP(6, 1),                        // Modulation
+  MD_STEP(7, 5), MD_STEP(8, 5),                                    // Osc 1
+  MD_STEP(9, 5), MD_BIP(10, 7), MD_STEP(11, 5),                    // Osc 2
+  MD_STEP(12, 5), MD_BIP(13, 7), MD_STEP(14, 5),                   // Osc 3
+  MD_KNOB(15), MD_STEP(16, 1), MD_KNOB(17), MD_STEP(18, 1),        // Mixer
+  MD_KNOB(19), MD_STEP(20, 1), MD_KNOB(21), MD_STEP(22, 1),
+  MD_STEP(23, 1), MD_KNOB(24), MD_STEP(25, 1),
+  MD_BIP(26, 4), MD_KNOB(27), MD_KNOB(28), MD_STEP(29, 1),         // Filter
+  MD_STEP(30, 1), MD_STEP(31, 1),                                  // keyboard control
+  MD_KNOB(32), MD_KNOB(33), MD_KNOB(34),                           // filter contour
+  MD_KNOB(35), MD_KNOB(36), MD_KNOB(37), MD_STEP(38, 1),           // loudness contour
+  MD_KNOB(39), MD_STEP(40, 1),                                     // Output
+  MD_KNOB(41), MD_KNOB(42), MD_KNOB(43),                           // Voicing
+  MD_STEP(44, 2), MD_STEP(45, 1), MD_STEP(46, 4),                  // Keyboard
+  MD_STEP(47, 3), MD_STEP(48, 3), MD_STEP(49, 1),                  // FX: slots A, B, Dly+Rev
+  MD_KNOB(50), MD_KNOB(51), MD_KNOB(52), MD_KNOB(53),              // Chorus
+  MD_KNOB(54), MD_KNOB(55), MD_KNOB(56), MD_KNOB(57),              // Delay
+  MD_KNOB(58), MD_KNOB(59), MD_KNOB(60), MD_KNOB(61),              // Reverb
+};
+#undef MD_KNOB
+#undef MD_BIP
+#undef MD_STEP
+
+const AmyxPlugin md_cfg = {
+  &amyx_dsp_plugin_md,
+  sizeof(md_cfg_params) / sizeof(md_cfg_params[0]), md_cfg_params,
+  NULL, 0,
+  NULL, 0,
+  0, 0, 0,
+  true
+};
+}
+
+AMYX_PLUGIN(plugin_amyx_md, md_cfg, "MD", 0, 0, 0, 90);
 #endif
 #endif
