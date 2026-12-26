@@ -1,6 +1,6 @@
 # Plugin source: the rest of PicoVintageSynthCollection, with upstream MDT's VintageSynthCollection as a reference
 
-Planned 2026-12-26. How the remaining engines of Michi71's PicoVintageSynthCollection (`PLUGIN_PLAN_PICOVINTAGE.md`, the evaluation) become MDT synth plugins through our plugin API (`PLUGIN_PLAN.md`, API 4) and the engine table's plugin slots (`ENGINES_PLAN.md`), as J6 (`plugins/plugin_j6.cpp`, `third-party/Synth_J6`) and OB (`plugins/plugin_ob.cpp`, `third-party/Synth_OB`) already are. This is a new file rather than an extension of `PLUGIN_PLAN_PICOVINTAGE.md`: that one evaluates the engines, this one plans the work and compares them with upstream MDT's copy.
+Planned 2026-12-26. **Decided the same day: the amyx route (section 7)**: the engines as amyx_dsp plugins in an `amyx-vintage` repository, vendored into MDT like amyx-bazzline; sections 2-6 remain the engine notes and the native alternative. How the remaining engines of Michi71's PicoVintageSynthCollection (`PLUGIN_PLAN_PICOVINTAGE.md`, the evaluation) become MDT synth plugins through our plugin API (`PLUGIN_PLAN.md`, API 4) and the engine table's plugin slots (`ENGINES_PLAN.md`), as J6 (`plugins/plugin_j6.cpp`, `third-party/Synth_J6`) and OB (`plugins/plugin_ob.cpp`, `third-party/Synth_OB`) already are. This is a new file rather than an extension of `PLUGIN_PLAN_PICOVINTAGE.md`: that one evaluates the engines, this one plans the work and compares them with upstream MDT's copy.
 
 **Fixed (the user's decision):** we keep our plugin approach and our own third-party copies, and the big changes are on our side. Upstream MDT's integration is not taken: not `vintage_synths/`, not its pages, its mixer bank (`AudioSynthVintage`, `MASTER_MIX_CH_VINTAGE`), its MIDI channels, nor its instrument ids (`USEQ_INS_VSC`, `MIDI_INST_VSC`, `VK_VSC`). Upstream's `VintageSynthCollection/` library is a reference: for engine fixes, ROM loaders and measurements.
 
@@ -298,7 +298,7 @@ Agent-time estimates (a day: about 6-8 hours of agent work with builds and tests
 
 **Total:** about 24-31 agent-days serial (without RD: 20-27). With three tracks in parallel (worktrees, `port/tools/worktree.sh`, `MDT_TEST_PORT` per worktree): steps 0-2 about 3 days, then 3 / 4 / 5 in parallel (2 days), then 6-10 in two or three tracks (5-6 days), parts and RD after: **about 9-11 days.** Conflicts between tracks are only the registry lines (`plugins.cpp`, `config.h`, `mdt-sources.mk`, `flashmem_libs.py`): trivial merges. Then per engine: the Pi with the real hardware (CPU per core with two heavy slots), the S5 mini's measurement for the parts (`tools/plugin_poly.py`), and the Teensy hardware for MD / SM / MT / VS before anything goes upstream.
 
-## 7. The alternative: the engines as amyx plugins (amyx-plugins' assessment, 2026-12-26)
+## 7. The amyx route (decided 2026-12-26: the engines as amyx plugins) (amyx-plugins' assessment, 2026-12-26)
 
 The user asked whether the engines should rather be built in amyx (github.com/hjanetzek/amyx), as amyx_dsp plugins, so one source runs on MDT (through `plugins/plugin_amyx.cpp`, as the Resonator and Bazz), the ESP32-S3 board, LV2 and later CLAP. The amyx-plugins session's assessment, checked against `dsp/amyx_dsp.h` (API v9):
 
@@ -352,4 +352,4 @@ The user asked whether the engines should rather be built in amyx (github.com/hj
 5. **RD:** worth doing at all, given the offline pack step and the rdpiano / MAME-derived tables of unverified licence?
 6. **CM:** SysEx (MT-32 timbre dumps, game music) needs an API call: wanted? A Drums mode (the rhythm part)?
 7. **CP and YC:** CP stays out (duplicate of our mda-EPiano)? YC as a separate small plan?
-8. **The route (section 7):** native MDT plugins (sections 2-6) or amyx plugins in an `amyx-vintage` repository (MDT, the ESP32 board, LV2; CLAP later)? On the amyx route, start amyx's v10 (host files, shared data) now?
+8. ~~The route~~: decided 2026-12-26, the amyx route (section 7).
