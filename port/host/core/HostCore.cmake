@@ -181,6 +181,10 @@ mk_flag_values(AMYX_INCLUDE_DIRS "-I" "${AMYX_INCLUDE}")
 mk_sources(AMYX_SOURCES "${AMYX_OBJS}" "${HOST_CORE_DIRS}")
 set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES ${AMYX_INCLUDE_DIRS})
 set_property(SOURCE ${AMYX_SOURCES} APPEND PROPERTY COMPILE_OPTIONS ${AMYX_FLAGS})
+# amyx-vintage's plugins (Synth_AMYX_VINTAGE): their include directories
+mk_flag_values(AMYXV_INCLUDE_DIRS "-I" "${AMYXV_INCLUDE}")
+mk_sources(AMYXV_SOURCES "${AMYXV_OBJS}" "${HOST_CORE_DIRS}")
+set_property(SOURCE ${AMYXV_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES ${AMYXV_INCLUDE_DIRS})
 
 # Bazz's sources (MDT_BAZZ_DIR): C, amyx's FP mode "contract" (its default)
 if(MDT_BAZZ_DIR)
