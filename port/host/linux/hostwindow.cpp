@@ -90,7 +90,6 @@ CHostWindow::CHostWindow (CMDTInput *pInput)
 	m_nMinFrameMs (1000 / DefaultMaxFPS),
 	m_nLastPresentMs (0),
 	m_nUploadPixels (0),
-	m_nCanvasPointer (-1),
 	m_nReplayPos (0),
 	m_nReplayNext (0),
 	m_pPollHandler (nullptr),
@@ -484,6 +483,7 @@ void CHostWindow::EnableControls (void)
 	LOGNOTE ("A touch screen: on-screen controls on");
 
 	host_touch_set (false, 0, 0);		// a touch-synthesized mouse press
+	host_touch_clear ();
 	m_bControls = true;
 	Layout ();
 }
@@ -677,31 +677,23 @@ void CHostWindow::HandlePointer (int nPointer, TPointerAction Action, int x, int
 	switch (Action)
 	{
 	case PointerDown:
-		if (!m_Controls.Down (nPointer, x, y) && m_nCanvasPointer < 0)
+		// not on a control: a finger on the canvas (the first one is MDT's
+		// touch, the others the virtual keyboard's further fingers)
+		if (!m_Controls.Down (nPointer, x, y))
 		{
-			m_nCanvasPointer = nPointer;
-			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+			host_touch_finger (nPointer, HostTouchDown, x - m_nOffsetX, y - m_nOffsetY);
 		}
 		break;
 
 	case PointerMove:
-		if (nPointer == m_nCanvasPointer)
-		{
-			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
-		}
-		else
+		if (!host_touch_finger (nPointer, HostTouchMove, x - m_nOffsetX, y - m_nOffsetY))
 		{
 			m_Controls.Move (nPointer, x, y);
 		}
 		break;
 
 	case PointerUp:
-		if (nPointer == m_nCanvasPointer)
-		{
-			m_nCanvasPointer = -1;
-			host_touch_set (false, 0, 0);
-		}
-		else
+		if (!host_touch_finger (nPointer, HostTouchUp, 0, 0))
 		{
 			m_Controls.Up (nPointer);
 		}

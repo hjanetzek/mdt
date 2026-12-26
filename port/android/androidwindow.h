@@ -38,7 +38,6 @@ private:
 	bool m_bDisplayOn = true;
 
 	CHostControls m_Controls;		// in the margins
-	int m_nCanvasPointer = -1;		// the finger on the canvas, -1: none
 };
 
 #endif

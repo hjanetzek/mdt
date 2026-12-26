@@ -120,7 +120,6 @@ private:
 	unsigned m_nMinFrameMs;		// SetMaxFPS()
 	Uint32 m_nLastPresentMs;
 	unsigned m_nUploadPixels;	// test aid ("window"): pixels uploaded to the texture
-	int m_nCanvasPointer;			// the pointer on the canvas, -1: none
 
 	std::string m_Replay;
 	size_t m_nReplayPos;

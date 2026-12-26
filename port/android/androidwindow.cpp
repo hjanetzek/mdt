@@ -112,10 +112,9 @@ bool CAndroidWindow::HandleMotion (const AInputEvent *pEvent)
 	case AMOTION_EVENT_ACTION_POINTER_DOWN: {
 		int nPointer = AMotionEvent_getPointerId (pEvent, nIndex);
 		int x = BufferX (nIndex), y = BufferY (nIndex);
-		if (!m_Controls.Down (nPointer, x, y) && m_nCanvasPointer < 0)
+		if (!m_Controls.Down (nPointer, x, y))
 		{
-			m_nCanvasPointer = nPointer;
-			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+			host_touch_finger (nPointer, HostTouchDown, x - m_nOffsetX, y - m_nOffsetY);
 		}
 		} break;
 
@@ -124,11 +123,7 @@ bool CAndroidWindow::HandleMotion (const AInputEvent *pEvent)
 		{
 			int nPointer = AMotionEvent_getPointerId (pEvent, i);
 			int x = BufferX (i), y = BufferY (i);
-			if (nPointer == m_nCanvasPointer)
-			{
-				host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
-			}
-			else
+			if (!host_touch_finger (nPointer, HostTouchMove, x - m_nOffsetX, y - m_nOffsetY))
 			{
 				m_Controls.Move (nPointer, x, y);
 			}
@@ -143,12 +138,7 @@ bool CAndroidWindow::HandleMotion (const AInputEvent *pEvent)
 		for (size_t i = nFirst; i < nLast; i++)
 		{
 			int nPointer = AMotionEvent_getPointerId (pEvent, i);
-			if (nPointer == m_nCanvasPointer)
-			{
-				m_nCanvasPointer = -1;
-				host_touch_set (false, 0, 0);
-			}
-			else
+			if (!host_touch_finger (nPointer, HostTouchUp, 0, 0))
 			{
 				m_Controls.Up (nPointer);
 			}

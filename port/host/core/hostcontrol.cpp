@@ -286,8 +286,12 @@ void CHostControl::HandleCommand (const char *pCommand, std::string *pReply)
 	else if (strncmp (pCommand, "inject ", 7) == 0)
 	{
 		unsigned x, y, nMs = 150;
-		if (sscanf (pCommand + 7, "touch %u %u %u", &x, &y, &nMs) >= 2)
+		int More[6];			// x, y of up to three more fingers
+		int nValues = sscanf (pCommand + 7, "touch %u %u %u %d %d %d %d %d %d", &x, &y, &nMs,
+				      &More[0], &More[1], &More[2], &More[3], &More[4], &More[5]);
+		if (nValues >= 2)
 		{
+			host_touch_inject_more (More, nValues > 3 ? (nValues - 3) / 2 : 0);
 			host_touch_inject (x, y, nMs);
 			*pReply = "ok";
 		}

@@ -102,7 +102,6 @@ private:
 	struct TSlot { int nID = -1, x = 0, y = 0; bool bDown = false, bChanged = false; };
 	TSlot m_Slot[MaxSlots];
 	int m_nSlot = 0;
-	int m_nCanvasPointer = -1;
 
 	void (*m_pPollHandler) (void *pParam) = nullptr;
 	void *m_pPollParam = nullptr;

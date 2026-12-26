@@ -49,7 +49,9 @@ mk_sources(HOST_CORE_SOURCES "${HOST_CORE_OBJS}" "${HOST_CORE_DIRS}")
 mk_sources(HOST_PORT_SOURCES "${HOST_PORT_OBJS};${TEENSYAUDIO_OBJS};${SYNTHDEXED_OBJS};${MDT_OBJS}" "${HOST_CORE_DIRS}")
 
 mk_flag_values(MDT_INCLUDE_DIRS "-I" "${MDT_INCLUDE}")
-set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
+# MDT_MULTITOUCH: touch.cpp asks circle_touch_more() (hostdisplay.cpp) for the
+# 2nd to 4th finger (the virtual keyboard plays a note per finger)
+set(HOST_DEFINES ${MDT_DEFINES} -DMDT_HOST -DMDT_MULTITOUCH -DTEENSY_AUDIO_CIRCLE -DTEENSY_AUDIO_GENERIC_DSP)
 # MDT's synths skip rendering while silent: the port's AudioStream.cpp has
 # audio_transmit_silence() / audio_silent_updates() (as circle-build.mk; the
 # Teensy builds get them from pio_scripts/audio_silence.py)

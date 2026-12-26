@@ -522,37 +522,27 @@ bool CHostDRM::PanelToBuffer (int px, int py, int *pX, int *pY) const
 	return lx >= m_nOriginX && ly >= m_nOriginY && bx < m_nBufferWidth && by < m_nBufferHeight;
 }
 
-// as CHostWindow::HandlePointer(): the controls, else the canvas (one pointer)
+// as CHostWindow::HandlePointer(): the controls, else the canvas (up to 4 fingers: host_touch_finger())
 void CHostDRM::HandlePointer (int nPointer, TAction Action, int x, int y)
 {
 	switch (Action)
 	{
 	case ActionDown:
-		if ((!m_bControls || !m_Controls.Down (nPointer, x, y)) && m_nCanvasPointer < 0)
+		if (!m_bControls || !m_Controls.Down (nPointer, x, y))
 		{
-			m_nCanvasPointer = nPointer;
-			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
+			host_touch_finger (nPointer, HostTouchDown, x - m_nOffsetX, y - m_nOffsetY);
 		}
 		break;
 
 	case ActionMove:
-		if (nPointer == m_nCanvasPointer)
-		{
-			host_touch_set (true, x - m_nOffsetX, y - m_nOffsetY);
-		}
-		else if (m_bControls)
+		if (!host_touch_finger (nPointer, HostTouchMove, x - m_nOffsetX, y - m_nOffsetY) && m_bControls)
 		{
 			m_Controls.Move (nPointer, x, y);
 		}
 		break;
 
 	case ActionUp:
-		if (nPointer == m_nCanvasPointer)
-		{
-			m_nCanvasPointer = -1;
-			host_touch_set (false, 0, 0);
-		}
-		else if (m_bControls)
+		if (!host_touch_finger (nPointer, HostTouchUp, 0, 0) && m_bControls)
 		{
 			m_Controls.Up (nPointer);
 		}
