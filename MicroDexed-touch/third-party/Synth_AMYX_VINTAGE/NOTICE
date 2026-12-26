@@ -1,0 +1,45 @@
+amyx-vintage
+Copyright (C) 2026 the amyx-vintage contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version. This program is distributed in the hope that it
+will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See LICENSE (the GNU General Public License, version 3) for
+details. SPDX-License-Identifier: GPL-3.0-or-later.
+
+The plugins built from this repository (the LV2 bundles, the .so plugins, a firmware image that
+contains them) are distributed as a whole under GPL-3.0-or-later. Third-party parts keep their own
+licences (all compatible with GPL-3.0); each lives in its own directory under third_party/ with its
+upstream licence file and a README naming the source and our changes.
+
+Third-party sources
+-------------------
+
+amyx (git submodule amyx/, https://github.com/hjanetzek/amyx)
+    The plugin ABI, the host harness, the LV2 wrapper and the firmware. MIT; its fetched parts
+    (Mutable Instruments, TinyUSB, ...) under their own licences, see amyx's README.
+
+To come, one directory per engine under third_party/ as the engines are ported:
+
+PicoVintageSynthCollection by Michi71 (GPL-3.0)
+    The engines: Minimoog Model D (MD), Solina String Ensemble (SM), Mellotron (MT), Prophet VS (VS),
+    later JV-880 (JV), Korg M1 (M1), D-50 (D5), CM-32L (CM), with the changes of MicroDexed-touch's
+    copies (marked MDT:) and ours (marked amyx:). Parts inside these engines carry their own
+    compatible licences, which each third_party/<engine>/README.md lists, e.g.:
+      - the Solina's string-machine models: BSL-1.0;
+      - the Mellotron tapes (Taijiguy's recordings): CC BY 4.0, credit shown with the plugin;
+      - the CM-32L engine (munt's mt32emu, as adapted by VSC): LGPL-2.1-or-later;
+      - the D-50's filter path, ported from munt: LGPL-2.1-or-later.
+
+ROM data
+--------
+
+No ROM dumps, firmware images or factory sound banks of the original instruments are part of this
+repository or of anything built from it, and none ever will be. The engines that need them (JV-880,
+M1, D-50, CM-32L; factory .syx banks for the Prophet VS) read the user's own files at run time,
+through amyx's host file API (API v10, planned), from the data directory described in README.md. At
+most checksums of the expected files are recorded here, to recognise them.
+
+Product names (Minimoog, Solina, Mellotron, Prophet, JV-880, M1, D-50, CM-32L) are trademarks of
+their owners and are used only to describe what the engines emulate.
