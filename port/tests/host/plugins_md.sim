@@ -1,6 +1,6 @@
 # simulator: jam_sim.py
 # Synth plugin MD (amyx-vintage's md: Michi71's PicoFaceMD, a monophonic
-# ladder synth, through plugin_amyx.cpp, third-party/Synth_AMYX_VINTAGE):
+# ladder synth, through plugin_amyx.cpp, third-party/Synth_AMYX_Vintage):
 # registered, its parameters, a note sounds, the slot turns silent
 # (is_silent), a preset, the pitch bend of the slot's channel (plugin API 5)
 # moves the pitch (the brightness of a triangle: x4 an octave up, /4 down),

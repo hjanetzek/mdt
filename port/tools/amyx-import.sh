@@ -29,7 +29,7 @@
 #
 # --vintage: amyx-vintage's plugins (github.com/hjanetzek/amyx-vintage, the
 # PicoVintageSynthCollection engines as amyx plugins; GPL-3) into
-# third-party/Synth_AMYX_VINTAGE instead (port/PLUGIN_PLAN_VSC.md section 7),
+# third-party/Synth_AMYX_Vintage instead (port/PLUGIN_PLAN_VSC.md section 7),
 # vendored as amyx-vintage has them (Bazz, by contrast, is compiled from an
 # amyx-bazzline checkout: not distributable):
 #
@@ -87,7 +87,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # ---- amyx-vintage's plugins (--vintage) ----
 if [ -n "$VINTAGE" ]; then
-	DEST="$MDT/third-party/Synth_AMYX_VINTAGE"
+	DEST="$MDT/third-party/Synth_AMYX_Vintage"
 	if [ ! -d "$VINTAGE" ]; then
 		git clone -q --no-checkout "$VINTAGE" "$TMP/vintage.git"
 		VINTAGE="$TMP/vintage.git"
@@ -177,9 +177,9 @@ EOF
 	rm -rf "$DEST"
 	mkdir -p "$DEST"
 	cp -a "$OUT/." "$DEST/"
-	echo "Synth_AMYX_VINTAGE: $(head -1 "$DEST/VERSION")"
-	git -C "$MDT" add -N third-party/Synth_AMYX_VINTAGE 2>/dev/null || true
-	git -C "$MDT" diff --stat -- third-party/Synth_AMYX_VINTAGE | tail -5
+	echo "Synth_AMYX_Vintage: $(head -1 "$DEST/VERSION")"
+	git -C "$MDT" add -N third-party/Synth_AMYX_Vintage 2>/dev/null || true
+	git -C "$MDT" diff --stat -- third-party/Synth_AMYX_Vintage | tail -5
 	exit 0
 fi
 
