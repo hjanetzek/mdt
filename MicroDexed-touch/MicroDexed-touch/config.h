@@ -273,7 +273,7 @@ extern bool esp_draw;
 #define PLUGIN_J6        // the Roland Juno-60 of PicoVintageSynthCollection (third-party/Synth_J6, about 5 KB per instance)
 #define PLUGIN_OB        // OB: the OB-Xf engine (Oberheim OB-X emulation) of PicoVintageSynthCollection, 32 voices (third-party/Synth_OB, about 180 KB per instance)
 #define PLUGIN_AMYX_RESONATOR  // Resonator: AMYboard's modal_res (Mutable Instruments' Rings) (third-party/Synth_AMYX), about 360 KB per instance (118 KB without PSRAM)
-#define PLUGIN_AMYX_MD  // MD: PicoVintageSynthCollection's monophonic ladder synth through amyx (third-party/Synth_AMYX_VINTAGE), about 280 KB per instance at 48 kHz (its delay and reverb lines)
+#define PLUGIN_AMYX_MD  // MD: PicoVintageSynthCollection's monophonic ladder synth through amyx (third-party/Synth_AMYX_Vintage), about 280 KB per instance at 48 kHz (its delay and reverb lines)
 // PLUGIN_AMYX_BAZZ: Bazz, amyx-bazzline's bazz_voice (one LXRXXL BAZZLINE bass
 // voice), never defined here: only the ports' private builds set it, with its
 // sources from an amyx-bazzline checkout (host CMake -DMDT_BAZZ_DIR=DIR). Its

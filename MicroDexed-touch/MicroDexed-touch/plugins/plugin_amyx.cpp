@@ -57,7 +57,7 @@
 #include "plugin_api.h"
 #include "plugin_dsp.h"
 #include <amyx_dsp.h>
-#include <amyx_vintage.h>  // amyx-vintage's descriptors (Synth_AMYX_VINTAGE)
+#include <amyx_vintage.h>  // amyx-vintage's descriptors (Synth_AMYX_Vintage)
 
 namespace {
 
@@ -628,7 +628,7 @@ AMYX_PLUGIN(plugin_amyx_bazz, bazz_cfg, "Bazz", 0, 0, 0, 40);
 #ifdef PLUGIN_AMYX_MD
 // MD: amyx-vintage's md, Michi71's PicoFaceMD (PicoVintageSynthCollection),
 // a monophonic three-oscillator ladder synth modelled on a 1970s classic,
-// GPL-3 (third-party/Synth_AMYX_VINTAGE). One voice, no parts; its own CC
+// GPL-3 (third-party/Synth_AMYX_Vintage). One voice, no parts; its own CC
 // map through midi() (the engine's table: CC 1 mod wheel, 7 volume, 71
 // emphasis, 74 cutoff, ...) and program change; silent (is_silent) once the
 // voice has ended and its tail decayed. The parameters: amyx's 62 in the

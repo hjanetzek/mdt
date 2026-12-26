@@ -1,5 +1,5 @@
 /*
-   MDT: the amyx descriptors of Synth_AMYX_VINTAGE's plugins, for
+   MDT: the amyx descriptors of Synth_AMYX_Vintage's plugins, for
    MicroDexed-touch's adapter (plugins/plugin_amyx.cpp includes this header:
    PlatformIO's dependency finder then builds the library). The plugins'
    sources compile against Synth_AMYX's amyx_dsp.h.

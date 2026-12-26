@@ -1,4 +1,4 @@
-# Synth_AMYX_VINTAGE: amyx-vintage's DSP plugins
+# Synth_AMYX_Vintage: amyx-vintage's DSP plugins
 
 The engines of Michi71's PicoVintageSynthCollection as amyx DSP plugins, from
 amyx-vintage (https://github.com/hjanetzek/amyx-vintage), for MDT's synth
