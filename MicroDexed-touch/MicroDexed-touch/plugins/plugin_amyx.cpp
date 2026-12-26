@@ -38,12 +38,18 @@
    - silence (amyx API 7): when is_silent(mem, 128) says so (MDT applies
      events at once, the inputs are zero: bus_in_now() needn't be asked),
      render() / begin() skip the block and the slot transmits nothing;
-   - background (amyx API 4): MDT's background() (API 4, from loop()).
+   - background (amyx API 4): MDT's background() (API 4, from loop());
+   - pitch bend (MDT API 5): pitch_bend(bend / 8192 x the range) in
+     semitones, the range an MDT parameter of the adapter's (AX_BEND, not
+     amyx's: amyx's hosts own the range) or AMYX_BEND_RANGE; the last bend
+     again when the range changes. Channel pressure (MDT API 5): amyx's
+     midi() as a channel pressure message (amyx API 9's note_expr is not in
+     Synth_AMYX's API 8 header).
    The amyx descriptor is used only through its pointers: no MI header here.
 */
 #include "config.h"
 
-#if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ))
+#if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ) || defined(PLUGIN_AMYX_MD))
 #include <new>
 #include <math.h>
 #include <stdio.h>
@@ -60,7 +66,9 @@ enum : uint8_t {
   AX_EXP,     // offset * scale^x (a log parameter: MDT's value is the knob's position)
   AX_SQ,      // offset * x^2
   AX_PRESET,  // amyx's preset (load_preset()), MDT value = its index; get: the last one loaded
+  AX_BEND,    // the adapter's pitch bend range in semitones (MDT value), not an amyx parameter
 };
+const uint8_t AMYX_BEND_RANGE = 2;  // semitones, without an AX_BEND parameter
 
 // an MDT parameter: amyx's parameter index, its value from MDT's (kind)
 struct AmyxParam {
@@ -114,6 +122,8 @@ struct Amyx {
   amyx_dsp_io_t io;
   uint32_t k;  // amyx's parts this block
   int16_t preset;  // the last preset loaded (AX_PRESET)
+  int16_t bend;  // the last pitch bend (MDT API 5), -8192..8191
+  uint8_t bend_range;  // semitones (AX_BEND)
   float bpm;  // the tempo amyx got last
   float zero[MDT_PLUGIN_BLOCK];  // every input bus
   float out[AMYX_DSP_NUM_OUT][MDT_PLUGIN_BLOCK];
@@ -190,10 +200,23 @@ PLUGIN_CODE int16_t to_mdt(const AmyxParam& m, float v)
   return (int16_t)(i < m.min ? m.min : (i > m.max ? m.max : i));
 }
 
+PLUGIN_CODE void amyx_bend_now(Amyx* a)
+{
+  const amyx_dsp_plugin_t* d = a->cfg->dsp;
+  if (d->pitch_bend)
+    d->pitch_bend(a->mem, a->bend * (1.0f / 8192.0f) * a->bend_range);
+}
+
 PLUGIN_CODE void set_amyx(Amyx* a, uint8_t param, int16_t value)
 {
   const AmyxParam& m = a->cfg->params[param];
   const amyx_dsp_plugin_t* d = a->cfg->dsp;
+  if (m.kind == AX_BEND) {
+    a->bend_range = (uint8_t)value;
+    if (a->bend)
+      amyx_bend_now(a);
+    return;
+  }
   if (m.kind == AX_PRESET) {  // a preset writes the parameters; the same one again changes nothing
     if (value != a->preset && d->load_preset && value >= 0 && (uint32_t)value < d->num_presets) {
       a->preset = value;
@@ -209,6 +232,8 @@ PLUGIN_CODE int16_t get_amyx(Amyx* a, uint8_t param)
   const AmyxParam& m = a->cfg->params[param];
   if (m.kind == AX_PRESET)
     return a->preset;
+  if (m.kind == AX_BEND)
+    return a->bend_range;
   const float v = a->cfg->dsp->get_param ? a->cfg->dsp->get_param(a->mem, m.index) : 0.0f;
   return to_mdt(m, v);
 }
@@ -222,6 +247,10 @@ PLUGIN_CODE void amyx_table(const AmyxPlugin* cfg, const AmyxTable* t, uint16_t 
   for (uint8_t i = 0; i < cfg->num_params; i++) {
     const AmyxParam& m = cfg->params[i];
     mdt_param& p = t->params[i];
+    if (m.kind == AX_BEND) {  // the adapter's
+      p = { m.name, m.min, m.max, m.def, m.unit, NULL };
+      continue;
+    }
     if (m.kind == AX_PRESET) {  // named by the configuration, or amyx's preset names (cut to 6)
       p = { m.name, m.min, m.max, m.def == AMYX_DEF ? (int16_t)0 : m.def, NULL, m.values };
       const uint16_t n = (uint16_t)(m.max - m.min + 1);
@@ -279,6 +308,7 @@ PLUGIN_CODE void* amyx_create_fast(const AmyxPlugin* cfg, const AmyxTable* table
   a->host = host;
   a->cfg = cfg;
   a->mem = (char*)mem + header_size();
+  a->bend_range = AMYX_BEND_RANGE;  // (an AX_BEND parameter sets its default below)
   for (unsigned i = 0; i < AMYX_DSP_NUM_IN; i++)
     a->io.in[i] = a->zero;
   for (unsigned o = 0; o < AMYX_DSP_NUM_OUT; o++)
@@ -357,6 +387,22 @@ PLUGIN_CODE void amyx_control(void* inst, uint8_t cc, uint8_t value)
       const AmyxParam& p = cfg->params[cfg->ccs[i].param];
       set_amyx(a, cfg->ccs[i].param, (int16_t)(p.min + (value * (p.max - p.min) + 63) / 127));
     }
+}
+
+PLUGIN_CODE void amyx_pitch_bend(void* inst, int16_t bend)
+{
+  Amyx* a = (Amyx*)inst;
+  a->bend = bend;
+  amyx_bend_now(a);
+}
+
+PLUGIN_CODE void amyx_pressure(void* inst, uint8_t value)
+{
+  Amyx* a = (Amyx*)inst;
+  if (a->cfg->dsp->midi) {
+    const uint8_t msg[2] = { 0xD0, value };
+    a->cfg->dsp->midi(a->mem, msg, 2);
+  }
 }
 
 PLUGIN_CODE bool amyx_render(void* inst, int16_t* left, int16_t* right, uint16_t frames)
@@ -438,7 +484,8 @@ PLUGIN_CODE int16_t amyx_get_param(void* inst, uint8_t index)
     VAR##_size, VAR##_create, amyx_destroy, amyx_note_on, amyx_note_off, amyx_control, amyx_render, \
     VAR##_param, amyx_set_param, amyx_get_param, \
     PARTS, CHANNELS, amyx_begin, amyx_part, amyx_mix, \
-    EXTRA, amyx_background, VAR##_fast_size, VAR##_create_fast \
+    EXTRA, amyx_background, VAR##_fast_size, VAR##_create_fast, \
+    amyx_pitch_bend, amyx_pressure \
   }
 
 #ifdef PLUGIN_AMYX_RESONATOR
