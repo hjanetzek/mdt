@@ -1,0 +1,109 @@
+# simulator: jam_sim.py
+# Synth plugin MD (amyx-vintage's md: Michi71's PicoFaceMD, a monophonic
+# ladder synth, through plugin_amyx.cpp, third-party/Synth_AMYX_VINTAGE):
+# registered, its parameters, a note sounds, the slot turns silent
+# (is_silent), a preset, the pitch bend of the slot's channel (plugin API 5)
+# moves the pitch (the brightness of a triangle: x4 an octave up, /4 down),
+# the delay/reverb switch, CCs, plugins.json. Parameter indices: Program 0,
+# Bend 1, then md's (md.c) + 2 (a name with a space: its last word)
+expect control "plugin list" 5 MD
+expect control "plugin select 0 MD" plugin MD
+expect control "plugin params 0" count 64
+expect control "plugin get 0 0" text FatBas
+expect control "plugin get 0 1" Bend 2
+expect control "plugin get 0 9" Range 2
+expect control "plugin get 0 12" Freq 42
+expect control "plugin get 0 51" text off
+# a note sounds; released, the slot goes silent (nothing transmitted)
+mdt plugin note 0 48 100
+expect control "plugin peak 0" peak 20..80 within 2
+mdt plugin note 0 48 0
+wait 1
+mdt plugin peak 0
+expect control "plugin peak 0" peak 0
+expect control "plugin 0" silent 50..100000000
+# a preset: Shine On (slots Delay, Reverb), the switch stays off
+expect control "plugin set 0 0 24" value 24
+expect control "plugin get 0 49" text Delay
+expect control "plugin get 0 50" text Reverb
+expect control "plugin get 0 51" text off
+mdt plugin note 0 60 100
+expect control "plugin peak 0" peak 10..100 within 2
+mdt plugin note 0 60 0
+wait 2
+# pitch bend: one oscillator, a triangle, the filter open, no drift, range 12
+expect control "plugin set 0 0 0" value 0
+mdt plugin set 0 10 0
+mdt plugin set 0 20 0
+mdt plugin set 0 22 0
+mdt plugin set 0 28 400
+mdt plugin set 0 29 0
+mdt plugin set 0 30 0
+mdt plugin set 0 44 0
+mdt plugin set 0 9 3
+expect control "plugin set 0 1 12" value 12
+mdt plugin note 0 57 100
+wait 0.5
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 5..12
+mdt plugin bend 15 8191
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 25..45
+mdt plugin bend 15 -8192
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 1..3
+# another channel's bend doesn't reach the slot
+mdt plugin bend 15 0
+mdt plugin bend 16 8191
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 5..12
+mdt plugin bend 16 0
+mdt plugin note 0 57 0
+wait 1
+# the delay and reverb switch: a delay slot plays dry while off, repeats when on
+expect control "plugin set 0 0 1" value 1
+expect control "plugin set 0 0 0" value 0
+expect control "plugin set 0 49 2" value 2
+mdt plugin note 0 48 100
+wait 0.15
+mdt plugin note 0 48 0
+wait 0.25
+mdt plugin peak 0
+wait 0.5
+expect control "plugin peak 0" peak 0
+wait 1
+expect control "plugin set 0 51 1" value 1
+mdt plugin note 0 48 100
+wait 0.15
+mdt plugin note 0 48 0
+wait 0.25
+mdt plugin peak 0
+wait 0.5
+expect control "plugin peak 0" peak 3..60
+# and silent again after its tail
+expect control "plugin 0" silent 50..100000000 within 6
+# CCs on the slot's channel: the engine's table (74 cutoff, 1 mod wheel); 20
+# (its bend range) is ignored
+mdt plugin cc 15 74 0
+expect control "plugin get 0 28" Cutoff -400
+mdt plugin cc 15 1 127
+expect control "plugin get 0 6" Wheel 100
+mdt plugin cc 15 20 0
+expect control "plugin get 0 1" Bend 12
+mdt plugin pressure 15 100
+# plugins.json keeps MD and its values
+expect control "plugin save 8" saved 1
+mdt plugin select 0 none
+expect control "plugin load 8" loaded 1
+expect control "plugin 0" plugin MD
+expect control "plugin get 0 51" text on
+expect control "plugin get 0 49" text Delay
+expect control "plugin get 0 28" Cutoff -400
+expect control "plugin get 0 1" Bend 12

@@ -30,6 +30,10 @@
 #        identity of render() whatever the slot's split mode and the threads:
 #        the acid preset, a note and a second one over it (a slide), released
 #        to silence.
+#   MDT_SPLIT_PLUGIN=MD tests/host/plugin_split.sh: MD (amyx-vintage's md): no
+#        voice parts, so the identity of render() whatever the split mode and
+#        the threads: Shine On with its delay and reverb on, two legato keys,
+#        a pitch bend (plugin API 5), released to silence.
 #   MDT_SPLIT_PLUGIN=OB tests/host/plugin_split.sh: OB (the OB-Xf engine,
 #        third-party/Synth_OB): poly16: Voices 16, the init patch with the LFO
 #        on pitch and cutoff, resonance, velocity and unison detune, 16 notes,
@@ -53,6 +57,7 @@ J6) VARIANTS="arp0 arp1" ;;	# the arpeggiator off (6 parts), on (1 part)
 Resonator) VARIANTS="poly4 poly1 verb4" ;;
 OB) VARIANTS="poly16 uni8" ;;
 Bazz) VARIANTS="acid" ;;	# no parts: render() in every mode
+MD) VARIANTS="shine" ;;		# no parts: render() in every mode
 *) echo "plugin_split: no cases for $PLUGIN" >&2; exit 1 ;;
 esac
 
@@ -89,6 +94,11 @@ if plugin == 'J6':
 elif plugin == 'Bazz':
     notes = (36, 43)		# 43 slides over the held 36
     print(ctl('plugin param 0 Preset 1'))
+elif plugin == 'MD':
+    notes = (48, 55)		# legato (single trigger), the lowest key sounds
+    print(ctl('plugin param 0 Program 24'))	# Shine On: delay into reverb
+    print(ctl('plugin set 0 51 1'))		# Dly+Rev on
+    print(ctl('plugin set 0 1 12'))		# Bend 12
 elif plugin == 'OB':
     print(ctl('plugin param 0 Voices 16'))
     if variant == 'poly16':
@@ -136,6 +146,12 @@ elif plugin == 'OB':
         print(ctl('plugin param 0 Voices 32'))
         ctl('plugin note 0 72 100')
         notes = notes + (72,)
+    step(50)
+elif plugin == 'MD':
+    step(60)
+    ctl('plugin bend 15 4096')	# half the range up (the slot's channel)
+    step(60)
+    ctl('plugin bend 15 0')
     step(50)
 else:
     step(170)		# 2 s
