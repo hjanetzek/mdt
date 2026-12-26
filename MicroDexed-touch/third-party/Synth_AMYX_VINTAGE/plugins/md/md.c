@@ -435,4 +435,7 @@ const amyx_dsp_plugin_t amyx_dsp_plugin_md = {
     .bus_out = AMYX_DSP_BUS(AMYX_DSP_OUT_DAC_L) | AMYX_DSP_BUS(AMYX_DSP_OUT_DAC_R),
     .is_silent = md_is_silent,
     .param_info = param_info,
+#if AMYX_DSP_API_VERSION >= 10   /* (MDT compiles md against an older amyx_dsp.h) */
+    .display_name = "MD",
+#endif
 };
