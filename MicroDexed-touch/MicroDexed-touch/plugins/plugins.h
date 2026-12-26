@@ -114,6 +114,10 @@ void plugin_param_text(uint8_t slot, uint8_t param, int16_t value, char* text, s
 bool plugin_on_channel(uint8_t slot, uint8_t channel);  // the slot holds a plugin and listens on channel
 void plugin_note(uint8_t slot, uint8_t note, uint8_t velocity);  // velocity 0: off
 void plugin_control(uint8_t slot, uint8_t cc, uint8_t value);
+// API 5: the slot's pitch bend (-8192..8191) and channel pressure (0..127),
+// from handlePitchBend / handleAfterTouch (nothing for older plugins)
+void plugin_pitch_bend(uint8_t slot, int16_t bend);
+void plugin_pressure(uint8_t slot, uint8_t value);
 void plugin_notes_off(uint8_t slot);
 
 // the mixer and the sends (volume_transform() curve as the synthesized drums)

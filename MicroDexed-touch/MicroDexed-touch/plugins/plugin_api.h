@@ -86,6 +86,16 @@
      (RAM2 on the Teensy, where the instance itself goes to PSRAM; the heap
      on the ports), zeroed, aligned like the instance. When fast_size()
      returns nonzero, MDT calls create_fast() instead of create().
+
+   API 5 additions (optional, NULL: not used; additive, older descriptors
+   load unchanged):
+   - pitch_bend(inst, bend): the MIDI pitch bend of the slot's channel,
+     -8192..8191 (0: centre). The bend range is the plugin's (a parameter,
+     or the engine's own). Like note_on(): the UI thread or the sequencer's
+     timer, with the audio update held off; for voice parts it goes through
+     begin() into a block value, as the LFO.
+   - channel_pressure(inst, value): the MIDI channel pressure (aftertouch) of
+     the slot's channel, 0..127, the same way.
 */
 #ifndef PLUGIN_API_H_
 #define PLUGIN_API_H_
@@ -95,9 +105,10 @@
 #include <stdbool.h>
 #include <Arduino.h>  // FLASHMEM, PROGMEM, FASTRUN (empty off the Teensy)
 
-#define MDT_PLUGIN_API 4  // 2: render() returns false when silent; 3: optional voice parts;
-                          // 4: background(), part_extra_frames, a fast memory block
-#define MDT_PLUGIN_API_MIN 2  // the oldest API MDT loads (APIs 3 and 4 only added fields)
+#define MDT_PLUGIN_API 5  // 2: render() returns false when silent; 3: optional voice parts;
+                          // 4: background(), part_extra_frames, a fast memory block;
+                          // 5: pitch_bend(), channel_pressure()
+#define MDT_PLUGIN_API_MIN 2  // the oldest API MDT loads (APIs 3 to 5 only added fields)
 #define MDT_PLUGIN_BLOCK 128  // the most frames of a render() (buffers in the instance)
 #define MDT_PLUGIN_ALIGN 64   // the instance memory's alignment (a cache line)
 
@@ -160,6 +171,10 @@ typedef struct mdt_plugin_desc {
   int (*background)(void *inst);  // loop(): preparation off the audio thread; nonzero: more pending
   size_t (*fast_size)(void);    // a second memory block (RAM2 on the Teensy), 0: none
   void *(*create_fast)(const mdt_host *host, void *mem, void *fast);  // create() with it
+
+  // API 5 (see above): both optional
+  void (*pitch_bend)(void *inst, int16_t bend);         // -8192..8191, 0: centre
+  void (*channel_pressure)(void *inst, uint8_t value);  // 0..127
 } mdt_plugin_desc;
 
 #ifdef __cplusplus

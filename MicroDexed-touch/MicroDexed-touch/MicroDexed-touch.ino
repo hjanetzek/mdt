@@ -5760,6 +5760,10 @@ FLASHMEM void handleAfterTouchDevice(byte inChannel, byte inPressure, byte devic
       MicroDexed[instance_id]->setAftertouch(inPressure);
       MicroDexed[instance_id]->ControllersRefresh();
     }
+#ifdef SYNTH_PLUGINS
+    else if (e && e->kind == ENGINE_PLUGIN && midi_for(e->midi_inst, engine_on_channel(i, inChannel)))
+      plugin_pressure(e->instance, inPressure);  // plugin API 5
+#endif
   }
 }
 
@@ -5779,6 +5783,10 @@ FLASHMEM void handlePitchBendDevice(byte inChannel, int16_t inPitch, byte device
     {
       MicroDexed[e->instance]->setPitchbend(inPitch);
     }
+#ifdef SYNTH_PLUGINS
+    else if (e && e->kind == ENGINE_PLUGIN && midi_for(e->midi_inst, engine_on_channel(i, inChannel)))
+      plugin_pitch_bend(e->instance, inPitch);  // plugin API 5
+#endif
   }
 }
 

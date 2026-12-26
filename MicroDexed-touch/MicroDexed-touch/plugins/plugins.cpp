@@ -18,6 +18,8 @@ extern float volume_transform(float amp);
 extern void handleNoteOn(byte inChannel, byte inNumber, byte inVelocity, byte device);
 extern void handleNoteOff(byte inChannel, byte inNumber, byte inVelocity, byte device);
 extern void handleControlChange(byte inChannel, byte inCtrl, byte inValue);
+extern void handlePitchBend(byte inChannel, int16_t inPitch);
+extern void handleAfterTouch(byte inChannel, byte inPressure);
 
 // the registry: the plugins compiled in (each behind its flag in config.h)
 #ifdef PLUGIN_TESTSINE
@@ -582,6 +584,26 @@ FLASHMEM void plugin_control(uint8_t slot, uint8_t cc, uint8_t value)
   slot_after_call(slot);
 }
 
+FLASHMEM void plugin_pitch_bend(uint8_t slot, int16_t bend)
+{
+  plugin_slot_t& s = plugin_slot[slot];
+  if (!s.inst || s.desc->api < 5 || !s.desc->pitch_bend)
+    return;
+  AudioHold hold;
+  s.desc->pitch_bend(s.inst, constrain(bend, (int16_t)-8192, (int16_t)8191));
+  slot_after_call(slot);
+}
+
+FLASHMEM void plugin_pressure(uint8_t slot, uint8_t value)
+{
+  plugin_slot_t& s = plugin_slot[slot];
+  if (!s.inst || s.desc->api < 5 || !s.desc->channel_pressure)
+    return;
+  AudioHold hold;
+  s.desc->channel_pressure(s.inst, value & 0x7f);
+  slot_after_call(slot);
+}
+
 // the meters; the mixer connections are made by the strip a slot uses
 // (mixer_strips.h)
 FLASHMEM void plugins_setup(void)
@@ -760,6 +782,12 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
   } else if (is_word(s, "cc") && is_number(s, a) && is_number(s, b) && is_number(s, c)) {  // as from MIDI: channel, CC, value
     handleControlChange(a, b, c);
     snprintf(reply, size, "ok");
+  } else if (is_word(s, "bend") && is_number(s, a) && is_number(s, b)) {  // as from MIDI: channel, -8192..8191
+    handlePitchBend(a, constrain(b, -8192L, 8191L));
+    snprintf(reply, size, "ok");
+  } else if (is_word(s, "pressure") && is_number(s, a) && is_number(s, b)) {  // as from MIDI: channel, 0..127
+    handleAfterTouch(a, constrain(b, 0L, 127L));
+    snprintf(reply, size, "ok");
   } else if (is_word(s, "peak") && is_slot(s, a)) {  // since the last read: 0..100, 1/10000
     float peak, bright;
     plugin_audio[a].read_stats(&peak, &bright);
@@ -818,6 +846,6 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|bend CH V|pressure CH V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
 }
 #endif
