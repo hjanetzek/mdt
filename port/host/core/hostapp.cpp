@@ -23,6 +23,7 @@
 LOGMODULE ("mdt");
 
 bool seq_any_running (void);	// MDT's sequencer.h: the sequencer or the Ambient Garden plays
+bool wav_recording_active (void);	// MDT's UI.cpp: the WAV recorder takes the master output
 
 static CHostAudio s_Audio;
 
@@ -196,9 +197,10 @@ void host_app_start (void)
 			DeliverInput ();
 			s_pUSBMIDI->Process ();
 			host_hid_process ();
-			if (seq_any_running ())
+			if (seq_any_running () || wav_recording_active ())
 			{
-				CHostAudio::Wake ();	// it plays without input: no idle gate
+				CHostAudio::Wake ();	// it plays without input, or the recorder needs
+							// every block (silence too): no idle gate
 			}
 			yield ();
 			SketchSleep ();	// the sketch polls, spare the CPU
