@@ -298,6 +298,51 @@ Agent-time estimates (a day: about 6-8 hours of agent work with builds and tests
 
 **Total:** about 24-31 agent-days serial (without RD: 20-27). With three tracks in parallel (worktrees, `port/tools/worktree.sh`, `MDT_TEST_PORT` per worktree): steps 0-2 about 3 days, then 3 / 4 / 5 in parallel (2 days), then 6-10 in two or three tracks (5-6 days), parts and RD after: **about 9-11 days.** Conflicts between tracks are only the registry lines (`plugins.cpp`, `config.h`, `mdt-sources.mk`, `flashmem_libs.py`): trivial merges. Then per engine: the Pi with the real hardware (CPU per core with two heavy slots), the S5 mini's measurement for the parts (`tools/plugin_poly.py`), and the Teensy hardware for MD / SM / MT / VS before anything goes upstream.
 
+## 7. The alternative: the engines as amyx plugins (amyx-plugins' assessment, 2026-12-26)
+
+The user asked whether the engines should rather be built in amyx (github.com/hjanetzek/amyx), as amyx_dsp plugins, so one source runs on MDT (through `plugins/plugin_amyx.cpp`, as the Resonator and Bazz), the ESP32-S3 board, LV2 and later CLAP. The amyx-plugins session's assessment, checked against `dsp/amyx_dsp.h` (API v9):
+
+- **Fit:** good.
+  - **Parameters:** float min/max/default, stepped/enum, groups, labels, short labels, scale points; `param_str(mem, ...)` gives runtime value names (a Program parameter with names from the user's ROM / .syx).
+  - **Presets:** `num_presets` / `preset_name` / `load_preset` are static (fine for MD's 25, OB's banks); a `preset_name_ex(mem, ...)` with a runtime count is possible in v10.
+  - **MIDI:** pitch bend `pitch_bend(mem, semitones)`; channel pressure via v9 `note_expr(-1, PRESSURE)` or raw `midi()`; MPE via `note_on_ex` / `note_expr`.
+  - **Voice parts** (v6, at most 16 parts; JV's 24 / OB's 32 voices grouped per part) and `background()` exist.
+- **Limits:**
+  - the board caps a slot at 32 parameters (MD's 62, VS's 60-70 need a curated set there, or a raised cap);
+  - amyx renders at the host's rate and any block size, so fixed-64-frame engines need a FIFO (+ the v5 `latency` field), and the 32 / 31.25 kHz engines a resampler, which amyx doesn't have yet (our Hermite one would go to amyx's `dsp/`).
+- **ROM and file data: nothing in amyx today.** Proposed **API v10 host services**, close to our API 5b:
+  - a host table at init;
+  - `file_size` / `read_file` / `list_dir` (init / background only);
+  - a refcounted shared read-only block per key (heap on Linux, PSRAM on the ESP);
+  - `status(text)` ("MISSING: ...").
+  Per host: MDT maps them onto its SD; LV2 onto a data directory (`~/.local/share/amyx/<NAME>/`); the board has no SD, so **no ROM engines on the board**.
+- **ESP32-S3** (2x LX7 240 MHz, 8 MB PSRAM, about 3-4x slower than the M7):
+  - MT yes, with a few tapes only (7.8 MB of 8 MB PSRAM);
+  - MD probably one instance (measure);
+  - SM with a key limit (8-10);
+  - VS maybe 2-4 voices with parts;
+  - JV / M1 / D5 / CM / RD no.
+  The board gets MT / MD / SM / VS-lite; the rest targets MDT's ports and LV2.
+- **Build:**
+  - an out-of-tree repository **`amyx-vintage`** (amyx as a submodule, `AMYX_EXTRA_PLUGIN_DIRS`), like amyx-bazzline. GPL-3 engines are fine there (amyx stays MIT; bundled as GPL-3). DX skipped (no licence); RD only after the licence check;
+  - LV2: one `.so` per bundle with hidden visibility (isolated by construction);
+  - MDT and the firmware: one image, so namespaces plus `symclash.py` as in section 5, with the engines' statics moved into the instance (`mem`);
+  - per-plugin defines and flags via `AMYX_EXTRA_<p>_DEFINITIONS` / `_CXX` (munt's `config.h` per object);
+  - MDT vendors amyx-vintage with `port/tools/amyx-import.sh`, like amyx-bazzline;
+  - plugin_amyx.cpp maps bend / pressure / per-note onto amyx's calls (our API 5a, host side only).
+- **Effort on amyx's side:** v10 host services + shared data + status about 1.5-2 days; resampler + fixed-block FIFO helper in amyx's `dsp/` 0.5-1 day; optionally `preset_name_ex` and the board's parameter cap about 0.5 day. Nothing blocks MD / SM / MT; v10 and the resampler block the ROM engines.
+- **Order on this route:**
+  1. amyx-vintage with MD, SM, MT (no ROMs; MT's tapes built in), in parallel with v10;
+  2. VS;
+  3. JV, M1, D5, CM (after v10 + resampler);
+  4. voice parts where measured worthwhile;
+  5. RD last.
+  The per-engine work in section 4 carries over; the MDT glue gets smaller (one adapter instead of a plugin file per engine), and LV2 / presets / TTL come with it.
+- **J6 and OB:** stay native in MDT for now; move later once MD / SM / MT prove the route. J6 is the more useful one to move (a Juno-60 on zynthian via LV2); zynthian has OB-Xf natively already.
+- **CLAP:** not built in amyx yet (planned; v9's events are CLAP-shaped), so "LV2 and CLAP" is LV2 for now.
+
+**Comparison with sections 2-6:** the engine work (statics into the instance, ROM loaders, MDT: fixes, rates) is the same on both routes. The amyx route moves the API additions (5a / 5b) into amyx's ABI (v10) plus plugin_amyx.cpp's mapping, and replaces the per-engine MDT plugin files and `pv_plugin.h` with amyx plugin code that also builds for LV2 and the board. It costs a dependency on amyx's release cadence and the board's limits (32 parameters) for the engines meant to run there. **Recommended if the user wants LV2 / board targets:** amyx-vintage, MD / SM / MT first; v10 started by the amyx session on its user's go-ahead.
+
 ## Open questions for the user
 
 1. **Engine reverbs and delays:** follow VSC and remove them (MD, JV, D5, M1, CM; the choruses and ensembles stay) and use MDT's per-slot sends? It saves 100-250 KB per instance and their CPU; the cost is JV's per-tone reverb sends and D5's / M1's reverb as part of a patch. The alternative: keep them behind a flag per engine (off by default).
@@ -307,3 +352,4 @@ Agent-time estimates (a day: about 6-8 hours of agent work with builds and tests
 5. **RD:** worth doing at all, given the offline pack step and the rdpiano / MAME-derived tables of unverified licence?
 6. **CM:** SysEx (MT-32 timbre dumps, game music) needs an API call: wanted? A Drums mode (the rhythm part)?
 7. **CP and YC:** CP stays out (duplicate of our mda-EPiano)? YC as a separate small plan?
+8. **The route (section 7):** native MDT plugins (sections 2-6) or amyx plugins in an `amyx-vintage` repository (MDT, the ESP32 board, LV2; CLAP later)? On the amyx route, start amyx's v10 (host files, shared data) now?
