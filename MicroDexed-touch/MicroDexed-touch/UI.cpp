@@ -13919,6 +13919,14 @@ void continueWavRecording()
   }
 }
 
+// the WAV recorder runs (startWavRecording() .. stopWavRecording()): it needs
+// every block of the master output (a host's idle gate must not skip blocks
+// meanwhile, as for a running sequencer)
+bool wav_recording_active(void)
+{
+  return fm.wav_recorder_mode == 1;
+}
+
 FLASHMEM void stopWavRecording()
 {
   record_queue_l.end();
