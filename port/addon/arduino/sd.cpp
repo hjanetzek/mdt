@@ -396,9 +396,54 @@ bool SDClass::exists (const char *filepath)
 
 bool SDClass::mkdir (const char *filepath)
 {
-	FATPATH (filepath);
+	if (!m_bMounted || !filepath || !*filepath)
+	{
+		return false;
+	}
 
-	return m_bMounted && f_mkdir (pFatPath) == FR_OK;
+	// SdFat (Teensy) creates missing parent directories (mkdir(path,
+	// pFlag = true) is its default), and MDT relies on that, e.g. for
+	// /DEXED/<pool>/FAVCFG/<bank> (favourites), /CUSTOM/<category>
+	// (noisemaker) and /DEXED/<pool>/<bank> (voice categories). FatFs's
+	// f_mkdir() creates one level only, so walk the path here.
+	char Path[FF_MAX_LFN + 1];
+	snprintf (Path, sizeof Path, "%s", filepath);
+	size_t nLen = strlen (Path);
+	while (nLen > 1 && Path[nLen - 1] == '/')
+	{
+		Path[--nLen] = '\0';
+	}
+
+	FILINFO Info;
+	for (size_t nPos = 1; nPos <= nLen; nPos++)
+	{
+		if (nPos < nLen && Path[nPos] != '/')
+		{
+			continue;
+		}
+
+		char chSaved = Path[nPos];
+		Path[nPos] = '\0';
+
+		FATPATH (Path);
+		bool bExists = f_stat (pFatPath, &Info) == FR_OK;
+		if (bExists && !(Info.fattrib & AM_DIR))
+		{
+			return false;			// a file is in the way
+		}
+		if (!bExists)
+		{
+			FRESULT Result = f_mkdir (pFatPath);
+			if (Result != FR_OK && Result != FR_EXIST)
+			{
+				return false;
+			}
+		}
+
+		Path[nPos] = chSaved;
+	}
+
+	return true;
 }
 
 bool SDClass::rename (const char *oldfilepath, const char *newfilepath)

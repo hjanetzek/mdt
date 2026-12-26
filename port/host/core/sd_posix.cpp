@@ -583,8 +583,34 @@ bool SDClass::mkdir (const char *filepath)
 	std::lock_guard<std::recursive_mutex> Lock (s_Lock);
 
 	std::string Host;
+	if (!m_bMounted || !HostPath (filepath, &Host))
+	{
+		return false;
+	}
 
-	return m_bMounted && HostPath (filepath, &Host) && ::mkdir (Host.c_str (), 0755) == 0;
+	// SdFat (Teensy) creates missing parent directories (mkdir(path,
+	// pFlag = true) is its default), and MDT relies on that (e.g.
+	// /DEXED/<pool>/FAVCFG/<bank>): every level of the path, as sd.cpp
+	for (size_t nPos = Host.find ('/', 1); ; nPos = Host.find ('/', nPos + 1))
+	{
+		const std::string Part = Host.substr (0, nPos);
+		struct stat Stat;
+		if (stat (Part.c_str (), &Stat) == 0)
+		{
+			if (!S_ISDIR (Stat.st_mode))
+			{
+				return false;		// a file is in the way
+			}
+		}
+		else if (::mkdir (Part.c_str (), 0755) != 0 && errno != EEXIST)
+		{
+			return false;
+		}
+		if (nPos == std::string::npos)
+		{
+			return true;
+		}
+	}
 }
 
 bool SDClass::rename (const char *oldfilepath, const char *newfilepath)
