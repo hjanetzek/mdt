@@ -245,7 +245,8 @@ er = os.path.join(src, 'eurorack')
 def dest(path):			# the vendored path of a source or header, None: not ours
     p = os.path.realpath(path)
     for base, to in ((os.path.realpath(inc), 'mi'), (os.path.realpath(er), 'mi'),
-                     (os.path.realpath(src), 'mi'), (os.path.realpath(os.path.join(dsp, 'mi')), 'amyx')):
+                     (os.path.realpath(src), 'mi'), (os.path.realpath(os.path.join(dsp, 'mi')), 'amyx'),
+                     (os.path.realpath(os.path.join(dsp, 'mpe')), 'amyx')):   # amyx_mpe_route.h (API 9)
         if p.startswith(base + os.sep):
             rel = os.path.relpath(p, base)
             if to == 'mi' and base != os.path.realpath(inc) and os.path.exists(os.path.join(inc, rel)):
@@ -255,12 +256,18 @@ def dest(path):			# the vendored path of a source or header, None: not ours
         return 'include/amyx_dsp.h'
     return None
 sources = []
+includes = []
 for l in open(lst):
     kind, path = l.split()
     if kind in ('instance', 'shared'):
         sources.append(path)
+    elif kind == 'include':  # (mi_prepare.py since amyx-mi: the fork's amyx/ first, shadowing stmlib's files)
+        includes.append(path)
+if includes:
+    inc = includes[0]  # the fork's amyx/: its files replace the originals (vendored at their paths)
 sources.append(os.path.join(dsp, 'mi', glue))
-flags = ['-std=gnu++17', '-DTEST', '-MM', '-I', inc, '-I', src, '-I', er, '-I', os.path.join(dsp, 'mi'), '-I', dsp]
+flags = ['-std=gnu++17', '-DTEST', '-MM', '-I', inc, '-I', src, '-I', er, '-I', os.path.join(dsp, 'mi'), '-I', dsp,
+         '-I', os.path.join(dsp, 'mpe')]
 files = set()
 for s in sources:
     deps = subprocess.run([cxx] + flags + [s], check=True, capture_output=True, text=True).stdout
@@ -304,11 +311,13 @@ if [ -z "$PRISTINE" ]; then
 	python3 - "$OUT" <<'EOF'
 import os, sys
 out = sys.argv[1]
-def patch(rel, old, new):
+def patch(rel, old, new, upstream=None):
     p = os.path.join(out, rel)
     if not os.path.exists(p):
         return
     t = open(p).read()
+    if upstream and upstream in t:
+        return  # upstream has the change itself
     if t.count(old) != 1:
         sys.exit('amyx-import: %s changed upstream (%r); update the MDT patch' % (rel, old[:40]))
     open(p, 'w').write(t.replace(old, new))
@@ -316,7 +325,8 @@ def patch(rel, old, new):
 # init() (MDT's UI thread) then never writes what another slot's render reads
 patch('amyx/modal_res.cc', '    rings::kSampleRate = sr;   // before anything derives from it (strummer, Part, filters)\n',
       '    if (rings::kSampleRate != sr)   // MDT: written only when it changes (another instance renders)\n'
-      '        rings::kSampleRate = sr;   // before anything derives from it (strummer, Part, filters)\n')
+      '        rings::kSampleRate = sr;   // before anything derives from it (strummer, Part, filters)\n',
+      'if (rings::kSampleRate != sr) rings::kSampleRate = sr;')  # (amyx has it since 3ebfcfeb's line)
 EOF
 fi
 
