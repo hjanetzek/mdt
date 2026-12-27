@@ -61,7 +61,8 @@
 */
 #include "config.h"
 
-#if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ) || defined(PLUGIN_AMYX_MD))
+#if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ) || defined(PLUGIN_AMYX_MD) \
+                                || defined(PLUGIN_AMYX_SM))
 #include <new>
 #include <atomic>
 #include <math.h>
@@ -997,6 +998,62 @@ const AmyxPlugin md_cfg = {
 }
 
 AMYX_PLUGIN(plugin_amyx_md, md_cfg, "MD", 0, 0, 0, 90);
+#endif
+
+#ifdef PLUGIN_AMYX_SM
+// SM: amyx-vintage's sm, Michi71's PicoFaceSM (PicoVintageSynthCollection),
+// a divide-down string ensemble rebuilt from a 1970s string machine's
+// schematics: one master oscillator divided down to all 49 keys (no voices,
+// no parts), string and brass registers, a monophonic bass section, the
+// three-line ensemble, a phaser; GPL-3 (third-party/Synth_AMYX_Vintage).
+// Its own CC map through midi() (the instrument's: 7 volume, 72 / 73
+// sustain / crescendo, 74 tone, 80..85 the registers, 93 ensemble, 95
+// phaser, ...), notes folded into C2..C6, no velocity; silent (is_silent)
+// once no key sounds and the tail decayed. The parameters: amyx's 27 by the
+// panel's sections, names its short labels; levels and depths in %, the
+// times and rates as knobs 0..100 on amyx's curves (log: AX_EXP), Tune in
+// cents, the voicing in tenths of a semitone (the programs' values exact),
+// Keys 1..49; first the Program (amyx's presets) and the Bend range (the
+// adapter's). (amyx parameter indices: sm.c's table, stable: append only)
+namespace {
+// the 8 programs, six characters each
+const char* const kSmPrograms[] = { "Violin", "VlaVln", "Full", "CelVla", "Brass", "StrBrs", "CBass", "Swell" };
+
+#define SM_PCT(I) { NULL, 0, 100, AMYX_DEF, "%", NULL, I, 0, 1, AX_LIN }
+#define SM_SW(I) { NULL, 0, 1, AMYX_DEF, NULL, NULL, I, 0, 1, AX_LIN }
+#define SM_KNOB(I, A, B) { NULL, 0, 100, AMYX_DEF, "", NULL, I, A, B, AX_LIN }   // 0..100: A + x B
+#define SM_LOG(I, A, B) { NULL, 0, 100, AMYX_DEF, "", NULL, I, A, B, AX_EXP }    // 0..100: A B^(x/100)
+#define SM_TENTH(I) { NULL, -200, 600, AMYX_DEF, "", NULL, I, 0, 0.1f, AX_LIN }  // -20..+60 semitones in tenths
+const AmyxParam sm_cfg_params[] = {
+  { "Program", 0, 7, 0, NULL, kSmPrograms, 0, 0, 1, AX_PRESET },  // first: plugins.json's values follow it
+  { "Bend", 0, 12, 2, "st", NULL, 0, 0, 1, AX_BEND },             // the engine's most: 12
+  SM_SW(0), SM_SW(1), SM_PCT(2),                                   // Bass: contrabass, cello, volume
+  SM_SW(3), SM_SW(4), SM_SW(5), SM_SW(6),                          // Registers: viola, violin, trumpet, horn
+  SM_LOG(7, 0.005f, 300.f), SM_LOG(8, 0.02f, 200.f), SM_PCT(9),    // Output: crescendo, sustain (s), volume,
+  { NULL, -100, 100, AMYX_DEF, "ct", NULL, 10, 0, 0.01f, AX_LIN }, //   tune
+  SM_SW(11), SM_LOG(12, 2941.5f, 4.f), SM_PCT(13),                 // Ensemble: on, tone (Hz), width
+  SM_KNOB(14, 3.f, 0.06f), SM_PCT(15), SM_KNOB(16, 0.3f, 0.006f), SM_PCT(17),   // tremolo, chorus (Hz, depth)
+  SM_SW(18), SM_LOG(19, 0.05f, 160.f), SM_PCT(20),                 // Phaser: on, rate (Hz), colour
+  SM_TENTH(21), SM_TENTH(22), SM_TENTH(23), SM_TENTH(24),          // Voicing: tone LP / HP / shelf, formant
+  SM_PCT(25), { NULL, 1, 49, AMYX_DEF, NULL, NULL, 26, 0, 1, AX_LIN },   // shaper, keys
+};
+#undef SM_PCT
+#undef SM_SW
+#undef SM_KNOB
+#undef SM_LOG
+#undef SM_TENTH
+
+const AmyxPlugin sm_cfg = {
+  &amyx_dsp_plugin_sm,
+  sizeof(sm_cfg_params) / sizeof(sm_cfg_params[0]), sm_cfg_params,
+  NULL, 0,
+  NULL, 0,
+  0, 0, 0,
+  true
+};
+}
+
+AMYX_PLUGIN(plugin_amyx_sm, sm_cfg, "SM", 0, 0, 0, 70);
 #endif
 #endif
 #endif
