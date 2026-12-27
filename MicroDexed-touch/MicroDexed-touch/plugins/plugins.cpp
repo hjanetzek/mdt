@@ -660,22 +660,34 @@ FLASHMEM void plugins_reset(void)
   plugin_update_sends();
 }
 
+FLASHMEM const char* plugin_status(uint8_t slot)
+{
+  const plugin_slot_t& s = plugin_slot[slot];
+  if (!s.inst || s.desc->api < 6 || !s.desc->status)
+    return "";
+  const char* t = s.desc->status(s.inst);
+  return t ? t : "";
+}
+
 // the slot's status: "slot=S plugin=NAME params=N midi=CH volume=V reverb=R
 // delay1=D delay2=D strip=NAME split=on|off|reverse parts=K/MAX guard=G
-// bg=loop|sync silent=B slow=US" (parts: the last block's and the plugin's
-// most, guard: scratch overruns, silent: blocks the plugin reported silent,
-// slow: the test aid's busy-wait per part)
+// bg=loop|sync silent=B slow=US status=TEXT" (parts: the last block's and
+// the plugin's most, guard: scratch overruns, silent: blocks the plugin
+// reported silent, slow: the test aid's busy-wait per part, status: the
+// plugin's status line, API 6, last: it may hold spaces; "-" none)
 FLASHMEM static void slot_status(uint8_t slot, char* reply, size_t size)
 {
   const plugin_slot_t& s = plugin_slot[slot];
   const AudioPluginSlot& a = plugin_audio[slot];
   const uint8_t strip = mixer_strip_of_slot(slot);
   static const char* const split_names[] = { "on", "off", "reverse" };
-  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu slow=%u",
+  const char* status = plugin_status(slot);
+  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu slow=%u status=%s",
            slot, s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
            s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip),
            split_names[a.split()], s.scratch ? a.parts() : 0, s.scratch ? s.desc->max_parts : 0,
-           (unsigned long)a.guard_hits(), s.bg_sync ? "sync" : "loop", (unsigned long)a.silent_blocks(), (unsigned)a.slow());
+           (unsigned long)a.guard_hits(), s.bg_sync ? "sync" : "loop", (unsigned long)a.silent_blocks(), (unsigned)a.slow(),
+           status[0] ? status : "-");
 }
 
 namespace {

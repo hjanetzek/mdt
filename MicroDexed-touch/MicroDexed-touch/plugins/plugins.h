@@ -106,6 +106,8 @@ bool plugin_select(uint8_t slot, int8_t index);
 void plugin_set_param(uint8_t slot, uint8_t param, int16_t value);  // clamped to the range
 int16_t plugin_get_param(uint8_t slot, uint8_t param);
 int16_t plugin_find_param(uint8_t slot, const char* name);           // -1: none
+// the plugin's status line (API 6: "MISSING: ...", "loading"), "" none
+const char* plugin_status(uint8_t slot);
 // a value as text: its name (values), else the number and unit
 void plugin_param_text(uint8_t slot, uint8_t param, int16_t value, char* text, size_t size);
 
