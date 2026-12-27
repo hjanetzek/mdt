@@ -5,7 +5,7 @@
 # command): the slot, its plugin and parameters, notes, the output ("peak":
 # the left output's peak 0..100 and brightness since the last read, the
 # energy of the sample differences over the signal's, in 1/10000)
-expect control "plugin list" count 6
+expect control "plugin list" count 8
 expect control "plugin list" 0 TestSine
 expect control "plugin list" 1 MiniSub
 expect control "plugin 0" plugin none
@@ -242,3 +242,16 @@ expect control "plugin 0" plugin MiniSub
 expect control "plugin 1" plugin TestSine
 expect control "plugin get 0 8" Cutoff 127
 expect control "plugin 1" midi 16
+# a plugin with data files (amyx API 10: MT's tapes, /VINTAGE/MELLOTRON)
+# on a card without them: it loads, says what is missing, stays silent
+expect control "plugin select 1 MT" plugin MT
+expect control "plugin 1" status MISSING:
+expect control "plugin get 1 0" text -
+mdt plugin note 1 60 100
+wait 0.3
+mdt plugin peak 1
+wait 0.4
+expect control "plugin peak 1" peak 0
+mdt plugin note 1 60 0
+mdt plugin select 1 none
+expect control "plugin 1" status -
