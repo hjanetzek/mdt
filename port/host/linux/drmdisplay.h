@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include <xf86drmMode.h>
 
 class CMDTInput;
 
@@ -56,7 +57,12 @@ private:
 	void Render (bool bForce);
 	// buffer pixels x, y, w, h to the panel (rotated, scaled) and their dirty area
 	void Blit (int x, int y, int w, int h);
-	void Flush (void);				// drmModeDirtyFB of the blitted areas
+	void Flush (void);				// page flip, else drmModeDirtyFB of the blitted areas
+	// page flips: wait until the last flip is on the panel, then bring the
+	// back buffer up to date (the last frame's areas from the front buffer)
+	void BeginFrame (void);
+	bool WaitFlip (int nTimeoutMs);
+	static void FlipHandler (int fd, unsigned nFrame, unsigned nSec, unsigned nUSec, void *pParam);
 	void ReadTouch (void);
 	// panel pixels -> buffer pixels (false: outside the buffer's area)
 	bool PanelToBuffer (int px, int py, int *pX, int *pY) const;
@@ -70,13 +76,22 @@ private:
 	// the panel
 	int m_nFD = -1;					// DRM device, -1: simulated
 	uint32_t m_nConnector = 0, m_nCRTC = 0, m_nFB = 0, m_nHandle = 0;
-	uint32_t *m_pPanel = nullptr;			// XRGB8888, m_nPitch bytes per line
+	uint32_t *m_pPanel = nullptr;			// XRGB8888, m_nPitch bytes per line: drawn into
+	// two dumb buffers shown by page flips (vsynced, no tearing); m_pPanel is
+	// the back one. Without flips (a driver refusing them, MDT_DRM_FLIP=0):
+	// one buffer, the scanout itself, and drmModeDirtyFB
+	struct TBuffer { uint32_t nHandle = 0, nFB = 0; uint32_t *pPixels = nullptr; };
+	TBuffer m_Buf[2];
+	unsigned m_nBack = 0;
+	bool m_bFlip = false, m_bFlipPending = false, m_bFrameOpen = false;
+	drmModeModeInfo m_Mode = {};
+	unsigned m_nFlips = 0, m_nFlipTimeouts = 0;
 	size_t m_nPanelSize = 0;
 	int m_nPanelWidth = 0, m_nPanelHeight = 0;
 	unsigned m_nPitch = 0;
 	std::vector<uint32_t> m_SimPanel;
 	struct TClip { uint16_t x1, y1, x2, y2; };	// drm_clip_rect
-	std::vector<TClip> m_Clips;
+	std::vector<TClip> m_Clips, m_PrevClips;	// this frame's, the last flipped frame's
 
 	// the buffer (canvas and controls, RGB565) and where it is on the panel
 	bool m_bControls = false;

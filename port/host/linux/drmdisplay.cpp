@@ -41,9 +41,15 @@ CHostDRM::CHostDRM (CMDTInput *pInput)
 
 CHostDRM::~CHostDRM (void)
 {
-	if (m_pPanel && m_nFD >= 0)
+	if (m_nFD >= 0)
 	{
-		munmap (m_pPanel, m_nPanelSize);
+		for (TBuffer &Buf : m_Buf)
+		{
+			if (Buf.pPixels)
+			{
+				munmap (Buf.pPixels, m_nPanelSize);
+			}
+		}
 	}
 	if (m_nTouchFD >= 0)
 	{
@@ -177,42 +183,53 @@ bool CHostDRM::OpenDRM (const char *pCard)
 	m_nPanelWidth = Mode.hdisplay;
 	m_nPanelHeight = Mode.vdisplay;
 
-	drm_mode_create_dumb Create = {};
-	Create.width = m_nPanelWidth;
-	Create.height = m_nPanelHeight;
-	Create.bpp = 32;
-	if (drmIoctl (m_nFD, DRM_IOCTL_MODE_CREATE_DUMB, &Create) != 0)
+	const char *pFlip = getenv ("MDT_DRM_FLIP");
+	m_bFlip = !(pFlip && pFlip[0] == '0');
+	for (unsigned b = 0; b < (m_bFlip ? 2U : 1U); b++)
 	{
-		LOGERR ("dumb buffer: %s", strerror (errno));
+		drm_mode_create_dumb Create = {};
+		Create.width = m_nPanelWidth;
+		Create.height = m_nPanelHeight;
+		Create.bpp = 32;
+		if (drmIoctl (m_nFD, DRM_IOCTL_MODE_CREATE_DUMB, &Create) != 0)
+		{
+			LOGERR ("dumb buffer: %s", strerror (errno));
 
-		return false;
-	}
-	m_nHandle = Create.handle;
-	m_nPitch = Create.pitch;
-	m_nPanelSize = Create.size;
-	if (drmModeAddFB (m_nFD, m_nPanelWidth, m_nPanelHeight, 24, 32, m_nPitch, m_nHandle, &m_nFB) != 0)
-	{
-		LOGERR ("framebuffer: %s", strerror (errno));
+			return false;
+		}
+		m_Buf[b].nHandle = Create.handle;
+		m_nPitch = Create.pitch;
+		m_nPanelSize = Create.size;
+		if (drmModeAddFB (m_nFD, m_nPanelWidth, m_nPanelHeight, 24, 32, m_nPitch, Create.handle, &m_Buf[b].nFB) != 0)
+		{
+			LOGERR ("framebuffer: %s", strerror (errno));
 
-		return false;
-	}
-	drm_mode_map_dumb Map = {};
-	Map.handle = m_nHandle;
-	if (drmIoctl (m_nFD, DRM_IOCTL_MODE_MAP_DUMB, &Map) != 0)
-	{
-		LOGERR ("map: %s", strerror (errno));
+			return false;
+		}
+		drm_mode_map_dumb Map = {};
+		Map.handle = Create.handle;
+		if (drmIoctl (m_nFD, DRM_IOCTL_MODE_MAP_DUMB, &Map) != 0)
+		{
+			LOGERR ("map: %s", strerror (errno));
 
-		return false;
-	}
-	void *p = mmap (nullptr, m_nPanelSize, PROT_READ | PROT_WRITE, MAP_SHARED, m_nFD, Map.offset);
-	if (p == MAP_FAILED)
-	{
-		LOGERR ("mmap: %s", strerror (errno));
+			return false;
+		}
+		void *p = mmap (nullptr, m_nPanelSize, PROT_READ | PROT_WRITE, MAP_SHARED, m_nFD, Map.offset);
+		if (p == MAP_FAILED)
+		{
+			LOGERR ("mmap: %s", strerror (errno));
 
-		return false;
+			return false;
+		}
+		m_Buf[b].pPixels = static_cast<uint32_t *> (p);
+		memset (p, 0, m_nPanelSize);
 	}
-	m_pPanel = static_cast<uint32_t *> (p);
-	memset (m_pPanel, 0, m_nPanelSize);
+	// buffer 0 on the panel; drawn into: buffer 1 (flips) or 0 (one buffer)
+	m_nHandle = m_Buf[0].nHandle;
+	m_nFB = m_Buf[0].nFB;
+	m_nBack = m_bFlip ? 1 : 0;
+	m_pPanel = m_Buf[m_nBack].pPixels;
+	m_Mode = Mode;
 
 	if (drmModeSetCrtc (m_nFD, m_nCRTC, m_nFB, 0, 0, &m_nConnector, 1, &Mode) != 0)
 	{
@@ -221,8 +238,8 @@ bool CHostDRM::OpenDRM (const char *pCard)
 
 		return false;
 	}
-	LOGNOTE ("%s: %dx%d@%u, dumb buffer (pitch %u)", pCard, m_nPanelWidth, m_nPanelHeight,
-		 Mode.vrefresh, m_nPitch);
+	LOGNOTE ("%s: %dx%d@%u, %s (pitch %u)", pCard, m_nPanelWidth, m_nPanelHeight,
+		 Mode.vrefresh, m_bFlip ? "two dumb buffers, page flips" : "one dumb buffer", m_nPitch);
 
 	return true;
 }
@@ -348,6 +365,7 @@ void CHostDRM::Blit (int x, int y, int w, int h)
 		return;
 	}
 	m_nUploadPixels += w * h;
+	BeginFrame ();
 
 	const int s = m_nScale, LW = m_nLogicalWidth, LH = m_nLogicalHeight;
 	const unsigned nStride = m_nPitch / 4;
@@ -403,8 +421,96 @@ void CHostDRM::Blit (int x, int y, int w, int h)
 	m_Clips.push_back (Clip);
 }
 
+void CHostDRM::FlipHandler (int fd, unsigned nFrame, unsigned nSec, unsigned nUSec, void *pParam)
+{
+	(void) fd; (void) nFrame; (void) nSec; (void) nUSec;
+	static_cast<CHostDRM *> (pParam)->m_bFlipPending = false;
+}
+
+// the last flip's event (at the vertical blank it took effect), at most
+// nTimeoutMs; false: none came (then go on: at worst a torn frame)
+bool CHostDRM::WaitFlip (int nTimeoutMs)
+{
+	drmEventContext Context = {};
+	Context.version = 2;
+	Context.page_flip_handler = FlipHandler;
+	unsigned nStart = millis ();
+	while (m_bFlipPending)
+	{
+		int nLeft = nTimeoutMs - (int) (millis () - nStart);
+		pollfd Poll = {m_nFD, POLLIN, 0};
+		if (nLeft <= 0 || poll (&Poll, 1, nLeft) <= 0)
+		{
+			m_bFlipPending = false;
+			if (m_nFlipTimeouts++ == 0)
+			{
+				LOGWARN ("no page flip event within %d ms", nTimeoutMs);
+			}
+
+			return false;
+		}
+		drmHandleEvent (m_nFD, &Context);
+	}
+
+	return true;
+}
+
+void CHostDRM::BeginFrame (void)
+{
+	if (!m_bFlip || m_bFrameOpen)
+	{
+		return;
+	}
+	m_bFrameOpen = true;
+	WaitFlip (100);
+	// the back buffer is the frame before the front one: the front's last
+	// changes into it, then this frame's on top
+	const uint32_t *pFront = m_Buf[m_nBack ^ 1].pPixels;
+	const size_t nStride = m_nPitch / 4;
+	for (const TClip &Clip : m_PrevClips)
+	{
+		for (unsigned y = Clip.y1; y < Clip.y2; y++)
+		{
+			memcpy (m_pPanel + y * nStride + Clip.x1, pFront + y * nStride + Clip.x1,
+				(Clip.x2 - Clip.x1) * sizeof (uint32_t));
+		}
+	}
+	m_PrevClips.clear ();
+}
+
 void CHostDRM::Flush (void)
 {
+	if (m_bFlip && m_nFD >= 0 && m_bFrameOpen)
+	{
+		m_bFrameOpen = false;
+		if (drmModePageFlip (m_nFD, m_nCRTC, m_Buf[m_nBack].nFB, DRM_MODE_PAGE_FLIP_EVENT, this) == 0)
+		{
+			m_bFlipPending = true;
+			m_nFlips++;
+			m_nFB = m_Buf[m_nBack].nFB;
+			m_nBack ^= 1;
+			m_pPanel = m_Buf[m_nBack].pPixels;
+			m_PrevClips.swap (m_Clips);
+			m_Clips.clear ();
+			m_nPresents++;
+
+			return;
+		}
+		// the driver doesn't flip: the drawn buffer becomes the scanout, one
+		// buffer from now on
+		LOGWARN ("page flip: %s, one buffer from now on", strerror (errno));
+		m_bFlip = false;
+		if (drmModeSetCrtc (m_nFD, m_nCRTC, m_Buf[m_nBack].nFB, 0, 0, &m_nConnector, 1, &m_Mode) == 0)
+		{
+			m_nFB = m_Buf[m_nBack].nFB;
+		}
+		else
+		{
+			m_nBack ^= 1;				// keep the one on the panel
+			m_pPanel = m_Buf[m_nBack].pPixels;
+			m_bRedraw = true;
+		}
+	}
 	if (m_nFD >= 0 && !m_Clips.empty ())
 	{
 		// needed by displays that only refresh on request (DSI command mode,
@@ -657,9 +763,11 @@ bool CHostDRM::HandleCommand (const char *pCommand, std::string *pReply)
 	if (strcmp (pCommand, "window") == 0)
 	{
 		snprintf (Text, sizeof Text, "panel %dx%d%s rotate %u buffer %dx%d scale %d origin %d,%d canvas %d,%d "
-			  "controls %s presents %u uploads %u", m_nPanelWidth, m_nPanelHeight, m_nFD < 0 ? " (sim)" : "",
+			  "controls %s presents %u uploads %u flip %s flips %u flip_timeouts %u", m_nPanelWidth,
+			  m_nPanelHeight, m_nFD < 0 ? " (sim)" : "",
 			  m_nRotate, m_nBufferWidth, m_nBufferHeight, m_nScale, m_nOriginX, m_nOriginY,
-			  m_nOffsetX, m_nOffsetY, m_bControls ? "on" : "off", m_nPresents, m_nUploadPixels);
+			  m_nOffsetX, m_nOffsetY, m_bControls ? "on" : "off", m_nPresents, m_nUploadPixels,
+			  m_bFlip ? "on" : "off", m_nFlips, m_nFlipTimeouts);
 		*pReply = Text;
 
 		return true;
@@ -675,10 +783,15 @@ bool CHostDRM::HandleCommand (const char *pCommand, std::string *pReply)
 	if (strncmp (pCommand, "screen ", 7) == 0)
 	{
 		Render (true);
+		if (m_bFlip)
+		{
+			WaitFlip (100);
+		}
+		const uint32_t *Shown = m_bFlip ? m_Buf[m_nBack ^ 1].pPixels : m_pPanel;
 		std::vector<uint16_t> Pixels ((size_t) m_nPanelWidth * m_nPanelHeight);
 		for (int y = 0; y < m_nPanelHeight; y++)
 		{
-			const uint32_t *pRow = m_pPanel + (size_t) y * (m_nPitch / 4);
+			const uint32_t *pRow = Shown + (size_t) y * (m_nPitch / 4);
 			for (int x = 0; x < m_nPanelWidth; x++)
 			{
 				uint32_t c = pRow[x];
