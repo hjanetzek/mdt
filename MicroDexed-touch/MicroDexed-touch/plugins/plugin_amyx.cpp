@@ -39,6 +39,18 @@
      events at once, the inputs are zero: bus_in_now() needn't be asked),
      render() / begin() skip the block and the slot transmits nothing;
    - background (amyx API 4): MDT's background() (API 4, from loop());
+   - host services (amyx API 10, init_ex): files under the SD card's
+     /VINTAGE (file_size, read_file over short device reads, list_dir),
+     shared read-only blocks refcounted per key across every instance
+     (extmem_malloc: PSRAM on the Teensy, the heap on the ports; an
+     instance's remaining references dropped by destroy), status (the
+     text copied: the Synth Plugins page and the slot status, MDT API 6;
+     non-empty ones logged). Runtime labels (AMYX_DSP_PARAM_RUNTIME_LABELS:
+     a program list from data) become MDT's value names at each status():
+     the configuration's names where amyx names one, "-" where it names
+     none (a tape not found), else amyx's text cut to 6 characters.
+     init_ex runs in create() (the UI thread), background() after it in
+     the warm-up, then from loop();
    - pitch bend (MDT API 5): pitch_bend(bend / 8192 x the range) in
      semitones, the range an MDT parameter of the adapter's (AX_BEND, not
      amyx's: amyx's hosts own the range) or AMYX_BEND_RANGE; the last bend
@@ -51,13 +63,17 @@
 
 #if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ) || defined(PLUGIN_AMYX_MD))
 #include <new>
+#include <atomic>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <SD.h>
 #include "plugin_api.h"
 #include "plugin_dsp.h"
 #include <amyx_dsp.h>
 #include <amyx_vintage.h>  // amyx-vintage's descriptors (Synth_AMYX_Vintage)
+
+static_assert(AMYX_DSP_API_VERSION >= 10, "Synth_AMYX's amyx_dsp.h: API 10 (host services)");
 
 namespace {
 
@@ -116,6 +132,24 @@ struct AmyxTable {
   uint16_t num_values;  // values[] and text[]
 };
 
+// amyx API 10: a shared read-only block, one per key for every instance
+// (AmyxRef: an instance's references to it)
+struct AmyxBlock {
+  char key[AMYX_DSP_KEY_MAX];
+  size_t size;
+  void* raw;  // extmem_malloc()'s (PSRAM on the Teensy, else the heap)
+  void* mem;  // 16-byte aligned in raw
+  uint16_t refs;
+  AmyxBlock* next;
+};
+
+struct AmyxRef {
+  AmyxBlock* block;
+  uint16_t n;
+};
+const uint8_t AMYX_MAX_REFS = 16;  // the blocks one instance may hold at once
+const char AMYX_DATA_ROOT[] = "/VINTAGE";  // the host services' data root: the SD card's /VINTAGE
+
 struct Amyx {
   const mdt_host* host;
   const AmyxPlugin* cfg;
@@ -126,6 +160,11 @@ struct Amyx {
   int16_t bend;  // the last pitch bend (MDT API 5), -8192..8191
   uint8_t bend_range;  // semitones (AX_BEND)
   float bpm;  // the tempo amyx got last
+  const AmyxTable* table;  // MDT's parameter table (runtime labels)
+  amyx_dsp_host_t svc;  // amyx API 10: the host services (ctx: this)
+  AmyxRef refs[AMYX_MAX_REFS];  // the shared blocks this instance holds
+  char status[2][AMYX_DSP_STATUS_MAX];  // the last status (two: written by background(), read by the UI)
+  std::atomic<uint8_t> status_now;  // which of them
   float zero[MDT_PLUGIN_BLOCK];  // every input bus
   float out[AMYX_DSP_NUM_OUT][MDT_PLUGIN_BLOCK];
 };
@@ -278,17 +317,276 @@ PLUGIN_CODE void amyx_table(const AmyxPlugin* cfg, const AmyxTable* t, uint16_t 
     p.unit = m.unit;
     p.values = m.values;
     const uint16_t n = (uint16_t)(m.max - m.min + 1);
-    if (!p.values && (q.flags & AMYX_DSP_PARAM_STEPPED) && d->param_str && nv + n <= max_values) {
+    const bool runtime = (q.flags & AMYX_DSP_PARAM_RUNTIME_LABELS) != 0;  // names after init: a run of its own
+    if ((!p.values || runtime) && (q.flags & AMYX_DSP_PARAM_STEPPED) && d->param_str && nv + n <= max_values) {
       for (uint16_t k = 0; k < n; k++) {
+        if (m.values) {  // until an instance names them (amyx_runtime_labels())
+          t->values[nv + k] = m.values[k];
+          continue;
+        }
         char text[AMYX_DSP_LABEL_MAX + 1];
         d->param_str(NULL, m.index, to_amyx(m, (int16_t)(m.min + k)), text, sizeof text);
-        snprintf(t->text[nv + k], sizeof t->text[0], "%s", text);  // cut to 6
+        snprintf(t->text[nv + k], sizeof t->text[0], "%s", text[0] ? text : "-");  // cut to 6
         t->values[nv + k] = t->text[nv + k];
       }
       p.values = &t->values[nv];
       nv += n;
     }
   }
+}
+
+// ---- amyx API 10 host services (init_ex(), background(): the UI thread and loop())
+
+AmyxBlock* amyx_blocks;  // every instance's
+std::atomic_flag amyx_blocks_lock = ATOMIC_FLAG_INIT;  // init_ex() (UI thread) against background() (loop())
+
+struct AmyxBlocksHeld {
+  AmyxBlocksHeld()
+  {
+    while (amyx_blocks_lock.test_and_set(std::memory_order_acquire)) {
+    }
+  }
+  ~AmyxBlocksHeld() { amyx_blocks_lock.clear(std::memory_order_release); }
+};
+
+// a path relative to the data root as the card's (false: not a relative
+// path, or ".." in it)
+PLUGIN_CODE bool amyx_path(const char* rel, char* out, size_t size)
+{
+  if (!rel || rel[0] == '/' || strstr(rel, ".."))
+    return false;
+  const int n = snprintf(out, size, rel[0] ? "%s/%s" : "%s", AMYX_DATA_ROOT, rel);
+  return n > 0 && (size_t)n < size;
+}
+
+PLUGIN_CODE int64_t amyx_file_size(void* ctx, const char* rel)
+{
+  (void)ctx;
+  char path[96];
+  if (!amyx_path(rel, path, sizeof path))
+    return -1;
+  File f = SD.open(path, FILE_READ);
+  if (!f)
+    return -1;
+  const int64_t size = f.isDirectory() ? -1 : (int64_t)f.size();
+  f.close();
+  return size;
+}
+
+// n bytes at offset: fewer only at the end of the file (the device's short reads looped over)
+PLUGIN_CODE int64_t amyx_read_file(void* ctx, const char* rel, void* dst, uint64_t offset, size_t n)
+{
+  (void)ctx;
+  char path[96];
+  if (!amyx_path(rel, path, sizeof path))
+    return -1;
+  File f = SD.open(path, FILE_READ);
+  if (!f)
+    return -1;
+  if (f.isDirectory()) {
+    f.close();
+    return -1;
+  }
+  const uint64_t size = f.size();
+  size_t done = 0;
+  if (offset < size) {
+    if (n > size - offset)
+      n = (size_t)(size - offset);
+    if (!f.seek(offset)) {
+      f.close();
+      return -1;
+    }
+    while (done < n) {
+      const size_t want = n - done > 32768 ? 32768 : n - done;
+      const int r = (int)f.read((uint8_t*)dst + done, want);
+      if (r <= 0)
+        break;
+      done += (size_t)r;
+    }
+  }
+  f.close();
+  return (int64_t)done;
+}
+
+PLUGIN_CODE int amyx_list_dir(void* ctx, const char* rel, void (*cb)(void* cb_ctx, const char* name, int64_t size), void* cb_ctx)
+{
+  (void)ctx;
+  char path[96];
+  if (!amyx_path(rel ? rel : "", path, sizeof path))
+    return -1;
+  File dir = SD.open(path, FILE_READ);
+  if (!dir)
+    return -1;
+  if (!dir.isDirectory()) {
+    dir.close();
+    return -1;
+  }
+  int count = 0;
+  for (;;) {
+    File e = dir.openNextFile();
+    if (!e)
+      break;
+    const char* name = e.name();
+    if (strcmp(name, ".") != 0 && strcmp(name, "..") != 0) {
+      cb(cb_ctx, name, e.isDirectory() ? -1 : (int64_t)e.size());
+      count++;
+    }
+    e.close();
+  }
+  dir.close();
+  return count;
+}
+
+// this instance's reference to b, one more (false: it holds too many blocks)
+PLUGIN_CODE bool amyx_ref_add(Amyx* a, AmyxBlock* b)
+{
+  AmyxRef* free_ref = NULL;
+  for (uint8_t i = 0; i < AMYX_MAX_REFS; i++) {
+    if (a->refs[i].block == b) {
+      a->refs[i].n++;
+      return true;
+    }
+    if (!a->refs[i].block && !free_ref)
+      free_ref = &a->refs[i];
+  }
+  if (!free_ref)
+    return false;
+  free_ref->block = b;
+  free_ref->n = 1;
+  return true;
+}
+
+// n references fewer (the blocks list held); the last frees it
+PLUGIN_CODE void amyx_block_drop(AmyxBlock* b, uint16_t n)
+{
+  b->refs = b->refs > n ? b->refs - n : 0;
+  if (b->refs)
+    return;
+  for (AmyxBlock** p = &amyx_blocks; *p; p = &(*p)->next)
+    if (*p == b) {
+      *p = b->next;
+      break;
+    }
+  extmem_free(b->raw);
+  delete b;
+}
+
+PLUGIN_CODE const void* amyx_shared_get(void* ctx, const char* key, size_t size, int (*fill)(void* mem, void* fill_ctx), void* fill_ctx)
+{
+  Amyx* a = (Amyx*)ctx;
+  if (!key || !key[0] || strlen(key) >= AMYX_DSP_KEY_MAX || !size)
+    return NULL;
+  AmyxBlocksHeld held;  // (a fill holds it too: a second caller waits for the block)
+  for (AmyxBlock* b = amyx_blocks; b; b = b->next)
+    if (strcmp(b->key, key) == 0) {
+      if (b->size != size || !amyx_ref_add(a, b))
+        return NULL;
+      b->refs++;
+      return b->mem;
+    }
+  AmyxBlock* b = new (std::nothrow) AmyxBlock();
+  void* raw = b ? extmem_malloc(size + 15) : NULL;
+  if (!raw) {
+    delete b;
+    return NULL;
+  }
+  b->raw = raw;
+  b->mem = (void*)(((uintptr_t)raw + 15) & ~(uintptr_t)15);
+  b->size = size;
+  snprintf(b->key, sizeof b->key, "%s", key);
+  memset(b->mem, 0, size);
+  if ((fill && fill(b->mem, fill_ctx) != 0) || !amyx_ref_add(a, b)) {
+    extmem_free(raw);
+    delete b;
+    return NULL;
+  }
+  b->refs = 1;
+  b->next = amyx_blocks;
+  amyx_blocks = b;
+  return b->mem;
+}
+
+PLUGIN_CODE void amyx_shared_put(void* ctx, const char* key)
+{
+  Amyx* a = (Amyx*)ctx;
+  if (!key)
+    return;
+  AmyxBlocksHeld held;
+  for (uint8_t i = 0; i < AMYX_MAX_REFS; i++) {
+    AmyxRef& r = a->refs[i];
+    if (r.block && strcmp(r.block->key, key) == 0) {
+      AmyxBlock* b = r.block;
+      if (--r.n == 0)
+        r.block = NULL;
+      amyx_block_drop(b, 1);
+      return;
+    }
+  }
+}
+
+// destroy(): the references the instance still holds
+PLUGIN_CODE void amyx_shared_drop_all(Amyx* a)
+{
+  AmyxBlocksHeld held;
+  for (uint8_t i = 0; i < AMYX_MAX_REFS; i++)
+    if (a->refs[i].block) {
+      amyx_block_drop(a->refs[i].block, a->refs[i].n);
+      a->refs[i].block = NULL;
+      a->refs[i].n = 0;
+    }
+}
+
+// the runtime labels (AMYX_DSP_PARAM_RUNTIME_LABELS) as MDT's value names:
+// the configuration's where amyx names one, "-" where it names none, else
+// amyx's text cut to 6 characters (the table's run for the parameter)
+PLUGIN_CODE void amyx_runtime_labels(Amyx* a)
+{
+  const AmyxPlugin* cfg = a->cfg;
+  const amyx_dsp_plugin_t* d = cfg->dsp;
+  const AmyxTable* t = a->table;
+  if (!t || !d->param_str)
+    return;
+  for (uint8_t i = 0; i < cfg->num_params; i++) {
+    const AmyxParam& m = cfg->params[i];
+    if (m.kind == AX_PRESET || m.kind == AX_BEND || !(d->params[m.index].flags & AMYX_DSP_PARAM_RUNTIME_LABELS))
+      continue;
+    const mdt_param& p = t->params[i];
+    if (!p.values || p.values < t->values || p.values >= t->values + t->num_values)
+      continue;  // (no run of its own: the table had no room)
+    const uint16_t run = (uint16_t)(p.values - t->values);
+    for (int16_t k = 0; k <= p.max - p.min; k++) {
+      char text[AMYX_DSP_LABEL_MAX + 1];
+      d->param_str(a->mem, m.index, to_amyx(m, (int16_t)(p.min + k)), text, sizeof text);
+      if (!text[0])
+        t->values[run + k] = "-";
+      else if (m.values)
+        t->values[run + k] = m.values[k];
+      else {
+        snprintf(t->text[run + k], sizeof t->text[0], "%s", text);  // cut to 6
+        t->values[run + k] = t->text[run + k];
+      }
+    }
+  }
+}
+
+PLUGIN_CODE void amyx_status(void* ctx, const char* text)
+{
+  Amyx* a = (Amyx*)ctx;
+  const uint8_t next = a->status_now.load(std::memory_order_relaxed) ^ 1;
+  snprintf(a->status[next], sizeof a->status[next], "%s", text ? text : "");
+  a->status_now.store(next, std::memory_order_release);
+  if (a->status[next][0] && a->host->log) {
+    char line[AMYX_DSP_STATUS_MAX + 16];
+    snprintf(line, sizeof line, "%s: %s", a->cfg->dsp->name, a->status[next]);
+    a->host->log(line);
+  }
+  amyx_runtime_labels(a);  // (a status() call: the labels may have changed)
+}
+
+PLUGIN_CODE const char* amyx_status_text(void* inst)
+{
+  Amyx* a = (Amyx*)inst;
+  return a->status[a->status_now.load(std::memory_order_acquire)];
 }
 
 PLUGIN_CODE int amyx_background(void* inst)
@@ -308,15 +606,26 @@ PLUGIN_CODE void* amyx_create_fast(const AmyxPlugin* cfg, const AmyxTable* table
   Amyx* a = new (mem) Amyx();
   a->host = host;
   a->cfg = cfg;
+  a->table = table;
   a->mem = (char*)mem + header_size();
+  a->svc = { sizeof(amyx_dsp_host_t), a, amyx_file_size, amyx_read_file, amyx_list_dir,
+             amyx_shared_get, amyx_shared_put, amyx_status };
   a->bend_range = AMYX_BEND_RANGE;  // (an AX_BEND parameter sets its default below)
   for (unsigned i = 0; i < AMYX_DSP_NUM_IN; i++)
     a->io.in[i] = a->zero;
   for (unsigned o = 0; o < AMYX_DSP_NUM_OUT; o++)
     a->io.out[o] = a->out[o];
   a->io.cv_out[0] = a->io.cv_out[1] = NAN;
-  if (d->init(a->mem, fast, host->sample_rate, MDT_PLUGIN_BLOCK) != 0)
+  // amyx API 10: init_ex with the host services (a ROM or tape engine's data:
+  // loaded by background(), in the warm-up below)
+  const bool ok = d->api_version >= 10 && d->init_ex
+                    ? d->init_ex(a->mem, fast, host->sample_rate, MDT_PLUGIN_BLOCK, &a->svc) == 0
+                    : d->init(a->mem, fast, host->sample_rate, MDT_PLUGIN_BLOCK) == 0;
+  if (!ok) {
+    amyx_shared_drop_all(a);
+    a->~Amyx();
     return NULL;
+  }
   for (uint8_t i = 0; i < cfg->num_fixed; i++)
     d->set_param(a->mem, cfg->fixed[i].index, cfg->fixed[i].value);
   for (uint8_t i = 0; i < cfg->num_params; i++)
@@ -337,7 +646,9 @@ PLUGIN_CODE void* amyx_create_fast(const AmyxPlugin* cfg, const AmyxTable* table
 
 PLUGIN_CODE void amyx_destroy(void* inst)
 {
-  ((Amyx*)inst)->~Amyx();
+  Amyx* a = (Amyx*)inst;
+  amyx_shared_drop_all(a);  // amyx has no deinit: the host drops what the instance still holds
+  a->~Amyx();
 }
 
 // the sequencer's tempo to amyx (tempo-synced modulation), when it changed:
@@ -486,7 +797,8 @@ PLUGIN_CODE int16_t amyx_get_param(void* inst, uint8_t index)
     VAR##_param, amyx_set_param, amyx_get_param, \
     PARTS, CHANNELS, amyx_begin, amyx_part, amyx_mix, \
     EXTRA, amyx_background, VAR##_fast_size, VAR##_create_fast, \
-    amyx_pitch_bend, amyx_pressure \
+    amyx_pitch_bend, amyx_pressure, \
+    amyx_status_text \
   }
 
 #ifdef PLUGIN_AMYX_RESONATOR
@@ -685,5 +997,6 @@ const AmyxPlugin md_cfg = {
 }
 
 AMYX_PLUGIN(plugin_amyx_md, md_cfg, "MD", 0, 0, 0, 90);
+#endif
 #endif
 #endif
