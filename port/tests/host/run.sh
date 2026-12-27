@@ -6,7 +6,10 @@
 #   tests/host/run.sh [SCRIPT.sim ...]       default: all tests/host/*.sim
 #   MDT=host/build-clang/mdt tests/host/run.sh   another binary
 # A .sim file holds simulator commands (tools/mykontrol_sim.py), one per
-# line, "#" comments; "expect" lines make it a test.
+# line, "#" comments; "expect" lines make it a test. "# sd: COMMAND" runs
+# COMMAND (sh, SD set to the test's card directory, MDT_TREE to
+# MicroDexed-touch/) on the fresh card before MDT starts (files a test
+# needs, e.g. MT's test tape).
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 PORT="$HERE/../.."
@@ -19,6 +22,10 @@ CONTROL=${MDT_TEST_PORT:-5100}	# another port for a second checkout (worktree)
 failed=0
 for test in "$@"; do
 	fresh_sd "$IMAGES/sd"
+	sd_setup=$(sed -n 's/^# sd: *//p' "$test")
+	if [ -n "$sd_setup" ]; then
+		SD="$IMAGES/sd" MDT_TREE="$PORT/../MicroDexed-touch" sh -c "$sd_setup" > /dev/null
+	fi
 	"$MDT" --headless --no-alsa --port $CONTROL --sd "$IMAGES/sd" \
 		> "${test%.sim}.log" 2>&1 &
 	sleep 6					# boot, SD loading
