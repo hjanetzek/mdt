@@ -60,7 +60,16 @@ enum ResonatorModel {
   RESONATOR_MODEL_LAST
 };
 
-const int32_t kMaxPolyphony = 4;
+// amyx: the voice capacity is a build setting (AMYX_RINGS_MAX_POLYPHONY, default the module's 4).
+// Polyphony 1..4 keeps the module's shared budget (modal: 64 / polyphony - 4 modes per voice;
+// sympathetic strings: 2 x 4 / polyphony strings per voice; the chord tables); beyond 4 voices
+// the budget is per voice (voice_modes modes, 2 strings, the 4-voice chords).
+#ifndef AMYX_RINGS_MAX_POLYPHONY
+#define AMYX_RINGS_MAX_POLYPHONY 4
+#endif
+const int32_t kModulePolyphony = 4;
+const int32_t kMaxPolyphony = AMYX_RINGS_MAX_POLYPHONY;
+static_assert(kMaxPolyphony >= kModulePolyphony, "AMYX_RINGS_MAX_POLYPHONY >= 4");
 const int32_t kNumStrings = kMaxPolyphony * 2;
 
 class Part {
@@ -77,6 +86,18 @@ class Part {
       float* out,
       float* aux,
       size_t size);
+
+  // amyx: the modes per voice of the modal resonator beyond 4 voices (the next configuration)
+  inline void set_voice_modes(int32_t n) { voice_modes_ = n; }
+  inline int32_t voice_modes() const { return voice_modes_; }
+  // amyx: the strings per voice of the sympathetic models (polyphony 1..4: the module's budget)
+  inline int32_t strings_per_voice() const {
+    return polyphony_ <= kModulePolyphony ? 2 * kModulePolyphony / polyphony_ : 2;
+  }
+  // amyx: the modes per voice of the modal resonator at this polyphony
+  inline int32_t modal_resolution() const {
+    return polyphony_ <= kModulePolyphony ? 64 / polyphony_ - 4 : voice_modes_;
+  }
 
   inline bool bypass() const { return bypass_; }
   inline void set_bypass(bool bypass) { bypass_ = bypass; }
@@ -159,6 +180,7 @@ class Part {
   int32_t active_voice_;
   uint32_t step_counter_;
   int32_t polyphony_;
+  int32_t voice_modes_ = 24;  // amyx
   
   Resonator resonator_[kMaxPolyphony];
   String string_[kNumStrings];

@@ -77,7 +77,7 @@ void Part::ConfigureResonators() {
   switch (model_) {
     case RESONATOR_MODEL_MODAL:
       {
-        int32_t resolution = 64 / polyphony_ - 4;
+        int32_t resolution = modal_resolution();  // amyx: 64 / polyphony_ - 4 up to 4 voices
         for (int32_t i = 0; i < polyphony_; ++i) {
           resonator_[i].Init();
           resonator_[i].set_resolution(resolution);
@@ -90,7 +90,7 @@ void Part::ConfigureResonators() {
     case RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED:
     case RESONATOR_MODEL_STRING_AND_REVERB:
       {
-        float lfo_frequencies[kNumStrings] = {
+        const float lfo_frequencies[7] = {
           0.5f, 0.4f, 0.35f, 0.23f, 0.211f, 0.2f, 0.171f
         };
         for (int32_t i = 0; i < kNumStrings; ++i) {
@@ -99,7 +99,10 @@ void Part::ConfigureResonators() {
           string_[i].Init(has_dispersion);
 
           float f_lfo = float(AMYX_RINGS_CHUNK) / float(kSampleRate);  // amyx
-          f_lfo *= lfo_frequencies[i];
+          // amyx: the module's 8 strings as before (the 8th: 0); the strings beyond them (more
+          // than 4 voices) cycle through the 7 rates
+          f_lfo *= i < 7 ? lfo_frequencies[i]
+              : (i < 2 * kModulePolyphony ? 0.0f : lfo_frequencies[i % 7]);
           lfo_[i].Init<COSINE_OSCILLATOR_APPROXIMATE>(f_lfo);
         }
         for (int32_t i = 0; i < polyphony_; ++i) {
@@ -129,7 +132,7 @@ void Part::ConfigureResonators() {
 #ifdef BRYAN_CHORDS
 
 // Chord table by Bryan Noll:
-const float chords[kMaxPolyphony][11][8] = {  // amyx: const
+const float chords[kModulePolyphony][11][8] = {  // amyx: const
   {
     { -12.0f, -0.01f, 0.0f,  0.01f, 0.02f, 11.98f, 11.99f, 12.0f }, // OCT
     { -12.0f, -5.0f,  0.0f,  6.99f, 7.0f,  11.99f, 12.0f,  19.0f }, // 5
@@ -187,7 +190,7 @@ const float chords[kMaxPolyphony][11][8] = {  // amyx: const
 #else
 
 // Original chord table
-const float chords[kMaxPolyphony][11][8] = {  // amyx: const
+const float chords[kModulePolyphony][11][8] = {  // amyx: const
   {
     { -12.0f, 0.0f, 0.01f, 0.02f, 0.03f, 11.98f, 11.99f, 12.0f },
     { -12.0f, 0.0f, 3.0f,  3.01f, 7.0f,  9.99f,  10.0f,  19.0f },
@@ -270,7 +273,8 @@ void Part::ComputeSympatheticStringsNotes(
   if (parameter >= 2.0f) {
     // Quantized chords
     int32_t chord_index = parameter - 2.0f;
-    const float* chord = chords[polyphony_ - 1][chord_index];
+    // amyx: beyond 4 voices (2 strings each) the 4-voice chords
+    const float* chord = chords[std::min(polyphony_, kModulePolyphony) - 1][chord_index];
     for (size_t i = 0; i < num_strings; ++i) {
       destination[i] = chord[i] + note;
     }
@@ -365,7 +369,7 @@ void Part::RenderStringVoice(
 
   if (model_ == RESONATOR_MODEL_SYMPATHETIC_STRING ||
       model_ == RESONATOR_MODEL_SYMPATHETIC_STRING_QUANTIZED) {
-    num_strings = 2 * kMaxPolyphony / polyphony_;
+    num_strings = strings_per_voice();  // amyx: 2 * kMaxPolyphony / polyphony_ (4 voices)
     float parameter = model_ == RESONATOR_MODEL_SYMPATHETIC_STRING
         ? patch.structure
         : 2.0f + performance_state.chord;
