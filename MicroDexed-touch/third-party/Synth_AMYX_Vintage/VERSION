@@ -1,3 +1,3 @@
-amyx-vintage e067f74627c93314436b0ee437947f8983ad542e (2026-12-26)
+amyx-vintage 5a1b038f7609c03796e7537d68e6966aab1921a8 (2026-12-27)
 amyx 3ebfcfeb651ac49fd30ade2ab60f5c99d73dc501 (amyx-vintage's submodule; MDT compiles against Synth_AMYX's amyx_dsp.h)
-plugins md
+plugins md sm mt

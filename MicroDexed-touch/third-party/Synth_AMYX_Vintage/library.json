@@ -13,7 +13,11 @@
     "includeDir": "include",
     "flags": [
       "-I plugins/md",
-      "-I third_party/PicoFaceMD/include"
+      "-I third_party/PicoFaceMD/include",
+      "-I plugins/sm",
+      "-I third_party/PicoFaceSM/include",
+      "-I plugins/mt",
+      "-I third_party/PicoFaceMT/include"
     ]
   }
 }

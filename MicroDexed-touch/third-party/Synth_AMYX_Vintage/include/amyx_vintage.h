@@ -14,6 +14,8 @@ extern "C" {
 #endif
 
 extern const amyx_dsp_plugin_t amyx_dsp_plugin_md;  // MD: PicoFaceMD (plugins/md)
+extern const amyx_dsp_plugin_t amyx_dsp_plugin_sm;  // SM: PicoFaceSM (plugins/sm)
+extern const amyx_dsp_plugin_t amyx_dsp_plugin_mt;  // MT: PicoFaceMT (plugins/mt; its tapes: files, amyx API 10)
 
 #ifdef __cplusplus
 }
