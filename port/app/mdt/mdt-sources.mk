@@ -56,13 +56,19 @@ MDT_OBJS += $(AMYX_OBJS)
 AMYX_FLAGS = -ffast-math -fno-finite-math-only -ffp-contract=fast
 AMYX_INCLUDE = -I $(TP)/Synth_AMYX/amyx -I $(TP)/Synth_AMYX/mi
 # amyx-vintage's plugins (third-party/Synth_AMYX_Vintage, GPL-3, plugin_amyx.cpp):
-# md (PicoFaceMD), each object with AMYXV_INCLUDE (the include dirs
-# amyx-import.sh --vintage prints; library.json: the same for PlatformIO),
-# amyx's default FP mode (contract: no flags)
+# md (PicoFaceMD), sm (PicoFaceSM), mt (PicoFaceMT), each object with
+# AMYXV_INCLUDE (the include dirs amyx-import.sh --vintage prints, all
+# plugins' for every object: no header name twice; library.json: the same
+# for PlatformIO), amyx's default FP mode (contract: no flags)
 AMYXV_OBJS = amyxv_md_md.o amyxv_md_md_engine.o amyxv_md_moog.o amyxv_md_moog_fx.o amyxv_md_moog_params.o \
-	   amyxv_md_moog_presets.o amyxv_md_moog_voice.o
+	   amyxv_md_moog_presets.o amyxv_md_moog_voice.o \
+	   amyxv_sm_sm.o amyxv_sm_sm_engine.o amyxv_sm_solina.o amyxv_sm_solina_ensemble.o amyxv_sm_solina_keyboard.o \
+	   amyxv_sm_solina_phaser.o amyxv_sm_solina_registers.o \
+	   amyxv_mt_mt.o amyxv_mt_mt_engine.o amyxv_mt_engine.o amyxv_mt_mello_click.o amyxv_mt_mello_tapes.o
 MDT_OBJS += $(AMYXV_OBJS)
-AMYXV_INCLUDE = -I $(TP)/Synth_AMYX_Vintage/plugins/md -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceMD/include
+AMYXV_INCLUDE = -I $(TP)/Synth_AMYX_Vintage/plugins/md -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceMD/include \
+	   -I $(TP)/Synth_AMYX_Vintage/plugins/sm -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceSM/include \
+	   -I $(TP)/Synth_AMYX_Vintage/plugins/mt -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceMT/include
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
