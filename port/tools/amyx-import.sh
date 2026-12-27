@@ -35,6 +35,8 @@
 #
 #   plugins/<id>/           the amyx adapter of each plugin (with its <id>.cmake)
 #   third_party/<engine>/   the engines they use (LICENSE, README, sources)
+#   tools/                  amyx-vintage's tools (mt_tapes.py: MT's tape files
+#                           for the SD card's /VINTAGE, test tapes)
 #   src/amyxv_<id>_*.c|cpp  one translation unit per source (generated here:
 #                           unique object names; <id>.cmake's definitions as
 #                           #defines in front)
@@ -96,10 +98,14 @@ if [ -n "$VINTAGE" ]; then
 	V="$TMP/v"
 	mkdir -p "$V"
 	git -C "$VINTAGE" archive "$COMMIT" plugins third_party LICENSE NOTICE | tar -x -C "$V"
+	if git -C "$VINTAGE" cat-file -e "$COMMIT:tools" 2>/dev/null; then
+		git -C "$VINTAGE" archive "$COMMIT" tools | tar -x -C "$V"
+	fi
 	[ $# -gt 0 ] || set -- $(sed -e 's/#.*//' -e 's/[[:space:]].*//' "$V/plugins/plugins.list" | grep -v '^$')
 	OUT="$TMP/out"
 	mkdir -p "$OUT/plugins" "$OUT/third_party" "$OUT/src"
 	cp "$V/LICENSE" "$V/NOTICE" "$OUT/"
+	[ -d "$V/tools" ] && cp -a "$V/tools" "$OUT/"
 	{
 		echo "amyx-vintage $COMMIT ($(git -C "$VINTAGE" log -1 --format=%cs "$COMMIT"))"
 		echo "amyx $(git -C "$VINTAGE" rev-parse "$COMMIT:amyx") (amyx-vintage's submodule; MDT compiles against Synth_AMYX's amyx_dsp.h)"
