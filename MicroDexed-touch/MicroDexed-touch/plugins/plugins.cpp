@@ -46,6 +46,9 @@ extern const mdt_plugin_desc plugin_amyx_md;
 #ifdef PLUGIN_AMYX_SM
 extern const mdt_plugin_desc plugin_amyx_sm;
 #endif
+#ifdef PLUGIN_AMYX_MT
+extern const mdt_plugin_desc plugin_amyx_mt;
+#endif
 
 static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #ifdef PLUGIN_TESTSINE
@@ -71,6 +74,9 @@ static const mdt_plugin_desc* const plugin_registry[] PROGMEM = {
 #endif
 #ifdef PLUGIN_AMYX_SM
   &plugin_amyx_sm,
+#endif
+#ifdef PLUGIN_AMYX_MT
+  &plugin_amyx_mt,
 #endif
   NULL
 };

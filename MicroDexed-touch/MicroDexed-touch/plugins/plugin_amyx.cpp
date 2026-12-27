@@ -62,7 +62,7 @@
 #include "config.h"
 
 #if defined(SYNTH_PLUGINS) && (defined(PLUGIN_AMYX_RESONATOR) || defined(PLUGIN_AMYX_BAZZ) || defined(PLUGIN_AMYX_MD) \
-                                || defined(PLUGIN_AMYX_SM))
+                                || defined(PLUGIN_AMYX_SM) || defined(PLUGIN_AMYX_MT))
 #include <new>
 #include <atomic>
 #include <math.h>
@@ -1055,5 +1055,60 @@ const AmyxPlugin sm_cfg = {
 
 AMYX_PLUGIN(plugin_amyx_sm, sm_cfg, "SM", 0, 0, 0, 70);
 #endif
+
+#ifdef PLUGIN_AMYX_MT
+// MT: amyx-vintage's mt, Michi71's PicoFaceMT (PicoVintageSynthCollection),
+// a tape replay keyboard: every key a tape, three tracks and a selector
+// between them, one capstan (wow, flutter), the key click; 16 voices, mono;
+// GPL-3 (third-party/Synth_AMYX_Vintage). Its ten tapes are Taijiguy's
+// recordings of a 1973 tape replay keyboard, CC BY 4.0 (the credit:
+// third-party/Synth_AMYX_Vintage/NOTICE, port/README.md), files on the SD
+// card: /VINTAGE/MELLOTRON/<TAPE>.RAW (amyx-vintage's tools/mt_tapes.py
+// writes them), loaded through amyx's host services (above) when a track
+// needs one, shared by every instance; without its file a track is silent
+// and the status says MISSING. The tapes' names: the runtime labels of
+// Tape A / B / C ("-": not on the card). Its own CC map through midi() (3
+// track, 7 volume, 12 / 13 wow / flutter, 64 sustain, 71 drive, 72 / 73
+// release / attack, 74 tone); velocity; silent (is_silent) once no voice
+// sounds. The parameters: amyx's 18, names its short labels; Track 0..100
+// (A, 50 B, 100 C), levels in %, Pitch in cents, Attack and Release as
+// knobs on amyx's curves, Rewind 0..100 (0..2 s), Voices 1..16; the Bend
+// range the adapter's. (amyx parameter indices: mt.c's table, stable:
+// append only)
+namespace {
+// the ten tapes, six characters each (amyx's bank order)
+const char* const kMtTapes[] = { "GC3Brs", "300AVn", "300BVn", "Cello", "Choir", "String", "Woodwd", "3Vlns", "Brass", "Flute" };
+
+#define MT_PCT(I) { NULL, 0, 100, AMYX_DEF, "%", NULL, I, 0, 1, AX_LIN }
+#define MT_TAPE(I) { NULL, 0, 9, AMYX_DEF, NULL, kMtTapes, I, 0, 1, AX_LIN }
+const AmyxParam mt_cfg_params[] = {
+  MT_TAPE(0),                                                      // first: Tape A (MIDI program change's)
+  { "Bend", 0, 12, 2, "st", NULL, 0, 0, 1, AX_BEND },              // the engine's most: 12
+  MT_TAPE(1), MT_TAPE(2),
+  { NULL, 0, 100, AMYX_DEF, "", NULL, 3, 0, 0.02f, AX_LIN },       // track: 0 A .. 50 B .. 100 C
+  MT_PCT(4), MT_PCT(5), MT_PCT(6),                                 // volume, tone, drive
+  { NULL, -200, 200, AMYX_DEF, "ct", NULL, 7, 0, 1, AX_LIN },      // pitch
+  MT_PCT(8), MT_PCT(9), MT_PCT(10),                                // wow, flutter, drag
+  { NULL, 0, 100, AMYX_DEF, "", NULL, 11, 1.f, 500.f, AX_EXP },    // attack (1 ms x 500^x)
+  { NULL, 0, 100, AMYX_DEF, "", NULL, 12, 0.005f, 600.f, AX_EXP }, // release (5 ms x 600^x)
+  MT_PCT(13), MT_PCT(14),                                          // velocity, click
+  { NULL, 0, 1, AMYX_DEF, NULL, NULL, 15, 0, 1, AX_LIN },          // tape limit (8 s)
+  { NULL, 0, 100, AMYX_DEF, "", NULL, 16, 0, 0.02f, AX_LIN },      // rewind (0..2 s)
+  { NULL, 1, 16, AMYX_DEF, NULL, NULL, 17, 0, 1, AX_LIN },         // voices
+};
+#undef MT_PCT
+#undef MT_TAPE
+
+const AmyxPlugin mt_cfg = {
+  &amyx_dsp_plugin_mt,
+  sizeof(mt_cfg_params) / sizeof(mt_cfg_params[0]), mt_cfg_params,
+  NULL, 0,
+  NULL, 0,
+  0, 0, 0,
+  true
+};
+}
+
+AMYX_PLUGIN(plugin_amyx_mt, mt_cfg, "MT", 0, 0, 0, 50);
 #endif
 #endif
