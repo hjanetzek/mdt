@@ -23,6 +23,12 @@ public:
 
 	CZynMCP23017 (CI2CMaster *pI2C);
 
+	// before Initialize(): interrupt-on-change on all 16 inputs (INTA for
+	// GPA, INTB for GPB, active low, push-pull; cleared by Read()), for a
+	// host that samples only after an INT edge (Linux: port/host/linux/zynboard.h);
+	// default off: polled
+	void SetInterruptOnChange (boolean bOn)	{ m_bInterrupts = bOn; }
+
 	boolean Initialize (void);
 
 	// all 16 inputs, TRUE on success (may be called from any core)
@@ -33,6 +39,7 @@ private:
 
 private:
 	CI2CMaster *m_pI2C;
+	boolean m_bInterrupts;
 };
 
 #endif
