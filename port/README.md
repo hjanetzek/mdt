@@ -83,6 +83,16 @@ cmake -S port/host -B port/host/build -G Ninja -DCMAKE_BUILD_TYPE=Release [-DMDT
 scp port/host/build/mdt pixel3:mdt-dev/mdt && MDT_BIN=$HOME/mdt-dev/mdt microdexed-touch ...   # on the Pixel also LD_LIBRARY_PATH=~/jack2/usr/lib
 ```
 
+**A Zynthian V4 kit under Linux** (Pi 4, Arch Linux ARM; `LINUX_BUILD_PLAN.md`, "A Zynthian V4 kit under Linux"): the kit's encoders and S1..S4 as on the Circle build, the ZynScreen through fbtft, its touch through the kernel's ads7846:
+```sh
+# overlays: dtparam=i2c_arm=on, dtoverlay=piscreen2r-notouch,rotate=270, dtoverlay=piscreen2r-backlight,
+#   dtoverlay=ads7846,speed=2000000,cs=1,penirq=17,penirq_pull=2,swapxy=1,xohms=100,pmax=255
+# groups: i2c gpio video input audio; build deps: cmake ninja gcc sdl2 alsa-lib jack2 libdrm libgpiod zlib
+port/host/build/mdt --sd SD --display fb --touch /dev/input/event1:flip-x:flip-y \
+    --input zynthian --audio-driver jack
+```
+`--input zynthian[:i2c=/dev/i2c-1,addr=0x20,chip=gpiochipN,int=27:4|none]`: the MCP23017 over i2c-dev, read after its INTA/INTB edges (libgpiod), else polled; control command `board`.
+
 MIDI: ALSA hardware clients are connected automatically (others: `--midi-connect NAME`, or `aconnect X MicroDexed-touch:in`; `--midi-connect none`: none automatically, only what `aconnect` or the client itself connects, e.g. VMPK); each client is a USB MIDI device for the sketch, its ports are the cables. Controllers without the hardware:
 ```sh
 python3 tools/mykontrol_sim.py                  # a simulated M32 with My Kontrol firmware (interactive)
