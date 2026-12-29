@@ -12,7 +12,10 @@
 // and the controls (as linux/hostwindow.cpp does with SDL's events).
 //   --display drm[:/dev/dri/cardN]     the first connected connector, its preferred mode
 //   --display drm-sim:WxH              a W x H panel in memory (tests: "screen")
-//   --touch auto|none|/dev/input/eventN
+//   --display fb[:/dev/fbN]            a framebuffer device (fbtft SPI panels: the
+//                                      Zynthian V4's piscreen2r), RGB565 or XRGB8888;
+//                                      default the first fbtft one (name fb_*), else fb0
+//   --touch auto|none|/dev/input/eventN[:flip-x][:flip-y][:swap-xy]
 //
 #ifndef _drmdisplay_h
 #define _drmdisplay_h
@@ -51,7 +54,11 @@ public:
 	bool HandleCommand (const char *pCommand, std::string *pReply);
 
 private:
+	struct TClip { uint16_t x1, y1, x2, y2; };	// drm_clip_rect
+
 	bool OpenDRM (const char *pCard);
+	bool OpenFB (const char *pDevice);		// nullptr: the first fbtft one
+	void CopyToFB (const TClip &Clip);		// the shadow panel's area to the fb
 	bool OpenTouch (const char *pTouch);
 	void Layout (void);
 	void Render (bool bForce);
@@ -89,8 +96,13 @@ private:
 	size_t m_nPanelSize = 0;
 	int m_nPanelWidth = 0, m_nPanelHeight = 0;
 	unsigned m_nPitch = 0;
-	std::vector<uint32_t> m_SimPanel;
-	struct TClip { uint16_t x1, y1, x2, y2; };	// drm_clip_rect
+	std::vector<uint32_t> m_SimPanel;		// drm-sim, fb: the panel (XRGB8888)
+	// fb: the device, mapped; m_SimPanel's changed areas are copied into it
+	int m_nFBFD = -1;
+	uint8_t *m_pFB = nullptr;
+	size_t m_nFBSize = 0;
+	unsigned m_nFBPitch = 0, m_nFBBits = 0;
+	std::string m_FBName;
 	std::vector<TClip> m_Clips, m_PrevClips;	// this frame's, the last flipped frame's
 
 	// the buffer (canvas and controls, RGB565) and where it is on the panel
@@ -113,6 +125,7 @@ private:
 	int m_nTouchFD = -1;
 	bool m_bMultiTouch = false;
 	int m_nTouchMinX = 0, m_nTouchMaxX = 0, m_nTouchMinY = 0, m_nTouchMaxY = 0;
+	bool m_bTouchFlipX = false, m_bTouchFlipY = false, m_bTouchSwapXY = false;	// device -> panel
 	static const int MaxSlots = 10;
 	struct TSlot { int nID = -1, x = 0, y = 0; bool bDown = false, bChanged = false; };
 	TSlot m_Slot[MaxSlots];

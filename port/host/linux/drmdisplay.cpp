@@ -10,6 +10,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/fb.h>
 #include <linux/input.h>
 #include <poll.h>
 #include <stdio.h>
@@ -59,6 +60,14 @@ CHostDRM::~CHostDRM (void)
 	{
 		close (m_nFD);
 	}
+	if (m_pFB)
+	{
+		munmap (m_pFB, m_nFBSize);
+	}
+	if (m_nFBFD >= 0)
+	{
+		close (m_nFBFD);
+	}
 }
 
 bool CHostDRM::Initialize (const char *pDisplay, unsigned nRotate, const char *pTouch, int nControls)
@@ -75,16 +84,41 @@ bool CHostDRM::Initialize (const char *pDisplay, unsigned nRotate, const char *p
 		m_pPanel = m_SimPanel.data ();
 		LOGNOTE ("Simulated panel %dx%d", w, h);
 	}
+	else if (strncmp (pDisplay, "fb", 2) == 0)
+	{
+		if (!OpenFB (pDisplay[2] == ':' ? pDisplay + 3 : nullptr))
+		{
+			return false;
+		}
+	}
 	else if (!OpenDRM (strncmp (pDisplay, "drm:", 4) == 0 ? pDisplay + 4 : "/dev/dri/card0"))
 	{
 		return false;
 	}
 
-	if (pTouch && strcmp (pTouch, "none") != 0)
+	// DEVICE[:flip-x][:flip-y][:swap-xy]: how the device's axes map to the panel
+	std::string Touch = pTouch ? pTouch : "none";
+	for (size_t nColon; (nColon = Touch.rfind (':')) != std::string::npos; )
 	{
-		OpenTouch (pTouch);
+		std::string Flag = Touch.substr (nColon + 1);
+		if (Flag == "flip-x")		m_bTouchFlipX = true;
+		else if (Flag == "flip-y")	m_bTouchFlipY = true;
+		else if (Flag == "swap-xy")	m_bTouchSwapXY = true;
+		else
+		{
+			LOGWARN ("--touch: unknown :%s (flip-x, flip-y, swap-xy)", Flag.c_str ());
+		}
+		Touch.resize (nColon);
 	}
-	m_bControls = nControls > 0 || (nControls < 0 && m_nTouchFD >= 0);
+	if (Touch != "none")
+	{
+		OpenTouch (Touch.c_str ());
+	}
+	// by default the controls beside the canvas only with a touch screen they
+	// fit on (not on a panel of the canvas' size: the Zynthian V4's)
+	int nPanelWidth = m_nRotate == 90 || m_nRotate == 270 ? m_nPanelHeight : m_nPanelWidth;
+	m_bControls = nControls > 0 || (nControls < 0 && m_nTouchFD >= 0
+					&& nPanelWidth >= CanvasWidth + 2 * CHostControls::MinMargin);
 
 	Layout ();
 
@@ -242,6 +276,108 @@ bool CHostDRM::OpenDRM (const char *pCard)
 		 Mode.vrefresh, m_bFlip ? "two dumb buffers, page flips" : "one dumb buffer", m_nPitch);
 
 	return true;
+}
+
+// a framebuffer device: the panel is m_SimPanel (XRGB8888), its changed
+// areas go to the mapped device at Flush() (fbtft: deferred I/O sends the
+// written pages to the panel, at its fps)
+bool CHostDRM::OpenFB (const char *pDevice)
+{
+	std::string Device;
+	if (pDevice)
+	{
+		Device = pDevice;
+	}
+	else
+	{
+		// fbtft drivers are named fb_<controller>, e.g. fb_ili9486
+		for (int i = 0; i < 8 && Device.empty (); i++)
+		{
+			char Path[64], Name[64] = "";
+			snprintf (Path, sizeof Path, "/sys/class/graphics/fb%d/name", i);
+			if (FILE *pFile = fopen (Path, "r"))
+			{
+				if (fgets (Name, sizeof Name, pFile) && strncmp (Name, "fb_", 3) == 0)
+				{
+					Device = "/dev/fb" + std::to_string (i);
+				}
+				fclose (pFile);
+			}
+		}
+		if (Device.empty ())
+		{
+			Device = "/dev/fb0";
+		}
+	}
+
+	m_nFBFD = open (Device.c_str (), O_RDWR | O_CLOEXEC);
+	if (m_nFBFD < 0)
+	{
+		LOGERR ("%s: %s (group video?)", Device.c_str (), strerror (errno));
+
+		return false;
+	}
+	fb_var_screeninfo Var = {};
+	fb_fix_screeninfo Fix = {};
+	if (ioctl (m_nFBFD, FBIOGET_VSCREENINFO, &Var) != 0 || ioctl (m_nFBFD, FBIOGET_FSCREENINFO, &Fix) != 0)
+	{
+		LOGERR ("%s: not a framebuffer: %s", Device.c_str (), strerror (errno));
+
+		return false;
+	}
+	if (   (Var.bits_per_pixel != 16 && Var.bits_per_pixel != 32)
+	    || (Var.bits_per_pixel == 16 && (Var.red.offset != 11 || Var.green.offset != 5 || Var.blue.offset != 0)))
+	{
+		LOGERR ("%s: %u bits per pixel (red at %u): only RGB565 and XRGB8888", Device.c_str (),
+			Var.bits_per_pixel, Var.red.offset);
+
+		return false;
+	}
+	m_nFBBits = Var.bits_per_pixel;
+	m_nFBPitch = Fix.line_length;
+	m_nFBSize = Fix.smem_len;
+	void *p = mmap (nullptr, m_nFBSize, PROT_READ | PROT_WRITE, MAP_SHARED, m_nFBFD, 0);
+	if (p == MAP_FAILED)
+	{
+		LOGERR ("%s: mmap: %s", Device.c_str (), strerror (errno));
+
+		return false;
+	}
+	m_pFB = static_cast<uint8_t *> (p);
+
+	m_nPanelWidth = Var.xres;
+	m_nPanelHeight = Var.yres;
+	m_nPitch = m_nPanelWidth * 4;
+	m_SimPanel.assign ((size_t) m_nPanelWidth * m_nPanelHeight, 0);
+	m_pPanel = m_SimPanel.data ();
+	char Id[sizeof Fix.id + 1] = "";
+	memcpy (Id, Fix.id, sizeof Fix.id);
+	m_FBName = Device + " (" + Id + ")";
+	LOGNOTE ("%s: %dx%d, %u bits per pixel", m_FBName.c_str (), m_nPanelWidth, m_nPanelHeight, m_nFBBits);
+
+	return true;
+}
+
+void CHostDRM::CopyToFB (const TClip &Clip)
+{
+	const unsigned x2 = std::min<unsigned> (Clip.x2, m_nPanelWidth);
+	const unsigned y2 = std::min<unsigned> (Clip.y2, m_nPanelHeight);
+	for (unsigned y = Clip.y1; y < y2; y++)
+	{
+		const uint32_t *pSrc = m_pPanel + (size_t) y * m_nPanelWidth;
+		uint8_t *pRow = m_pFB + (size_t) y * m_nFBPitch;
+		if (m_nFBBits == 32)
+		{
+			memcpy (pRow + Clip.x1 * 4, pSrc + Clip.x1, (x2 - Clip.x1) * 4);
+			continue;
+		}
+		uint16_t *pDst = reinterpret_cast<uint16_t *> (pRow);
+		for (unsigned x = Clip.x1; x < x2; x++)
+		{
+			uint32_t c = pSrc[x];
+			pDst[x] = (c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x001F);
+		}
+	}
 }
 
 // a multitouch device (ABS_MT_POSITION_X), else a single-touch one (ABS_X
@@ -511,6 +647,13 @@ void CHostDRM::Flush (void)
 			m_bRedraw = true;
 		}
 	}
+	if (m_pFB)
+	{
+		for (const TClip &Clip : m_Clips)
+		{
+			CopyToFB (Clip);
+		}
+	}
 	if (m_nFD >= 0 && !m_Clips.empty ())
 	{
 		// needed by displays that only refresh on request (DSI command mode,
@@ -708,10 +851,25 @@ void CHostDRM::ReadTouch (void)
 						continue;
 					}
 					t.bChanged = false;
-					int px = (int) ((long long) (t.x - m_nTouchMinX) * m_nPanelWidth
-							/ std::max (1, m_nTouchMaxX - m_nTouchMinX + 1));
-					int py = (int) ((long long) (t.y - m_nTouchMinY) * m_nPanelHeight
-							/ std::max (1, m_nTouchMaxY - m_nTouchMinY + 1));
+					// the device's axes, normalized (0..65535), swapped, flipped
+					int nx = (int) ((long long) (std::min (std::max (t.x, m_nTouchMinX), m_nTouchMaxX) - m_nTouchMinX)
+							* 65535 / std::max (1, m_nTouchMaxX - m_nTouchMinX));
+					int ny = (int) ((long long) (std::min (std::max (t.y, m_nTouchMinY), m_nTouchMaxY) - m_nTouchMinY)
+							* 65535 / std::max (1, m_nTouchMaxY - m_nTouchMinY));
+					if (m_bTouchSwapXY)
+					{
+						std::swap (nx, ny);
+					}
+					if (m_bTouchFlipX)
+					{
+						nx = 65535 - nx;
+					}
+					if (m_bTouchFlipY)
+					{
+						ny = 65535 - ny;
+					}
+					int px = std::min ((int) ((long long) nx * m_nPanelWidth / 65536), m_nPanelWidth - 1);
+					int py = std::min ((int) ((long long) ny * m_nPanelHeight / 65536), m_nPanelHeight - 1);
 					int bx, by;
 					PanelToBuffer (px, py, &bx, &by);
 					if (t.nID >= 0 && !t.bDown)
@@ -764,7 +922,7 @@ bool CHostDRM::HandleCommand (const char *pCommand, std::string *pReply)
 	{
 		snprintf (Text, sizeof Text, "panel %dx%d%s rotate %u buffer %dx%d scale %d origin %d,%d canvas %d,%d "
 			  "controls %s presents %u uploads %u flip %s flips %u flip_timeouts %u", m_nPanelWidth,
-			  m_nPanelHeight, m_nFD < 0 ? " (sim)" : "",
+			  m_nPanelHeight, m_pFB ? " (fb)" : m_nFD < 0 ? " (sim)" : "",
 			  m_nRotate, m_nBufferWidth, m_nBufferHeight, m_nScale, m_nOriginX, m_nOriginY,
 			  m_nOffsetX, m_nOffsetY, m_bControls ? "on" : "off", m_nPresents, m_nUploadPixels,
 			  m_bFlip ? "on" : "off", m_nFlips, m_nFlipTimeouts);
