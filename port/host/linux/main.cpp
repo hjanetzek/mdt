@@ -23,6 +23,7 @@
 #include "drmdisplay.h"
 #endif
 #include "memlock.h"
+#include "zynboard.h"
 #include <circle/logger.h>
 #include <SDL.h>
 #include <string.h>
@@ -74,6 +75,29 @@ static void HoldCPULatency (void)
 	});
 }
 
+// --input zynthian: a Zynthian V4 kit's encoders and switches (zynboard.h)
+static CZynBoard *s_pBoard;
+
+// control port commands of the front end itself, before the display's
+static bool FrontEndCommand (const char *pCommand, std::string *pReply)
+{
+	if (strcmp (pCommand, "board") == 0)
+	{
+		if (s_pBoard)
+		{
+			s_pBoard->Describe (pReply);
+		}
+		else
+		{
+			*pReply = "virtual";
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
 static void Usage (const char *pProgram)
 {
 	fprintf (stderr, "usage: %s [options]\n"
@@ -86,11 +110,18 @@ static void Usage (const char *pProgram)
 		 "  --headless      no window (and no audio output unless --audio)\n"
 		 "  --controls, --no-controls  on-screen encoders and S1..S4 beside the canvas\n"
 		 "                  (default: on with a touch screen, also when first touched)\n"
-		 "  --display sdl|drm[:CARD]|drm-sim:WxH  the display: an SDL window (default), or a\n"
-		 "                  DRM dumb buffer without SDL video (devices without a GPU driver:\n"
-		 "                  the first connected display of CARD, default /dev/dri/card0;\n"
-		 "                  drm-sim: a W x H panel in memory, for tests)\n"
-		 "  --touch auto|none|DEVICE  with --display drm: the evdev touch device (default auto)\n"
+		 "  --display sdl|drm[:CARD]|drm-sim:WxH|fb[:DEVICE]  the display: an SDL window\n"
+		 "                  (default), or a DRM dumb buffer without SDL video (devices without\n"
+		 "                  a GPU driver: the first connected display of CARD, default\n"
+		 "                  /dev/dri/card0; drm-sim: a W x H panel in memory, for tests), or a\n"
+		 "                  framebuffer device (fbtft SPI panels, e.g. the Zynthian V4's\n"
+		 "                  piscreen2r; default: the first fb that is not the GPU's)\n"
+		 "  --touch auto|none|DEVICE[:flip-x][:flip-y][:swap-xy]  with --display drm or fb: the\n"
+		 "                  evdev touch device (default auto) and how its axes map to the panel\n"
+		 "                  (the Zynthian V4's ADS7846: :flip-x:flip-y)\n"
+		 "  --input zynthian[:i2c=/dev/i2c-1,addr=0x20,chip=gpiochipN,int=27:4|none]\n"
+		 "                  a Zynthian V4 kit's encoders and switches (MCP23017 over i2c-dev;\n"
+		 "                  sampled after INTA/INTB edges%s, else polled)\n"
 		 "  --max-fps N     at most N presents per second while the screen keeps\n"
 		 "                  changing (default 30; 0: every change)\n"
 		 "  --cursor, --no-cursor  the mouse cursor (default: off with a touch screen\n"
@@ -162,6 +193,11 @@ static void Usage (const char *pProgram)
 		 "                  pixels, with --controls also beside the canvas: touch:-40:250),\n"
 		 "                  e.g. F1,Down,Return,touch:240:200\n"
 		 "keys:\n%s", pProgram, CHostAudio::SampleRate,
+#ifdef MDT_GPIOD
+		 "",
+#else
+		 " (not built: no libgpiod)",
+#endif
 #ifdef MDT_JACK
 		 "",
 #else
@@ -179,6 +215,7 @@ int main (int argc, char **argv)
 	int nMaxFPS = -1;		// -1: the window's default
 	const char *pDisplay = "sdl";	// --display
 	const char *pTouch = "auto";
+	const char *pInput = nullptr;	// --input
 	const char *pReplay = nullptr;
 	unsigned nReplayDelayMs = 5000;
 	unsigned nPort = 5000;
@@ -249,6 +286,10 @@ int main (int argc, char **argv)
 		else if (strcmp (argv[i], "--touch") == 0 && i + 1 < argc)
 		{
 			pTouch = argv[++i];
+		}
+		else if (strcmp (argv[i], "--input") == 0 && i + 1 < argc)
+		{
+			pInput = argv[++i];
 		}
 		else if (strcmp (argv[i], "--max-fps") == 0 && i + 1 < argc)
 		{
@@ -440,6 +481,22 @@ int main (int argc, char **argv)
 #endif
 	}
 
+	if (pInput && strcmp (pInput, "virtual") != 0)
+	{
+		if (strncmp (pInput, "zynthian", 8) != 0 || (pInput[8] && pInput[8] != ':'))
+		{
+			fprintf (stderr, "%s: --input %s: zynthian[:OPTIONS] or virtual\n", argv[0], pInput);
+
+			return 1;
+		}
+		s_pBoard = new CZynBoard;
+		if (!s_pBoard->Open (pInput[8] ? pInput + 9 : "", host_app_mcp ()))
+		{
+			return 1;
+		}
+		host_board_set_bus (s_pBoard);
+	}
+
 	host_app_initialize ();
 	if (!bTHP)
 	{
@@ -503,7 +560,7 @@ int main (int argc, char **argv)
 	}
 
 	CHostWindow Window (host_app_input ());
-	const bool bDRM = !bHeadless && strncmp (pDisplay, "drm", 3) == 0;
+	const bool bDRM = !bHeadless && (strncmp (pDisplay, "drm", 3) == 0 || strncmp (pDisplay, "fb", 2) == 0);
 #ifdef MDT_DRM
 	CHostDRM DRM (host_app_input ());
 	if (bDRM)
@@ -520,7 +577,7 @@ int main (int argc, char **argv)
 #else
 	if (bDRM)
 	{
-		LOGERR ("Built without libdrm: no --display drm");
+		LOGERR ("Built without libdrm: no --display drm or fb");
 
 		return 1;
 	}
@@ -585,6 +642,8 @@ int main (int argc, char **argv)
 
 	if (bHeadless)
 	{
+		Control.SetCommandHandler ([] (const char *pCommand, std::string *pReply, void *)
+					   { return FrontEndCommand (pCommand, pReply); }, nullptr);
 		while (true)
 		{
 			Control.Poll ();
@@ -596,14 +655,16 @@ int main (int argc, char **argv)
 	if (bDRM)
 	{
 		Control.SetCommandHandler ([] (const char *pCommand, std::string *pReply, void *pParam)
-					   { return static_cast<CHostDRM *> (pParam)->HandleCommand (pCommand, pReply); },
+					   { return FrontEndCommand (pCommand, pReply)
+						    || static_cast<CHostDRM *> (pParam)->HandleCommand (pCommand, pReply); },
 					   &DRM);
 		DRM.SetPollHandler ([] (void *pParam) { static_cast<CHostControl *> (pParam)->Poll (); }, &Control);
 		DRM.Run ();
 	}
 #endif
 	Control.SetCommandHandler ([] (const char *pCommand, std::string *pReply, void *pParam)
-				   { return static_cast<CHostWindow *> (pParam)->HandleCommand (pCommand, pReply); },
+				   { return FrontEndCommand (pCommand, pReply)
+					    || static_cast<CHostWindow *> (pParam)->HandleCommand (pCommand, pReply); },
 				   &Window);
 	Window.SetPollHandler ([] (void *pParam) { static_cast<CHostControl *> (pParam)->Poll (); }, &Control);
 

@@ -26,6 +26,8 @@ void host_app_start (void);
 void host_app_set_setup_handler (void (*pHandler) (void));
 
 CMDTInput *host_app_input (void);
+class CZynMCP23017;
+CZynMCP23017 *host_app_mcp (void);	// before host_app_initialize(): a real board (linux/zynboard.h)
 
 // input for the sketch arrived (any thread): its loop runs at full rate for a
 // while; idle, it runs once per millisecond (every 10 ms while the audio

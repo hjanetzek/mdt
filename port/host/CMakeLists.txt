@@ -26,7 +26,7 @@ pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 
 # the Linux front end: SDL window and audio, ALSA MIDI, hidraw
 add_executable(mdt linux/main.cpp linux/hostwindow.cpp linux/sdlaudio.cpp linux/alsamidi.cpp
-	linux/hidraw.cpp linux/memlock.cpp $<TARGET_OBJECTS:mdtcore>)
+	linux/hidraw.cpp linux/memlock.cpp linux/zynboard.cpp $<TARGET_OBJECTS:mdtcore>)
 target_compile_options(mdt PRIVATE ${HOST_FRONTEND_FLAGS})
 # buffer overflows in string functions abort, as on Android (bionic), where
 # this found a snprintf() size error in MDT
@@ -41,6 +41,20 @@ if(LIBDRM_FOUND)
 	target_sources(mdt PRIVATE linux/drmdisplay.cpp)
 	target_compile_definitions(mdt PRIVATE MDT_DRM)
 	target_link_libraries(mdt PRIVATE PkgConfig::LIBDRM)
+endif()
+
+# a Zynthian V4 kit's encoders and switches (linux/zynboard.h, --input zynthian):
+# sampled after its MCP23017's interrupts with libgpiod 2.x, else polled
+option(GPIOD "libgpiod (2.x) for the Zynthian V4 kit's MCP23017 interrupts, if found" ON)
+if(GPIOD)
+	pkg_check_modules(GPIOD IMPORTED_TARGET libgpiod>=2)
+endif()
+if(GPIOD_FOUND)
+	target_compile_definitions(mdt PRIVATE MDT_GPIOD)
+	target_link_libraries(mdt PRIVATE PkgConfig::GPIOD)
+	message(STATUS "libgpiod: yes (${GPIOD_VERSION})")
+else()
+	message(STATUS "libgpiod: no (--input zynthian polls)")
 endif()
 
 # the JACK output (linux/jackaudio.h), optional

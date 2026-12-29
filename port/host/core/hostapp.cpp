@@ -213,6 +213,11 @@ CMDTInput *host_app_input (void)
 	return &s_Input;
 }
 
+CZynMCP23017 *host_app_mcp (void)
+{
+	return &s_MCP;
+}
+
 CHostAudio *host_app_audio (void)
 {
 	return &s_Audio;
