@@ -150,6 +150,21 @@ python3 $T ../tmp/pvsc --list                       # the tapes, files, sizes
 - `tools/sdcontent.py` (a fresh `host/sd`), `tools/mksdimage.sh`, the Android image and the test cards have no tapes: run `mt_tapes.py` again after them. The host tests make a test tape (`mt_tapes.py --synth`: sines in the flute's layout, no recording) where they need one (`tests/host/plugins_mt.sim`'s `# sd:` line).
 - Sharing a card or an image with the tapes on it: keep `CREDITS.txt` (the CC BY 4.0 attribution) beside them.
 
+## Instrument ids (2026-12-31): converting a card
+This tree's own sequencer instruments moved out of upstream MDT's range, which numbers its VintageSynthCollection's engines there: the LXR Drums' note voice 67 -> 200, the synth plugin slots 68..75 -> 201..208 (MIDI instruments 19..28 -> 200..209); 67..81 are upstream's again (the plugin slot holding the engine's plugin: MD, SM, MT, J6, OB). `useq.txt` has the line `INSTIDS 2` since. MDT converts a file without it while loading (this tree's old numbering; upstream's files kept: a code 76..81, or `vintage.json` without `plugins.json` and `lxrdrums.json`), and the next save writes it converted. To convert a card once, so the files say what they are (and an older MDT build isn't mixed with them): `tools/useq_ids.py`, on the card's root (the ports' SD directory, a mounted card), its `PERFORMANCE/` or one performance; every `useq.txt` and `useqN.bak`; idempotent (files with the line are left alone), `--dry-run` reports only, `-v` lists the changed lines. No other file of a performance holds the ids.
+```sh
+tools/useq_ids.py --dry-run host/sd                          # the desktop's card (also the main checkout's port/host/sd)
+tools/useq_ids.py host/sd
+tools/useq_ids.py /media/$USER/MDT                            # a mounted card (the Pi, the Teensy)
+# the phones (the package's launcher: postmarketOS on the S5 mini and the S III Neo, Arch Linux ARM on the Redmi): the card is a directory
+scp tools/useq_ids.py USER@PHONE:/tmp/ && ssh USER@PHONE python3 /tmp/useq_ids.py --dry-run '~/.local/share/microdexed-touch/SD'
+ssh USER@PHONE python3 /tmp/useq_ids.py '~/.local/share/microdexed-touch/SD'
+```
+- Stop MDT first (a running MDT saves its own copy over the file on the next performance save, converted anyway). `python3` is all the tool needs.
+- The Android app's card is a FAT image (`files/sd.img` of `org.mdtport.microdexedtouch`): no conversion needed (MDT converts while loading); to convert it anyway, copy the image out (`adb exec-out run-as org.mdtport.microdexedtouch cat files/sd.img > sd.img`), mount it (`sudo mount -o loop sd.img /mnt`), `tools/useq_ids.py /mnt`, unmount, and copy it back with the app stopped.
+- Upstream's `vintage.json` (a performance of upstream's, no `plugins.json`) is imported into the plugin slots when the performance loads (`PLUGIN_PLAN_VSC.md`, "Upstream compatibility"); nothing to convert.
+- `tools/lxr2mdt.py` writes `INSTIDS 2`. Test: `tests/host/useq_ids.sh` (the converter), `tests/host/ids.sim` (MDT).
+
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.
 - `teensyaudio_platform.h`: one cross-core audio lock with non-counting `update`/`irqoff`/`noint` flags. They emulate `__disable_irq()` and `AudioNoInterrupts()` with Teensy semantics.

@@ -67,7 +67,7 @@ A performance is a folder `/PERFORMANCE/N` (0-99). The unified sequencer keeps i
 | pattern / song / project name, `--name` | `seq_name` ("LXR NAME"; `--name` as given) |
 | - | `lxr_drums_midi_channel`, `lxr_note_midi_channel`: 17 (off, MDT's default; the sequencer needs no channel) |
 
-LXR NOTE (instrument 67) is not used: it plays one voice (the kit's `note_voice`) chromatically, and the converter has no use for it (the LXR's step notes would need a pitch per voice, see below). The old converter (2.0.1) had no use for its predecessor instrument 10 either.
+LXR NOTE (instrument 67, 200 since 2026-12-31; the converter writes `INSTIDS 2`) is not used: it plays one voice (the kit's `note_voice`) chromatically, and the converter has no use for it (the LXR's step notes would need a pitch per voice, see below). The old converter (2.0.1) had no use for its predecessor instrument 10 either.
 
 Limits: 100 patterns per performance (a 4 bar LXR pattern needs at most 7), 255 song rows (LXR songs have up to 64 positions). The whole DLC demo project (16 patterns) fits into one performance (100 patterns); the converter stops with the count when it doesn't fit.
 

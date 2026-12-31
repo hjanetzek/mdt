@@ -2,7 +2,7 @@
 
 Planned 2026-12-26. **Decided the same day: the amyx route (section 7)**: the engines as amyx_dsp plugins in an `amyx-vintage` repository, vendored into MDT like amyx-bazzline; sections 2-6 remain the engine notes and the native alternative. How the remaining engines of Michi71's PicoVintageSynthCollection (`PLUGIN_PLAN_PICOVINTAGE.md`, the evaluation) become MDT synth plugins through our plugin API (`PLUGIN_PLAN.md`, API 4) and the engine table's plugin slots (`ENGINES_PLAN.md`), as J6 (`plugins/plugin_j6.cpp`, `third-party/Synth_J6`) and OB (`plugins/plugin_ob.cpp`, `third-party/Synth_OB`) already are. This is a new file rather than an extension of `PLUGIN_PLAN_PICOVINTAGE.md`: that one evaluates the engines, this one plans the work and compares them with upstream MDT's copy.
 
-**Fixed (the user's decision):** we keep our plugin approach and our own third-party copies, and the big changes are on our side. Upstream MDT's integration is not taken: not `vintage_synths/`, not its pages, its mixer bank (`AudioSynthVintage`, `MASTER_MIX_CH_VINTAGE`), its MIDI channels, nor its instrument ids (`USEQ_INS_VSC`, `MIDI_INST_VSC`, `VK_VSC`). Upstream's `VintageSynthCollection/` library is a reference: for engine fixes, ROM loaders and measurements.
+**Fixed (the user's decision):** we keep our plugin approach and our own third-party copies, and the big changes are on our side. Upstream MDT's integration is not taken: not `vintage_synths/`, not its pages, its mixer bank (`AudioSynthVintage`, `MASTER_MIX_CH_VINTAGE`), its MIDI channels, nor its instrument ids as engines of their own (`USEQ_INS_VSC`, `MIDI_INST_VSC`, `VK_VSC`; since 2026-12-31 upstream's ids and its `vintage.json` are understood and mapped onto the plugin slots: "Upstream compatibility" below). Upstream's `VintageSynthCollection/` library is a reference: for engine fixes, ROM loaders and measurements.
 
 Sources read:
 - **Michi71** `plugins/PicoVintageSynthCollection`: our clone at 26260b2 (J6, OB copied from it) and 523cf0d (fetched, 2026-12-07, v1.26.1). Between them only JV changed: `jv_engine.cpp` / `.h` ("pitch bend reaches held notes", the reverb and delay levels refit against Nuked-SC55) and its tools (`tools/jv_extract/jv_calibration.h`, `jv_reverb_cal.py`). Every other engine is the same at both commits, so "Michi71" below means either.
@@ -422,6 +422,41 @@ Deviations from section 4: the delay and reverb kept (behind the switch) instead
 - Desktop cost (audioprof as SM, test tapes): 3.8 us per 128-frame block with 4 voices on track A, 7.1 us with 8 keys at A+B (16 voices): 0.14 / 0.27 % of a block; 0.1 us silent.
 - Builds (2026-12-27, SM and MT together): desktop; Circle (`kernel8-rpi4.img` with both, against the main checkout's circle-stdlib as MD's); Android arm64-v8a (`mdt.apk`); all 18 Teensy environments (`port/ci/teensy.sh`: the library compiles for the M7 everywhere, no engine left out) and `teensy-build.sh -f "-D SYNTH_PLUGINS"` on psram-capacitive and progmem_capacitive (plugin_amyx.cpp with the host services on Teensy SD / extmem; RAM1 free for local variables 193952 / 168192). All 19 `.sim` pass (`MDT_TEST_PORT=5189`); `plugin_split.sh` for SM and MT 7/7 each. Not tried on the Pi or the Teensy hardware.
 - Credit: `port/README.md` "MT's tapes" (making them, where they go on the card and for LV2, the CC BY 4.0 attribution and `CREDITS.txt`), Synth_AMYX_Vintage's NOTICE / README.
+
+## Upstream compatibility (ids, vintage.json) (2026-12-31)
+
+The user's decision: upstream's songs and performances load here unchanged. We move our ids, not upstream's (the user is the only user of ours).
+
+**Ids.** Upstream numbers the collection's engines (`VintageSynthCollection/include/vsc_config.h`, `VSC_ID_*`: 0 reface CP, 1 Juno-6, 2 Minimoog, 3 Solina, 4 OB-X, 5 Prophet VS, 6 Mellotron, 7 MKS-20, 8 JV-880, 9 D-50, 10 M1, 11..14 the CM-32L's four parts) and gives each a sequencer code `USEQ_INS_VSC + id` (67..81) and a MIDI instrument `MIDI_INST_VSC + id` (19..33, the device byte 51..65), fixed whichever engines a build has. This tree had put its own there; they moved to the top of the byte:
+
+| | before | now |
+|---|---|---|
+| sequencer: LXR Drums' note voice (`USEQ_INS_LXRDRUMS`) | 67 | 200 |
+| sequencer: plugin slots 1..8 (`USEQ_INS_PLUGIN`) | 68..75 | 201..208 |
+| MIDI instrument: LXR Drums (`MIDI_INST_LXR_DRUMS`, `_NOTE`) | 19, 20 | 200, 201 |
+| MIDI instrument: plugin slots 1..8 (`MIDI_INST_PLUGIN`) | 21..28 | 202..209 (device bytes 234..241) |
+| upstream's engines (`USEQ_INS_VSC`, `MIDI_INST_VSC`) | (ours) | 67..81, 19..33 as upstream's |
+
+- `vsc_ids.h` defines `VSC_ID_*` with upstream's names and values (unless upstream's `vsc_config.h` is there).
+- An upstream code plays **the first plugin slot holding the engine's plugin** (`engine_vsc_row()`, engines.h; the sequencer through `engine_by_useq()`, targeted notes such as the MIDI file player's through `engine_midi_target()` in `midi_routing.h`), nothing without one (`MIDI_INST_SILENT`). The plugins: Juno-6 `J6`, Minimoog `MD`, Solina `SM`, OB-X `OB`, Mellotron `MT`; the others have none yet and stay silent (VS, JV, M1, D5, CM, RD, CP: as they come, one line each in `engine_vsc_plugin()`). The sequencer names the codes by the collection's codes, whether a slot holds the plugin or not: "VINT MD", short "VMD" (CM: C1..C4).
+- **useq.txt** has the line `INSTIDS 2` (the numbering) since. A file without it (every older file, upstream's too) is upstream's when it uses a code 76..81, or when its performance has `vintage.json` and neither `plugins.json` nor `lxrdrums.json`; then its codes stay. Otherwise it is this tree's old numbering: converted while loading (tracks, TAPE1-4, FX INS values, FX targets: 67 -> 200, 68..75 -> 201..208). `port/tools/useq_ids.py` converts a card once with the same rules (port/README.md, "Instrument ids"). FX INS takes codes up to 208 now (it stopped at 66 before: LXR and the slots weren't reachable).
+
+**vintage.json.** Upstream's per-engine settings (`dexed_sd.cpp` `load_sd_vintage_json()` on `upstream-split`): per engine key (`vsc::key()`: `juno6`, `minimoog`, `solina`, `obx`, `mellotron`, ...) `program`, `midi` (0 OMNI, 1..16, 17 OFF), `vol` (0..100), `rev`, `dly1`, `dly2` (0..100), `pan` (`PANORAMA_MIN..MAX`, 20 the centre), `voices` (0: the build's default), `key` (a key shift, -36..36). Upstream writes every engine, used or not.
+- A performance without `plugins.json` (upstream's) gets them imported after its song is loaded (`load_sd_vintage_json()` in our `dexed_sd.cpp`; the test aid `plugin vintage N [all]`): an engine on a MIDI channel, or one the song plays (its code on a track, TAPE1-4, an FX INS or target), takes the slot already holding its plugin, else the first empty slot that takes it (memory, a mixer strip; slots 3-8 need a strip of an engine left out of the setup). Our own performances (with `plugins.json`) ignore a `vintage.json`; saving writes `plugins.json`, so the import happens once.
+- The mapping, done for MD, SM, MT:
+
+| vintage.json | MD (`minimoog`) | SM (`solina`) | MT (`mellotron`) |
+|---|---|---|---|
+| `program` | Program (0): the 25 programs, upstream's order | Program (0): the 8 programs, upstream's order | Tape A (0): the ten tapes, upstream's bank order; Track (4) = 0, track A, as upstream's program change |
+| `midi` | the slot's MIDI channel (the same encoding) | the same | the same |
+| `vol`, `rev`, `dly1`, `dly2` | the slot's volume and sends (0..100) | the same | the same |
+| `pan` | the slot's pan (new 2026-12-31: a balance, upstream's law: the far side 1 - \|pan\|) | the same | the same |
+| `voices` | (monophonic: none) | Keys (28, 1..49; upstream's voice limit is the keys sounding) | Voices (18, 1..16) |
+| `key` | ignored (no key shift in the plugins) | ignored | ignored |
+
+  The curves differ slightly: upstream sends the reverb through `volume_transform()`, ours linearly (the slots' as before); the volume uses the same curve. Upstream's engine parameters beyond the program aren't in `vintage.json`, so nothing else to map. J6 and OB play upstream's codes but aren't imported yet (their program lists aren't upstream's: J6's patches and OB's Volkov bank, VSC's own presets): next, with a program map if wanted.
+- **Keep for the import:** the amyx-vintage plugins' program order (MD's `moogPrograms`, SM's `solinaPrograms`, MT's bank `kBank`) as upstream's VSC has it; MDT's adapter lists (`kMdPrograms`, `kSmPrograms`, `kMtTapes` in `plugin_amyx.cpp`) in the same order; the parameter indices above (the importer uses them: append new parameters).
+- Tests: `tests/host/ids.sim` (performances by `ids_sd.sh`: the codes, an upstream code with and without MD, upstream's performance with its `vintage.json`, this tree's old file converted, INSTIDS files), `tests/host/useq_ids.sh` (the converter).
 
 ## Open questions for the user
 
