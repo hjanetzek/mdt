@@ -23,6 +23,7 @@
 #include "analog/analog.h"
 #include "granular.h"
 #include "mixer_strips.h"
+#include "vsc_ids.h"
 #include <midi_Defs.h>  // MIDI_CHANNEL_OMNI
 
 extern config_t configuration;
@@ -196,10 +197,68 @@ FLASHMEM bool engine_present(uint8_t index)
   return index < ENGINE_COUNT && channel_ptr(engines[index]) != NULL;
 }
 
+// upstream's VintageSynthCollection engines (vsc_ids.h): their plugins here,
+// their names in the sequencer's lists
+namespace {
+const char vsc_names[VSC_NUM_ENGINES][4] PROGMEM = {
+  "CP", "J6", "MD", "SM", "OB", "VS", "MT", "RD", "JV", "D5", "M1", "C1", "C2", "C3", "C4"
+};
+// the engine's plugin: its name in the registry, if this tree has it
+FLASHMEM bool vsc_has_plugin(uint8_t vsc_id)
+{
+  switch (vsc_id) {
+    case VSC_ID_JUNO6: case VSC_ID_MINIMOOG: case VSC_ID_SOLINA: case VSC_ID_OBX: case VSC_ID_MELLOTRON:
+      return true;
+    default:
+      return false;
+  }
+}
+}  // namespace
+
+FLASHMEM const char* engine_vsc_plugin(uint8_t vsc_id)
+{
+  return vsc_id < VSC_NUM_ENGINES && vsc_has_plugin(vsc_id) ? vsc_names[vsc_id] : NULL;
+}
+
+FLASHMEM int8_t engine_vsc_row(uint8_t vsc_id)
+{
+#ifdef SYNTH_PLUGINS
+  const char* name = engine_vsc_plugin(vsc_id);
+  if (!name)
+    return -1;
+  for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++) {
+    const mdt_plugin_desc* d = plugin_slot[s].desc;
+    if (d && strcmp(d->name, name) == 0)
+      return (int8_t)(ENGINE_ROW_PL1 + s);
+  }
+#endif
+  (void)vsc_id;
+  return -1;
+}
+
+FLASHMEM const char* engine_vsc_name(uint8_t vsc_id, bool short_name)
+{
+  static char text[9];
+  if (vsc_id >= VSC_NUM_ENGINES)
+    return "?";
+  snprintf(text, sizeof text, short_name ? "V%s" : "VINT %s", vsc_names[vsc_id]);
+  return text;
+}
+
+FLASHMEM uint8_t engine_midi_target(uint8_t midi_inst)
+{
+  if (midi_inst < MIDI_INST_VSC || midi_inst > MIDI_INST_VSC_LAST)
+    return midi_inst;
+  const int8_t row = engine_vsc_row(midi_inst - MIDI_INST_VSC);
+  return row >= 0 ? engines[row].midi_inst : (uint8_t)MIDI_INST_SILENT;
+}
+
 FLASHMEM int8_t engine_by_useq(uint8_t useq)
 {
   if (useq == ENGINE_NO_USEQ)
     return -1;
+  if (useq_ins_is_vsc(useq))
+    return engine_vsc_row(useq - USEQ_INS_VSC);
   for (uint8_t i = 0; i < ENGINE_COUNT; i++)
     if (engines[i].useq == useq)
       return engine_present(i) ? (int8_t)i : -1;
@@ -210,6 +269,8 @@ FLASHMEM int8_t engine_by_useq_any(uint8_t useq)
 {
   if (useq == ENGINE_NO_USEQ)
     return -1;
+  if (useq_ins_is_vsc(useq))
+    return engine_vsc_row(useq - USEQ_INS_VSC);
   for (uint8_t i = 0; i < ENGINE_COUNT; i++)
     if (engines[i].useq == useq)
       return (int8_t)i;
@@ -218,6 +279,8 @@ FLASHMEM int8_t engine_by_useq_any(uint8_t useq)
 
 FLASHMEM int8_t engine_by_midi_inst(uint8_t midi_inst)
 {
+  if (midi_inst >= MIDI_INST_VSC && midi_inst <= MIDI_INST_VSC_LAST)
+    return engine_vsc_row(midi_inst - MIDI_INST_VSC);
   for (uint8_t i = 0; i < ENGINE_COUNT; i++)
     if (engines[i].midi_inst == midi_inst)
       return engine_present(i) ? (int8_t)i : -1;

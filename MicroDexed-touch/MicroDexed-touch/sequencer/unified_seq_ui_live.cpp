@@ -74,7 +74,8 @@ namespace {   // local: all methods are plain functions in flash
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
     const int8_t e = engine_by_useq_any(dest);   // an internal instrument: the engine table (engines.h)
-    if (e >= 0) strcpy(out, engine_get(e)->short_name);
+    if (useq_ins_is_vsc(dest)) strcpy(out, engine_vsc_name((uint8_t)useq_ins_vsc(dest), true));   // upstream's
+    else if (e >= 0) strcpy(out, engine_get(e)->short_name);
     else if (dest == USEQ_DEST_CV) strcpy(out, PSTR("CV"));
     else sprintf(out, PSTR("%c%u"), dest >= USEQ_DEST_INT_BASE ? 'I' : (dest >= USEQ_DEST_DIN_BASE ? 'D' : 'U'),
       (dest - USEQ_DEST_USB_BASE) % 16 + 1);

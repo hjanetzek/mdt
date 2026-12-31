@@ -173,7 +173,8 @@ namespace {
 
   USEQ_FLASHMEM void destShort(uint8_t dest, char* out) {
     const int8_t e = engine_by_useq_any(dest);   // an internal instrument: the engine table (engines.h)
-    if (e >= 0) strcpy(out, engine_get(e)->short_name);
+    if (useq_ins_is_vsc(dest)) strcpy(out, engine_vsc_name((uint8_t)useq_ins_vsc(dest), true));   // upstream's
+    else if (e >= 0) strcpy(out, engine_get(e)->short_name);
     else if (dest >= USEQ_DEST_USB_BASE && dest < USEQ_DEST_USB_BASE + 16) sprintf(out, PSTR("U%u"), dest - USEQ_DEST_USB_BASE + 1);
     else if (dest >= USEQ_DEST_DIN_BASE && dest < USEQ_DEST_DIN_BASE + 16) sprintf(out, PSTR("D%u"), dest - USEQ_DEST_DIN_BASE + 1);
     else if (dest >= USEQ_DEST_INT_BASE && dest < USEQ_DEST_INT_BASE + 16) sprintf(out, PSTR("I%u"), dest - USEQ_DEST_INT_BASE + 1);

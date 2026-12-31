@@ -4,6 +4,7 @@
 //  (included once, by MicroDexed-touch.ino)
 // ============================================================================
 #include "config.h"
+#include "engines.h"
 
 // ---------------------------------------------------------------------------
 //  Routing to the internal instruments (see MidiInstrument in config.h)
@@ -20,7 +21,8 @@ struct MidiTargetScope {
   uint8_t saved;
   explicit MidiTargetScope(uint8_t device) {
     saved = s_midi_target;
-    s_midi_target = (device >= MIDI_DEVICE_INSTRUMENT_BASE) ? (uint8_t)(device - MIDI_DEVICE_INSTRUMENT_BASE) : (uint8_t)MIDI_INST_NONE;
+    // (an upstream VSC id: the plugin slot holding its engine, else no one: engines.h)
+    s_midi_target = (device >= MIDI_DEVICE_INSTRUMENT_BASE) ? engine_midi_target((uint8_t)(device - MIDI_DEVICE_INSTRUMENT_BASE)) : (uint8_t)MIDI_INST_NONE;
   }
   ~MidiTargetScope() { s_midi_target = saved; }
 };

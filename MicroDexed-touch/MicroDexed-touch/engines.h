@@ -53,6 +53,19 @@ bool engine_present(uint8_t index);            // in this build
 int8_t engine_by_useq(uint8_t useq);           // the index, -1: none (or absent)
 int8_t engine_by_useq_any(uint8_t useq);       // the same, absent ones too (their names)
 int8_t engine_by_midi_inst(uint8_t midi_inst); // by MidiInstrument: the index, -1: none (or absent)
+// The codes of upstream MicroDexed-touch's VintageSynthCollection engines
+// (vsc_ids.h: USEQ_INS_VSC + id, MIDI_INST_VSC + id) play the plugin slot
+// holding the engine's plugin (engine_vsc_plugin(): MD, SM, MT, J6, OB),
+// the first such slot; nothing without one. engine_by_useq(),
+// engine_by_useq_any() and engine_by_midi_inst() return that slot's row.
+const char* engine_vsc_plugin(uint8_t vsc_id);   // its plugin's name, NULL: none (yet)
+int8_t engine_vsc_row(uint8_t vsc_id);           // the slot's row, -1: none
+// its names (the sequencer's lists): up to 8 / 3 characters ("VINT MD", "VMD")
+const char* engine_vsc_name(uint8_t vsc_id, bool short_name);
+// the routing (midi_routing.h): the instrument a device's target means (an
+// upstream VSC id: the slot's MIDI_INST_PLUGIN + s, MIDI_INST_SILENT without
+// one), any other unchanged
+uint8_t engine_midi_target(uint8_t midi_inst);
 
 // the MIDI channel: 1..16, MIDI_CHANNEL_OMNI, MIDI_CHANNEL_OFF; MIDI_CHANNEL_ABSENT
 // for an absent instance (set: ignored)

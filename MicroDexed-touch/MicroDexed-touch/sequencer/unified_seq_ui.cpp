@@ -259,6 +259,7 @@ USEQ_FLASHMEM void ug_note_name(uint8_t note, char* out) {
 }
 
 USEQ_FLASHMEM const char* useq_instrument_name(uint8_t ins) {
+  if (useq_ins_is_vsc(ins)) return engine_vsc_name((uint8_t)useq_ins_vsc(ins), false);   // upstream's (engines.h)
   const int8_t e = engine_by_useq_any(ins);   // the engine table (engines.h)
   return e >= 0 ? engine_get(e)->name : PSTR("?");
 }
