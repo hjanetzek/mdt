@@ -158,6 +158,8 @@ static constexpr uint8_t USEQ_FX_TARGET_TRACK = 0xFF;   // the playing track's i
 //   48..63 USB device MIDI channel 1..16
 //   64     CV output
 //   65, 66 internal: TRIO 2, ANALOG 2
+//   67..81 upstream's VintageSynthCollection engines (the plugin slot holding one)
+//   200    internal: LXR Drums' note voice; 201..208 the synth plugin slots
 
 struct UseqFx {
   uint8_t step;     // 0..127
@@ -314,10 +316,24 @@ enum UseqInstrument : uint8_t {
   // saved patterns use (FX INS values, FX targets) and must not move
   USEQ_INS_TRIO2 = 65,
   USEQ_INS_ANALOG2 = 66,
-  USEQ_INS_LXRDRUMS = 67,  // LXR Drums (LXR_DRUMS): a voice played chromatically
+  // upstream MicroDexed-touch's: its VintageSynthCollection's engines, + VSC_ID_*
+  // (vsc_ids.h: 67 .. 81), fixed whichever of them a build has (saved songs
+  // keep them). Here the engines are synth plugins: such a code plays the
+  // plugin slot holding the engine's plugin (engine_by_useq(), engines.h),
+  // nothing without one
+  USEQ_INS_VSC = 67,
+  USEQ_INS_VSC_LAST = USEQ_INS_VSC + 14,
+  // this tree's own instruments, at the top of the byte, out of upstream's
+  // range (useq.txt's INSTIDS line, unified_seq_io.cpp; before 2026-12-31:
+  // LXR 67, the plugin slots 68..75)
+  USEQ_INS_LXRDRUMS = 200, // LXR Drums (LXR_DRUMS): a voice played chromatically
                            // (their drums are drum table entries: USEQ_INS_DRUM)
-  USEQ_INS_PLUGIN = 68     // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1 (68..75)
+  USEQ_INS_PLUGIN = 201,   // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1 (201..208)
+  USEQ_INS_PLUGIN_LAST = 208
 };
+// an upstream VintageSynthCollection engine's code, and back (-1: none)
+inline bool useq_ins_is_vsc(uint8_t c) { return c >= USEQ_INS_VSC && c <= USEQ_INS_VSC_LAST; }
+inline int8_t useq_ins_vsc(uint8_t c) { return useq_ins_is_vsc(c) ? (int8_t)(c - USEQ_INS_VSC) : -1; }
 // a synth plugin slot's code: its slot, else -1
 inline int8_t useq_ins_plugin_slot(uint8_t c) {
   return (c >= USEQ_INS_PLUGIN && c < USEQ_INS_PLUGIN + NUM_PLUGIN_SLOTS) ? (int8_t)(c - USEQ_INS_PLUGIN) : -1;
@@ -367,6 +383,7 @@ inline bool useq_ins_valid(uint8_t c) {
          || c == USEQ_INS_LXRDRUMS
 #endif
          || useq_ins_plugin_slot(c) >= 0
+         || useq_ins_is_vsc(c)   // (kept: the slot holding the engine's plugin, else silent)
     ;
 }
 // position in useq_ins_list, -1 if none

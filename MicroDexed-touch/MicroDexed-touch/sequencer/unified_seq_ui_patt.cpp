@@ -2470,6 +2470,8 @@ USEQ_FLASHMEM void UseqPattView::trkLeaveEdit() {
   dInfo_ = true;
 }
 
+namespace { uint8_t stepDest(uint8_t t, int8_t d, uint8_t first); }   // (below)
+
 USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
   if (trkCol_ < 6) {
     const int32_t idx = findTarget();
@@ -2596,8 +2598,9 @@ USEQ_FLASHMEM void UseqPattView::trkEditDelta(int16_t d, bool coarse) {
       insFxCmd_ = (uint8_t)c;
       useq_ui_message(kFxLong[c]);                        // the FX in words (the cell: 2 letters)
     }
-    else {                                                // value
-      const int16_t v = clampi((int32_t)f.val + d * (coarse ? 10 : 1), 0, useq_fx_param_max[f.cmd]);
+    else {                                                // value (FX INS: the instruments in the lists' order, MIDI ports, CV)
+      const int16_t v = f.cmd == USEQ_FX_INS ? stepDest(f.val, (int8_t)d, 1)
+        : clampi((int32_t)f.val + d * (coarse ? 10 : 1), 0, useq_fx_param_max[f.cmd]);
       useqStore.setFx(pat(), trkStep_, tgtFxSlot_, f.cmd, (uint8_t)v, f.target);
       useq_ui_message(kFxLong[f.cmd < USEQ_FX_COUNT ? f.cmd : 0]);
     }

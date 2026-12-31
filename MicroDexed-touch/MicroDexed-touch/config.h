@@ -59,11 +59,21 @@ enum MidiInstrument : uint8_t {
   MIDI_INST_SYNTH_DRUMS = 16,
   MIDI_INST_TRIO2 = 17,       // second TRIO / ANALOG instance (appended)
   MIDI_INST_ANALOG2 = 18,
-  MIDI_INST_LXR_DRUMS = 19,   // LXR Drums (LXR_DRUMS): General MIDI drum notes, the LXR's CC / NRPN
-  MIDI_INST_LXR_NOTE = 20,    // LXR Drums: a voice played chromatically
-  MIDI_INST_PLUGIN = 21,      // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1
-  MIDI_INST_PLUGIN_LAST = 28, // (room for 8 slots; the device byte 32 + 28 = 60, MIDI_DEVICE_INSTRUMENT)
-  MIDI_INST_COUNT,
+  // upstream MicroDexed-touch's: its VintageSynthCollection's engines, + VSC_ID_*
+  // (vsc_ids.h, 0..14: 19..33), whichever of them a build has. Here the
+  // engines are synth plugins: such an id plays the plugin slot holding the
+  // engine's plugin (engine_vsc_row(), engines.h), nothing without one
+  MIDI_INST_VSC = 19,
+  MIDI_INST_VSC_LAST = 33,
+  MIDI_INST_COUNT,            // (upstream's ids: 0..33)
+  // this tree's own instruments, at the top of the byte, out of upstream's
+  // range (their ids before 2026-12-31: 19..28). The device byte
+  // MIDI_DEVICE_INSTRUMENT(i) = 32 + i: at most 223
+  MIDI_INST_LXR_DRUMS = 200,  // LXR Drums (LXR_DRUMS): General MIDI drum notes, the LXR's CC / NRPN
+  MIDI_INST_LXR_NOTE = 201,   // LXR Drums: a voice played chromatically
+  MIDI_INST_PLUGIN = 202,     // synth plugin slots (SYNTH_PLUGINS): + slot 0..NUM_PLUGIN_SLOTS-1
+  MIDI_INST_PLUGIN_LAST = 209, // (room for 8 slots)
+  MIDI_INST_SILENT = 0xFE,    // a target no instrument takes (an upstream VSC id without its plugin)
   MIDI_INST_NONE = 0xFF       // by MIDI channel
 };
 // MIDI_INST_* of TRIO / ANALOG instance i (0, 1)
@@ -71,6 +81,7 @@ enum MidiInstrument : uint8_t {
 #define MIDI_INST_ANALOG_N(i) ((uint8_t)((i) ? MIDI_INST_ANALOG2 : MIDI_INST_ANALOG))
 #define MIDI_DEVICE_INSTRUMENT_BASE 32
 #define MIDI_DEVICE_INSTRUMENT(i) ((uint8_t)(MIDI_DEVICE_INSTRUMENT_BASE + (i)))
+static_assert(MIDI_DEVICE_INSTRUMENT_BASE + MIDI_INST_PLUGIN_LAST <= 0xFF, "the device byte of every instrument");
 
 #ifdef DEBUG
 #define DBG_LOG(s) LOG.s
