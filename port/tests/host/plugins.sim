@@ -174,8 +174,8 @@ mdt inject enc r 1
 expect control "plugin 0" plugin MiniSub
 mdt inject push r
 wait 0.3
-# MiniSub's first parameter (Osc1, editor 8): SAW -> SQUARE
-mdt inject enc r 7
+# MiniSub's first parameter (Osc1, editor 9: after PAN): SAW -> SQUARE
+mdt inject enc r 8
 wait 0.3
 mdt inject push r
 wait 0.3
