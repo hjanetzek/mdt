@@ -1,0 +1,122 @@
+# simulator: jam_sim.py
+# sd: sh "$MDT_TREE/../port/tests/host/ids_sd.sh" "$SD"
+# The instrument ids (2026-12-31): this tree's own at the top of the byte
+# (sequencer: LXR 200, plugin slots 201..208; MIDI instruments: LXR 200 /
+# 201, plugin slots 202..209), upstream's VintageSynthCollection ids with
+# upstream's meaning (sequencer 67..81, MIDI 19..33: the plugin slot
+# holding the engine's plugin, silent without one), useq.txt's INSTIDS
+# line (files without it: this tree's old numbering converted, upstream's
+# kept) and upstream's vintage.json imported into the slots. The
+# performances 40-42: ids_sd.sh.
+#
+# the sequencer's output by code: 200 the LXR Drums' note voice, 201 / 202
+# the plugin slots 1 / 2
+mdt plugin select 0 TestSine
+mdt plugin select 1 TestSine
+mdt engines clear
+mdt engines seq on 200 60 100
+expect control "engines notes" hit LXR
+mdt engines seq off 200 60
+mdt engines clear
+mdt engines seq on 201 60 100
+expect control "engines notes" hit PL1
+expect control "plugin peak 0" peak 1..100 within 2
+mdt engines seq off 201 60
+mdt engines clear
+mdt engines seq on 202 60 100
+expect control "engines notes" hit PL2
+mdt engines seq off 202 60
+# the old codes are upstream's now: 68 (Juno-6) plays the slot holding J6, none here
+mdt engines clear
+mdt engines seq on 68 60 100
+expect control "engines notes" hit -
+mdt engines seq off 68 60
+# upstream's Minimoog-style engine (sequencer 69, MIDI instrument 21: device
+# 53): the slot holding MD, silent without one
+mdt engines clear
+mdt engines seq on 69 60 100
+expect control "engines notes" hit -
+mdt engines seq off 69 60
+mdt plugin select 1 MD
+mdt engines clear
+mdt engines seq on 69 60 100
+expect control "engines notes" hit PL2
+expect control "plugin peak 1" peak 1..100 within 2
+mdt engines seq off 69 60
+mdt engines clear
+mdt engines on 3 60 100 53
+expect control "engines notes" hit PL2
+mdt engines off 3 60 53
+# and a track with that code (the selected track's instrument) plays it
+mdt seq track 4
+mdt seq dest 69
+expect control "plugin track 3" instrument 69
+mdt plugin select 1 none
+mdt engines clear
+mdt engines seq on 69 60 100
+expect control "engines notes" hit -
+mdt engines seq off 69 60
+mdt plugin select 0 none
+#
+# performance 40, upstream's: useq.txt without INSTIDS kept (69, 70), its
+# vintage.json imported: MD (MIDI channel 5) into slot 1 with its program,
+# channel, volume, sends and pan, SM (played by the song) into slot 2 with
+# its voices (Keys), MT (OFF, not played) not
+expect control "engines perf load 40" loaded 1
+expect control "plugin track 2" instrument 69
+expect control "plugin track 3" instrument 70
+expect control "plugin 0" plugin MD
+expect control "plugin 0" midi 5
+expect control "plugin 0" volume 80
+expect control "plugin 0" reverb 30
+expect control "plugin 0" delay1 10
+expect control "plugin 0" delay2 20
+expect control "plugin 0" pan 5
+expect control "plugin get 0 0" text Brass
+expect control "plugin 1" plugin SM
+expect control "plugin 1" midi 17
+expect control "plugin 1" volume 90
+expect control "plugin 1" pan 30
+expect control "plugin get 1 0" text Full
+expect control "plugin get 1 28" Keys 12
+expect control "plugin 2" plugin none
+# the pan: a balance on the slot's strip (slot 1: its own strip PL1), the
+# right side down at 5 (of 0..40, 20 centre)
+expect control "engines strip 0" user PL1
+expect control "engines strip 0" gain2 0..30
+mdt plugin pan 0 20
+expect control "engines strip 0" gain2 31..200
+# the import again, every engine in the file: MD and SM in their slots, MT
+# into the next one (slot 3: a strip of an engine left out of the setup,
+# none here: not imported)
+expect control "plugin vintage 40 all" imported 2
+expect control "plugin 0" plugin MD
+expect control "plugin 1" plugin SM
+# the song's tracks play the slots: Minimoog -> slot 1, Solina -> slot 2
+mdt engines clear
+mdt engines seq on 70 60 100
+expect control "engines notes" hit PL2
+mdt engines seq off 70 60
+#
+# performance 41, this tree's before INSTIDS: 68 -> 201, 67 -> 200, and the
+# FX INS 69 -> 202: the song's note on track 1 (DX1) at step 1 plays slot 2
+expect control "engines perf load 41" loaded 1
+expect control "plugin track 0" instrument 1
+expect control "plugin track 2" instrument 201
+expect control "plugin track 3" instrument 200
+mdt plugin select 1 TestSine
+button play
+expect jam running 1
+expect control "plugin peak 1" peak 1..100 within 3
+button play
+expect jam running 0
+# saved: the new numbering with the INSTIDS line, loaded as it is
+expect control "engines perf save 43" saved 1
+expect control "engines perf load 43" loaded 1
+expect control "plugin track 2" instrument 201
+expect control "plugin track 3" instrument 200
+#
+# performance 42, INSTIDS 2: 69 and 201 as they are (no vintage.json, no conversion)
+expect control "engines perf load 42" loaded 1
+expect control "plugin track 2" instrument 69
+expect control "plugin track 3" instrument 201
