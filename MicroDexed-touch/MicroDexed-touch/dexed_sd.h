@@ -111,6 +111,9 @@ bool save_sd_engines_json(uint8_t number);
 // Loading switches the slots; without the file: all empty (false)
 bool load_sd_plugins_json(uint8_t number);
 bool save_sd_plugins_json(uint8_t number);
+// upstream's vintage.json into the plugin slots (all: every engine in it,
+// else the ones on a MIDI channel or in the song): the engines imported, -1: none
+int load_sd_vintage_json(uint8_t number, bool all);
 #endif
 bool load_sd_analog_json(uint8_t number);
 bool save_sd_analog_json(uint8_t number);

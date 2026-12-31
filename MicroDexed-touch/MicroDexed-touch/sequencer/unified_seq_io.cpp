@@ -566,6 +566,19 @@ namespace {
   }
 }  // namespace
 
+USEQ_FLASHMEM bool useq_uses_instrument(const UseqStore& st, uint8_t code) {
+  for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
+    if (st.track(t).device == USEQ_DEV_INTERNAL && st.track(t).instrument == code) return true;
+  for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++)
+    if (useqTapeCfg[l].device == USEQ_DEV_INTERNAL && useqTapeCfg[l].instrument == code) return true;
+  for (uint16_t p = 0; p < USEQ_NUM_PATTERNS; p++) {
+    const UseqFx* f = st.fx((uint8_t)p);
+    for (uint16_t i = 0; i < st.fxCount((uint8_t)p); i++)
+      if ((f[i].cmd == USEQ_FX_INS && f[i].val == code) || f[i].target == code) return true;
+  }
+  return false;
+}
+
 USEQ_FLASHMEM bool useq_load(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uint8_t perf) {
   char path[48];
   perfPath(path, sizeof(path), perf, PSTR("useq.txt"));

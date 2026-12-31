@@ -3690,6 +3690,107 @@ FLASHMEM bool save_sd_plugins_json(uint8_t number)
 }
 #endif
 
+/******************************************************************************
+   SD VINTAGE: upstream MicroDexed-touch's vintage.json into the plugin slots
+
+   Upstream's VintageSynthCollection keeps per engine (by its key) the
+   program, MIDI channel ("midi", 0 OMNI .. 17 OFF), volume ("vol"), reverb
+   and delay sends ("rev", "dly1", "dly2", 0..100), pan (PANORAMA_*), voice
+   limit ("voices", 0 the default) and a key shift ("key"). Here those
+   engines are synth plugins (vsc_ids.h, engines.h): a performance of
+   upstream's (no plugins.json) gets them in slots. An engine is taken when
+   it listens on a MIDI channel (not OFF) or the loaded song plays it (its
+   USEQ_INS_VSC code): the slot already holding its plugin, else the first
+   empty slot that takes it (memory, a mixer strip). Its program is the
+   plugin's (the same order: MD's 25 programs, SM's 8, MT's ten tapes on
+   track A with track A selected, as upstream's program change); voices
+   SM's Keys and MT's Voices (MD is monophonic); the key shift has no
+   counterpart (ignored). Only the engines with a plugin here: MD, SM, MT
+   (port/PLUGIN_PLAN_VSC.md, "Upstream compatibility").
+ ******************************************************************************/
+#ifdef SYNTH_PLUGINS
+#include "vsc_ids.h"
+#include "engines.h"
+#include "sequencer/unified_seq_types.h"
+bool useq_project_uses(uint8_t code);  // unified_seq_io_sd.cpp
+
+namespace {
+struct VintageImport {
+  uint8_t vsc_id;
+  const char* key;      // upstream's vintage.json key (vsc::key())
+  int8_t voices_param;  // the plugin's parameter for "voices", -1: none
+  int8_t track_param;   // MT: its track selector (program change selects track A), -1: none
+};
+const VintageImport vintage_imports[] PROGMEM = {
+  { VSC_ID_MINIMOOG, "minimoog", -1, -1 },   // MD: Program (0), monophonic
+  { VSC_ID_SOLINA, "solina", 28, -1 },       // SM: Program (0) .. Keys (28, 1..49)
+  { VSC_ID_MELLOTRON, "mellotron", 18, 4 },  // MT: Tape A (0), Track (4: 0 = A), Voices (18, 1..16)
+};
+}
+
+// the slot for the engine's plugin: the one holding it, else the first empty
+// one taking it; -1: none
+FLASHMEM static int8_t vintage_slot(uint8_t vsc_id)
+{
+  const int8_t row = engine_vsc_row(vsc_id);
+  if (row >= 0)
+    return (int8_t)(row - ENGINE_ROW_PL1);
+  const int8_t index = plugin_find(engine_vsc_plugin(vsc_id));
+  if (index < 0)
+    return -1;
+  for (uint8_t s = 0; s < NUM_PLUGIN_SLOTS; s++)
+    if (!plugin_slot[s].desc && plugin_select(s, index))
+      return (int8_t)s;
+  return -1;
+}
+
+// all: every engine in the file, whether used or not (the test aid);
+// returns the engines imported, -1: no vintage.json
+FLASHMEM int load_sd_vintage_json(uint8_t number, bool all)
+{
+  if (sd_card_internal <= 0) return -1;
+  number = constrain(number, PERFORMANCE_NUM_MIN, PERFORMANCE_NUM_MAX);
+  snprintf(filename, sizeof(filename), PSTR("/%s/%d/vintage.json"), PERFORMANCE_CONFIG_PATH, number);
+  if (!SD.exists(filename)) return -1;
+  json = SD.open(filename);
+  if (!json) return -1;
+  auto& data_json = g_json_doc; data_json.clear();
+  const bool ok = !deserializeJson(data_json, json);
+  json.close();
+  if (!ok) return -1;
+
+  int imported = 0;
+  for (const VintageImport& v : vintage_imports) {
+    JsonVariant e = data_json[v.key];
+    if (e.isNull())
+      continue;
+    const uint8_t midi = (uint8_t)constrain((int)(e["midi"] | (int)MIDI_CHANNEL_OFF), 0 /* OMNI */, MIDI_CHANNEL_OFF);
+    if (!all && midi == MIDI_CHANNEL_OFF && !useq_project_uses(USEQ_INS_VSC + v.vsc_id))
+      continue;  // upstream has every engine in the file: only the ones played
+    const int8_t slot = vintage_slot(v.vsc_id);
+    if (slot < 0)
+      continue;  // plugin_message says why
+    plugin_slot_t& s = plugin_slot[slot];
+    plugin_set_param(slot, 0, (int16_t)constrain((int)(e["program"] | 0), 0, 255));  // (clamped to the plugin's)
+    if (v.track_param >= 0)
+      plugin_set_param(slot, v.track_param, 0);
+    const int voices = e["voices"] | 0;
+    if (v.voices_param >= 0 && voices > 0)
+      plugin_set_param(slot, v.voices_param, (int16_t)voices);
+    s.midi_channel = midi;
+    s.volume = (uint8_t)constrain((int)(e["vol"] | 100), 0, 100);
+    s.reverb_send = (uint8_t)constrain((int)(e["rev"] | 20), REVERB_SEND_MIN, REVERB_SEND_MAX);
+    s.delay_send[0] = (uint8_t)constrain((int)(e["dly1"] | 0), DELAY_LEVEL_MIN, DELAY_LEVEL_MAX);
+    s.delay_send[1] = (uint8_t)constrain((int)(e["dly2"] | 0), DELAY_LEVEL_MIN, DELAY_LEVEL_MAX);
+    s.pan = (uint8_t)constrain((int)(e["pan"] | PANORAMA_DEFAULT), PANORAMA_MIN, PANORAMA_MAX);
+    imported++;
+  }
+  plugin_update_volume();
+  plugin_update_sends();
+  return imported;
+}
+#endif
+
 FLASHMEM bool load_sd_analog_json(uint8_t number)
 {
   bool ok = load_sd_analog_inst(number, 0);
@@ -4710,7 +4811,7 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
     load_sd_lxrdrums_json(number);    // none: the init kit
 #endif
 #ifdef SYNTH_PLUGINS
-  load_sd_plugins_json(number);       // none: the slots empty
+  const bool plugins_found = load_sd_plugins_json(number);   // none: the slots empty
 #endif
 
 
@@ -4878,6 +4979,12 @@ if (bitRead(perf_load_options, perf_analog)) load_sd_analog_json(number);
           useq_performance_load(number);
           useq_patt_forget_preview();
         }
+#ifdef SYNTH_PLUGINS
+        // upstream's performance: its vintage engines into the slots (after
+        // the song: the engines it plays)
+        if (!plugins_found)
+          load_sd_vintage_json(number, false);
+#endif
         dac_unmute();
         update_seq_speed();                   // tempo-synced delays follow the loaded tempo
 

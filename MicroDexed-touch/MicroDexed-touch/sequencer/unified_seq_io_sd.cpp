@@ -129,6 +129,10 @@ USEQ_FLASHMEM void useq_performance_save(uint8_t performance) {
   useq_save(s_sdio, useqStore, useqEngine, performance);
 }
 
+USEQ_FLASHMEM bool useq_project_uses(uint8_t code) {
+  return useqStore.isReady() && useq_uses_instrument(useqStore, code);
+}
+
 USEQ_FLASHMEM void useq_performance_load(uint8_t performance) {
   useq_setup();
   if (!useqStore.isReady()) return;

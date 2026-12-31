@@ -847,6 +847,8 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
     snprintf(reply, size, "saved=%u", save_sd_plugins_json(a) ? 1 : 0);
   else if (is_word(s, "load") && is_number(s, a))  // 0: no plugins.json (the slots empty)
     snprintf(reply, size, "loaded=%u", load_sd_plugins_json(a) ? 1 : 0);
+  else if (is_word(s, "vintage") && is_number(s, a))  // upstream's vintage.json of performance N ("all": every engine in it)
+    snprintf(reply, size, "imported=%d", load_sd_vintage_json(a, is_word(s, "all")));
   else if (is_word(s, "track") && is_number(s, a) && a >= 0 && a < USEQ_NUM_TRACKS) {  // [slot]: the track plays the slot
     UseqTrack& t = useqStore.track(a);
     if (is_slot(s, b)) {
@@ -882,6 +884,6 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|bend CH V|pressure CH V|peak S|meter S|channel S CH|volume S V|pan S P|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|bend CH V|pressure CH V|peak S|meter S|channel S CH|volume S V|pan S P|sends S R D1 D2|save N|load N|vintage N [all]|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
 }
 #endif

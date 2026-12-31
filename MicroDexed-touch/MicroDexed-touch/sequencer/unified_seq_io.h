@@ -103,6 +103,8 @@ enum UseqLoadIds : uint8_t {
   USEQ_IDS_UPSTREAM = 2    // none: upstream's, kept
 };
 uint8_t useq_load_ids();   // the last load's
+// the project plays this instrument code (a track, TAPE1-4, an FX INS or target)
+bool useq_uses_instrument(const UseqStore& st, uint8_t code);
 uint8_t useq_ins_from_old(uint8_t code, bool upstream);   // a code of the old numbering in today's
 bool useq_saved_exists(UseqFileIO& io, uint8_t performance);
 // name of a performance (seq_name in its sequencer.json); "" if none
