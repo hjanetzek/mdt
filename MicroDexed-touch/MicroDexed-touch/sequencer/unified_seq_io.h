@@ -6,6 +6,7 @@
 //  and read line by line (no big JSON document in memory):
 //
 //    USEQ 1                         header, format version
+//    INSTIDS 2                      the instrument codes' numbering (USEQ_INSTIDS)
 //    BPM <bpm x 10>
 //    CLOCK <mode>
 //    LOOP <start> <end>             255 = not set
@@ -86,6 +87,23 @@ bool useq_backup_info(UseqFileIO& io, uint8_t performance, uint8_t n, uint32_t& 
 bool useq_restore_backup(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uint8_t performance, uint8_t n);
 uint32_t useq_save_number();          // of the project in memory
 bool useq_load(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uint8_t performance);
+
+// The instrument codes' numbering, the line "INSTIDS n" (written since
+// 2026-12-31). 2: this tree's own instruments at the top of the byte (LXR
+// Drums 200, the plugin slots 201..208), upstream's VintageSynthCollection
+// codes 67..81 as upstream's. A file without it has the old numbering, either
+// this tree's (LXR 67, the plugin slots 68..75: converted while loading) or
+// upstream's (kept): upstream's when it uses a code 76..81, or when its
+// performance has vintage.json and neither plugins.json nor lxrdrums.json.
+// port/tools/useq_ids.py converts the files on a card the same way.
+constexpr uint8_t USEQ_INSTIDS = 2;
+enum UseqLoadIds : uint8_t {
+  USEQ_IDS_FILE = 0,       // the file has INSTIDS
+  USEQ_IDS_CONVERTED = 1,  // none: this tree's old numbering, converted
+  USEQ_IDS_UPSTREAM = 2    // none: upstream's, kept
+};
+uint8_t useq_load_ids();   // the last load's
+uint8_t useq_ins_from_old(uint8_t code, bool upstream);   // a code of the old numbering in today's
 bool useq_saved_exists(UseqFileIO& io, uint8_t performance);
 // name of a performance (seq_name in its sequencer.json); "" if none
 bool useq_performance_name(UseqFileIO& io, uint8_t performance, char* out, uint8_t max);

@@ -264,6 +264,7 @@ USEQ_FLASHMEM static bool useq_write(UseqFileIO& io, const UseqStore& st, const 
   Out o(io);
 
   o.line(PSTR("USEQ 2"));
+  o.line(PSTR("INSTIDS %u"), (unsigned)USEQ_INSTIDS);   // the instrument codes' numbering (unified_seq_io.h)
   o.line(PSTR("SAVENO %lu"), (unsigned long)s_saveNo);
   o.line(PSTR("BPM %d"), (int)(eng.bpm() * 10.0f + 0.5f));
   o.line(PSTR("CLOCK %u"), eng.clockMode());
@@ -485,12 +486,90 @@ USEQ_FLASHMEM uint16_t useq_flatten_song_patterns(UseqStore& st) {
   return changed;
 }
 
-static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngine& eng, const char* path);
+static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngine& eng, const char* path, uint8_t perf);
+
+// ---------------------------------------------------------------------------
+//  The instrument codes' numbering (INSTIDS, unified_seq_io.h)
+// ---------------------------------------------------------------------------
+static uint8_t s_loadIds = USEQ_IDS_FILE;
+USEQ_FLASHMEM uint8_t useq_load_ids() { return s_loadIds; }
+
+// an instrument code of the old numbering (no INSTIDS line) in today's:
+// this tree's LXR 67 and plugin slots 68..75 moved to 200, 201..208; upstream's
+// codes (its VintageSynthCollection's 67..81) stay
+USEQ_FLASHMEM uint8_t useq_ins_from_old(uint8_t c, bool upstream) {
+  if (upstream || c < 67 || c > 75) return c;
+  return c == 67 ? (uint8_t)USEQ_INS_LXRDRUMS : (uint8_t)(USEQ_INS_PLUGIN + (c - 68));
+}
+
+namespace {
+  // the codes 67..81 the project uses: bit c - 67 (tracks, TAPE1-4, FX INS and FX targets)
+  USEQ_FLASHMEM uint16_t oldCodesUsed(const UseqStore& st) {
+    uint16_t m = 0;
+    auto use = [&](uint8_t c) { if (c >= 67 && c <= 81) m |= (uint16_t)(1u << (c - 67)); };
+    for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++)
+      if (st.track(t).device == USEQ_DEV_INTERNAL) use(st.track(t).instrument);
+    for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++)
+      if (useqTapeCfg[l].device == USEQ_DEV_INTERNAL) use(useqTapeCfg[l].instrument);
+    for (uint16_t p = 0; p < USEQ_NUM_PATTERNS; p++) {
+      const UseqFx* f = st.fx((uint8_t)p);
+      for (uint16_t i = 0; i < st.fxCount((uint8_t)p); i++) {
+        if (f[i].cmd == USEQ_FX_INS) use(f[i].val);
+        if (f[i].target != USEQ_FX_TARGET_TRACK) use(f[i].target);
+      }
+    }
+    return m;
+  }
+
+  // a file without INSTIDS: whose numbering. Upstream's when the project uses
+  // a code past this tree's old ones (76..81), or when the performance looks
+  // like upstream's (vintage.json, and neither plugins.json nor lxrdrums.json);
+  // else this tree's old one
+  USEQ_FLASHMEM bool oldIdsAreUpstream(UseqFileIO& io, const UseqStore& st, uint8_t perf) {
+    if (oldCodesUsed(st) & ~(uint16_t)0x1FF) return true;
+    if (perf == 0xFF) return false;
+    char path[48];
+    perfPath(path, sizeof(path), perf, PSTR("vintage.json"));
+    if (!io.exists(path)) return false;
+    perfPath(path, sizeof(path), perf, PSTR("plugins.json"));
+    if (io.exists(path)) return false;
+    perfPath(path, sizeof(path), perf, PSTR("lxrdrums.json"));
+    return !io.exists(path);
+  }
+
+  USEQ_FLASHMEM void remapOldIds(UseqStore& st) {
+    for (uint8_t t = 0; t < USEQ_NUM_TRACKS; t++) {
+      UseqTrack& k = st.track(t);
+      if (k.device == USEQ_DEV_INTERNAL) k.instrument = useq_ins_from_old(k.instrument, false);
+    }
+    for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++)
+      if (useqTapeCfg[l].device == USEQ_DEV_INTERNAL) useqTapeCfg[l].instrument = useq_ins_from_old(useqTapeCfg[l].instrument, false);
+    for (uint16_t p = 0; p < USEQ_NUM_PATTERNS; p++) {
+      const uint16_t n = st.fxCount((uint8_t)p);
+      if (!n) continue;
+      const UseqFx* f = st.fx((uint8_t)p);
+      bool changed = false;
+      for (uint16_t i = 0; i < n && !changed; i++)
+        changed = (f[i].cmd == USEQ_FX_INS && useq_ins_from_old(f[i].val, false) != f[i].val)
+          || (f[i].target != USEQ_FX_TARGET_TRACK && useq_ins_from_old(f[i].target, false) != f[i].target);
+      if (!changed) continue;
+      UseqFx* c = (UseqFx*)useq_malloc(sizeof(UseqFx) * n);
+      if (!c) continue;
+      memcpy(c, f, sizeof(UseqFx) * n);
+      for (uint16_t i = 0; i < n; i++) {
+        if (c[i].cmd == USEQ_FX_INS) c[i].val = useq_ins_from_old(c[i].val, false);
+        if (c[i].target != USEQ_FX_TARGET_TRACK) c[i].target = useq_ins_from_old(c[i].target, false);
+      }
+      st.replaceFx((uint8_t)p, c, n);
+      useq_free(c);
+    }
+  }
+}  // namespace
 
 USEQ_FLASHMEM bool useq_load(UseqFileIO& io, UseqStore& st, UseqEngine& eng, uint8_t perf) {
   char path[48];
   perfPath(path, sizeof(path), perf, PSTR("useq.txt"));
-  if (useq_load_file(io, st, eng, path)) return true;
+  if (useq_load_file(io, st, eng, path, perf)) return true;
   s_saveNo = 0;                                       // a new project: its saves count from 1
   return false;
 }
@@ -502,7 +581,7 @@ USEQ_FLASHMEM bool useq_restore_backup(UseqFileIO& io, UseqStore& st, UseqEngine
   perfPath(path, sizeof(path), perf, name);
   if (!io.exists(path)) return false;
   const uint32_t keep = s_saveNo;                     // the next save goes on counting
-  const bool ok = useq_load_file(io, st, eng, path);
+  const bool ok = useq_load_file(io, st, eng, path, perf);
   if (ok && s_saveNo < keep) s_saveNo = keep;
   return ok;
 }
@@ -541,9 +620,10 @@ USEQ_FLASHMEM static void useq_tape_move_in(UseqStore& st, uint8_t track, uint8_
   }
 }
 
-USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngine& eng, const char* path) {
+USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngine& eng, const char* path, uint8_t perf) {
   if (!st.isReady() || !io.openRead(path)) return false;
   s_saveNo = 0;
+  long instIds = 0;                           // INSTIDS, 0: none (the old numbering)
 
   char line[220];
   if (io.readLine(line, sizeof(line)) < 0 || strncmp(line, PSTR("USEQ "), 5) != 0) { io.close(); return false; }
@@ -733,12 +813,21 @@ USEQ_FLASHMEM static bool useq_load_file(UseqFileIO& io, UseqStore& st, UseqEngi
       const long i = t.next(-1), r = t.next(-1);
       if (i >= 0 && i < USEQ_SONG_PARTS && r >= 0 && r < USEQ_SONG_ROWS) st.song().parts[i].contRow = (uint8_t)r;
     }
+    else if (!strcmp(kw, PSTR("INSTIDS"))) {
+      instIds = t.next(0);
+    }
     else if (!strcmp(kw, PSTR("END"))) {
       break;
     }
   }
   flush();
   io.close();
+  // the old numbering: this tree's (converted) or upstream's (kept)
+  s_loadIds = USEQ_IDS_FILE;
+  if (instIds < USEQ_INSTIDS) {
+    s_loadIds = oldIdsAreUpstream(io, st, perf) ? USEQ_IDS_UPSTREAM : USEQ_IDS_CONVERTED;
+    if (s_loadIds == USEQ_IDS_CONVERTED) remapOldIds(st);
+  }
   useq_fix_parts(st);                         // older files: LIVE / TAPE tracks into the LIVE part
   useq_flatten_song_patterns(st);             // SONG patterns: one layer (older files)
   for (uint8_t l = 0; l < USEQ_NUM_LAYERS; l++)   // test version: its TAPE notes into the TAPEs
