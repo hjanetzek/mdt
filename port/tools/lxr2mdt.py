@@ -55,6 +55,10 @@ SONG_ROWS = 255         # USEQ_SONG_ROWS
 NONE = 255              # USEQ_NONE: no chain / pattern
 TICKS_PER_STEP = 24     # USEQ_TICKS_PER_STEP: a note one step long
 TRACK_PATTERN, DEV_INTERNAL, INS_DRUM, Q_16, VIEW_DRUM = 0, 0, 0, 4, 0
+# useq.txt's instrument numbering (unified_seq_io.h: LXR 200, the plugin
+# slots 201..208, upstream's VintageSynthCollection 67..81); the LXR's drums
+# are drum table entries (INS_DRUM), the note voice would be INS_LXRDRUMS
+INSTIDS, INS_LXRDRUMS = 2, 200
 MIDI_CHANNEL_OFF = 17
 # the old sequencers' files (MDT 2.0.1 .. 2.0.5; 2.0.13 imports them when a
 # performance has no useq.txt) and the LXR kit's old name: not copied from
@@ -215,7 +219,7 @@ def useq_text(conv, rows, bpm):
     useq_write()): rows = per song row the 7 tracks' chains (None: silent).
     What isn't written has the loader's defaults (clearAll(): the other
     tracks, no song parts, no loop range: the song repeats)"""
-    lines = ["USEQ 2", "SAVENO 0", "BPM %d" % (bpm * 10), "CLOCK 0", "LOOP %d %d" % (NONE, NONE), "ARRANGER 0 0"]
+    lines = ["USEQ 2", "INSTIDS %d" % INSTIDS, "SAVENO 0", "BPM %d" % (bpm * 10), "CLOCK 0", "LOOP %d %d" % (NONE, NONE), "ARRANGER 0 0"]
     # TRACK n mode device instrument channel quantize velocity swing transpose
     # layerMute flags harmonize, arp: enabled mode rate octaves gate steps
     # maxNotes euclid euclidOffs velocity octShift latch noteRepeat freerun
