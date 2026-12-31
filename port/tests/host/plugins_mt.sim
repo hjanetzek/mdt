@@ -1,0 +1,94 @@
+# simulator: jam_sim.py
+# sd: python3 "$MDT_TREE/third-party/Synth_AMYX_Vintage/tools/mt_tapes.py" --synth "$SD/VINTAGE" --tapes flute
+# Synth plugin MT (amyx-vintage's mt: Michi71's PicoFaceMT, a tape replay
+# keyboard, through plugin_amyx.cpp, third-party/Synth_AMYX_Vintage) and
+# amyx's host services (API 10) on the SD card: one test tape on the card
+# (mt_tapes.py --synth: a sine per key zone at its root, the layout of the
+# real MKII_FLUTE.RAW, in /VINTAGE/MELLOTRON), the others missing. Tape A
+# (the flute) sounds at its pitch (a sine's brightness: 440 Hz 33, an
+# octave up x4, down /4), the status names the first missing tape, a
+# missing tape's name is "-" and its track silent (no voice, no click), the
+# tape changes load and let go, CCs, plugins.json. Parameter indices: Tape
+# A 0, Bend 1, then mt's (mt.c) from Tape B + 1
+expect control "plugin list" 7 MT
+expect control "plugin select 0 MT" plugin MT
+expect control "plugin params 0" count 19
+expect control "plugin get 0 0" text Flute
+expect control "plugin get 0 2" text -
+expect control "plugin get 0 3" text -
+expect control "plugin get 0 4" Track 0
+expect control "plugin get 0 18" Voices 16
+# tracks B and C: three violins and the cello, not on the card
+expect control "plugin 0" status MISSING:
+# the flute on track A: A4 (no wow, flutter, drag) at its pitch, the bend 12
+mdt plugin set 0 9 0
+mdt plugin set 0 10 0
+mdt plugin set 0 11 0
+expect control "plugin set 0 1 12" value 12
+mdt plugin note 0 69 100
+expect control "plugin peak 0" peak 5..30 within 2
+wait 0.5
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 28..38
+mdt plugin bend 15 8191
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 115..150
+mdt plugin bend 15 -8192
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" bright 6..11
+mdt plugin bend 15 0
+mdt plugin note 0 69 0
+wait 1
+mdt plugin peak 0
+expect control "plugin peak 0" peak 0
+expect control "plugin 0" silent 50..100000000
+# track B (three violins, missing): silent, not even the key click
+expect control "plugin set 0 4 50" value 50
+mdt plugin note 0 69 100
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" peak 0
+mdt plugin note 0 69 0
+expect control "plugin set 0 4 0" value 0
+# tape A to the choir (missing): its status, silence; back to the flute
+expect control "plugin set 0 0 4" value 4
+expect control "plugin 0" status MISSING:
+expect control "plugin get 0 0" text -
+mdt plugin note 0 60 100
+wait 0.3
+mdt plugin peak 0
+wait 0.4
+expect control "plugin peak 0" peak 0
+mdt plugin note 0 60 0
+expect control "plugin set 0 0 9" value 9
+mdt plugin note 0 60 100
+expect control "plugin peak 0" peak 5..30 within 2
+mdt plugin note 0 60 0
+wait 1
+# CCs on the slot's channel: the instrument's map (3 track, 74 tone, 13
+# flutter)
+mdt plugin cc 15 74 0
+expect control "plugin get 0 6" Tone 0
+mdt plugin cc 15 13 127
+expect control "plugin get 0 10" Flutter 100
+mdt plugin cc 15 3 127
+expect control "plugin get 0 4" Track 100
+mdt plugin cc 15 3 0
+# plugins.json keeps MT and its values
+expect control "plugin save 8" saved 1
+mdt plugin select 0 none
+expect control "plugin load 8" loaded 1
+expect control "plugin 0" plugin MT
+expect control "plugin get 0 0" text Flute
+expect control "plugin get 0 6" Tone 0
+expect control "plugin get 0 10" Flutter 100
+expect control "plugin get 0 1" Bend 12
+mdt plugin note 0 69 100
+expect control "plugin peak 0" peak 5..30 within 2
+mdt plugin note 0 69 0

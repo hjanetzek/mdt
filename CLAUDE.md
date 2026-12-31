@@ -59,6 +59,7 @@ This repository is `github.com/hjanetzek/mdt` (branch `main`; the local director
 - `port/PER_VOICE_PLAN.md`: one heavy synth plugin on several cores: voice parts (begin / parts / mix, after AMYboard's API v6), packed into work items by cost; general scheduler improvements first (background: `port/MULTICORE_OSCAIRN_NOTES.md`).
 - `port/PLUGIN_PLAN.md`: synth plugins compiled into MDT, selected into slots at runtime (instance state, code in flash, shared DSP kernels in RAM1).
   - Plugin sources, one evaluation each: `port/PLUGIN_PLAN_<SOURCE>.md` (`_OWL`: Rebel Technology OWL patches).
+  - `port/PLUGIN_PLAN_VSC.md`: the remaining PicoVintageSynthCollection engines (MD, SM, MT, VS, JV, M1, D5, CM, RD) as plugins on API 5; upstream MDT's VintageSynthCollection a reference only (its engine fixes and ROM loaders), its MDT integration not taken.
 - `lv2/lxrdrums/PLAN.md`: MDT's LXR drum engine as an LV2 plugin for Zynthian on nura (postmarketOS armv7); `lv2/` is its own git repository (nested, ignored here via `.git/info/exclude`; commit there with `git -C lv2`): LV2 plugins of MDT engines, self-contained (engine sources copied in, nothing built from `MicroDexed-touch/`).
 - `port/USEQ_REBASE_PLAN.md`: MDT onto upstream 2.0.13 (unified sequencer) in stages; what is replayed, what must be reimplemented.
 - `port/LXR_PATTERN_CONVERTER.md`: LXR patterns, songs and kits as MDT performances (`tools/lxr2mdt.py`); what isn't converted yet.

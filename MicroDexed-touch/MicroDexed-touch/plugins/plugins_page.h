@@ -16,6 +16,7 @@
 
 #define pl_slot plugin_page_slot  // the slot shown (plugins.cpp: the sequencer opens the page on a slot)
 static uint8_t pl_playing;   // the note of PLAY (0: none)
+static char pl_status[40];   // the plugin's status line shown (API 6), "" none
 
 static void pl_build_page(void);
 
@@ -132,6 +133,22 @@ FLASHMEM static void pl_volume_set(Editor* e, int16_t value)
   plugin_update_volume();
 }
 
+// the first row after the title: why the last selection failed, else the
+// plugin's status line ("MISSING: ...", "loading"; API 6), as it changes
+FLASHMEM static void pl_status_draw(bool force)
+{
+  const char* status = plugin_message[0] ? plugin_message : plugin_status(pl_slot);
+  if (!force && strncmp(status, pl_status, sizeof pl_status - 1) == 0)
+    return;
+  snprintf(pl_status, sizeof pl_status, "%s", status);
+  char field[sizeof pl_status];
+  snprintf(field, sizeof field, "%-38.38s", pl_status);
+  display.setTextSize(1);
+  display.setTextColor(RED, COLOR_BACKGROUND);
+  setCursor_textGrid_small(15, 0);
+  display.print(field);
+}
+
 FLASHMEM static void pl_build_page(void)
 {
   ui.clear();
@@ -142,12 +159,7 @@ FLASHMEM static void pl_build_page(void)
   display.setTextColor(RED, COLOR_BACKGROUND);
   setCursor_textGrid_small(1, 0);
   display.print(F("SYNTH PLUGINS"));
-  if (plugin_message[0]) {
-    // why the last selection failed (memory, ...)
-    display.setTextColor(RED, COLOR_BACKGROUND);
-    setCursor_textGrid_small(15, 0);
-    display.print(plugin_message);
-  }
+  pl_status_draw(true);  // why the last selection failed (memory, ...), else the plugin's status
 
   ui.setCursor(1, 1);
   ui.addEditor("SLOT", 0, NUM_PLUGIN_SLOTS - 1, pl_slot_get, pl_slot_set, pl_slot_render);
@@ -203,9 +215,11 @@ FLASHMEM void UI_func_plugins(uint8_t param)
     ui.reset();
     pl_playing = 0;
     pl_build_page();
+    LCDML.FUNC_setLoopInterval(200);  // the plugin's status line, 5 Hz
   }
   if (LCDML.FUNC_loop()) {
     ui.handle_input();
+    pl_status_draw(false);  // (a plugin loading its data in background())
   }
   if (LCDML.FUNC_close()) {
     if (pl_playing)

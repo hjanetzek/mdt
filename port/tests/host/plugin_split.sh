@@ -30,6 +30,19 @@
 #        identity of render() whatever the slot's split mode and the threads:
 #        the acid preset, a note and a second one over it (a slide), released
 #        to silence.
+#   MDT_SPLIT_PLUGIN=MD tests/host/plugin_split.sh: MD (amyx-vintage's md): no
+#        voice parts, so the identity of render() whatever the split mode and
+#        the threads: Shine On with its delay and reverb on, two legato keys,
+#        a pitch bend (plugin API 5), released to silence.
+#   MDT_SPLIT_PLUGIN=SM tests/host/plugin_split.sh: SM (amyx-vintage's sm): no
+#        voice parts (a divide-down organ), so the identity of render()
+#        whatever the split mode and the threads: Full Strings, a chord with
+#        the bass, a pitch bend, the phaser, released to silence.
+#   MDT_SPLIT_PLUGIN=MT tests/host/plugin_split.sh: MT (amyx-vintage's mt) on
+#        a card with its test tape (the flute: mt_tapes.py --synth): no voice
+#        parts, so the identity of render() whatever the split mode and the
+#        threads: a chord on track A, the selector moved, a pitch bend,
+#        released to silence.
 #   MDT_SPLIT_PLUGIN=OB tests/host/plugin_split.sh: OB (the OB-Xf engine,
 #        third-party/Synth_OB): poly16: Voices 16, the init patch with the LFO
 #        on pitch and cutoff, resonance, velocity and unison detune, 16 notes,
@@ -53,6 +66,9 @@ J6) VARIANTS="arp0 arp1" ;;	# the arpeggiator off (6 parts), on (1 part)
 Resonator) VARIANTS="poly4 poly1 verb4" ;;
 OB) VARIANTS="poly16 uni8" ;;
 Bazz) VARIANTS="acid" ;;	# no parts: render() in every mode
+MD) VARIANTS="shine" ;;		# no parts: render() in every mode
+SM) VARIANTS="full" ;;		# no parts: render() in every mode
+MT) VARIANTS="flute" ;;		# no parts: render() in every mode
 *) echo "plugin_split: no cases for $PLUGIN" >&2; exit 1 ;;
 esac
 
@@ -60,6 +76,9 @@ esac
 run()
 {
 	fresh_sd "$OUT/sd"
+	if [ "$PLUGIN" = MT ]; then	# its test tape on the card
+		python3 "$PORT/../MicroDexed-touch/third-party/Synth_AMYX_Vintage/tools/mt_tapes.py" --synth "$OUT/sd/VINTAGE" --tapes flute >/dev/null
+	fi
 	"$MDT" --headless --no-alsa --no-mlock --port $CONTROL --sd "$OUT/sd" \
 		--null-period 480:48000 --idle-dsp off --null-manual --audio-threads $4 --audio-overlap $5 \
 		--audio-split $SPLIT --audio-item $ITEM --audio-gate $GATE \
@@ -89,6 +108,19 @@ if plugin == 'J6':
 elif plugin == 'Bazz':
     notes = (36, 43)		# 43 slides over the held 36
     print(ctl('plugin param 0 Preset 1'))
+elif plugin == 'MD':
+    notes = (48, 55)		# legato (single trigger), the lowest key sounds
+    print(ctl('plugin param 0 Program 24'))	# Shine On: delay into reverb
+    print(ctl('plugin set 0 51 1'))		# Dly+Rev on
+    print(ctl('plugin set 0 1 12'))		# Bend 12
+elif plugin == 'SM':
+    notes = (41, 60, 64, 67, 72)	# the bass section takes the lowest
+    print(ctl('plugin param 0 Program 2'))	# Full Strings
+    print(ctl('plugin set 0 20 1'))		# the phaser on
+    print(ctl('plugin set 0 1 12'))		# Bend 12
+elif plugin == 'MT':
+    notes = (55, 60, 64, 69)
+    print(ctl('plugin set 0 1 12'))		# Bend 12
 elif plugin == 'OB':
     print(ctl('plugin param 0 Voices 16'))
     if variant == 'poly16':
@@ -136,6 +168,14 @@ elif plugin == 'OB':
         print(ctl('plugin param 0 Voices 32'))
         ctl('plugin note 0 72 100')
         notes = notes + (72,)
+    step(50)
+elif plugin in ('MD', 'SM', 'MT'):
+    step(60)
+    ctl('plugin bend 15 4096')	# half the range up (the slot's channel)
+    step(60)
+    ctl('plugin bend 15 0')
+    if plugin == 'MT':
+        ctl('plugin cc 15 3 64')	# the selector between A and B (B: no tape)
     step(50)
 else:
     step(170)		# 2 s

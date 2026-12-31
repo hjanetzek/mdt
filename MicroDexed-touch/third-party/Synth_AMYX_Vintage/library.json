@@ -1,0 +1,23 @@
+{
+  "name": "Synth_AMYX_Vintage",
+  "version": "0.1.0",
+  "description": "amyx-vintage's DSP plugins (github.com/hjanetzek/amyx-vintage: Michi71's PicoVintageSynthCollection engines as amyx plugins), for MicroDexed-touch's synth plugins",
+  "license": "GPL-3.0-or-later",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": [
+    { "name": "Synth_AMYX" }
+  ],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include",
+    "flags": [
+      "-I plugins/md",
+      "-I third_party/PicoFaceMD/include",
+      "-I plugins/sm",
+      "-I third_party/PicoFaceSM/include",
+      "-I plugins/mt",
+      "-I third_party/PicoFaceMT/include"
+    ]
+  }
+}

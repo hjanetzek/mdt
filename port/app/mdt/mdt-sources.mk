@@ -55,6 +55,20 @@ MDT_OBJS += $(AMYX_OBJS)
 # tulipcc's fp_modes.txt: modal_res fast
 AMYX_FLAGS = -ffast-math -fno-finite-math-only -ffp-contract=fast
 AMYX_INCLUDE = -I $(TP)/Synth_AMYX/amyx -I $(TP)/Synth_AMYX/mi
+# amyx-vintage's plugins (third-party/Synth_AMYX_Vintage, GPL-3, plugin_amyx.cpp):
+# md (PicoFaceMD), sm (PicoFaceSM), mt (PicoFaceMT), each object with
+# AMYXV_INCLUDE (the include dirs amyx-import.sh --vintage prints, all
+# plugins' for every object: no header name twice; library.json: the same
+# for PlatformIO), amyx's default FP mode (contract: no flags)
+AMYXV_OBJS = amyxv_md_md.o amyxv_md_md_engine.o amyxv_md_moog.o amyxv_md_moog_fx.o amyxv_md_moog_params.o \
+	   amyxv_md_moog_presets.o amyxv_md_moog_voice.o \
+	   amyxv_sm_sm.o amyxv_sm_sm_engine.o amyxv_sm_solina.o amyxv_sm_solina_ensemble.o amyxv_sm_solina_keyboard.o \
+	   amyxv_sm_solina_phaser.o amyxv_sm_solina_registers.o \
+	   amyxv_mt_mt.o amyxv_mt_mt_engine.o amyxv_mt_engine.o amyxv_mt_mello_click.o amyxv_mt_mello_tapes.o
+MDT_OBJS += $(AMYXV_OBJS)
+AMYXV_INCLUDE = -I $(TP)/Synth_AMYX_Vintage/plugins/md -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceMD/include \
+	   -I $(TP)/Synth_AMYX_Vintage/plugins/sm -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceSM/include \
+	   -I $(TP)/Synth_AMYX_Vintage/plugins/mt -I $(TP)/Synth_AMYX_Vintage/third_party/PicoFaceMT/include
 
 # third-party libraries of MicroDexed-touch
 MDT_OBJS += Bounce2.o LCDMenuLib2.o LCDMenuLib2_menu.o MD_REncoder.o Regexp.o \
@@ -66,7 +80,7 @@ MDT_VPATH = $(MDTSRC) $(MDTSRC)/ambient $(MDTSRC)/analog $(MDTSRC)/display $(MDT
 	  $(MDTSRC)/mam $(MDTSRC)/midi_player $(MDTSRC)/sequencer $(MDTSRC)/synth_drums $(MDTSRC)/lxr_drums $(MDTSRC)/plugins \
 	  $(TP)/Bounce2/src $(TP)/LCDMenuLib2/src $(TP)/MD_REncoder/src $(TP)/Regexp/src \
 	  $(TP)/Synth_MDA_EPiano/src $(TP)/effect_delay_ext8/src $(TP)/Synth_Braids $(TP)/Synth_LXR/src \
-	  $(TP)/Synth_J6/src/juno $(TP)/Synth_AMYX/src $(TP)/Synth_OB/src
+	  $(TP)/Synth_J6/src/juno $(TP)/Synth_AMYX/src $(TP)/Synth_AMYX_Vintage/src $(TP)/Synth_OB/src
 
 # MicroDexed-touch build configuration (like env:psram-*, resistive touch)
 MDT_DEFINES = -DCOMPILE_FOR_PSRAM -DPSRAM -DDRUMS_FILTERS -DSMFPLAYER -DGRANULAR -DGLOW \
@@ -78,7 +92,7 @@ MDT_INCLUDE = -I $(PORT)/addon/arduino/include -I $(PORT)/addon/arduino/teensyco
 	   -I $(MDTSRC) -I $(TP)/Synth_Dexed/src -I $(TP)/Synth_MDA_EPiano/src -I $(TP)/Synth_Braids \
 	   -I $(TP)/LCDMenuLib2/src -I $(TP)/ArduinoJson/src -I $(TP)/Regexp/src -I $(TP)/Bounce2/src \
 	   -I $(TP)/MD_REncoder/src -I $(TP)/effect_delay_ext8/src -I $(TP)/Synth_LXR/src -I $(TP)/Synth_J6/include \
-	   -I $(TP)/Synth_AMYX/include -I $(TP)/Synth_OB/include
+	   -I $(TP)/Synth_AMYX/include -I $(TP)/Synth_AMYX_Vintage/include -I $(TP)/Synth_OB/include
 
 # the LXR voice sources, only for lxr_engine.o (they bring their own config.h,
 # random.h, mixer.h, ...)

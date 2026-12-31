@@ -56,6 +56,7 @@ $(BUILD)/sketch.cpp: $(MDTSRC)/MicroDexed-touch.ino $(PORT)/tools/ino2cpp.py | $
 $(BUILD)/lxr_engine.o: INCLUDE += $(LXR_INCLUDE)
 $(addprefix $(BUILD)/,$(AMYX_OBJS)): INCLUDE += $(AMYX_INCLUDE)
 $(addprefix $(BUILD)/,$(AMYX_OBJS)): CPPFLAGS += $(AMYX_FLAGS)
+$(addprefix $(BUILD)/,$(AMYXV_OBJS)): INCLUDE += $(AMYXV_INCLUDE)
 $(addprefix $(BUILD)/,$(BAZZ_OBJS)): CFLAGS += -ffp-contract=fast -w
 # Bazz's own include directories (its bazz_voice.cmake; since amyx-bazzline 0d51d71
 # bazz_tables.c compiles Erica Synths' wavetable.c), for its objects only: they hold

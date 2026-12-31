@@ -135,6 +135,21 @@ tools/lxrkits.py "$B" "$U" "$D" --pi                  # onto the Pi's card (TFTP
 - Check: `tools/mdtctl.py lxr banks` (`USER FACTORY HRTLDLC HRTLUNTZ`), `lxr slotname 103` (bank 1, slot 3: `Metroid`).
 - LXR patterns and songs as performances: `tools/lxr2mdt.py PROJDIR --pattern N... | --song N --perf NUM --sd DIR | --image IMG | --pi`, whole collections with `--fill FIRST LAST [--only A B]` (the unified sequencer's `useq.txt` and `lxrdrums.json`; formats, mapping, what isn't converted: `LXR_PATTERN_CONVERTER.md`).
 
+## MT's tapes (synth plugin MT, `/VINTAGE/MELLOTRON`)
+The synth plugin MT (amyx-vintage's `mt`, Michi71's PicoFaceMT) plays ten tapes: Taijiguy's recordings of a 1973 Mellotron M400S (serial #500), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cut by Michi71 to attack plus a crossfaded loop. They are not in git and not built into any binary (7.4 MB): MDT reads them from the SD card, one file per tape in `/VINTAGE/MELLOTRON/` (raw 16-bit little-endian mono PCM, 22.05 kHz; the names and format of upstream MDT's VintageSynthCollection, so one card serves both). `MicroDexed-touch/third-party/Synth_AMYX_Vintage/tools/mt_tapes.py` (amyx-vintage's) writes them from a checkout of the collection:
+```sh
+git clone https://github.com/Michi71/PicoVintageSynthCollection ../tmp/pvsc     # (523cf0d; ../plugins/ has a clone)
+T=../MicroDexed-touch/third-party/Synth_AMYX_Vintage/tools/mt_tapes.py
+python3 $T ../tmp/pvsc host/sd/VINTAGE              # the desktop's card (a directory): host/sd/VINTAGE/MELLOTRON/*.RAW + CREDITS.txt
+python3 $T ../tmp/pvsc /media/$USER/MDT/VINTAGE     # a mounted card (the Pi, the Teensy)
+python3 $T ../tmp/pvsc host/sd/VINTAGE --tapes flute,choir   # some of them (each 0.7-0.8 MB of RAM when loaded)
+python3 $T ../tmp/pvsc --list                       # the tapes, files, sizes
+```
+- Any subset works: Tape A / B / C name the tapes found (MDT's value names, "-": not on the card); a track whose tape is missing stays silent and the Synth Plugins page (and `plugin S`'s `status=`) says `MISSING: MELLOTRON/<TAPE>.RAW`. MT loads the three tracks' tapes when it needs them (the slot's create, a tape change: from `loop()`), into memory shared by every MT slot (the PSRAM on the Teensy), and lets go of one no track uses.
+- The same files for the LV2 plugin (amyx-vintage): `${AMYX_DATA_DIR:-~/.local/share/amyx}/MELLOTRON/` (`mt_tapes.py ../tmp/pvsc` without a root writes there).
+- `tools/sdcontent.py` (a fresh `host/sd`), `tools/mksdimage.sh`, the Android image and the test cards have no tapes: run `mt_tapes.py` again after them. The host tests make a test tape (`mt_tapes.py --synth`: sines in the flute's layout, no recording) where they need one (`tests/host/plugins_mt.sim`'s `# sd:` line).
+- Sharing a card or an image with the tapes on it: keep `CREDITS.txt` (the CC BY 4.0 attribution) beside them.
+
 ## Audio architecture (addon/teensyaudio)
 - `AudioStream.h/.cpp` ported from `teensy-cores/teensy4` with a minimal diff. `update_all()` walks the graph directly. CPU statistics use `cntpct_el0`.
 - `teensyaudio_platform.h`: one cross-core audio lock with non-counting `update`/`irqoff`/`noint` flags. They emulate `__disable_irq()` and `AudioNoInterrupts()` with Teensy semantics.
