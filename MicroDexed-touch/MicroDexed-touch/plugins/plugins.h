@@ -6,7 +6,7 @@
    instrument USEQ_INS_PLUGIN + slot (MIDI_INST_PLUGIN + slot), its MIDI
    channel, a mixer strip while it holds a plugin (mixer_strips.h: its own
    for the first PLUGIN_OWN_STRIPS slots, else one of an engine left out of
-   the setup) with its volume, reverb and delay sends; plugins.json in the performance holds the plugin
+   the setup) with its volume, pan, reverb and delay sends; plugins.json in the performance holds the plugin
    and its parameters by name. Only a slot's plugin uses RAM (its instance).
    The API for plugins: plugin_api.h, their DSP library: plugin_dsp.h.
 */
@@ -39,6 +39,7 @@ struct plugin_slot_t {
   uint8_t volume;               // 0..100 (the mixer page)
   uint8_t reverb_send;          // 0..100
   uint8_t delay_send[2];        // 0..100
+  uint8_t pan;                  // PANORAMA_MIN..PANORAMA_MAX (PANORAMA_DEFAULT: centre), a balance
 };
 extern plugin_slot_t plugin_slot[NUM_PLUGIN_SLOTS];
 extern char plugin_message[40];  // why the last selection failed ("" none)

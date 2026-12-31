@@ -3632,6 +3632,7 @@ FLASHMEM bool load_sd_plugins_json(uint8_t number)
     s.reverb_send = min((uint8_t)(entry["reverb"] | 0), (uint8_t)100);
     s.delay_send[0] = min((uint8_t)(entry["delay1"] | 0), (uint8_t)100);
     s.delay_send[1] = min((uint8_t)(entry["delay2"] | 0), (uint8_t)100);
+    s.pan = (uint8_t)constrain((int)(entry["pan"] | PANORAMA_DEFAULT), PANORAMA_MIN, PANORAMA_MAX);
     const char* name = entry["plugin"] | "";
     if (!name[0])
       continue;
@@ -3673,6 +3674,7 @@ FLASHMEM bool save_sd_plugins_json(uint8_t number)
     entry["reverb"] = s.reverb_send;
     entry["delay1"] = s.delay_send[0];
     entry["delay2"] = s.delay_send[1];
+    entry["pan"] = s.pan;
     JsonObject values = entry.createNestedObject("params");
     for (uint8_t p = 0; s.desc && p < s.desc->num_params; p++)
       values[s.desc->param(p)->name] = plugin_get_param(i, p);

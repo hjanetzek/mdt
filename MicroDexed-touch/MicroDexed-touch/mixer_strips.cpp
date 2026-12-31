@@ -307,16 +307,22 @@ FLASHMEM void mixer_strip_free(uint8_t slot)
 
 // a stereo delay pair gets half of each side, a mono input the mono sum
 // (already halved): the same level either way
-FLASHMEM void mixer_strip_gains(uint8_t slot, float master, float reverb, float delay1, float delay2)
+FLASHMEM void mixer_strip_gains(uint8_t slot, float master, float reverb, float delay1, float delay2, float pan)
 {
   const uint8_t strip = mixer_strip_of_slot(slot);
   if (strip == STRIP_NONE)
     return;
   const mdt_strip& s = strips[strip];
   const bool stereo = s.delay_kind == STRIP_DELAY_STEREO;
+  // the balance on the slot's left and right (the cords: mixer_strip_take());
+  // a mono delay input gets the mono sum, unchanged
+  pan = pan < -1.0f ? -1.0f : (pan > 1.0f ? 1.0f : pan);
+  const float left = pan > 0.0f ? 1.0f - pan : 1.0f, right = pan < 0.0f ? 1.0f + pan : 1.0f;
   for (uint8_t k = 0; k < inputs_of(s); k++) {
     const float delay = ((k - 4) & 1) ? delay2 : delay1;
-    input_set_gain(s, k, k < 2 ? master : (k < 4 ? reverb : (stereo ? delay / 2 : delay)));
+    const bool is_right = k < 4 ? (k & 1) : k >= 6;
+    const float balance = k < 4 || stereo ? (is_right ? right : left) : 1.0f;
+    input_set_gain(s, k, (k < 2 ? master : (k < 4 ? reverb : (stereo ? delay / 2 : delay))) * balance);
   }
 }
 
@@ -379,9 +385,11 @@ FLASHMEM void mixer_strips_command(const char* args, char* reply, size_t size)
   uint8_t n_cords = 0;
   for (uint8_t c = 0; c < cord_count; c++)
     n_cords += cords[c].strip == i;
-  // gain, rgain: its master and reverb inputs' gains (x 100) now
-  snprintf(reply, size, PSTR("strip=%ld owner=%s user=%s master=%u reverb=%u delay=%u kind=%s cords=%u gain=%d rgain=%d"),
+  // gain, rgain: its master and reverb inputs' gains (x 100) now (a slot's
+  // left); gain2: the master's other input (a slot's right)
+  snprintf(reply, size, PSTR("strip=%ld owner=%s user=%s master=%u reverb=%u delay=%u kind=%s cords=%u gain=%d rgain=%d gain2=%d"),
            i, mixer_strip_name(i), user_name(i), s.master, s.reverb, s.delay, kind, n_cords,
-           (int)(input_get_gain(s, 0) * 100 + 0.5f), (int)(input_get_gain(s, 2) * 100 + 0.5f));
+           (int)(input_get_gain(s, 0) * 100 + 0.5f), (int)(input_get_gain(s, 2) * 100 + 0.5f),
+           (int)(input_get_gain(s, 1) * 100 + 0.5f));
 }
 #endif

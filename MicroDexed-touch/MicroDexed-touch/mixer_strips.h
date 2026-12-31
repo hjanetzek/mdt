@@ -79,8 +79,9 @@ void mixer_strips_setup(void);
 uint8_t mixer_strip_find(uint8_t slot);
 void mixer_strip_take(uint8_t slot, uint8_t strip);
 void mixer_strip_free(uint8_t slot);
-// the slot's gains on its strip: volume (master), reverb send, delay sends
-void mixer_strip_gains(uint8_t slot, float master, float reverb, float delay1, float delay2);
+// the slot's gains on its strip: volume (master), reverb send, delay sends,
+// and its balance pan -1 (left) .. 1 (right), 0 both sides at full gain
+void mixer_strip_gains(uint8_t slot, float master, float reverb, float delay1, float delay2, float pan);
 // after the setup changed past engine_set_enabled() (engines.json loaded):
 // a slot whose strip's engine is in the setup again moves to another strip
 // or, with none free, is emptied (plugin_message says so)

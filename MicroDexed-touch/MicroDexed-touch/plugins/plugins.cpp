@@ -642,7 +642,8 @@ FLASHMEM static void slot_update_gains(uint8_t i)
   const plugin_slot_t& s = plugin_slot[i];
   const float gain = volume_transform(mapfloat(min(s.volume, (uint8_t)100), 0, 100, 0.0, VOL_MAX_FLOAT));
   mixer_strip_gains(i, gain, mapfloat(s.reverb_send, 0, 100, 0.0, 1.0), mapfloat(s.delay_send[0], 0, 100, 0.0, 0.9),
-                    mapfloat(s.delay_send[1], 0, 100, 0.0, 0.9));
+                    mapfloat(s.delay_send[1], 0, 100, 0.0, 0.9),
+                    mapfloat(constrain(s.pan, PANORAMA_MIN, PANORAMA_MAX), PANORAMA_MIN, PANORAMA_MAX, -1.0, 1.0));
 }
 
 FLASHMEM void plugin_update_volume(void)
@@ -665,6 +666,7 @@ FLASHMEM void plugins_reset(void)
     s.midi_channel = DEFAULT_PLUGIN_SLOT_MIDI_CHANNEL(i);
     s.volume = 100;
     s.reverb_send = s.delay_send[0] = s.delay_send[1] = 0;
+    s.pan = PANORAMA_DEFAULT;
     s.bg_sync = false;
   }
   plugin_message[0] = '\0';
@@ -682,7 +684,7 @@ FLASHMEM const char* plugin_status(uint8_t slot)
 }
 
 // the slot's status: "slot=S plugin=NAME params=N midi=CH volume=V reverb=R
-// delay1=D delay2=D strip=NAME split=on|off|reverse parts=K/MAX guard=G
+// delay1=D delay2=D pan=P strip=NAME split=on|off|reverse parts=K/MAX guard=G
 // bg=loop|sync silent=B slow=US status=TEXT" (parts: the last block's and
 // the plugin's most, guard: scratch overruns, silent: blocks the plugin
 // reported silent, slow: the test aid's busy-wait per part, status: the
@@ -694,9 +696,9 @@ FLASHMEM static void slot_status(uint8_t slot, char* reply, size_t size)
   const uint8_t strip = mixer_strip_of_slot(slot);
   static const char* const split_names[] = { "on", "off", "reverse" };
   const char* status = plugin_status(slot);
-  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu slow=%u status=%s",
+  snprintf(reply, size, "slot=%u plugin=%s params=%u midi=%u volume=%u reverb=%u delay1=%u delay2=%u pan=%u strip=%s split=%s parts=%u/%u guard=%lu bg=%s silent=%lu slow=%u status=%s",
            slot, s.desc ? s.desc->name : "none", s.desc ? s.desc->num_params : 0, s.midi_channel, s.volume,
-           s.reverb_send, s.delay_send[0], s.delay_send[1], strip == STRIP_NONE ? "-" : mixer_strip_name(strip),
+           s.reverb_send, s.delay_send[0], s.delay_send[1], s.pan, strip == STRIP_NONE ? "-" : mixer_strip_name(strip),
            split_names[a.split()], s.scratch ? a.parts() : 0, s.scratch ? s.desc->max_parts : 0,
            (unsigned long)a.guard_hits(), s.bg_sync ? "sync" : "loop", (unsigned long)a.silent_blocks(), (unsigned)a.slow(),
            status[0] ? status : "-");
@@ -831,6 +833,10 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
     plugin_slot[a].volume = clamp100(b);
     plugin_update_volume();
     slot_status(a, reply, size);
+  } else if (is_word(s, "pan") && is_slot(s, a) && is_number(s, b)) {  // PANORAMA_MIN..MAX
+    plugin_slot[a].pan = (uint8_t)constrain(b, (long)PANORAMA_MIN, (long)PANORAMA_MAX);
+    plugin_update_volume();
+    slot_status(a, reply, size);
   } else if (is_word(s, "sends") && is_slot(s, a) && is_number(s, b) && is_number(s, c) && is_number(s, d)) {  // reverb, delay 1, 2
     plugin_slot[a].reverb_send = clamp100(b);
     plugin_slot[a].delay_send[0] = clamp100(c);
@@ -876,6 +882,6 @@ FLASHMEM void plugins_command(const char* args, char* reply, size_t size)
   else if (is_slot(s, a))
     slot_status(a, reply, size);
   else
-    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|bend CH V|pressure CH V|peak S|meter S|channel S CH|volume S V|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
+    snprintf(reply, size, "error: plugin [list|S|select S NAME|none|get S P|set S P V|param S NAME V|params S|note S N V|midi CH N V|cc CH CC V|bend CH V|pressure CH V|peak S|meter S|channel S CH|volume S V|pan S P|sends S R D1 D2|save N|load N|track T [S]|split S on|off|reverse|slow S US|bg S sync|loop|message]");
 }
 #endif

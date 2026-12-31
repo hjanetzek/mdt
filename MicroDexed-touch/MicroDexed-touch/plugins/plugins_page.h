@@ -181,11 +181,13 @@ FLASHMEM static void pl_build_page(void)
   ui.addEditor("VOLUME", 0, 100, &s.volume, NULL, pl_volume_set);
   ui.setCursor(27, 4);
   ui.addEditor("DELAY 2", 0, 100, &s.delay_send[1], NULL, pl_send_set);
+  ui.setCursor(1, 5);
+  ui.addEditor("PAN", PANORAMA_MIN, PANORAMA_MAX, &s.pan, NULL, pl_volume_set);  // a balance, 20: centre
 
   if (!s.desc)
     return;
   // the plugin's parameters, from its descriptions: two columns from row 6
-  // (UI_MAX_EDITORS: 64 editors, 9 above)
+  // (UI_MAX_EDITORS: 64 editors, 10 above)
   // the mixer strip the slot uses (mixer_strips.h: its own, or a left-out engine's)
   const uint8_t strip = mixer_strip_of_slot(pl_slot);
   if (strip != STRIP_NONE) {
@@ -196,9 +198,7 @@ FLASHMEM static void pl_build_page(void)
     display.setTextColor(GREY1, COLOR_BACKGROUND);
     display.print(text);
   }
-  ui.setCursor(1, 5);
-  ui.printLn(s.desc->name);
-  const uint8_t count = min((uint8_t)s.desc->num_params, (uint8_t)(UI_MAX_EDITORS - 9));
+  const uint8_t count = min((uint8_t)s.desc->num_params, (uint8_t)(UI_MAX_EDITORS - 10));
   const uint8_t rows = (count + 1) / 2;
   for (uint8_t i = 0; i < count; i++) {
     const mdt_param* p = s.desc->param(i);
