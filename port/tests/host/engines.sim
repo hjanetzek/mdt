@@ -8,7 +8,7 @@ expect control "engines" EP 1
 expect control "engines" BRD 15
 expect control "engines 19" name LXR
 expect control "engines 20" short PL1
-expect control "engines 20" useq 68
+expect control "engines 20" useq 201
 expect control "engines 7" useq 65
 expect control "engines 7" midi_inst 17
 # the MIDI channels page (a row per channel, a push: its list of the

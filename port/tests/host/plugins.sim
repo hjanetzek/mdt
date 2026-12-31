@@ -1,6 +1,6 @@
 # simulator: jam_sim.py
 # Synth plugins (SYNTH_PLUGINS, PLUGIN_PLAN.md): synths compiled into MDT,
-# selected at runtime into a slot (sequencer instrument 68, MIDI channel 15, its mixer
+# selected at runtime into a slot (sequencer instrument 201, MIDI channel 15, its mixer
 # channel and sends, plugins.json in the performance). "plugin" (control
 # command): the slot, its plugin and parameters, notes, the output ("peak":
 # the left output's peak 0..100 and brightness since the last read, the
@@ -134,13 +134,13 @@ expect control "plugin 0" midi 15
 expect control "plugin 0" volume 100
 mdt plugin load 5
 expect control "plugin 0" plugin MiniSub
-# instrument 68: sequencer tracks play the slot (the default song's
+# instrument 201: sequencer tracks play the slot (the default song's
 # instrument tracks 3, 4 and the arpeggio track 2)
 mdt plugin select 0 MiniSub
 mdt plugin channel 0 15
-expect control "plugin track 2 0" instrument 68
-expect control "plugin track 3 0" instrument 68
-expect control "plugin track 4 0" instrument 68
+expect control "plugin track 2 0" instrument 201
+expect control "plugin track 3 0" instrument 201
+expect control "plugin track 4 0" instrument 201
 button play
 expect jam running 1
 expect control "plugin peak 0" peak 10..100 within 4
@@ -183,7 +183,7 @@ mdt inject enc r 1
 expect control "plugin get 0 0" text SQUARE
 mdt inject push r
 # a second slot (step 5): its own instance, MIDI channel (default 16),
-# sequencer instrument 69 and output; two instances of one plugin and two
+# sequencer instrument 202 and output; two instances of one plugin and two
 # different plugins at once
 mdt plugin select 0 none
 expect control "plugin 1" plugin none
@@ -231,8 +231,8 @@ expect control "plugin select 1 TestSine" plugin TestSine
 mdt plugin note 1 60 100
 expect control "plugin peak 1" peak 40..50 within 2
 mdt plugin note 1 60 0
-# instrument 69: a sequencer track plays slot 1
-expect control "plugin track 5 1" instrument 69
+# instrument 202: a sequencer track plays slot 1
+expect control "plugin track 5 1" instrument 202
 # both slots in plugins.json
 expect control "plugin save 7" saved 1
 mdt plugin select 0 none

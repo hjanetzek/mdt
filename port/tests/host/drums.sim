@@ -2,7 +2,7 @@
 # LXR Drums (LXR_DRUMS, LXR_DRUMS_PLAN.md) on the unified sequencer: the drum
 # engine's tracks are drum table entries after the samples ("LXR 1" = sample
 # 90, note 108), so drum tracks and the drum MIDI channel play them like
-# samples; the instrument "LXR NOTE" (USEQ_INS_LXRDRUMS, 67) plays one voice
+# samples; the instrument "LXR NOTE" (USEQ_INS_LXRDRUMS, 200) plays one voice
 # chromatically. "lxr" (control command) counts the engine's triggers.
 mdt jam
 expect control lxr bd 0
@@ -59,13 +59,13 @@ expect control lxr snare 6..9999 within 6
 expect control lxr tom1 0
 button play
 expect jam running 0
-# the instrument LXR NOTE (67) on track 5: the Jam's keyboard plays the note
+# the instrument LXR NOTE (200) on track 5: the Jam's keyboard plays the note
 # voice (slot 5: the cymbal) through the sequencer's output
 mdt seq track 5
-mdt seq dest 67
+mdt seq dest 200
 mdt lxr notevoice 4
 expect jam track 5
-expect jam dest 67
+expect jam dest 200
 expect jam keyboard 1
 expect control lxr cymbal 0
 button pad56

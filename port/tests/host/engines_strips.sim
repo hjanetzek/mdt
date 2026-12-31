@@ -65,8 +65,8 @@ expect control "engines strips" PL2 -
 # AN1, TR1, ...; DX4 and DX3 are in the setup)
 expect control "engines" count 28
 expect control "engines 27" short PL8
-expect control "engines 27" useq 75
-expect control "engines 27" midi_inst 28
+expect control "engines 27" useq 208
+expect control "engines 27" midi_inst 209
 expect control "engines disable 9" enabled 0
 expect control "engines disable 7" enabled 0
 expect control "engines disable 8" enabled 0

@@ -617,40 +617,40 @@ mdt engines clear
 mdt engines cc 3 1 64 48
 expect control "engines ccs" hit -
 mdt engines clear
-mdt engines on 3 60 100 51
+mdt engines on 3 60 100 232
 expect control "engines notes" hit LXD
 mdt engines clear
-mdt engines off 3 60 51
+mdt engines off 3 60 232
 expect control "engines offs" hit -
 mdt engines clear
-mdt engines cc 3 1 64 51
+mdt engines cc 3 1 64 232
 expect control "engines ccs" hit LXD
 mdt engines clear
-mdt engines on 3 60 100 52
+mdt engines on 3 60 100 233
 expect control "engines notes" hit LXR
 mdt engines clear
-mdt engines off 3 60 52
+mdt engines off 3 60 233
 expect control "engines offs" hit -
 mdt engines clear
-mdt engines cc 3 1 64 52
+mdt engines cc 3 1 64 233
 expect control "engines ccs" hit -
 mdt engines clear
-mdt engines on 3 60 100 53
+mdt engines on 3 60 100 234
 expect control "engines notes" hit PL1
 mdt engines clear
-mdt engines off 3 60 53
+mdt engines off 3 60 234
 expect control "engines offs" hit PL1
 mdt engines clear
-mdt engines cc 3 1 64 53
+mdt engines cc 3 1 64 234
 expect control "engines ccs" hit PL1
 mdt engines clear
-mdt engines on 3 60 100 54
+mdt engines on 3 60 100 235
 expect control "engines notes" hit PL2
 mdt engines clear
-mdt engines off 3 60 54
+mdt engines off 3 60 235
 expect control "engines offs" hit PL2
 mdt engines clear
-mdt engines cc 3 1 64 54
+mdt engines cc 3 1 64 235
 expect control "engines ccs" hit PL2
 # CV (not an engine): none
 mdt engines clear
